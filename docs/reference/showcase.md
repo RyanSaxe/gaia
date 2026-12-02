@@ -9,10 +9,11 @@ The standalone lab, `pnpm probe` and CI's rendering probe open the showcase.
 
 ## Open it
 
-Choose the showcase on Gaia's start page, or set `GAIA_PROJECT` to `showcase` or
-`showcase-fixed` before `pnpm dev`. The standalone lab opens the showcase with
-no query, or with `?world=showcase`. Use `?world=showcase-fixed` for the
-repaired one.
+Choose the showcase on Gaia's start page, open the
+[live browser showcase](https://ryansaxe.github.io/gaia/), or set `GAIA_PROJECT`
+to `showcase` or `showcase-fixed` before `pnpm dev`. The standalone lab and the
+hosted showcase open the showcase with no query, or with `?world=showcase`. Use
+`?world=showcase-fixed` for the repaired one.
 
 | Bundle in `app/renderer/terrain/fixtures/` | Purpose |
 | --- | --- |
