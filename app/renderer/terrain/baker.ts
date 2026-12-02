@@ -37,7 +37,16 @@ export interface Baked {
   readonly ownership: Ownership;
 }
 
+export interface ComposedBake {
+  /** Finishes the bake and places `toPlace` onto the composed rows. Always cleans up extra workers. */
+  finish(toPlace: PlaceRequest): Promise<Baked>;
+  /** Ends the bake early and terminates its workers if it will no longer be finished. */
+  cancel(): void;
+}
+
 export interface Baker {
+  /** Composes the terrain rows on workers right away so `finish` can run once builds are ready. */
+  compose(world: WorldSpec): ComposedBake;
   /** Bakes a world on the workers and places its things on it. Bakes run one after another in request order. */
   bake(world: WorldSpec, toPlace: PlaceRequest): Promise<Baked>;
 }
@@ -134,88 +143,135 @@ export function createBaker(
     return { ...grid, owners, shares };
   }
 
+  interface ComposedState {
+    readonly workers: Worker[];
+    readonly parts: ComposedRows[];
+    readonly composedMs: number;
+    readonly t0: number;
+  }
+
   let queue: Promise<unknown> = Promise.resolve();
-  async function run(world: WorldSpec, toPlace: PlaceRequest): Promise<Baked> {
+
+  async function composeBands(world: WorldSpec): Promise<ComposedState> {
     const workers = started ?? spawn();
     started = null;
+    try {
+      const { n } = frameOf(world);
+      const bands: [number, number][] = [];
+      for (let z = 0; z < n; z += BAND) bands.push([z, Math.min(n, z + BAND)]);
+      const parts: ComposedRows[] = [];
+      let next = 0;
+      const t0 = performance.now();
+      // Each worker takes the next band as soon as it finishes one.
+      await Promise.all(
+        workers.map(async (w) => {
+          while (next < bands.length) {
+            const [z0, z1] = bands[next++] as [number, number];
+            const reply = await ask(w, { kind: "compose", world, z0, z1 });
+            if (reply.kind === "failed") throw new Error(reply.message);
+            if (reply.kind === "composed") parts.push(reply.rows);
+          }
+        }),
+      );
+      return {
+        workers,
+        parts,
+        composedMs: Math.round(performance.now() - t0),
+        t0,
+      };
+    } catch (error) {
+      for (const w of workers) w.terminate();
+      throw error;
+    }
+  }
+
+  async function finishComposed(
+    state: ComposedState,
+    world: WorldSpec,
+    toPlace: PlaceRequest,
+  ): Promise<Baked> {
+    const { workers, parts, composedMs, t0 } = state;
     let kept: Worker | null = null;
     try {
-      const baked = await bakeOn(workers, world, toPlace);
-      kept = baked.whole;
+      const moved = parts.flatMap((p) => [
+        p.raw.buffer,
+        p.region.buffer,
+        p.coverRegions.buffer,
+        p.coverShares.buffer,
+      ]);
+      const finisher = workers[0] as Worker;
+      const [reply, ownership] = await Promise.all([
+        ask(finisher, { kind: "finish", world, parts, toPlace }, moved),
+        own(world, toPlace, workers.length > 1 ? workers.slice(1) : [finisher]),
+      ]);
+      if (reply.kind !== "finished") {
+        throw new Error(
+          reply.kind === "failed"
+            ? reply.message
+            : "The bake finished without a terrain.",
+        );
+      }
+      kept = finisher;
       // From here on, the page's land handles the finishing thread's messages.
       detach.get(kept)?.();
-      return baked;
+      return {
+        land: reply.land,
+        report: reply.report,
+        wildBase: reply.wildBase,
+        placed: {
+          ...reply.placed,
+          took: {
+            compose: composedMs,
+            ...reply.placed.took,
+            finished: Math.round(performance.now() - t0),
+          },
+        },
+        whole: finisher,
+        ownership,
+      };
     } finally {
       for (const w of workers) if (w !== kept) w.terminate();
     }
   }
-  async function bakeOn(
-    workers: readonly Worker[],
-    world: WorldSpec,
-    toPlace: PlaceRequest,
-  ): Promise<Baked> {
-    const { n } = frameOf(world);
-    const bands: [number, number][] = [];
-    for (let z = 0; z < n; z += BAND) bands.push([z, Math.min(n, z + BAND)]);
-    const parts: ComposedRows[] = [];
-    let next = 0;
-    const t0 = performance.now();
-    // Each worker takes the next band as soon as it finishes one.
-    await Promise.all(
-      workers.map(async (w) => {
-        while (next < bands.length) {
-          const [z0, z1] = bands[next++] as [number, number];
-          const reply = await ask(w, { kind: "compose", world, z0, z1 });
-          if (reply.kind === "failed") throw new Error(reply.message);
-          if (reply.kind === "composed") parts.push(reply.rows);
-        }
-      }),
-    );
-    const composed = Math.round(performance.now() - t0);
-    const moved = parts.flatMap((p) => [
-      p.raw.buffer,
-      p.region.buffer,
-      p.coverRegions.buffer,
-      p.coverShares.buffer,
-    ]);
-    const finisher = workers[0] as Worker;
-    const [reply, ownership] = await Promise.all([
-      ask(finisher, { kind: "finish", world, parts, toPlace }, moved),
-      own(world, toPlace, workers.length > 1 ? workers.slice(1) : [finisher]),
-    ]);
-    if (reply.kind !== "finished") {
-      throw new Error(
-        reply.kind === "failed"
-          ? reply.message
-          : "The bake finished without a terrain.",
-      );
-    }
-    return {
-      land: reply.land,
-      report: reply.report,
-      wildBase: reply.wildBase,
-      placed: {
-        ...reply.placed,
-        took: {
-          compose: composed,
-          ...reply.placed.took,
-          finished: Math.round(performance.now() - t0),
-        },
-      },
-      whole: finisher,
-      ownership,
+
+  const compose = (world: WorldSpec): ComposedBake => {
+    let releaseQueue!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      releaseQueue = resolve;
+    });
+    const prev = queue;
+    queue = gate;
+    const composed = prev.then(() => composeBands(world));
+    let settled = false;
+    const close = (): void => {
+      if (settled) return;
+      settled = true;
+      releaseQueue();
     };
-  }
+    return {
+      async finish(toPlace): Promise<Baked> {
+        try {
+          const state = await composed;
+          return await finishComposed(state, world, toPlace);
+        } finally {
+          close();
+        }
+      },
+      cancel(): void {
+        void composed
+          .then((state) => {
+            for (const w of state.workers) w.terminate();
+          })
+          .catch(() => undefined)
+          .finally(close);
+      },
+    };
+  };
+
   return {
+    compose,
     bake(world, toPlace): Promise<Baked> {
-      const done = queue.then(() => run(world, toPlace));
-      // The queue waits on the bake but keeps no reference to its result, so
-      // the world alone decides when to drop a bake's stand and terrain.
-      queue = done.then(
-        () => undefined,
-        () => undefined,
-      );
-      return done;
+      return compose(world).finish(toPlace);
     },
   };
 }

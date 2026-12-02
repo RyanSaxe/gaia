@@ -1539,6 +1539,63 @@ export function routeRivers(
   }));
 }
 
+function valleySegmentSurface(
+  course: ValleyCourse,
+  k: number,
+  x: number,
+  z: number,
+): number {
+  const p = course.points;
+  const k2 = k * 2;
+  const ax = p[k2] as number;
+  const az = p[k2 + 1] as number;
+  const abx = (p[k2 + 2] as number) - ax;
+  const abz = (p[k2 + 3] as number) - az;
+  const len = abx * abx + abz * abz;
+  const px = x - ax;
+  const pz = z - az;
+  const t = len > 0 ? Math.max(0, Math.min(1, (px * abx + pz * abz) / len)) : 0;
+  const dx = px - abx * t;
+  const dz = pz - abz * t;
+  const r0 = course.reaches[k] as number;
+  const reach = r0 + ((course.reaches[k + 1] as number) - r0) * t;
+  const d2 = dx * dx + dz * dz;
+  if (d2 > reach * reach) return Infinity;
+  const d = Math.sqrt(d2);
+  // Use the left wall left of the segment's line and the right wall right of it, blending within a quarter of the
+  // valley's width of the line, so past the course's ends the two walls meet smoothly.
+  const hw0 = course.halfWidths[k] as number;
+  const halfWidth = hw0 + ((course.halfWidths[k + 1] as number) - hw0) * t;
+  const across = len > 0 ? (abx * pz - abz * px) / Math.sqrt(len) : 0;
+  const left = smoothstep((across / (halfWidth / 2) + 1) / 2);
+  const w = course.walls;
+  const w0 = k * 6;
+  const w1 = w0 + 6;
+  const l0 = (w[w0] as number) + ((w[w1] as number) - (w[w0] as number)) * t;
+  const r0w =
+    (w[w0 + 3] as number) + ((w[w1 + 3] as number) - (w[w0 + 3] as number)) * t;
+  const edge = r0w + (l0 - r0w) * left;
+  const l1 =
+    (w[w0 + 1] as number) + ((w[w1 + 1] as number) - (w[w0 + 1] as number)) * t;
+  const r1w =
+    (w[w0 + 4] as number) + ((w[w1 + 4] as number) - (w[w0 + 4] as number)) * t;
+  const shoulder = r1w + (l1 - r1w) * left;
+  const l2 =
+    (w[w0 + 2] as number) + ((w[w1 + 2] as number) - (w[w0 + 2] as number)) * t;
+  const r2w =
+    (w[w0 + 5] as number) + ((w[w1 + 5] as number) - (w[w0 + 5] as number)) * t;
+  const shape = r2w + (l2 - r2w) * left;
+  const fl0 = course.floors[k] as number;
+  const floor = fl0 + ((course.floors[k + 1] as number) - fl0) * t;
+  const dp0 = course.depths[k] as number;
+  const depth = dp0 + ((course.depths[k + 1] as number) - dp0) * t;
+  return (
+    floor +
+    depth * wallRise((d - edge) / (shoulder - edge), shape) +
+    RIVERS.grade * Math.max(0, d - shoulder)
+  );
+}
+
 /**
  * The height the land is cut down to at world (x, z), or Infinity where no valley reaches. It is the lowest surface of
  * the nearby valleys. Each surface is the valley floor, rising up the wall on that side to the shoulder and then at
@@ -1548,42 +1605,18 @@ export function valleySurface(net: ValleyNet, x: number, z: number): number {
   const cx = Math.floor((x - net.x0) / net.cell);
   const cz = Math.floor((z - net.z0) / net.cell);
   if (cx < 0 || cz < 0 || cx >= net.cols || cz >= net.rows) return Infinity;
+  const cell = net.cells[cz * net.cols + cx];
+  if (cell === undefined || cell.length === 0) return Infinity;
   let lowest = Infinity;
-  for (const code of net.cells[cz * net.cols + cx] ?? []) {
-    const course = net.courses[Math.floor(code / 65536)] as ValleyCourse;
-    const k = code % 65536;
-    const p = course.points;
-    const ax = p[k * 2] as number;
-    const az = p[k * 2 + 1] as number;
-    const abx = (p[k * 2 + 2] as number) - ax;
-    const abz = (p[k * 2 + 3] as number) - az;
-    const len = abx * abx + abz * abz;
-    const t =
-      len > 0
-        ? Math.max(0, Math.min(1, ((x - ax) * abx + (z - az) * abz) / len))
-        : 0;
-    const d = Math.hypot(x - ax - abx * t, z - az - abz * t);
-    const lerp = (a: Float32Array, stride = 1, at = 0): number =>
-      (a[k * stride + at] as number) +
-      ((a[(k + 1) * stride + at] as number) - (a[k * stride + at] as number)) *
-        t;
-    // Use the left wall left of the segment's line and the right wall right of it, blending within a quarter of the
-    // valley's width of the line, so past the course's ends the two walls meet smoothly.
-    const halfWidth = lerp(course.halfWidths);
-    const across =
-      len > 0 ? (abx * (z - az) - abz * (x - ax)) / Math.sqrt(len) : 0;
-    const left = smoothstep((across / (halfWidth / 2) + 1) / 2);
-    const wall = (at: number): number =>
-      lerp(course.walls, 6, at + 3) +
-      (lerp(course.walls, 6, at) - lerp(course.walls, 6, at + 3)) * left;
-    const edge = wall(0);
-    const shoulder = wall(1);
-    if (d > lerp(course.reaches)) continue;
-    const surface =
-      lerp(course.floors) +
-      lerp(course.depths) * wallRise((d - edge) / (shoulder - edge), wall(2)) +
-      RIVERS.grade * Math.max(0, d - shoulder);
-    lowest = Math.min(lowest, surface);
+  for (let i = 0; i < cell.length; i++) {
+    const code = cell[i] as number;
+    const surface = valleySegmentSurface(
+      net.courses[code >>> 16] as ValleyCourse,
+      code & 0xffff,
+      x,
+      z,
+    );
+    if (surface < lowest) lowest = surface;
   }
   return lowest;
 }

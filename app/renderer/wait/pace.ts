@@ -2,7 +2,8 @@
 // kind of stroke has a queue that draws one item at a time at a steady pace,
 // and speeds up only to finish a burst by about when the next is expected.
 // Nothing is drawn before it happens, so the sheet trails the work by at most
-// one burst, and `flush` draws the rest quickly once the world is ready.
+// one burst, and `flush` draws the rest quickly once their part of the work
+// is over.
 
 /** One kind of stroke's pace. `everyMs` is the gap between strokes when the queue has time to spare, and the longest gap. */
 export interface Pace {
@@ -16,8 +17,15 @@ export interface Pace {
  * the gap would often finish before the next arrives, and the sheet would stop changing.
  */
 const AHEAD = 1.6;
-/** Once the world is ready, everything still queued is drawn within this many milliseconds. */
-export const FLUSH_MS = 1500;
+/**
+ * How long a flush takes to draw what is left: `share` of the time the finished work took, within `ms`. Short work
+ * ends its strokes quickly, and long work lets the pen speed up rather than jump.
+ */
+const FLUSH = { share: 0.25, ms: [600, 2500] } as const;
+
+/** How long to give `flush` after work that took `tookMs`. */
+export const flushWindow = (tookMs: number): number =>
+  Math.max(FLUSH.ms[0], Math.min(FLUSH.ms[1], tookMs * FLUSH.share));
 
 export interface Pacer<T> {
   /** Queues items that just happened, to draw one after another. */
@@ -26,8 +34,13 @@ export interface Pacer<T> {
   due(now: number): T[];
   /** When the next item is due, or null when the queue is empty. */
   next(): number | null;
-  /** Draws everything left within `FLUSH_MS` of `now`. */
-  flush(now: number): void;
+  /**
+   * Sets how long the next burst is spread over, and the least any later burst is. A queue's own least spread suits
+   * the slowest work it paces. The caller gives a shorter one once it has seen how fast this device works.
+   */
+  expect(ms: number): void;
+  /** Draws everything left within `withinMs` of `now`, and everything added later as quickly. */
+  flush(now: number, withinMs: number): void;
   readonly size: number;
 }
 
@@ -42,8 +55,10 @@ export function pacer<T>(pace: Pace): Pacer<T> {
   let at: number | null = null;
   let by = 0;
   let last: number | null = null;
-  let gap = pace.spreadMs[0];
-  let flushing = false;
+  let least = pace.spreadMs[0];
+  let gap = least;
+  /** Set by `flush`: how quickly everything is drawn from then on. */
+  let flushMs: number | null = null;
   const step = (): number =>
     Math.min(
       pace.everyMs,
@@ -55,7 +70,7 @@ export function pacer<T>(pace: Pace): Pacer<T> {
       if (last !== null) {
         const since = now - last;
         gap = Math.max(
-          pace.spreadMs[0],
+          least,
           Math.min(
             pace.spreadMs[1],
             Math.max(since, (gap + since) / 2) * AHEAD,
@@ -65,7 +80,7 @@ export function pacer<T>(pace: Pace): Pacer<T> {
       last = now;
       if (queue.length === 0) at = Math.max(at ?? now, now);
       queue.push(...items);
-      by = Math.max(by, now + (flushing ? FLUSH_MS : gap));
+      by = Math.max(by, now + (flushMs ?? gap));
     },
     due(now): T[] {
       const out: T[] = [];
@@ -77,9 +92,12 @@ export function pacer<T>(pace: Pace): Pacer<T> {
       return out;
     },
     next: () => (queue.length === 0 ? null : at),
-    flush(now): void {
-      flushing = true;
-      by = Math.min(by, now + FLUSH_MS);
+    expect(ms): void {
+      least = gap = Math.min(pace.spreadMs[1], ms);
+    },
+    flush(now, withinMs): void {
+      flushMs = withinMs;
+      by = Math.min(by, now + withinMs);
       if (queue.length > 0) at = Math.min(at ?? now, now);
     },
     get size(): number {

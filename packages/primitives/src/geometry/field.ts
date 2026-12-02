@@ -24,14 +24,20 @@ export function gradientNoise(seed: number, x: number, z: number): number {
   const z0 = Math.floor(z);
   const fx = x - x0;
   const fz = z - z0;
-  const corner = (ix: number, iz: number): number => {
-    const h = hash(seed, x0 + ix, z0 + iz) & 7;
-    return (GX[h] as number) * (fx - ix) + (GZ[h] as number) * (fz - iz);
-  };
+  const fx1 = fx - 1;
+  const fz1 = fz - 1;
+  const h00 = hash(seed, x0, z0) & 7;
+  const h10 = hash(seed, x0 + 1, z0) & 7;
+  const h01 = hash(seed, x0, z0 + 1) & 7;
+  const h11 = hash(seed, x0 + 1, z0 + 1) & 7;
+  const c00 = (GX[h00] as number) * fx + (GZ[h00] as number) * fz;
+  const c10 = (GX[h10] as number) * fx1 + (GZ[h10] as number) * fz;
+  const c01 = (GX[h01] as number) * fx + (GZ[h01] as number) * fz1;
+  const c11 = (GX[h11] as number) * fx1 + (GZ[h11] as number) * fz1;
   const ux = fx * fx * fx * (fx * (fx * 6 - 15) + 10);
   const uz = fz * fz * fz * (fz * (fz * 6 - 15) + 10);
-  const a = corner(0, 0) + (corner(1, 0) - corner(0, 0)) * ux;
-  const b = corner(0, 1) + (corner(1, 1) - corner(0, 1)) * ux;
+  const a = c00 + (c10 - c00) * ux;
+  const b = c01 + (c11 - c01) * ux;
   return (a + (b - a) * uz) * 1.25;
 }
 
@@ -85,6 +91,47 @@ function ridged(
 /** A valley's bends. The second, shorter wave keeps them from repeating. No bend is tighter than `tightest` half widths, so the shoulders never fold onto each other. */
 const VALLEY_BENDS = { second: 0.15, apart: 2.1, tightest: 1.5 } as const;
 
+interface TrigCache {
+  readonly c: number;
+  readonly s: number;
+}
+const trigCache = new WeakMap<object, TrigCache>();
+function trigOf(f: { readonly angle: number }): TrigCache {
+  let cached = trigCache.get(f);
+  if (cached === undefined) {
+    cached = { c: Math.cos(f.angle), s: Math.sin(f.angle) };
+    trigCache.set(f, cached);
+  }
+  return cached;
+}
+
+interface TroughCache {
+  readonly p1: number;
+  readonly p2: number;
+  readonly w: number;
+  readonly swing: number;
+}
+const troughCache = new WeakMap<object, TroughCache>();
+function troughParams(f: Extract<HeightField, { op: "trough" }>): TroughCache {
+  let cached = troughCache.get(f);
+  if (cached === undefined) {
+    const p1 = ((f.seed % 997) / 997) * Math.PI * 2;
+    const p2 = ((f.seed % 613) / 613) * Math.PI * 2;
+    const w = (Math.PI * 2) / f.meanderWavelength;
+    const sharper =
+      1 -
+      VALLEY_BENDS.second +
+      VALLEY_BENDS.second * VALLEY_BENDS.apart * VALLEY_BENDS.apart;
+    const swing = Math.min(
+      f.meander,
+      1 / (VALLEY_BENDS.tightest * f.halfWidth * w * w * sharper),
+    );
+    cached = { p1, p2, w, swing };
+    troughCache.set(f, cached);
+  }
+  return cached;
+}
+
 /**
  * The sideways offset of a trough's axis at distance `u` along it. The axis swings `meander` meters to either side
  * every `meanderWavelength`, or less where a swing that wide would bend tighter than `VALLEY_BENDS.tightest` half
@@ -94,17 +141,7 @@ export function troughOffset(
   f: Extract<HeightField, { op: "trough" }>,
   u: number,
 ): number {
-  const p1 = ((f.seed % 997) / 997) * Math.PI * 2;
-  const p2 = ((f.seed % 613) / 613) * Math.PI * 2;
-  const w = (Math.PI * 2) / f.meanderWavelength;
-  const sharper =
-    1 -
-    VALLEY_BENDS.second +
-    VALLEY_BENDS.second * VALLEY_BENDS.apart * VALLEY_BENDS.apart;
-  const swing = Math.min(
-    f.meander,
-    1 / (VALLEY_BENDS.tightest * f.halfWidth * w * w * sharper),
-  );
+  const { p1, p2, w, swing } = troughParams(f);
   return (
     swing *
     ((1 - VALLEY_BENDS.second) * Math.sin(u * w + p1) +
@@ -177,8 +214,7 @@ function noiseAt(
   x: number,
   z: number,
 ): number {
-  const c = Math.cos(f.angle);
-  const s = Math.sin(f.angle);
+  const { c, s } = trigOf(f);
   const u = (x * c + z * s) / (f.wavelength * f.stretch);
   const v = (-x * s + z * c) / f.wavelength;
   return f.style === "ridged"
@@ -191,8 +227,7 @@ function dunesAt(
   x: number,
   z: number,
 ): number {
-  const c = Math.cos(f.angle);
-  const s = Math.sin(f.angle);
+  const { c, s } = trigOf(f);
   const u = x * c + z * s;
   const big = f.wavelength * 2.5;
   const p =
@@ -211,8 +246,7 @@ function troughAt(
   x: number,
   z: number,
 ): number {
-  const c = Math.cos(f.angle);
-  const s = Math.sin(f.angle);
+  const { c, s } = trigOf(f);
   const u = x * c + z * s;
   const v = -x * s + z * c;
   // Distance is measured from the bent axis, not across the valley's run, so a bend keeps the valley's width and
@@ -220,15 +254,18 @@ function troughAt(
   let a = u;
   for (let step = 0; step < 4; step++) {
     const off = troughOffset(f, a);
-    const d1 = (troughOffset(f, a + 0.5) - troughOffset(f, a - 0.5)) / 1;
-    const d2 =
-      (troughOffset(f, a + 0.5) - 2 * off + troughOffset(f, a - 0.5)) / 0.25;
+    const plus = troughOffset(f, a + 0.5);
+    const minus = troughOffset(f, a - 0.5);
+    const d1 = plus - minus;
+    const d2 = (plus - 2 * off + minus) * 4;
     const g1 = a - u + (off - v) * d1;
     const g2 = 1 + d1 * d1 + (off - v) * d2;
     if (g2 <= 0) break;
     a -= g1 / g2;
   }
-  const across = Math.hypot(a - u, troughOffset(f, a) - v) / f.halfWidth;
+  const da = a - u;
+  const db = troughOffset(f, a) - v;
+  const across = Math.sqrt(da * da + db * db) / f.halfWidth;
   return smooth(f.floor, 1, across);
 }
 
@@ -261,13 +298,14 @@ function leafFieldAt(f: LeafField, x: number, z: number): number {
     case "trough":
       return troughAt(f, x, z);
     case "plane": {
-      const u = x * Math.cos(f.angle) + z * Math.sin(f.angle);
+      const { c, s } = trigOf(f);
+      const u = x * c + z * s;
       return f.grade * f.reach * Math.tanh(u / f.reach);
     }
     case "dome":
-      return 1 - smooth(0, f.radius, Math.hypot(x, z));
+      return 1 - smooth(0, f.radius, Math.sqrt(x * x + z * z));
     case "ring": {
-      const d = (Math.hypot(x, z) - f.radius) / f.width;
+      const d = (Math.sqrt(x * x + z * z) - f.radius) / f.width;
       return Math.exp(-d * d);
     }
     default: {

@@ -279,6 +279,11 @@ export function createMinimap(
   let redrawMs = 0;
   /** The id of the idle callback waiting to redraw, or 0. */
   let idle = 0;
+  const hasIdle = typeof window.requestIdleCallback === "function";
+  const cancelIdle = (id: number): void => {
+    if (hasIdle) window.cancelIdleCallback(id);
+    else window.clearTimeout(id);
+  };
   let shown = false;
   let tucked = false;
   let marked: Heading | null = null;
@@ -287,11 +292,11 @@ export function createMinimap(
 
   function redraw(): void {
     const paper = map.paper();
-    if (idle !== 0) window.cancelIdleCallback(idle);
+    if (idle !== 0) cancelIdle(idle);
     idle = 0;
-    // The scrap shows bare paper until the field map paper is painted. Then lab.css fades the land in.
-    canvas.classList.toggle("painted", paper !== null);
+    // Keep the previously painted scrap visible while a repaint is in flight; only reveal once painted.
     if (paper === null) return;
+    canvas.classList.add("painted");
     const t0 = performance.now();
     anchor.x = person.x;
     anchor.z = person.z;
@@ -442,9 +447,13 @@ export function createMinimap(
         Math.max(Math.abs(x - anchor.x), Math.abs(z - anchor.z)) * SCALE;
       if (off < SLACK * 0.85) {
         if (off > SLACK * 0.45 && idle === 0) {
-          idle = window.requestIdleCallback(() => ((idle = 0), redraw()), {
-            timeout: 2000,
-          });
+          const run = (): void => {
+            idle = 0;
+            redraw();
+          };
+          idle = hasIdle
+            ? window.requestIdleCallback(run, { timeout: 2000 })
+            : window.setTimeout(run, 16);
         }
         place();
       } else {

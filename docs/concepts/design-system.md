@@ -262,7 +262,12 @@ ink show the wild, which has no code health.
 The minimap turns with the person, and larger maps face north. One layout places
 all names clear of other names and symbols. The waiting screen uses that layout
 and painter to show completed analysis and design work. It never paints invented
-progress, and never shows provisional judgments as final health.
+progress, and never shows provisional judgments as final health. It shows no
+bar, percentage or caption. Each stroke is drawn once the work it shows has
+finished: a building's mark when its build is made, the relief and water when
+the land is baked, and each kind of tree when it is ready to show in the world.
+The pen keeps a steady pace on any device and speeds up to finish one kind of
+drawing when the next begins (`pace.ts`).
 
 [`map-styles.ts`](../../app/renderer/immersive/map-styles.ts) defines shared
 paper and map styles. [`marks.ts`](../../app/renderer/immersive/marks.ts) draws

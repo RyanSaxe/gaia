@@ -305,6 +305,35 @@ export function regionAt(spec: WorldSpec, x: number, z: number): number {
   return best;
 }
 
+const siteDist = (wx: number, wz: number, s: LandSite): number => {
+  const dx = wx - s.x;
+  const dz = wz - s.z;
+  return Math.sqrt(dx * dx + dz * dz) - (s.reach ?? 0);
+};
+
+function insideDistances(
+  f: RegionField,
+  c: number,
+  wx: number,
+  wz: number,
+  out: Float64Array,
+): number {
+  let nearest = Infinity;
+  const end = f.starts[c + 1] as number;
+  for (let q = f.starts[c] as number; q < end; q += 3) {
+    const r = f.runs[q] as number;
+    const list = f.sites[r] as readonly LandSite[];
+    let d = Infinity;
+    const oEnd = f.runs[q + 2] as number;
+    for (let o = f.runs[q + 1] as number; o < oEnd; o++) {
+      d = Math.min(d, siteDist(wx, wz, list[f.order[o] as number] as LandSite));
+    }
+    out[r] = d;
+    if (d < nearest) nearest = d;
+  }
+  return nearest;
+}
+
 /**
  * Writes each region's blend weight at (x, z) into `out`. The nearest region
  * gets 1, and the others fall smoothly to 0 across `TERRAIN.blend`. It
@@ -323,32 +352,10 @@ export function regionWeights(
   const j = Math.floor((wz - f.x0) / FIELD_CELL);
   const count = spec.regions.length;
   out.fill(Infinity, 0, count);
-  let nearest = Infinity;
   const within = i >= 0 && j >= 0 && i < f.n && j < f.n;
-  if (within) {
-    const c = j * f.n + i;
-    for (
-      let q = f.starts[c] as number;
-      q < (f.starts[c + 1] as number);
-      q += 3
-    ) {
-      const r = f.runs[q] as number;
-      const list = f.sites[r] as readonly LandSite[];
-      let d = Infinity;
-      for (
-        let o = f.runs[q + 1] as number;
-        o < (f.runs[q + 2] as number);
-        o++
-      ) {
-        const s = list[f.order[o] as number] as LandSite;
-        d = Math.min(d, Math.hypot(wx - s.x, wz - s.z) - (s.reach ?? 0));
-      }
-      out[r] = d;
-      if (d < nearest) nearest = d;
-    }
-  } else {
-    nearest = outsideDistances(f, wx, wz, out);
-  }
+  const nearest = within
+    ? insideDistances(f, j * f.n + i, wx, wz, out)
+    : outsideDistances(f, wx, wz, out);
   for (let r = 0; r < count; r++) {
     out[r] = 1 - smooth(((out[r] as number) - nearest) / TERRAIN.blend);
   }
@@ -364,6 +371,7 @@ interface SiteCells {
     readonly reach: number;
     readonly sites: readonly (readonly [number, LandSite])[];
   }[];
+  readonly least: Float64Array;
 }
 const siteCells = new WeakMap<RegionField, SiteCells>();
 function siteCellsOf(f: RegionField): SiteCells {
@@ -399,9 +407,27 @@ function siteCellsOf(f: RegionField): SiteCells {
       cell.reach = Math.max(cell.reach, s.reach ?? 0);
     }
   });
-  had = { cells: [...byCell.values()] };
+  const cells = [...byCell.values()];
+  had = { cells, least: new Float64Array(cells.length) };
   siteCells.set(f, had);
   return had;
+}
+
+function nearestInCells(
+  cells: SiteCells["cells"],
+  least: Float64Array,
+  wx: number,
+  wz: number,
+  initial: number,
+): number {
+  let nearest = initial;
+  for (let k = 0; k < cells.length; k++) {
+    if ((least[k] as number) > nearest) continue;
+    for (const [, s] of (cells[k] as SiteCells["cells"][number]).sites) {
+      nearest = Math.min(nearest, siteDist(wx, wz, s));
+    }
+  }
+  return nearest;
 }
 
 /**
@@ -417,41 +443,28 @@ function outsideDistances(
   wz: number,
   out: Float64Array,
 ): number {
-  const { cells } = siteCellsOf(f);
+  const { cells, least } = siteCellsOf(f);
   // A lower bound on the distance to any site in each cell, from the cell's bounds and its largest reach.
-  const least = cells.map(
-    (c) =>
-      Math.hypot(
-        Math.max(c.x0 - wx, 0, wx - c.x0 - OUTSIDE_CELL),
-        Math.max(c.z0 - wz, 0, wz - c.z0 - OUTSIDE_CELL),
-      ) - c.reach,
-  );
-  // Start from the cell with the smallest bound, so the first pass skips nearly every other cell.
   let first = 0;
-  for (let k = 1; k < least.length; k++) {
-    if ((least[k] as number) < (least[first] as number)) first = k;
+  for (let k = 0; k < cells.length; k++) {
+    const c = cells[k] as SiteCells["cells"][number];
+    const cx = Math.max(c.x0 - wx, 0, wx - c.x0 - OUTSIDE_CELL);
+    const cz = Math.max(c.z0 - wz, 0, wz - c.z0 - OUTSIDE_CELL);
+    const bound = Math.sqrt(cx * cx + cz * cz) - c.reach;
+    least[k] = bound;
+    if (bound < (least[first] as number)) first = k;
   }
-  let nearest = Infinity;
+  let initial = Infinity;
   for (const [, s] of cells[first]?.sites ?? []) {
-    nearest = Math.min(
-      nearest,
-      Math.hypot(wx - s.x, wz - s.z) - (s.reach ?? 0),
-    );
+    initial = Math.min(initial, siteDist(wx, wz, s));
   }
-  for (let pass = 0; pass < 2; pass++) {
-    // Pass 0 finds the nearest distance. Pass 1 records every site within `TERRAIN.blend` of it, since no other has weight.
-    const within =
-      pass === 0
-        ? (): number => nearest
-        : (): number => nearest + TERRAIN.blend;
-    cells.forEach((c, k) => {
-      if ((least[k] as number) > within()) return;
-      for (const [r, s] of c.sites) {
-        const d = Math.hypot(wx - s.x, wz - s.z) - (s.reach ?? 0);
-        if (pass === 0) nearest = Math.min(nearest, d);
-        else if (d < (out[r] as number)) out[r] = d;
-      }
-    });
+  const nearest = nearestInCells(cells, least, wx, wz, initial);
+  const cutoff = nearest + TERRAIN.blend;
+  for (let k = 0; k < cells.length; k++) {
+    if ((least[k] as number) > cutoff) continue;
+    for (const [r, s] of (cells[k] as SiteCells["cells"][number]).sites) {
+      out[r] = Math.min(out[r] as number, siteDist(wx, wz, s));
+    }
   }
   return nearest;
 }
@@ -479,10 +492,25 @@ function coverFromBlend(
   z: number,
   out: Float64Array,
 ): void {
+  const count = spec.regions.length;
+  // When only one region has weight, it gets 100% of the cover regardless of drift noise.
+  let active = -1;
+  let activeCount = 0;
+  for (let i = 0; i < count; i++) {
+    if ((out[i] as number) > 0) {
+      active = i;
+      activeCount++;
+      if (activeCount > 1) break;
+    }
+  }
+  if (activeCount <= 1) {
+    if (active >= 0) out[active] = 1;
+    return;
+  }
   const u = x / TERRAIN.driftWavelength;
   const v = z / TERRAIN.driftWavelength;
   let total = 0;
-  for (let i = 0; i < spec.regions.length; i++) {
+  for (let i = 0; i < count; i++) {
     const w = out[i] as number;
     if (w <= 0) continue;
     const patch = Math.exp(
@@ -492,10 +520,21 @@ function coverFromBlend(
     out[i] = c;
     total += c;
   }
-  for (let i = 0; i < spec.regions.length; i++) {
+  for (let i = 0; i < count; i++) {
     out[i] = (out[i] as number) / total;
   }
 }
+
+const RIM_NOISE = {
+  op: "noise",
+  seed: 77,
+  wavelength: 70,
+  octaves: 2,
+  gain: 0.5,
+  angle: 0,
+  stretch: 1,
+  style: "smooth",
+} as const;
 
 /** Height of the rim around the land's rounded rectangle (`pastTheEdge`), varied by noise. */
 export function rimAt(land: LandOutline, x: number, z: number): number {
@@ -504,20 +543,7 @@ export function rimAt(land: LandOutline, x: number, z: number): number {
       TERRAIN.rimWidth,
   );
   if (rise === 0) return 0;
-  const wander = fieldAt(
-    {
-      op: "noise",
-      seed: 77,
-      wavelength: 70,
-      octaves: 2,
-      gain: 0.5,
-      angle: 0,
-      stretch: 1,
-      style: "smooth",
-    },
-    x,
-    z,
-  );
+  const wander = fieldAt(RIM_NOISE, x, z);
   return TERRAIN.rim * rise * (0.8 + 0.3 * wander);
 }
 

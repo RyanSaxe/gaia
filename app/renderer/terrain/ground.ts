@@ -68,6 +68,8 @@ export interface GroundTexture {
     /** Half the side of the land's square, where the wild land begins, and the wild land's base height (`wildBase`). */
     readonly uLand: { value: number };
     readonly uWildBase: { value: number };
+    /** Conservative vertical bounds [minY, maxY] across the land and wilds, for exact frustum rejection before height sampling. */
+    readonly uHeightBounds: { value: THREE.Vector2 };
   };
   /** Updates the uniforms for the world the land just opened. */
   update(t: Terrain): void;
@@ -135,6 +137,7 @@ export function createGroundTexture(land: PageLand): GroundTexture {
     uNearPond: { value: nearPond },
     uLand: { value: landHalf(land.terrain) },
     uWildBase: { value: 0 },
+    uHeightBounds: { value: new THREE.Vector2(-50, 50) },
   };
   const show = (k: number): void => {
     const o = land.origins[k] as { x: number; z: number };
@@ -157,8 +160,14 @@ export function createGroundTexture(land: PageLand): GroundTexture {
       uniforms.uGroundN.value = world.n;
       uniforms.uGroundOrigin.value = world.origin;
       uniforms.uGroundSpacing.value = world.spacing;
+      const wb = wildBase(t);
+      const wildSpan = (WILDS.variation + WILDS.hills) * 0.5;
       uniforms.uLand.value = landHalf(t);
-      uniforms.uWildBase.value = wildBase(t);
+      uniforms.uWildBase.value = wb;
+      uniforms.uHeightBounds.value.set(
+        Math.min(t.report.min, wb - wildSpan) - 4,
+        Math.max(t.report.max, wb + wildSpan) + 4,
+      );
       for (let k = 0; k < levels; k++) show(k);
       for (const tex of textures) {
         tex.clearLayerUpdates();

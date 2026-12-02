@@ -12,7 +12,8 @@ import { rand, seedOf } from "@gaia/schema";
 import type { Outline } from "@gaia/terrain";
 import type { LotPlace } from "@gaia/world";
 import type { FilePatch, Settled } from "../../world-service/protocol.ts";
-import type { BakedWorld } from "../terrain/world.ts";
+import type { PlantMark } from "../terrain/plant-mark.ts";
+import type { BakedPlant, BakedWorld } from "../terrain/world.ts";
 import {
   MARGIN,
   drawRivers,
@@ -56,18 +57,17 @@ import {
 } from "../immersive/wash.ts";
 import { layGround } from "../immersive/wild-ink.ts";
 import { angleOf, createCurl } from "../journal/curl.ts";
-import { type Pace, type Pacer, pacer } from "./pace.ts";
+import { type Pace, type Pacer, flushWindow, pacer } from "./pace.ts";
 import {
   type CellBox,
   type SettlingHealth,
   settlingHealth,
 } from "./settling.ts";
-import type { WaitView } from "./wait.ts";
+import type { WaitMark, WaitView } from "./wait.ts";
 
 /**
  * Animation timings in milliseconds, matching wait.css. `penMs` draws one border and `penSpreadMs` staggers all of
- * them. `washMs` fades in a wash. `markGapMs` bounds the gap between two marks, and `marksMs` is the total time spread
- * over all of them. `relief` staggers the relief wash over the areas and fades in each one. `turnMs` flips a chosen
+ * them. `washMs` fades in a wash. `reliefMs` fades in one area's relief. `turnMs` flips a chosen
  * card. `rivers` and `trails` give each line's start after the world is built, its speed in sheet pixels per
  * millisecond, its duration bounds and the gap between lines. `foldMs` folds the paper away.
  */
@@ -75,9 +75,7 @@ const PACE = {
   penMs: 1300,
   penSpreadMs: 2100,
   washMs: 1400,
-  markGapMs: [200, 600],
-  marksMs: 5000,
-  relief: { spreadMs: 1000, ms: 800 },
+  reliefMs: 800,
   turnMs: 1000,
   rivers: { startMs: 250, pxPerMs: 0.5, ms: [600, 2000], gapMs: 120 },
   trails: { startMs: 700, pxPerMs: 0.7, ms: [400, 1400], gapMs: 60 },
@@ -94,6 +92,29 @@ const PACED: Readonly<Record<"name" | "pencil" | "survey" | "wash", Pace>> = {
   survey: { everyMs: 2000, spreadMs: [12000, 25000] },
   wash: { everyMs: 1500, spreadMs: [12000, 25000] },
 };
+/**
+ * The pace for what the page's own work finishes: a building's or landmark's mark as its build is made, an area's
+ * relief once the world is built, and a batch of trees as their build is ready to show. A build's trees are drawn in
+ * `TREE_BATCHES` batches. This work takes a second on a fast computer and a minute on a slow phone, so each queue
+ * starts from `seedMs`, a spread measured on this device.
+ */
+const MADE: Readonly<Record<"mark" | "relief" | "trees", Pace>> = {
+  mark: { everyMs: 600, spreadMs: [800, 8000] },
+  relief: { everyMs: 500, spreadMs: [1000, 8000] },
+  trees: { everyMs: 120, spreadMs: [800, 12000] },
+};
+const TREE_BATCHES = 40;
+/**
+ * The first spread of every queue once the land has arrived: `factor` times as long as the land took to arrive,
+ * within `ms`. How long the land takes shows how fast this device does the work that follows.
+ */
+const SEED = { factor: 3, ms: [1500, 12000] } as const;
+/**
+ * The sheet's kinds of drawing, in the order their work finishes: Jev's judgments, the builds, the baked land, then
+ * the trees ready to show. When one kind's first stroke arrives, the kinds before it draw what they have left quickly.
+ */
+const SECTIONS = ["judged", "made", "baked", "woods"] as const;
+type Section = (typeof SECTIONS)[number];
 /**
  * The pencil hatching, one light graphite style per stage of Jev's work, drawn over exactly the cells the wash will
  * paint. Each style has an angle in radians, a line spacing in sheet CSS pixels and an alpha. `width` is the line
@@ -138,6 +159,20 @@ const STYLE = MAP_STYLE;
 const SVG = "http://www.w3.org/2000/svg";
 const wait = (ms: number): Promise<void> =>
   new Promise((r) => window.setTimeout(r, ms));
+/** A promise and the function that resolves it. */
+function deferred(): {
+  readonly promise: Promise<void>;
+  readonly resolve: () => void;
+} {
+  const waiting: (() => void)[] = [];
+  const promise = new Promise<void>((r) => waiting.push(r));
+  return {
+    promise,
+    resolve: (): void => {
+      for (const r of waiting) r();
+    },
+  };
+}
 /** Adds the `shown` class two frames later, so `el`'s CSS transition starts from its hidden state. */
 const show = (el: Element): void =>
   void requestAnimationFrame(() =>
@@ -703,7 +738,7 @@ export function createMapWait(veil: HTMLElement, aspect: number): WaitView {
   let land: Land | null = null;
   /** Names, marks and relief that arrived before the land was ready. */
   const namesWaiting = new Set<string>();
-  let marksWaiting: Pick<BakedWorld, "buildings" | "landmarks"> | null = null;
+  const marksWaiting: WaitMark[] = [];
   let bakedWaiting: BakedWorld | null = null;
   /** Layers fading in that are not yet copied into the sheet below. */
   let showing = 0;
@@ -715,12 +750,53 @@ export function createMapWait(veil: HTMLElement, aspect: number): WaitView {
   const fileMarks = pacer<Stroke>(PACED.pencil);
   const areaMarks = pacer<Stroke>(PACED.survey);
   const washesDue = pacer<readonly [string, number]>(PACED.wash);
+  const thingMarks = pacer<WaitMark>(MADE.mark);
+  const reliefLayers = pacer<HTMLCanvasElement>(MADE.relief);
+  const treeBatches = pacer<readonly BakedPlant[]>(MADE.trees);
+  /** The queues of Jev's judgments, which the relief is painted over once they are all drawn. */
   const pacers: readonly Pacer<unknown>[] = [
     names,
     fileMarks,
     areaMarks,
     washesDue,
   ];
+  const queues: Readonly<Record<Section, readonly Pacer<unknown>[]>> = {
+    judged: pacers,
+    made: [thingMarks],
+    baked: [reliefLayers],
+    woods: [treeBatches],
+  };
+  const created = performance.now();
+  /** Fades in one area's relief. Set when the relief begins, which is before any layer is queued. */
+  let layRelief: ((layer: HTMLCanvasElement) => void) | null = null;
+  /** Queues one area's relief as soon as it is cut. */
+  const queueRelief = (layer: HTMLCanvasElement): void => {
+    reliefLayers.add([layer], performance.now());
+    pace();
+  };
+  /** The spread Jev's queues take once everything is judged, set when the land arrives. */
+  let judgedSeedMs: number = SEED.ms[1];
+  /** When each section's first stroke arrived, and the last section to have one. */
+  const began: Partial<Record<Section, number>> = {};
+  let section = 0;
+  /** Starts `to` at its first stroke. Each section before it then draws what it has left quickly, the longer it ran the less abruptly. */
+  function enter(to: Section): void {
+    const now = performance.now();
+    began[to] ??= now;
+    const at = SECTIONS.indexOf(to);
+    if (at <= section) return;
+    for (const earlier of SECTIONS.slice(0, at)) {
+      const within = flushWindow(now - (began[earlier] ?? now));
+      for (const q of queues[earlier]) q.flush(now, within);
+    }
+    section = at;
+  }
+  /** Draws what is due of the page's own finished work: marks, relief and trees. */
+  function drawMade(now: number): void {
+    for (const thing of thingMarks.due(now)) drawThingMark(thing);
+    for (const layer of reliefLayers.due(now)) layRelief?.(layer);
+    for (const batch of treeBatches.due(now)) drawTrees(batch);
+  }
   let ticking = 0;
   /** Draws every stroke that is due and sets a timer for the next one. */
   function tick(): void {
@@ -732,10 +808,18 @@ export function createMapWait(veil: HTMLElement, aspect: number): WaitView {
     }
     const due = washesDue.due(now);
     if (due.length > 0) settle(Object.fromEntries(due));
-    const next = Math.min(...pacers.map((q) => q.next() ?? Infinity));
+    drawMade(now);
+    if (pacers.every((q) => q.size === 0)) {
+      for (const resolve of paced.splice(0)) resolve();
+    }
+    const next = Math.min(
+      ...Object.values(queues).flatMap((qs) =>
+        qs.map((q) => q.next() ?? Infinity),
+      ),
+    );
     if (Number.isFinite(next)) {
       ticking = window.setTimeout(tick, Math.max(16, next - now));
-    } else for (const resolve of paced.splice(0)) resolve();
+    }
   }
   /** Restarts the timer after new strokes are queued. */
   const pace = (): void => {
@@ -1029,6 +1113,16 @@ export function createMapWait(veil: HTMLElement, aspect: number): WaitView {
     lots: readonly LotPlace[],
   ): void {
     const reach = size / 2 + MARGIN;
+    if (began.judged === undefined) {
+      began.judged = performance.now();
+      const seedMs = Math.max(
+        SEED.ms[0],
+        Math.min(SEED.ms[1], (began.judged - created) * SEED.factor),
+      );
+      for (const q of [thingMarks, reliefLayers, treeBatches]) q.expect(seedMs);
+      // Jev's queues keep their own long spread until everything is judged (`baking`), since Jev answers slowly.
+      judgedSeedMs = seedMs;
+    }
     // The sheet opened in the expected land aspect. A land with a different aspect reshapes it.
     const shape = Math.max(1, reach / (size / 2 / (landAspect ?? 1) + MARGIN));
     sheetEl.style.setProperty("--aspect", shape.toFixed(4));
@@ -1151,8 +1245,8 @@ export function createMapWait(veil: HTMLElement, aspect: number): WaitView {
             performance.now(),
           );
           namesWaiting.clear();
+          for (const thing of marksWaiting.splice(0)) mark(thing);
           pace();
-          if (marksWaiting !== null) drawMarks(marksWaiting);
           if (bakedWaiting !== null) relief(bakedWaiting);
           resolve();
         })(),
@@ -1267,6 +1361,10 @@ export function createMapWait(veil: HTMLElement, aspect: number): WaitView {
       yield* paintUnderCells(l, cells);
       yield* paintLayer(l, cells);
     }
+    for (const path of grounds) {
+      washedAreas.add(path);
+      if (namesHeld.delete(path)) letterNow(path);
+    }
     laying--;
     washedIfDone();
   }
@@ -1366,8 +1464,11 @@ export function createMapWait(veil: HTMLElement, aspect: number): WaitView {
   }
 
   // ---------- names, as each area settles ----------
-  /** The names asked for so far. */
+  /** The names asked for so far, areas whose wash has landed, and names waiting for their area's wash. */
   const lettering = new Set<string>();
+  const washedAreas = new Set<string>();
+  const namesHeld = new Set<string>();
+  let allAreasWashed = false;
   /** Queues an area's name once its last answer is in, at the names' pace. */
   function letter(path: string): void {
     if (lettering.has(path)) return;
@@ -1380,6 +1481,10 @@ export function createMapWait(veil: HTMLElement, aspect: number): WaitView {
       namesWaiting.add(path);
       return;
     }
+    if (!allAreasWashed && !washedAreas.has(path)) {
+      namesHeld.add(path);
+      return;
+    }
     const el = land.names.get(path);
     if (el === undefined || el.dataset.due !== undefined) return;
     el.dataset.due = "";
@@ -1387,121 +1492,76 @@ export function createMapWait(veil: HTMLElement, aspect: number): WaitView {
     show(el);
   }
 
-  // ---------- marks, while the world bakes ----------
-  function drawMarks(
-    things: Pick<BakedWorld, "buildings" | "landmarks">,
-  ): void {
-    const l = land;
-    if (l === null) {
-      marksWaiting = things;
+  // ---------- marks, as each building's and landmark's build is made ----------
+  /** Queues a made thing's mark. Marks wait for the land, which gives the sheet its scale. */
+  function mark(thing: WaitMark): void {
+    if (land === null) {
+      marksWaiting.push(thing);
       return;
     }
+    enter("made");
+    thingMarks.add([thing], performance.now());
+    pace();
+  }
+
+  /** Draws one thing's mark, which slides up from its base once it is drawn. */
+  function drawThingMark(m: WaitMark): void {
+    const l = land;
+    if (l === null) return;
     const zoom = side / (l.reach * 2);
     const s = markScale(zoom, 1);
-    type Draw = (
-      c: CanvasRenderingContext2D,
-      x: number,
-      y: number,
-    ) => [number, number, number, number];
-    const all: {
-      readonly x: number;
-      readonly z: number;
-      readonly draw: Draw;
-    }[] = [
-      ...things.landmarks.map((m) => ({
-        x: m.x,
-        z: m.z,
-        draw: ((c, x, y) =>
-          stampLandmark(
-            c,
-            x,
-            y,
-            s,
-            m,
-            shownVitality(m.vitality),
-            m.name,
-          )) as Draw,
-      })),
-      ...things.buildings.map((m) => ({
-        x: m.x,
-        z: m.z,
-        draw: ((c, x, y) =>
-          stampBuilding(
-            c,
-            x,
-            y,
-            s,
-            m,
-            shownVitality(m.vitality),
-            m.name,
-          )) as Draw,
-      })),
-    ];
-    // From the center outward, like the borders.
-    const ordered = all.toSorted(
-      (a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z),
-    );
-    const gap = Math.max(
-      PACE.markGapMs[0],
-      Math.min(PACE.markGapMs[1], PACE.marksMs / Math.max(1, ordered.length)),
-    );
-    const start = performance.now();
+    const vitality = shownVitality(m.vitality);
     work(
       (function* (): Generator<void> {
-        for (const [q, m] of ordered.entries()) {
-          // Draws each mark on its own canvas around its base point, sized for the tallest mark the map draws, then crops it.
-          const fx = 90 * s;
-          const fy = 125 * s;
-          const canvas = document.createElement("canvas");
-          canvas.width = Math.ceil(180 * s * dpr);
-          canvas.height = Math.ceil(170 * s * dpr);
-          const c = canvas.getContext("2d") as CanvasRenderingContext2D;
-          c.setTransform(dpr, 0, 0, dpr, 0, 0);
-          const [bx0, by0, bx1, by1] = m.draw(c, fx, fy);
-          const cx = Math.max(0, Math.floor(bx0 * dpr));
-          const cy = Math.max(0, Math.floor(by0 * dpr));
-          const crop = document.createElement("canvas");
-          crop.width = Math.max(
-            1,
-            Math.min(canvas.width, Math.ceil(bx1 * dpr)) - cx,
-          );
-          crop.height = Math.max(
-            1,
-            Math.min(canvas.height, Math.ceil(by1 * dpr)) - cy,
-          );
-          (crop.getContext("2d") as CanvasRenderingContext2D).drawImage(
-            canvas,
-            cx,
-            cy,
-            crop.width,
-            crop.height,
-            0,
-            0,
-            crop.width,
-            crop.height,
-          );
-          crop.style.width = `${crop.width / dpr}px`;
-          crop.style.height = `${crop.height / dpr}px`;
-          const el = document.createElement("div");
-          el.className = "wait-mark";
-          el.style.left = placed((m.x + l.reach) * zoom, cx / dpr - fx);
-          el.style.top = placed((m.z + l.reach) * zoom, cy / dpr - fy);
-          el.style.width = crop.style.width;
-          el.style.height = crop.style.height;
-          const slide = document.createElement("div");
-          slide.className = "wait-reveal";
-          slide.append(crop);
-          el.append(slide);
-          window.setTimeout(
-            () => {
-              if (folded) return;
-              marksEl.append(el);
-              show(el);
-            },
-            Math.max(0, start + q * gap - performance.now()),
-          );
-          yield;
-        }
+        // Draws the mark on its own canvas around its base point, sized for the tallest mark the map draws, then crops it.
+        const fx = 90 * s;
+        const fy = 125 * s;
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.ceil(180 * s * dpr);
+        canvas.height = Math.ceil(170 * s * dpr);
+        const c = canvas.getContext("2d") as CanvasRenderingContext2D;
+        c.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const [bx0, by0, bx1, by1] =
+          m.as === "building"
+            ? stampBuilding(c, fx, fy, s, m, vitality, m.name)
+            : stampLandmark(c, fx, fy, s, m, vitality, m.name);
+        const cx = Math.max(0, Math.floor(bx0 * dpr));
+        const cy = Math.max(0, Math.floor(by0 * dpr));
+        const crop = document.createElement("canvas");
+        crop.width = Math.max(
+          1,
+          Math.min(canvas.width, Math.ceil(bx1 * dpr)) - cx,
+        );
+        crop.height = Math.max(
+          1,
+          Math.min(canvas.height, Math.ceil(by1 * dpr)) - cy,
+        );
+        (crop.getContext("2d") as CanvasRenderingContext2D).drawImage(
+          canvas,
+          cx,
+          cy,
+          crop.width,
+          crop.height,
+          0,
+          0,
+          crop.width,
+          crop.height,
+        );
+        crop.style.width = `${crop.width / dpr}px`;
+        crop.style.height = `${crop.height / dpr}px`;
+        const el = document.createElement("div");
+        el.className = "wait-mark";
+        el.style.left = placed((m.x + l.reach) * zoom, cx / dpr - fx);
+        el.style.top = placed((m.z + l.reach) * zoom, cy / dpr - fy);
+        el.style.width = crop.style.width;
+        el.style.height = crop.style.height;
+        const slide = document.createElement("div");
+        slide.className = "wait-reveal";
+        slide.append(crop);
+        el.append(slide);
+        marksEl.append(el);
+        show(el);
+        yield;
       })(),
     );
   }
@@ -1513,17 +1573,34 @@ export function createMapWait(veil: HTMLElement, aspect: number): WaitView {
       bakedWaiting = baked;
       return;
     }
+    enter("baked");
+    pace();
     void (async (): Promise<void> => {
       const zoom = side / (l.reach * 2);
+      const sx = (x: number): number => (x + l.reach) * zoom;
       // Starts the pen lines for rivers and trails at once, while the relief is painted off screen.
       const pens = penLines(l, baked, zoom);
       const pensDone = wait(pens.ms);
       layers.append(pens.svg);
       show(pens.svg);
+      // The trees are drawn over the relief and the pen lines, on a layer of their own that stays until the paper folds.
+      const trees = document.createElement("canvas");
+      trees.width = trees.height = l.device;
+      trees.className = "wait-layer";
+      trees.style.inset = "0";
+      trees.style.width = trees.style.height = "100%";
+      const treesCtx = trees.getContext("2d") as CanvasRenderingContext2D;
+      treesCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      layers.append(trees);
+      show(trees);
+      wooded = { baked, ctx: treesCtx, at: sx, zoom };
+      for (const builds of woodsWaiting.splice(0)) woods(builds);
       // Waits for every stroke and wash, so the relief is painted over the final washes.
       await allPaced();
       await allWashed();
-      const sx = (x: number): number => (x + l.reach) * zoom;
+      allAreasWashed = true;
+      for (const path of namesHeld) letterNow(path);
+      namesHeld.clear();
       const sheetOf = (from: CanvasImageSource): CanvasRenderingContext2D => {
         const canvas = document.createElement("canvas");
         canvas.width = canvas.height = l.device;
@@ -1532,22 +1609,23 @@ export function createMapWait(veil: HTMLElement, aspect: number): WaitView {
         return c;
       };
       // Fades in the relief over each area's own ground, from the center outward and under the pen lines. Each area's
-      // layer starts as soon as it is cut, delayed by its share of `PACE.relief.spreadMs` after the first.
+      // layer is queued as soon as it is cut and fades in at the relief's pace.
       const washes: HTMLCanvasElement[] = [];
-      let first = 0;
-      const lay = (layer: HTMLCanvasElement, share: number): void => {
-        if (washes.length === 0) first = performance.now();
+      let cut = false;
+      const laid = deferred();
+      layRelief = (layer): void => {
         washes.push(layer);
-        layer.style.transitionDuration = `${PACE.relief.ms}ms`;
-        layer.style.transitionDelay = `${Math.max(0, Math.round(first + share * PACE.relief.spreadMs - performance.now()))}ms`;
+        layer.style.transitionDuration = `${PACE.reliefMs}ms`;
         layers.insertBefore(layer, pens.svg);
         show(layer);
+        if (cut && reliefLayers.size === 0) laid.resolve();
       };
       const whole = await new Promise<HTMLCanvasElement>((resolve) =>
         work(
           (function* (): Generator<void> {
-            // `lands` holds what fades in over the areas: hills, ponds, contours and trees. `fullSheet` is the complete relief as
-            // the field map draws it, rivers and trails included, which replaces the layers once they are all in.
+            // `lands` holds what fades in over the areas: hills, ponds, contours and the understory. `fullSheet` is the relief
+            // as the field map draws it under its trees, rivers and trails included, which replaces the layers once they are
+            // all in.
             const lands = sheetOf(ground);
             const contours = yield* paintRelief(
               lands,
@@ -1577,7 +1655,7 @@ export function createMapWait(veil: HTMLElement, aspect: number): WaitView {
             for (const c of [lands, fullSheet]) {
               yield* drawingPlants(
                 c,
-                baked,
+                { trees: [], understory: baked.understory },
                 sx,
                 sx,
                 zoom,
@@ -1587,31 +1665,81 @@ export function createMapWait(veil: HTMLElement, aspect: number): WaitView {
               );
             }
             yield;
-            yield* reliefWashes(l, lands.canvas, lay);
+            yield* reliefWashes(l, lands.canvas, queueRelief);
+            cut = true;
+            if (reliefLayers.size === 0) laid.resolve();
             resolve(fullSheet.canvas);
           })(),
         ),
       );
       await Promise.all([
-        wait(first + PACE.relief.spreadMs + PACE.relief.ms - performance.now()),
+        laid.promise.then(() => wait(PACE.reliefMs)),
         pensDone,
       ]);
       // Copies the field map's full drawing into the sheet in the same frame that removes the layers. It differs from them
-      // only where a line crosses a tree.
+      // only where a line crosses the understory.
       groundCtx.drawImage(whole, 0, 0);
       for (const layer of [...washes, pens.svg]) layer.remove();
     })();
   }
 
+  // ---------- the trees, as each build is ready to show ----------
+  /** The built world and the layer its trees are drawn on, once the relief has begun. */
+  let wooded: {
+    readonly baked: BakedWorld;
+    readonly ctx: CanvasRenderingContext2D;
+    readonly at: (v: number) => number;
+    readonly zoom: number;
+  } | null = null;
+  const woodsWaiting: (readonly PlantMark[])[] = [];
+  /**
+   * Queues every tree of `builds`, in batches that each scatter over the whole land, so a kind of tree appears across
+   * the sheet at once rather than sweeping down it.
+   */
+  function woods(builds: readonly PlantMark[]): void {
+    if (wooded === null) {
+      woodsWaiting.push(builds);
+      return;
+    }
+    const of = new Set(builds);
+    const trees = wooded.baked.trees.filter((t) => of.has(t.build));
+    if (trees.length === 0) return;
+    enter("woods");
+    const batches: BakedPlant[][] = Array.from(
+      { length: Math.min(TREE_BATCHES, trees.length) },
+      () => [],
+    );
+    trees.forEach((t, k) => batches[k % batches.length]?.push(t));
+    treeBatches.add(batches, performance.now());
+    pace();
+  }
+
+  function drawTrees(batch: readonly BakedPlant[]): void {
+    const w = wooded;
+    if (w === null) return;
+    work(
+      drawingPlants(
+        w.ctx,
+        { trees: batch, understory: [] },
+        w.at,
+        w.at,
+        w.zoom,
+        1,
+        () => true,
+        STEP_MS,
+      ),
+    );
+  }
+
   /**
    * Cuts the relief into one layer per area's own ground, feathered a little past it so neighboring layers overlap
-   * softly. Hands each layer to `lay` as it is cut, nearest the center first, with its share of the distance outward.
+   * softly. Hands each layer to `lay` as it is cut, nearest the center first.
    * Every pixel is fully inside one area's layer, so once all are in, the sheet shows the relief exactly.
    */
   function* reliefWashes(
     l: Land,
     from: HTMLCanvasElement,
-    lay: (layer: HTMLCanvasElement, share: number) => void,
+    lay: (layer: HTMLCanvasElement) => void,
   ): Generator<void> {
     const { n, nearest } = l;
     const px = cellPx(l);
@@ -1623,7 +1751,7 @@ export function createMapWait(veil: HTMLElement, aspect: number): WaitView {
         Math.hypot(a.x / a.m - n / 2, a.z / a.m - n / 2) -
         Math.hypot(b.x / b.m - n / 2, b.z / b.m - n / 2),
     );
-    for (const [q, [a, b]] of order.entries()) {
+    for (const [a, b] of order) {
       const [i0, j0, i1, j1] = [
         Math.max(0, b.i0 - pad),
         Math.max(0, b.j0 - pad),
@@ -1685,7 +1813,7 @@ export function createMapWait(veil: HTMLElement, aspect: number): WaitView {
       layer.style.top = `${(y0 / l.device) * 100}%`;
       layer.style.width = `${(layer.width / l.device) * 100}%`;
       layer.style.height = `${(layer.height / l.device) * 100}%`;
-      lay(layer, q / Math.max(1, order.length - 1));
+      lay(layer);
       yield;
     }
   }
@@ -1826,22 +1954,23 @@ export function createMapWait(veil: HTMLElement, aspect: number): WaitView {
       else if (o.stage === "composed") markComposed(o.chosen, o.composed);
     },
     baking(health): void {
-      // The world is about to bake. Everything still queued is drawn quickly now, so pacing never delays the world.
+      // Everything is judged. Jev's long pauses are over, so what is left is spread over this device's own pace, and
+      // speeds up when the first build is made.
       const now = performance.now();
+      for (const q of pacers) q.expect(judgedSeedMs);
       washesDue.add(Object.entries(health), now);
-      for (const q of pacers) q.flush(now);
       pace();
       // Every area is settled now, so every name not yet lettered is queued, the largest area's first.
       void ready.then(() => {
         for (const path of land?.names?.keys() ?? []) letter(path);
-        names.flush(performance.now());
         pace();
       });
     },
     chosen: choose,
     face,
-    marks: drawMarks,
+    mark,
     baked: relief,
+    woods,
     night(n): void {
       veil.style.setProperty("--night", n.toFixed(2));
     },

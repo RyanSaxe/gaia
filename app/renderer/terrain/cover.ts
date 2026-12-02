@@ -44,6 +44,7 @@ ${CLEARINGS_GLSL}
 uniform float uTime;
 uniform float uWind;
 uniform vec3 uCenter;
+uniform vec2 uHeightBounds;
 // The drawing camera's frustum, but its far plane: each plane's inward normal and offset.
 uniform vec4 uFrustum[5];
 ${GROUND_SAMPLE_GLSL}
@@ -108,6 +109,18 @@ void main() {
   if (far >= from + reach * 0.2) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
+  }
+  // Reject blades whose entire terrain height column lies outside the camera
+  // frustum before paying for terrain/wild noise lookups.
+  float yLo = uHeightBounds.x;
+  float yHi = uHeightBounds.y;
+  for (int i = 0; i < 5; i++) {
+    vec4 p = uFrustum[i];
+    float bestY = p.y >= 0.0 ? yHi : yLo;
+    if (dot(p.xyz, vec3(xz.x, bestY, xz.y)) + p.w < -${BLADE_REACH.toFixed(1)}) {
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      return;
+    }
   }
   // Past the land the blade stands on the wild land: no water, no trails. The
   // wild land is gentle and each sample of it costs noise, so its slope is
