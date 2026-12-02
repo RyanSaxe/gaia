@@ -4,16 +4,18 @@ The showcase is a synthetic static-site generator used to demonstrate Gaia. It
 contains a central kernel, an engine, extensions and an older `v1` module with
 deliberately poor code. A second variant repairs `v1` while keeping its file
 paths and definition spans, so code health changes without changing the layout.
-Both worlds open from bundled Jev answers, the only ones the repository keeps.
-The standalone lab, `pnpm probe` and CI's rendering probe open the showcase.
+Both showcase worlds open from bundled Jev answers. The standalone lab and
+hosted GitHub Pages demo also bundle a pre-judged snapshot of
+[`sharkdp/fd`](https://github.com/sharkdp/fd) (commit `c7b1b2e`, MIT /
+Apache-2.0). `pnpm probe` and CI's rendering probe open the synthetic showcase.
 
 ## Open it
 
-Choose the showcase on Gaia's start page, open the
-[live browser showcase](https://ryansaxe.github.io/gaia/), or set `GAIA_PROJECT`
-to `showcase` or `showcase-fixed` before `pnpm dev`. The standalone lab and the
-hosted showcase open the showcase with no query, or with `?world=showcase`. Use
-`?world=showcase-fixed` for the repaired one.
+Open the [live browser demo](https://ryansaxe.github.io/gaia/) to walk around
+`sharkdp/fd` by default, or append `?world=showcase` or `?world=showcase-fixed`
+for the synthetic showcase variants. In the desktop app, choose the showcase on
+Gaia's start page, or set `GAIA_PROJECT` to `fd`, `showcase` or `showcase-fixed`
+before `pnpm dev`.
 
 | Bundle in `app/renderer/terrain/fixtures/` | Purpose |
 | --- | --- |
@@ -22,6 +24,7 @@ hosted showcase open the showcase with no query, or with `?world=showcase`. Use
 | `showcase-graph.json`, `showcase-fixed-graph.json` | Judged code graphs |
 | `showcase-judged.json`, `showcase-fixed-judged.json` | Code judgments for the journal |
 | `showcase-jev.json`, `showcase-fixed-jev.json` | Saved world design answers |
+| `fd-code.txt`, `fd-graph.json`, `fd-judged.json`, `fd-jev.json` | Pre-judged `sharkdp/fd` snapshot for the hosted demo |
 
 The source bundles encode a file tree. They are test data, including deliberate
 faults and misleading comments in the broken variant.

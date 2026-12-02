@@ -10,7 +10,7 @@ and whose health follows their quality.
 <!-- rumdl-disable-next-line MD034 -->
 https://github.com/user-attachments/assets/55116856-4b34-4a41-861d-c1e5e2b5b237
 
-**[Try the live showcase in your browser](https://ryansaxe.github.io/gaia/)**
+**[Wander `sharkdp/fd` in your browser](https://ryansaxe.github.io/gaia/)**
 (no install or API key needed).
 
 ## Get started

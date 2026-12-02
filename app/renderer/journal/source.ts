@@ -17,12 +17,14 @@ export interface SourceText {
 
 export function createSourceText(
   service: WorldService | null,
-  carried: ReadonlyMap<string, string> | null = null,
+  carried:
+    | ReadonlyMap<string, string>
+    | Promise<ReadonlyMap<string, string> | null>
+    | null = null,
 ): SourceText {
   const files = new Map<string, readonly string[] | null | "asked">();
-  for (const [path, text] of carried ?? []) {
-    files.set(path, text.replace(/\n$/, "").split("\n"));
-  }
+  let carriedPending = carried instanceof Promise;
+  let hasCarried = carried !== null && !carriedPending;
   const listeners: ((path: string) => void)[] = [];
   /** Resolvers waiting on each file, each called once. */
   const waiting = new Map<string, (() => void)[]>();
@@ -32,6 +34,32 @@ export function createSourceText(
     for (const w of waiting.get(path) ?? []) w();
     waiting.delete(path);
   };
+  if (carried instanceof Promise) {
+    void carried.then((loaded) => {
+      carriedPending = false;
+      hasCarried = loaded !== null;
+      const requested = [...files.entries()]
+        .filter(([, value]) => value === "asked")
+        .map(([path]) => path);
+      for (const [path, text] of loaded ?? []) {
+        files.set(path, text.replace(/\n$/, "").split("\n"));
+      }
+      for (const path of requested) {
+        const ready = files.get(path);
+        if (ready !== "asked") {
+          arrive(path, ready ?? null);
+        } else if (hasCarried || service === null) {
+          arrive(path, null);
+        } else {
+          service.send({ type: "world.source", path });
+        }
+      }
+    });
+  } else {
+    for (const [path, text] of carried ?? []) {
+      files.set(path, text.replace(/\n$/, "").split("\n"));
+    }
+  }
   service?.on((m) => {
     if (m.type === "world.source") arrive(m.path, m.lines);
     // Keeps each file's old lines until the new ones arrive, so no page shows a file empty.
@@ -45,7 +73,11 @@ export function createSourceText(
     lines(path): readonly string[] | null | undefined {
       const had = files.get(path);
       if (had !== undefined) return had === "asked" ? undefined : had;
-      if (carried !== null || service === null) {
+      if (carriedPending) {
+        files.set(path, "asked");
+        return undefined;
+      }
+      if (hasCarried || service === null) {
         files.set(path, null);
         return null;
       }

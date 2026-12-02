@@ -29,10 +29,6 @@ import type {
 import { type WorldService, worldService } from "../service.ts";
 import SHOWCASE_PAINTING from "../start/showcase-painting.webp";
 import { CHOSEN_MS } from "../start/start.ts";
-import showcaseJudged from "./fixtures/showcase-judged.json";
-import showcaseFixedJudged from "./fixtures/showcase-fixed-judged.json";
-import showcaseCode from "./fixtures/showcase-code.txt?raw";
-import showcaseFixedCode from "./fixtures/showcase-code-v1-fixed.txt?raw";
 import { type Snapshot, snapshotFacts } from "./snapshot-facts.ts";
 import { showcaseFiles } from "./showcase-code.ts";
 import type { LayoutReply, LayoutRequest } from "./layout-worker.ts";
@@ -278,18 +274,27 @@ export function onVitalityUpdate(listener: (h: VitalityUpdate) => void): void {
 }
 
 /** What the understanding pass judged about each snapshot's things, for the journal. */
-const SNAPSHOT_JUDGED: Readonly<Record<Snapshot, unknown>> = {
-  showcase: showcaseJudged,
-  "showcase-fixed": showcaseFixedJudged,
+const SNAPSHOT_JUDGED: Readonly<
+  Record<Snapshot, () => Promise<{ default: unknown }>>
+> = {
+  showcase: () => import("./fixtures/showcase-judged.json"),
+  "showcase-fixed": () => import("./fixtures/showcase-fixed-judged.json"),
+  fd: () => import("./fixtures/fd-judged.json"),
 };
 
 function layoutFailed(reason: string): Error {
   return new Error(`The showcase could not be laid out: ${reason}`);
 }
 
-/** Lays out a world from a bundled showcase snapshot (`snapshot.ts`) on a worker while the wait screen draws. */
-function snapshotWorld(why: string, of: Snapshot): Promise<WorldDocument> {
-  const facts = snapshotFacts(of);
+/** Lays out a world from a bundled snapshot (`snapshot.ts`) on a worker while the wait screen draws. */
+async function snapshotWorld(
+  why: string,
+  of: Snapshot,
+): Promise<WorldDocument> {
+  const [facts, judgedModule] = await Promise.all([
+    snapshotFacts(of),
+    SNAPSHOT_JUDGED[of](),
+  ]);
   const worker = new LayoutWorker();
   return new Promise<WorldDocument>((resolve, reject) => {
     worker.addEventListener("message", (e: MessageEvent<LayoutReply>) => {
@@ -299,7 +304,7 @@ function snapshotWorld(why: string, of: Snapshot): Promise<WorldDocument> {
         resolve({
           root: facts.repository.name,
           facts,
-          judged: SNAPSHOT_JUDGED[of] as Record<string, JudgedThing>,
+          judged: judgedModule.default as Record<string, JudgedThing>,
           ...reply,
         });
       }
@@ -337,35 +342,56 @@ const ASKS_PROVING =
   new URLSearchParams(location.search).get("world") === "proving";
 
 /**
- * The showcase the page requests, if any. The showcase is the made-up
- * codebase the film walks through, judged by Jev and bundled as a snapshot
- * with its source (`docs/reference/showcase.md`), so it opens the same with or without
- * an engine. `?world=showcase` has its old `v1/` as it is, and
- * `?world=showcase-fixed` is the same land with `v1/` fixed.
+ * The bundled snapshot the page requests, if any. `?world=fd` opens the
+ * bundled `sharkdp/fd` snapshot; `?world=showcase` opens the synthetic codebase
+ * from the film with `v1/` as it is, and `?world=showcase-fixed` is the same
+ * land with `v1/` fixed (`docs/reference/showcase.md`).
  */
 const ASKS_SHOWCASE: Snapshot | null = ((world): Snapshot | null =>
-  world === "showcase" || world === "showcase-fixed" ? world : null)(
+  world === "showcase" || world === "showcase-fixed" || world === "fd"
+    ? world
+    : null)(
   typeof location === "undefined"
     ? null
     : new URLSearchParams(location.search).get("world"),
 );
 
-/** The showcase the page shows, if any: the one it requests, or the plain showcase on a page with no engine that requests no world. */
+/** Whether the standalone page asks to preview the start screen (`?start`). */
+const ASKS_START =
+  typeof location !== "undefined" &&
+  new URLSearchParams(location.search).has("start");
+
+/** The bundled snapshot the page shows, if any: the one it requests, or `fd` on a standalone page with no engine (`showcase` for `?start`). */
 function shownShowcase(): Snapshot | null {
-  return (
-    ASKS_SHOWCASE ??
-    (ASKS_PROVING || worldService() !== null ? null : "showcase")
-  );
+  if (ASKS_SHOWCASE !== null) return ASKS_SHOWCASE;
+  if (ASKS_PROVING || worldService() !== null) return null;
+  return ASKS_START ? "showcase" : "fd";
 }
 
-/** The source files of a bundled world by path, for the journal: the showcase's, with the fixed `v1/` laid over it for the fixed showcase, or null otherwise. */
-export function carriedSource(): ReadonlyMap<string, string> | null {
+/** The source files of a bundled world by path, for the journal, loaded on demand, or null otherwise. */
+export function carriedSource(): Promise<ReadonlyMap<
+  string,
+  string
+> | null> | null {
   const shown = shownShowcase();
   if (shown === null) return null;
-  return new Map([
-    ...showcaseFiles(showcaseCode),
-    ...(shown === "showcase-fixed" ? showcaseFiles(showcaseFixedCode) : []),
-  ]);
+  if (shown === "fd") {
+    return import("./fixtures/fd-code.txt?raw").then((m) =>
+      showcaseFiles(m.default),
+    );
+  }
+  return Promise.all([
+    import("./fixtures/showcase-code.txt?raw"),
+    shown === "showcase-fixed"
+      ? import("./fixtures/showcase-code-v1-fixed.txt?raw")
+      : Promise.resolve(null),
+  ]).then(
+    ([base, fixed]) =>
+      new Map([
+        ...showcaseFiles(base.default),
+        ...(fixed === null ? [] : showcaseFiles(fixed.default)),
+      ]),
+  );
 }
 
 /**
@@ -376,7 +402,7 @@ export function carriedSource(): ReadonlyMap<string, string> | null {
  * opens it, except an address, which a page with no engine cannot follow.
  */
 async function previewStart(veil: Veil): Promise<void> {
-  const facts = snapshotFacts("showcase");
+  const facts = await snapshotFacts("showcase");
   const recent = [
     {
       root: facts.repository.name,
@@ -414,16 +440,15 @@ export async function codeWorld(veil: Veil): Promise<OpenedWorld> {
     else if (ASKS_SHOWCASE !== null) {
       document = await snapshotWorld("the showcase", ASKS_SHOWCASE);
     } else if (service === null) {
-      if (
-        typeof location !== "undefined" &&
-        new URLSearchParams(location.search).has("start")
-      ) {
+      if (ASKS_START) {
         await previewStart(veil);
+        document = await snapshotWorld(
+          "no engine on a standalone page",
+          "showcase",
+        );
+      } else {
+        document = await snapshotWorld("no engine on a standalone page", "fd");
       }
-      document = await snapshotWorld(
-        "no engine on a standalone page",
-        "showcase",
-      );
     } else ({ document, stood } = await serviceWorld(service, watched));
   } catch (error) {
     const message = (error as Error).message;

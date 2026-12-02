@@ -21,13 +21,14 @@ import { superviseEngine } from "./engine.ts";
 
 const here = import.meta.dirname;
 
-type FixtureWorld = "proving" | "showcase" | "showcase-fixed";
+type FixtureWorld = "proving" | "showcase" | "showcase-fixed" | "fd";
 
 function fixtureWorld(named: string | undefined): FixtureWorld | null {
   if (
     named === "proving" ||
     named === "showcase" ||
-    named === "showcase-fixed"
+    named === "showcase-fixed" ||
+    named === "fd"
   ) {
     return named;
   }
@@ -39,6 +40,7 @@ function windowTitle(world: string | null, root: string | null): string {
   if (world === "showcase" || world === "showcase-fixed") {
     return "Gaia · showcase";
   }
+  if (world === "fd") return "Gaia · fd";
   return root === null ? "Gaia" : `Gaia · ${basename(root)}`;
 }
 

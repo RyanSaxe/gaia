@@ -19,21 +19,33 @@ import {
   snapshotGraphOf,
   snapshotFacts,
 } from "./snapshot-facts.ts";
-import showcaseFixedKept from "./fixtures/showcase-fixed-jev.json";
-import showcaseKept from "./fixtures/showcase-jev.json";
 import { LOOKS } from "./looks.ts";
 
-/** Each snapshot's saved answers, and the command that saves them. */
+interface KeptAnswers {
+  readonly answers: unknown;
+}
+
+/** Each snapshot's saved answers loader, and the command that refreshes them. */
 const KEPT: Readonly<
-  Record<Snapshot, { readonly answers: unknown; readonly command: string }>
+  Record<
+    Snapshot,
+    {
+      readonly load: () => Promise<{ default: KeptAnswers }>;
+      readonly command: string;
+    }
+  >
 > = {
   showcase: {
-    answers: showcaseKept.answers,
+    load: () => import("./fixtures/showcase-jev.json"),
     command: "pnpm showcase --judge jev",
   },
   "showcase-fixed": {
-    answers: showcaseFixedKept.answers,
+    load: () => import("./fixtures/showcase-fixed-jev.json"),
     command: "pnpm showcase --judge jev --v1 fixed",
+  },
+  fd: {
+    load: () => import("./fixtures/fd-jev.json"),
+    command: "regenerate the fd snapshot fixtures",
   },
 };
 
@@ -42,16 +54,19 @@ export async function laySnapshot(
   why: string,
   of: Snapshot,
 ): Promise<{ world: CodeWorld; summary: string }> {
-  const facts = snapshotFacts(of);
+  const [facts, graph, kept] = await Promise.all([
+    snapshotFacts(of),
+    snapshotGraphOf(of),
+    KEPT[of].load(),
+  ]);
   const stored = new Map(
-    Object.entries(KEPT[of].answers as Record<string, JevResponse>),
+    Object.entries(kept.default.answers as Record<string, JevResponse>),
   );
   const jev = keptJev(null, {
     stored,
     keep: () => undefined,
     unasked: `a page with no engine asks Jev nothing: run \`${KEPT[of].command}\` to keep its answer`,
   });
-  const graph = snapshotGraphOf(of);
   // Each request names the definitions in the graph, so the saved answers match the layout's requests.
   const world = layoutWorld(
     facts,

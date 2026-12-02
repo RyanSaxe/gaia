@@ -1,7 +1,7 @@
-# Publishes the interactive browser showcase to GitHub Pages on every push to
+# Publishes the interactive browser demo to GitHub Pages on every push to
 # main. The built renderer (`app/out/renderer`) uses relative asset URLs, ships
 # hashed JS, CSS, workers, and Ogg stems separately, and opens the bundled
-# showcase world with no engine or API key.
+# `sharkdp/fd` world (`?world=showcase` for the film world) with no engine or API key.
 name: pages
 
 on:

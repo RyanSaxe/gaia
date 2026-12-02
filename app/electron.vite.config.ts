@@ -44,6 +44,8 @@ export default defineConfig({
     root: resolve(here, "renderer"),
     // Builds the proving ground from its plan as the `virtual:proving-ground` module.
     plugins: [provingGroundVite()],
+    // ES module workers let Vite split each bundled snapshot into its own lazy chunk.
+    worker: { format: "es" },
     build: {
       rollupOptions: { input: { index: resolve(here, "renderer/index.html") } },
     },

@@ -190,7 +190,7 @@ describe("the showcase, as it is and fixed, and the proving ground, placed as th
     const snapshots = await Promise.all(
       (["showcase", "showcase-fixed"] as const).map(async (of) => ({
         root: of,
-        facts: snapshotFacts(of),
+        facts: await snapshotFacts(of),
         ...(await laySnapshot("a test", of)),
         judged: {},
       })),

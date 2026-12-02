@@ -85,12 +85,15 @@ describe("the journal beside the map", () => {
     "shows the vitality the map shows for every folder, file and thing of %s",
     { timeout: 60_000 },
     async (of) => {
-      const { world, summary } = await laySnapshot("a test", of);
+      const [{ world, summary }, facts] = await Promise.all([
+        laySnapshot("a test", of),
+        snapshotFacts(of),
+      ]);
       expect(
         disagreements(
           openedWorld({
             root: of,
-            facts: snapshotFacts(of),
+            facts,
             world,
             summary,
             judged: {},
