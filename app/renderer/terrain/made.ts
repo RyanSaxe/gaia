@@ -60,6 +60,7 @@ const keyOf = (ask: BuildAsk): string =>
 export function makeAhead(
   asks: readonly BuildAsk[],
   threads = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 2)),
+  onMade?: (ask: BuildAsk, built: Realized) => void,
 ): Promise<void> {
   const left = asks.filter(
     (ask) => !ready.has(keyOf(ask)) && !making.has(keyOf(ask)),
@@ -87,6 +88,7 @@ export function makeAhead(
           "built" in e.data
         ) {
           ready.set(keyOf(ask), e.data.built);
+          onMade?.(ask, e.data.built);
         }
         give();
       });

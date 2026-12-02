@@ -5,20 +5,31 @@
 // while the main thread builds the world.
 
 import type { ConsentPlan, Opening } from "../../world-service/protocol.ts";
+import type { PlantMark } from "../terrain/plant-mark.ts";
 import type { BakedWorld } from "../terrain/world.ts";
 import { createMapWait } from "./map-wait.ts";
 import "./wait.css";
 
-/** The wait screen's progress methods. */
+/** One building or landmark at its laid-out place, with what its map mark is drawn from. */
+export type WaitMark =
+  | ({ readonly as: "building" } & BakedWorld["buildings"][number])
+  | ({ readonly as: "landmark" } & BakedWorld["landmarks"][number]);
+
+/**
+ * The wait screen's progress methods. Each tells the sheet what work has just finished. The sheet draws it at a pen's
+ * pace, and speeds up what is left of one kind of drawing when the next kind begins.
+ */
 export interface WaitView {
   /** Shows one `Opening` message: the land and its patches, each file's vitality as it settles, and the areas settled so far. */
   opening(o: Opening): void;
   /** Called once everything is judged and laid out, as the world starts to bake. `health` is every file's vitality by path. */
   baking(health: Readonly<Record<string, number>>): void;
-  /** Draws a mark for each building and landmark at its laid-out place while the world bakes. */
-  marks(things: Pick<BakedWorld, "buildings" | "landmarks">): void;
-  /** Called when the world is built. Its hill shade, contours, water and trees fade in on the sheet. */
+  /** Draws one building's or landmark's mark at its laid-out place, once its build is made. */
+  mark(thing: WaitMark): void;
+  /** Called when the world is built. Its hill shade, contours, water and trails fade in on the sheet. Its trees wait for `woods`. */
   baked(world: BakedWorld): void;
+  /** Draws every tree of `builds` on the sheet, once those builds are ready to show in the world. Called after `baked`. */
+  woods(builds: readonly PlantMark[]): void;
   /** Sets the darkness, from 0 by day to 1 at night, so the wait follows the clock. */
   night(n: number): void;
   /** Called when the world is ready to show. The paper folds away at once with any unfinished drawing, and the promise resolves once the world shows. */

@@ -70,11 +70,14 @@ export function withStart(wait: Wait, veil: HTMLElement): WaitWithStart {
     baking(health): void {
       held(() => wait.baking(health));
     },
-    marks(things): void {
-      held(() => wait.marks(things));
+    mark(thing): void {
+      held(() => wait.mark(thing));
     },
     baked(world): void {
       held(() => wait.baked(world));
+    },
+    woods(builds): void {
+      held(() => wait.woods(builds));
     },
     choose(offer): Promise<StartChoice> {
       // An offer that comes after a place was chosen starts the page over.

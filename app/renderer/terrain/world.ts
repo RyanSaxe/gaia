@@ -166,7 +166,7 @@ import {
   setTrailEnds,
 } from "./trails.ts";
 import { reportStage } from "../telemetry.ts";
-import { takeWait } from "../wait/wait.ts";
+import { type WaitMark, takeWait } from "../wait/wait.ts";
 import { withStart } from "../start/start.ts";
 import { START_SKY } from "../start/table-scene.ts";
 import type { Represented } from "./represent.ts";
@@ -192,7 +192,7 @@ import {
   settlementBuilds,
 } from "./settlement.ts";
 import { type Signs, createSigns } from "./signs.ts";
-import { type Baked, createBaker } from "./baker.ts";
+import { type Baked, type ComposedBake, createBaker } from "./baker.ts";
 import { type PageLand, createPageLand } from "./land.ts";
 import { type ThingTiles, createThingTiles } from "./thing-tiles.ts";
 import {
@@ -1702,8 +1702,11 @@ export function createWorld(root: HTMLElement): World {
     for (const v of instanced()) v.warm();
     for (const set of farSets) set.forms.cards.warm();
   }
+  const emptyScene = new THREE.Scene();
   function warm(): void {
     warming = true;
+    // Initialize the sun shadow's DepthTexture before the first shader render samples it.
+    shadow.render(renderer, emptyScene, [], []);
     readyToWarm();
     renderer.setRenderTarget(warmTarget);
     renderer.render(scene, warmCamera);
@@ -3081,15 +3084,19 @@ export function createWorld(root: HTMLElement): World {
       await nextFrame();
       updateCovers();
       groundTex.update(terrain);
+      await nextFrame();
       setGroundOwnership(ownership);
       showLandVitality();
       await nextFrame();
       ground.update(terrain);
+      await nextFrame();
       water.update(terrain);
+      await nextFrame();
       wildGrowth.update(terrain);
       await nextFrame();
       mark("ground");
       plant(placed);
+      await nextFrame();
       await thingTiles.ready(walker.x, walker.z);
       mark("plant");
       await nextFrame();
@@ -3165,11 +3172,17 @@ export function createWorld(root: HTMLElement): World {
   // Bakes run on the workers while the old world stays on screen. The world
   // adopts only the newest bake requested.
   let asked = 0;
-  async function rebake(next: WorldSpec): Promise<boolean> {
+  async function rebake(
+    next: WorldSpec,
+    composed?: ComposedBake,
+  ): Promise<boolean> {
     const mine = ++asked;
     const t0 = performance.now();
     reportStage("baking", { size: next.size });
-    const baked = await baker.bake(next, placeRequest());
+    const baked =
+      composed === undefined
+        ? await baker.bake(next, placeRequest())
+        : await composed.finish(placeRequest());
     if (mine !== asked) {
       // A newer world was requested, so end this bake's finishing thread, whose world nothing will use.
       baked.whole.terminate();
@@ -3177,9 +3190,17 @@ export function createWorld(root: HTMLElement): World {
     }
     bakeMs = performance.now() - t0;
     openingSteps = { ...baked.placed.took };
-    reportStage("baked", { size: next.size, bakeMs: Math.round(bakeMs) });
+    reportStage("baked", {
+      size: next.size,
+      bakeMs: Math.round(bakeMs),
+      steps: openingSteps,
+    });
     await adopt(next, baked);
-    reportStage("placed", { size: next.size, trees: trees.length });
+    reportStage("placed", {
+      size: next.size,
+      trees: trees.length,
+      steps: openingSteps,
+    });
     return true;
   }
 
@@ -3382,27 +3403,85 @@ export function createWorld(root: HTMLElement): World {
       things: opened.world.things.length,
       symbols: opened.world.symbols.length,
     });
-    // Worker threads make the buildings, the landmarks, one build of each distinct tree, stone, bush and flowers, and
-    // the wild's bushes while the wait screen draws the land.
+    // Start composing the terrain rows as soon as the spec exists, overlapping with `makeAhead`.
+    const composed = baker.compose(opened.spec);
+    const houses = opened.world.things.filter((t) => t.as === "building");
+    const rises = opened.world.things.filter((t) => t.as === "landmark");
+    const buildingAsks = settlementBuilds(opened.buildings);
     const composedLandmarks = landmarkAsks(opened);
-    await makeAhead([
-      ...settlementBuilds(opened.buildings),
-      ...composedLandmarks,
+    const markFor = new Map<BuildAsk, (realized: Realized) => WaitMark>();
+    buildingAsks.forEach((ask, i) => {
+      const b = opened.buildings[i] as OpenedWorld["buildings"][number];
+      markFor.set(ask, (realized) => ({
+        as: "building",
+        x: houses[i]?.x ?? 0,
+        z: houses[i]?.z ?? 0,
+        name: b.represented.name,
+        kind: b.kindName,
+        vitality: b.represented.vitality,
+        plan: realized.slots.get("footprint")?.output as BuildingPlan,
+        blueprint: b.blueprint,
+        palette: realized.palette,
+      }));
+    });
+    composedLandmarks.forEach((ask, i) => {
+      const l = opened.landmarks[i] as OpenedWorld["landmarks"][number];
+      markFor.set(ask, (realized) => ({
+        as: "landmark",
+        x: rises[i]?.x ?? 0,
+        z: rises[i]?.z ?? 0,
+        name: composedName(ask.blueprint),
+        vitality: l.vitality,
+        blueprint: ask.blueprint,
+        palette: realized.palette,
+      }));
+    });
+    // Worker threads make the buildings, the landmarks, one build of each distinct tree, stone, bush and flowers, and
+    // the wild's bushes while the wait screen draws the land. Each building or landmark appears on the sheet as its build finishes.
+    // Interleave marked builds (buildings and landmarks) across the flora builds
+    // so marks arrive steadily across `makeAhead` instead of all at the start.
+    const markedAsks = [...buildingAsks, ...composedLandmarks];
+    const floraAsks = [
       ...opened.naturalBuilds.trees.map(plantAsk),
       ...understoryBuilds(opened.naturalBuilds),
       ...opened.wild.map(plantAsk),
-    ]);
+    ];
+    const interleaved: BuildAsk[] = [];
+    if (markedAsks.length === 0) {
+      interleaved.push(...floraAsks);
+    } else {
+      let fi = 0;
+      markedAsks.forEach((ask, mi) => {
+        interleaved.push(ask);
+        const target = Math.round(
+          ((mi + 1) * floraAsks.length) / markedAsks.length,
+        );
+        while (fi < target) interleaved.push(floraAsks[fi++] as BuildAsk);
+      });
+    }
+    try {
+      await makeAhead(interleaved, undefined, (ask, realized) => {
+        const makeMark = markFor.get(ask);
+        if (makeMark !== undefined) veil.mark(makeMark(realized));
+      });
+    } catch (error) {
+      composed.cancel();
+      throw error;
+    }
     buildTrees(opened.naturalBuilds.trees);
+    await nextFrame();
     understory.build(opened.naturalBuilds);
+    await nextFrame();
     wildGrowth.build(opened.wild);
+    await nextFrame();
     landmarks = composedLandmarks.map((ask) =>
       landmarkOf(composedName(ask.blueprint), ask),
     );
+    await nextFrame();
     for (const v of settlement.views()) scene.remove(v.object);
     settlement = createSettlement(light, opened.buildings);
     for (const v of settlement.views()) scene.add(v.object);
-    // The wait screen draws each building and landmark at its laid-out place while the world bakes.
-    veil.marks(laidOut(opened));
+    await nextFrame();
     knowEntities();
     // While the world is open, a refresh from new commits changes only what the journal reads and vitality: the new
     // judgments and each definition's new lines, then each thing's vitality.
@@ -3425,38 +3504,7 @@ export function createWorld(root: HTMLElement): World {
     });
     skyWorld = opened.sky;
     hour = Number.NaN;
-    if (await rebake(opened.spec)) valleyView();
-  }
-
-  /** Each building and landmark of a codebase's world at its laid-out place, with what the map draws its mark from, before a bake places it. */
-  function laidOut(
-    c: OpenedWorld,
-  ): Pick<BakedWorld, "buildings" | "landmarks"> {
-    const houses = c.world.things.filter((t) => t.as === "building");
-    const rises = c.world.things.filter((t) => t.as === "landmark");
-    return {
-      buildings: settlement.buildings.map((b, i) => ({
-        x: houses[i]?.x ?? 0,
-        z: houses[i]?.z ?? 0,
-        name: b.represented.name,
-        kind: b.kindName,
-        vitality: b.represented.vitality,
-        plan: b.plan,
-        blueprint: b.blueprint,
-        palette: b.palette,
-      })),
-      landmarks: c.landmarks.map((l, i) => {
-        const lm = landmarks[i] as (typeof landmarks)[number];
-        return {
-          x: rises[i]?.x ?? 0,
-          z: rises[i]?.z ?? 0,
-          name: lm.name,
-          vitality: l.vitality,
-          blueprint: lm.blueprint,
-          palette: lm.built.palette,
-        };
-      }),
-    };
+    if (await rebake(opened.spec, composed)) valleyView();
   }
 
   /** The wait screen the first world opens behind (app/renderer/wait/). It lifts as soon as the world is placed. */
@@ -3465,7 +3513,8 @@ export function createWorld(root: HTMLElement): World {
     OPENING_ASPECT,
   );
   const veil = withStart(waiting.wait, waiting.veil);
-  // The wait screen's sheet draws the first world's hills, water and trees as soon as the world is placed.
+  // The wait screen's sheet draws the first world's hills, water and trails as soon as the world is placed.
+  // Trees stream in species by species as each far form finishes in `treeSet.stream.open()`.
   let bakedOnce = false;
   bakedListeners.push(() => {
     if (!bakedOnce) veil.baked(bakedWorld());
@@ -3473,16 +3522,25 @@ export function createWorld(root: HTMLElement): World {
   });
 
   showAerial(false);
-  // The first world bakes behind the veil, which lifts once the world is placed.
-  const ready = openCodebase().then(async () => {
-    // The trees' far forms load for the person's position before the world shows. Meanwhile the world draws no
-    // frames behind the wait screen, so the bakes have the GPU to themselves.
-    holding++;
+  // Hold the hidden 3D world while the first world builds and bakes its tree
+  // cards behind the opaque wait screen, so the GPU does not draw millions of
+  // unseen triangles and throttle the device while workers bake.
+  holding++;
+  const ready = (async (): Promise<void> => {
     try {
+      await openCodebase();
+      const loadedForms = new Set<number>();
       await treeSet.stream.open(
         new THREE.Vector3(walker.x, walker.eye, walker.z),
         viewFocal(),
+        (form) => {
+          loadedForms.add(form);
+          const mark = treeMarks[form];
+          if (mark !== undefined) veil.woods([mark]);
+        },
       );
+      const rest = treeMarks.filter((_, k) => !loadedForms.has(k));
+      if (rest.length > 0) veil.woods(rest);
     } finally {
       letGo();
     }
@@ -3498,7 +3556,7 @@ export function createWorld(root: HTMLElement): World {
     await veil.lift();
     reportStage("lifted");
     for (const listener of liftedListeners) listener();
-  });
+  })();
   const bushesBaked = ready
     .then(() => bushSet.stream.open(light.uEye.value, viewFocal()))
     .then(() => Promise.all(farSets.map((set) => set.stream.settled())))

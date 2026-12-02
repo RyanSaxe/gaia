@@ -49,7 +49,11 @@ export interface FarStream {
    * `focal` is the view's device pixels per radian. Until it resolves,
    * `follow` only advances fades.
    */
-  open(eye: THREE.Vector3, focal: number): Promise<void>;
+  open(
+    eye: THREE.Vector3,
+    focal: number,
+    onLoaded?: (form: number) => void,
+  ): Promise<void>;
   /** Runs every frame the world draws, with the frame's `dt` in seconds. It reweighs on `FAR_TURN`'s schedule, loads the heaviest forms and advances every fade. */
   follow(eye: THREE.Vector3, focal: number, dt: number): void;
   /** Keeps `form` in a slot at full size until the returned function releases it. The swap test uses it to show one copy alone. */
@@ -360,7 +364,7 @@ export function createFarStream(
   };
 
   return {
-    async open(eye, focal): Promise<void> {
+    async open(eye, focal, onLoaded): Promise<void> {
       forms.cards.fit(forms.count);
       slots = forms.cards.slots;
       owner = Array.from({ length: slots }, () => -1);
@@ -370,6 +374,7 @@ export function createFarStream(
         const free = owner.indexOf(-1);
         if (free < 0) break;
         await start(k, free, true);
+        onLoaded?.(k);
       }
       // Drop every realized plant. A form loaded later realizes its plant again.
       for (const p of forms.plants) p.plant = null;
