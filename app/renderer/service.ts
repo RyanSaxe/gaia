@@ -5,12 +5,22 @@
 
 import type { FromRenderer, ToRenderer } from "../world-service/protocol.ts";
 
+export interface JevKeyStatus {
+  readonly configured: boolean;
+  readonly source: "env" | "saved" | "none";
+  readonly canSave: boolean;
+}
+
 declare global {
   interface Window {
     /** Set by the preload script when the page runs inside the app. */
     gaiaShell?: {
       readonly app: "electron";
       readonly chooseFolder: () => Promise<string | null>;
+      readonly jevKeyStatus: () => Promise<JevKeyStatus>;
+      readonly jevKeySave: (key: string) => Promise<JevKeyStatus>;
+      readonly jevKeyClear: () => Promise<JevKeyStatus>;
+      readonly onOpenKeyDialog: (listener: () => void) => () => void;
     };
   }
 }
