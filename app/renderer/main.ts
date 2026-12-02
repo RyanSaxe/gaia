@@ -14,6 +14,7 @@ import { OPENING_ASPECT, type World, createWorld } from "./terrain/world.ts";
 import { worldHooks } from "./terrain/hooks.ts";
 import { type Immersive, createImmersive } from "./immersive/view.ts";
 import { type Sound, createSound } from "./sound/index.ts";
+import { openKeySlip } from "./wait/key-slip.ts";
 import { startWaitEarly } from "./wait/wait.ts";
 import { Library, seedOf } from "@gaia/schema";
 import { WORLD_PRIMITIVES } from "@gaia/primitives";
@@ -29,6 +30,18 @@ const root = document.querySelector<HTMLElement>(".world");
 if (shell === null || root === null) {
   throw new Error("Missing the world's container.");
 }
+
+window.gaiaShell?.onOpenKeyDialog(() => {
+  void openKeySlip(shell).then((changed) => {
+    if (
+      changed &&
+      document.querySelector('.veil:not(.lifted):not([data-table="front"])') !==
+        null
+    ) {
+      window.location.reload();
+    }
+  });
+});
 
 // The first touch shows the touch controls, even where the primary pointer is a mouse.
 window.addEventListener("pointerdown", (e) => {

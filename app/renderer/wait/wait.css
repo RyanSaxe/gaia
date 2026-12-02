@@ -365,3 +365,42 @@
 .wait-choices button[data-answer="true"]:focus-visible {
   background: #648d3d;
 }
+.wait-key-slip {
+  position: fixed;
+  z-index: 40;
+  width: min(380px, calc(100% - 32px));
+  margin-left: max(-190px, calc(-50% + 16px));
+}
+.wait-key-title {
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.wait-key-note {
+  font-size: 13.5px;
+  color: rgba(58, 50, 38, 0.84);
+}
+.wait-key-input {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 2px 0 12px;
+  padding: 9px 12px;
+  border-radius: 6px;
+  border: 1px solid rgba(74, 60, 44, 0.28);
+  background: rgba(255, 252, 244, 0.9);
+  color: #3a3226;
+  font:
+    13.5px ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+}
+.wait-key-input:focus-visible {
+  outline: none;
+  border-color: #56803a;
+  box-shadow: 0 0 0 3px rgba(111, 154, 69, 0.2);
+}
+.wait-key-error {
+  font-size: 13px;
+  color: #8c2f23;
+  margin: -4px 0 10px;
+}

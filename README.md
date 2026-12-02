@@ -12,12 +12,29 @@ https://github.com/user-attachments/assets/55116856-4b34-4a41-861d-c1e5e2b5b237
 
 ## Get started
 
+### Download the desktop app
+
+Download the latest installer for macOS (`.dmg`), Windows (`.exe`), or Linux
+(`.AppImage`) from [GitHub Releases](https://github.com/RyanSaxe/gaia/releases).
+
+The macOS build is unsigned for now. On first launch, either run
+`xattr -cr /Applications/Gaia.app` after dragging Gaia to Applications, or open
+**System Settings > Privacy & Security** and choose **Open Anyway**.
+
+Open Gaia and choose **File > OpenRouter Key…** (`Cmd+,` / `Ctrl+,`) to save
+your [OpenRouter key](docs/getting-started/connect-jev.md) (stored encrypted on
+your computer), then choose a local folder or a public GitHub repository.
+Without a key, you can still open the showcase world from Gaia's start page.
+
+### Run from source
+
 You need Node 26, pnpm 10, Git, curl, stable Rust from rustup, and an
 [OpenRouter key](docs/getting-started/connect-jev.md) for Jev, which judges your
 code.
 
 Install dependencies, set `OPENROUTER_API_KEY` to your key and `GAIA_JEV` to
-`live` in your environment, then start Gaia:
+`live` in your environment (or enter the key in **File > OpenRouter Key…**),
+then start Gaia:
 
 ```sh
 pnpm install
@@ -34,8 +51,6 @@ seventy cents to a dollar. Composing the 2,700 things in Gaia's own world, from
 
 Gaia estimates the cost before sending live requests and reuses saved answers on
 later runs.
-
-Without a key, you can still open the showcase world from Gaia's start page.
 
 ## Walk around
 

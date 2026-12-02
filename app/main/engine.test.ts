@@ -45,4 +45,42 @@ describe("the engine supervisor", () => {
       "up",
     ]);
   });
+
+  it("restarts immediately with a refreshed environment from options.env", async () => {
+    const ENV_ECHO =
+      "require('readline').createInterface({ input: process.stdin }).on('line', () => console.log(process.env.GAIA_TEST_KEY ?? 'none'))";
+    let keyValue = "first";
+    let ups = 0;
+    const steps = {
+      firstUp: signal(),
+      firstLine: signal(),
+      secondUp: signal(),
+      secondLine: signal(),
+    };
+    const lines: string[] = [];
+    engine = superviseEngine(
+      process.execPath,
+      ["-e", ENV_ECHO],
+      {
+        up: () => {
+          (++ups === 1 ? steps.firstUp : steps.secondUp).resolve();
+        },
+        down: () => {},
+        line: (line) => {
+          lines.push(line);
+          (lines.length === 1 ? steps.firstLine : steps.secondLine).resolve();
+        },
+      },
+      { env: () => ({ ...process.env, GAIA_TEST_KEY: keyValue }) },
+    );
+    await steps.firstUp.promise;
+    engine.send("ping");
+    await steps.firstLine.promise;
+    keyValue = "second";
+    engine.restart();
+    await steps.secondUp.promise;
+    engine.send("ping");
+    await steps.secondLine.promise;
+    expect(lines).toEqual(["first", "second"]);
+  });
 });

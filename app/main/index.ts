@@ -14,10 +14,13 @@ import {
   dialog,
   ipcMain,
   nativeTheme,
+  safeStorage,
   utilityProcess,
 } from "electron";
 import type { FromMain, ToMain } from "../world-service/protocol.ts";
+import { resolveEnginePath } from "./engine-path.ts";
 import { superviseEngine } from "./engine.ts";
+import { createJevKeyStore } from "./jev-key.ts";
 
 const here = import.meta.dirname;
 
@@ -57,7 +60,8 @@ void app.whenReady().then(() => {
     named === undefined || carried !== null ? null : resolve(named);
   // The engine stores each project's Jev answers and the app settings, such as the spend limit, in Electron's userData
   // directory.
-  process.env.GAIA_DATA_DIR ??= app.getPath("userData");
+  const dataDir = (process.env.GAIA_DATA_DIR ??= app.getPath("userData"));
+  const keyStore = createJevKeyStore({ dataDir, crypto: safeStorage });
   const service = utilityProcess.fork(join(here, "world-service.js"), [], {
     serviceName: "Gaia world service",
     stdio: "inherit",
@@ -65,16 +69,21 @@ void app.whenReady().then(() => {
   const toService = (message: FromMain, ports?: MessagePortMain[]): void =>
     service.postMessage(message, ports);
 
-  const engineName =
-    process.platform === "win32" ? "gaia-engine.exe" : "gaia-engine";
   const engine = superviseEngine(
-    process.env.GAIA_ENGINE ?? join(repoRoot, "target", "debug", engineName),
+    resolveEnginePath({
+      envPath: process.env.GAIA_ENGINE,
+      isPackaged: app.isPackaged,
+      resourcesPath: process.resourcesPath,
+      repoRoot,
+      platform: process.platform,
+    }),
     ["rpc"],
     {
       up: () => toService({ type: "engine.up" }),
       down: (reason) => toService({ type: "engine.down", reason }),
       line: (line) => toService({ type: "engine.line", line }),
     },
+    { env: () => keyStore.engineEnv() },
   );
   service.on("message", (message: ToMain) => {
     if (message.type === "engine.send") {
@@ -127,6 +136,17 @@ void app.whenReady().then(() => {
   };
   // The start page asks for a folder here, then sends it to the world service itself.
   ipcMain.handle("gaia:choose-folder", () => chooseFolder());
+  ipcMain.handle("gaia:jev-key-status", () => keyStore.status());
+  ipcMain.handle("gaia:jev-key-save", (_event, rawKey: string) => {
+    const next = keyStore.save(rawKey);
+    engine.restart();
+    return next;
+  });
+  ipcMain.handle("gaia:jev-key-clear", () => {
+    const next = keyStore.clear();
+    engine.restart();
+    return next;
+  });
   // File > Open Folder reloads the page, and the new page's port opens the chosen folder.
   const openFolder = async (): Promise<void> => {
     const folder = await chooseFolder();
@@ -156,6 +176,14 @@ void app.whenReady().then(() => {
             label: "Choose a World…",
             accelerator: "CmdOrCtrl+Shift+O",
             click: offerStart,
+          },
+          { type: "separator" },
+          {
+            label: "OpenRouter Key…",
+            accelerator: "CmdOrCtrl+,",
+            click: (): void => {
+              window.webContents.send("gaia:open-key-dialog");
+            },
           },
           { type: "separator" },
           { role: "close" },
