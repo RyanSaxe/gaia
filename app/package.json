@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Wander your codebase as a 3D world",
+  "author": "Ryan Saxe",
   "type": "module",
   "main": "out/main/index.js",
   "scripts": {

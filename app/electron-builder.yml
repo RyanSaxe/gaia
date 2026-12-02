@@ -41,6 +41,7 @@ nsis:
   allowToChangeInstallationDirectory: true
 
 linux:
+  executableName: gaia
   icon: build/icon.png
   category: Development
   target:
