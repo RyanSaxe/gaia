@@ -246,7 +246,19 @@ export function createThingTiles(focal: () => number): ThingTiles {
     async ready(x, z): Promise<void> {
       if (spec === null) return;
       await Promise.all(all.flatMap((h) => request(h, x, z)));
-      for (const h of all) if (h.dirty) placeLayer(h);
+      // Place one layer a frame while the wait screen animates, matching `follow`.
+      const yieldFrame =
+        typeof requestAnimationFrame === "function"
+          ? (): Promise<void> =>
+              new Promise((resolve) => requestAnimationFrame(() => resolve()))
+          : null;
+      let placedAny = false;
+      for (const h of all) {
+        if (!h.dirty) continue;
+        if (placedAny && yieldFrame !== null) await yieldFrame();
+        placeLayer(h);
+        placedAny = true;
+      }
     },
     async fetch(x, z): Promise<void> {
       if (spec === null) return;

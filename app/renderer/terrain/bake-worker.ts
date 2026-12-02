@@ -116,13 +116,22 @@ const lib = new Library([...RELIEF_PRIMITIVES, ...BIOME_PRIMITIVES]);
  * copy equal to the last is replaced by the last, so each thread builds that
  * cache once per world rather than once per band.
  */
-let lastWorld: { readonly json: string; readonly world: WorldSpec } | null =
-  null;
-const keptWorld = (world: WorldSpec): WorldSpec => {
+let lastWorld: {
+  readonly json: string;
+  readonly world: WorldSpec;
+  readonly landforms: ReturnType<typeof landformsOf>;
+} | null = null;
+const keptWorld = (
+  world: WorldSpec,
+): {
+  readonly world: WorldSpec;
+  readonly landforms: ReturnType<typeof landformsOf>;
+} => {
   const json = JSON.stringify(world);
-  if (lastWorld?.json === json) return lastWorld.world;
-  lastWorld = { json, world };
-  return world;
+  if (lastWorld?.json === json) return lastWorld;
+  const landforms = landformsOf(world, lib);
+  lastWorld = { json, world, landforms };
+  return lastWorld;
 };
 /** The land source of the world the page shows, with its number. Only the newest is kept. */
 let source: { readonly world: number; readonly source: LandSource } | null =
@@ -158,8 +167,8 @@ scope.addEventListener("message", (e): void => {
       reply = { id: req.id, kind: "owned", k0: req.k0, ...rows };
       moved = [rows.owners.buffer, rows.shares.buffer];
     } else if (req.kind === "compose") {
-      const world = keptWorld(req.world);
-      const rows = composeRows(world, landformsOf(world, lib), req.z0, req.z1);
+      const { world, landforms } = keptWorld(req.world);
+      const rows = composeRows(world, landforms, req.z0, req.z1);
       reply = { id: req.id, kind: "composed", rows };
       moved = [
         rows.raw.buffer,
@@ -168,9 +177,9 @@ scope.addEventListener("message", (e): void => {
         rows.coverShares.buffer,
       ];
     } else {
-      const world = keptWorld(req.world);
+      const { world, landforms } = keptWorld(req.world);
       const t0 = performance.now();
-      const t = finishTerrain(world, landformsOf(world, lib), req.parts);
+      const t = finishTerrain(world, landforms, req.parts);
       const finished = Math.round(performance.now() - t0);
       const placed = placeWorld(t, req.toPlace);
       whole = t;

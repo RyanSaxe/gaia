@@ -288,12 +288,20 @@ function layoutFailed(reason: string): Error {
 }
 
 /** Lays out a world from a bundled showcase snapshot (`snapshot.ts`) on a worker while the wait screen draws. */
-function snapshotWorld(why: string, of: Snapshot): Promise<WorldDocument> {
+function snapshotWorld(
+  why: string,
+  of: Snapshot,
+  veil: Veil,
+): Promise<WorldDocument> {
   const facts = snapshotFacts(of);
   const worker = new LayoutWorker();
   return new Promise<WorldDocument>((resolve, reject) => {
     worker.addEventListener("message", (e: MessageEvent<LayoutReply>) => {
       const reply = e.data;
+      if ("land" in reply) {
+        veil.opening(reply.land);
+        return;
+      }
       if ("failed" in reply) reject(layoutFailed(reply.failed));
       else {
         resolve({
@@ -412,7 +420,7 @@ export async function codeWorld(veil: Veil): Promise<OpenedWorld> {
   try {
     if (ASKS_PROVING) document = provingWorld();
     else if (ASKS_SHOWCASE !== null) {
-      document = await snapshotWorld("the showcase", ASKS_SHOWCASE);
+      document = await snapshotWorld("the showcase", ASKS_SHOWCASE, watched);
     } else if (service === null) {
       if (
         typeof location !== "undefined" &&
@@ -423,6 +431,7 @@ export async function codeWorld(veil: Veil): Promise<OpenedWorld> {
       document = await snapshotWorld(
         "no engine on a standalone page",
         "showcase",
+        watched,
       );
     } else ({ document, stood } = await serviceWorld(service, watched));
   } catch (error) {
