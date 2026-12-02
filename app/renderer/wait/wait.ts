@@ -6,6 +6,7 @@
 
 import type { ConsentPlan, Opening } from "../../world-service/protocol.ts";
 import type { BakedWorld } from "../terrain/world.ts";
+import { openKeySlip } from "./key-slip.ts";
 import { createMapWait } from "./map-wait.ts";
 import "./wait.css";
 
@@ -155,10 +156,32 @@ export function createWait(veil: HTMLElement, aspect: number): Wait {
       );
     },
     failed(message): void {
-      const words = document.createElement("p");
-      words.textContent = message;
-      // Reloading opens the same world again, because main gives the new page the same folder.
-      slip(words, [["Try again", true]], () => window.location.reload());
+      const showFailed = (): void => {
+        const words = document.createElement("p");
+        words.textContent = message;
+        const needsKey =
+          window.gaiaShell !== undefined &&
+          /OPENROUTER_API_KEY|GAIA_JEV=live/i.test(message);
+        const answers: readonly (readonly [string, boolean | string])[] =
+          needsKey
+            ? [
+                ["Set OpenRouter key", "key"],
+                ["Try again", true],
+              ]
+            : [["Try again", true]];
+        // Reloading opens the same world again, because main gives the new page the same folder.
+        slip(words, answers, (answer) => {
+          if (answer !== "key") {
+            window.location.reload();
+            return;
+          }
+          void openKeySlip(veil.parentElement ?? veil).then((saved) => {
+            if (saved) window.location.reload();
+            else showFailed();
+          });
+        });
+      };
+      showFailed();
     },
   };
 }
