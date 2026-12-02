@@ -6,8 +6,19 @@ without one.
 
 ## Configure the key
 
-Set `OPENROUTER_API_KEY` in the environment before starting Gaia. In Bash, read
-it without putting it in shell history:
+### In the desktop app
+
+Choose **File > OpenRouter Key…** (`Cmd+,` on macOS, `Ctrl+,` on Windows and
+Linux) and paste your OpenRouter key. Gaia encrypts it with Electron's
+`safeStorage`, writes it to `<userData>/jev-key.enc` (mode `0600`), restarts the
+engine with `GAIA_JEV=live`, and never returns the plaintext key to the page.
+Choose **Clear key** in the same dialog to remove it.
+
+### From the environment
+
+You can also set `OPENROUTER_API_KEY` in the environment before starting Gaia;
+an explicit environment variable always takes precedence over a saved key. In
+Bash, read it without putting it in shell history:
 
 ```sh
 read -rs -p "OpenRouter key: " OPENROUTER_API_KEY

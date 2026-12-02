@@ -1,0 +1,47 @@
+appId: com.ryansaxe.gaia
+productName: Gaia
+copyright: Copyright © Ryan Saxe
+
+directories:
+  buildResources: build
+  output: dist
+
+asar: true
+npmRebuild: false
+nodeGypRebuild: false
+
+files:
+  - out/**/*
+  - build/icon.png
+  - "!node_modules/**/*"
+
+extraResources:
+  - from: ../target/release
+    to: .
+    filter:
+      - gaia-engine
+      - gaia-engine.exe
+
+artifactName: Gaia-${version}-${os}-${arch}.${ext}
+
+mac:
+  icon: build/icon.icns
+  identity: null
+  category: public.app-category.developer-tools
+  target:
+    - dmg
+
+win:
+  icon: build/icon.png
+  target:
+    - nsis
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+
+linux:
+  icon: build/icon.png
+  category: Development
+  target:
+    - AppImage

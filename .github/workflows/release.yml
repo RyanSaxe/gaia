@@ -1,0 +1,72 @@
+# Builds packaged desktop installers for macOS, Windows, and Linux and publishes
+# them as a GitHub Release on `v*` tags. Manual `workflow_dispatch` runs perform
+# a dry-run build and upload artifacts without creating a release.
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            platform: mac
+            ext: dmg
+          - os: windows-latest
+            platform: win
+            ext: exe
+          - os: ubuntu-latest
+            platform: linux
+            ext: AppImage
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: pnpm install --frozen-lockfile
+      - name: Build release gaia-engine
+        run: cargo build --release --locked --bin gaia-engine
+      - name: Build and package Electron app
+        run: |
+          pnpm --filter @gaia/app build
+          pnpm --filter @gaia/app exec electron-builder --${{ matrix.platform }} --publish never
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: gaia-${{ matrix.platform }}
+          path: app/dist/*.${{ matrix.ext }}
+          if-no-files-found: error
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" release-assets/* \
+            --title "Gaia $TAG" \
+            --generate-notes
