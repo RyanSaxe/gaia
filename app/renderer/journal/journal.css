@@ -174,6 +174,17 @@
   height: 156px;
   transform: rotate(1.5deg);
 }
+/* The minimap on the slip and the filtered leather strap have compositing layers of their own, which WebKit can go on
+   drawing after the cover's front has turned away, showing through the open left-hand page. Both hide from the moment
+   the cover is edge-on, 360 ms into its swing (`--swing` is the swing's delay), and show again on the way back. */
+.jb-slip,
+.jb-strap {
+  transition: visibility 0s linear calc(var(--swing, 0ms) + 360ms);
+}
+.jb-cover.open .jb-slip,
+.jb-cover.open .jb-strap {
+  visibility: hidden;
+}
 .jb-strap {
   position: absolute;
   left: 0;

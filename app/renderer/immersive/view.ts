@@ -736,7 +736,7 @@ export function createImmersive(
         night = n;
         container.style.setProperty("--night", String(n));
       }
-      minimap.frame(p.x, p.z, p.yaw, place, dt);
+      if (!journal.isOpen) minimap.frame(p.x, p.z, p.yaw, place, dt);
       compass.turn(p.yaw, dt);
       map.frame(p.x, p.z, p.yaw, place);
       // The open book hides the world, so a trip may speed up. If the book shuts early, the trip returns to its normal speed.

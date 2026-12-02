@@ -141,7 +141,7 @@ const WATER_CELL = 2.5;
 /** The paper paints in steps of a millisecond or two, as many as fit in the page's idle time while leaving this many ms spare. */
 const SPARE_MS = 2;
 /** While the person waits for the world, the paper paints for at least this many ms every frame. */
-const SOON_MS = 8;
+const SOON_MS = 12;
 /** How many ms the relief painting runs before it yields, kept short so the loading screen's lines never stall. */
 const RELIEF_STEP_MS = 4;
 
@@ -466,6 +466,7 @@ function* paintPaper(
   );
   yield;
   yield* floatWash(ctx, wash, 0, 0, style);
+  release(wash);
   yield;
 
   // Hill shading, contours and ponds.
@@ -617,6 +618,8 @@ export function layShade(
   ctx.drawImage(soft, 0, 0, side, side);
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = "source-over";
+  release(hill);
+  release(soft);
 }
 
 /**
@@ -763,6 +766,7 @@ function* paintPonds(
   const wx0 = px(w0);
   const wspan = wn * WATER_CELL * scale;
   ctx.drawImage(water, wx0, wx0, wspan, wspan);
+  release(water);
   ctx.globalAlpha = 1;
   yield;
   const wpx = (gr: number): number => px(w0 + (gr + 0.5) * WATER_CELL);
@@ -897,6 +901,18 @@ const TAKE_IN = { meters: 60, px: 36 };
 const WARM_STEP = 20;
 
 /**
+ * Frees a canvas the painter has finished with. iOS limits the memory of all a page's canvases together and frees a
+ * canvas's only when it is resized, so a repaint that left its scratch canvases to the garbage collector could find
+ * no memory for the next one.
+ */
+function release(canvas: HTMLCanvasElement): void {
+  canvas.width = canvas.height = 0;
+}
+
+/** Milliseconds of work per step where the browser has no idle callbacks to say how much time is free, as on iOS. */
+const UNTOLD_MS = 8;
+
+/**
  * Runs `step` in the page's idle time, passing the milliseconds left, until it returns true. With `least`, the work
  * runs for at least that many ms every frame however busy the page is. Idle time alone could leave it one step a
  * second while a world opens.
@@ -911,7 +927,7 @@ function whenIdle(step: (budget: number) => boolean, least = 0): () => void {
       : window.setTimeout(cb, 16);
   const run = (deadline?: IdleDeadline): void => {
     if (stopped) return;
-    if (!step(Math.max(least, deadline?.timeRemaining() ?? 4))) {
+    if (!step(Math.max(least, deadline?.timeRemaining() ?? UNTOLD_MS))) {
       handle = idle(run);
     }
   };
@@ -1577,7 +1593,7 @@ export function createFieldMap(
     stopPainting?.();
     stopInking?.();
     stopInking = null;
-    paper = null;
+    // The last paper stays until the new one is painted, so the map and minimap never go blank during a repaint.
     painting = paperAndInk();
     timing.paintMs = 0;
     timing.longestStepMs = 0;
@@ -1585,8 +1601,16 @@ export function createFieldMap(
     stopPainting = whenIdle(
       (budget) => {
         const t0 = performance.now();
-        do if (paintStep()) return true;
-        while (performance.now() - t0 < budget - SPARE_MS);
+        try {
+          do if (paintStep()) return true;
+          while (performance.now() - t0 < budget - SPARE_MS);
+        } catch (error) {
+          // A failed repaint keeps the last paper and is tried again when the map is next shown.
+          console.error("gaia: the field map could not be painted", error);
+          painting = null;
+          stale = true;
+          return true;
+        }
         return false;
       },
       paintSoon ? SOON_MS + SPARE_MS : 0,
@@ -2296,7 +2320,7 @@ export function createFieldMap(
     },
     state: () => ({
       open: isOpen,
-      ready: paper !== null,
+      ready: paper !== null && painting === null,
       zoom: view.zoom,
       /** The world point at the map's center. */
       x: view.x,

@@ -1116,6 +1116,8 @@ export function createJournalBook(
   /** Delays the cover's swing by `ms`, and the ribbon's with it. */
   function swingAfter(ms: number): void {
     cover.style.transitionDelay = `${ms}ms`;
+    // The slip on the cover hides as the cover turns edge-on (journal.css), so it needs the same delay.
+    cover.style.setProperty("--swing", `${ms}ms`);
     ribbon.style.transitionDelay = `${ms}ms`;
   }
   /** Opens or shuts the book. On open, `followIn` runs once a riffle can follow the cover over (`COVER_LEAD`). */
