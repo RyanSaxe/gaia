@@ -16,7 +16,7 @@ dependencies = [
 package = false
 
 [dependency-groups]
-dev = ["ruff>=0.17.6", "ty>=0.0.110"]
+dev = ["ruff>=0.17.6", "ty>=1.0.0"]
 
 [tool.ruff]
 line-length = 120
