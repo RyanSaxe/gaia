@@ -17,9 +17,9 @@ https://github.com/user-attachments/assets/55116856-4b34-4a41-861d-c1e5e2b5b237
 Download the latest installer for macOS (`.dmg`), Windows (`.exe`), or Linux
 (`.AppImage`) from [GitHub Releases](https://github.com/RyanSaxe/gaia/releases).
 
-The macOS build is unsigned for now. On first launch, either run
-`xattr -cr /Applications/Gaia.app` after dragging Gaia to Applications, or open
-**System Settings > Privacy & Security** and choose **Open Anyway**.
+The macOS build is ad-hoc signed and not notarized yet. On first launch, either
+run `xattr -cr /Applications/Gaia.app` after dragging Gaia to Applications, or
+open **System Settings > Privacy & Security** and choose **Open Anyway**.
 
 Open Gaia and choose **File > OpenRouter Key…** (`Cmd+,` / `Ctrl+,`) to save
 your [OpenRouter key](docs/getting-started/connect-jev.md) (stored encrypted on
