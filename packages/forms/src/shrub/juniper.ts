@@ -8,7 +8,7 @@ import {
   smooth,
   sub,
 } from "@gaia/numbers";
-import { about, gapOf, wobble } from "../beds/chance.ts";
+import { about, gapOf, squareTo, wobble } from "../beds/chance.ts";
 import { type Line, longOf } from "../lines.ts";
 import { R, SUNUP } from "../paint/light.ts";
 import { MARK } from "../paint/marks.ts";
@@ -66,7 +66,7 @@ function barked(
     const a = draw() * ROUND;
     const o = normalized([Math.cos(a), wobble(draw, 0.8), Math.sin(a)]);
     const way = runOn(line, t);
-    const side = normalized(along(o, way, -dot(o, way)));
+    const side = normalized(squareTo(o, way));
     const sun = dot(side, SUNUP);
     const wide = radius(t);
     const isLit = sun > 0.1;

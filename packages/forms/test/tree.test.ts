@@ -1,6 +1,15 @@
-import { type Marks, PER_MARK, Parts, crowns } from "@gaia/forms";
-import type { Vec3 } from "@gaia/numbers";
+import {
+  type Form,
+  type Marks,
+  PER_MARK,
+  Parts,
+  type TreeAsked,
+  crowns,
+  tree,
+} from "@gaia/forms";
+import { type Vec3, streamOf } from "@gaia/numbers";
 import { describe, expect, it } from "vitest";
+import { SLOW, WEIGHTS, numbersOf, shownIn } from "./plants.ts";
 
 const GROUND = {
   height: (x: number): number => 2 + 0.1 * x,
@@ -24,7 +33,7 @@ const grown = (stems: number): number =>
   crowns.birches(5, GROUND, { ...AT, h: 9, stems, leaves: 500 }, new Parts())
     .wood.rows.length;
 
-describe("whole trees", () => {
+describe("trees of an old garden", () => {
   it.each(["oak", "lime", "poplar"] as const)(
     "root %s in its ground and hold its crown above a person",
     (kind) => {
@@ -48,4 +57,104 @@ describe("whole trees", () => {
   it("grow as many birches from one foot as were asked for", () => {
     expect(grown(3)).toBeGreaterThan(grown(1) * 2.5);
   });
+});
+
+const SPECIES = [
+  "oak",
+  "lime",
+  "beech",
+  "maple",
+  "blossom",
+  "birch",
+  "fir",
+  "cedar",
+  "pine",
+  "poplar",
+  "willow",
+  "thorn",
+  "elder",
+] as const;
+
+/** How deep the wood of a tree goes. */
+const rootOf = ({ paints }: Form): number =>
+  low(
+    paints.flatMap(({ wood }) =>
+      wood.sweeps.map(({ positions }) => low(heights(positions))),
+    ),
+  );
+
+const planted = (
+  asked: Pick<TreeAsked, "species" | "weight" | "age"> & Partial<TreeAsked>,
+  parts = new Parts(),
+): Form =>
+  tree(
+    { stance: "spreading", foot: "moss", rand: streamOf("a wood"), ...asked },
+    parts,
+  );
+
+describe("trees", () => {
+  it(
+    "are the same whenever they grow, whoever used the parts before",
+    () => {
+      const asked = { species: "willow", weight: 2, age: 3 } as const;
+      const parts = new Parts();
+      planted({ ...asked, species: "fir" }, parts);
+      expect(numbersOf(planted(asked, parts))).toEqual(
+        numbersOf(planted(asked)),
+      );
+    },
+    SLOW,
+  );
+
+  it.each(SPECIES)(
+    "grow with what they mean and root in the ground: %s",
+    (species) => {
+      const tall = WEIGHTS.map((weight) => {
+        const one = planted({ species, weight, age: 0 });
+        const { height, solids } = one;
+        expect(rootOf(one)).toBeLessThan(0);
+        expect(solids.length).toBeGreaterThan(0);
+        return height;
+      });
+      const [least, most] = [tall[0], tall.at(-1)] as [number, number];
+      expect(most).toBeGreaterThan(least * 3);
+    },
+    SLOW,
+  );
+
+  it.each(SPECIES)(
+    "lose most of their crown when nobody comes: %s",
+    (species) => {
+      const [kept, ruined] = ([0, 4] as const).map((age) =>
+        shownIn(planted({ species, weight: 3, age }), "canopy"),
+      ) as [number, number];
+      expect(ruined).toBeLessThan(kept / 2);
+    },
+    SLOW,
+  );
+
+  it(
+    "are not ancient while they are small",
+    () => {
+      const [elder, oak] = (["elder", "oak"] as const).map((species) =>
+        numbersOf(planted({ species, weight: 1, age: 0 })),
+      );
+      expect(elder).toEqual(oak);
+    },
+    SLOW,
+  );
+
+  it(
+    "light the evening only where the greatest of them thrive",
+    () => {
+      const lit = WEIGHTS.map(
+        (weight) =>
+          planted({ species: "oak", weight, age: 0 }).lamps?.length ?? 0,
+      );
+      expect(lit.slice(0, 4)).toEqual([0, 0, 0, 0]);
+      expect(lit[4]).toBeGreaterThan(0);
+      expect(planted({ species: "oak", weight: 4, age: 2 }).lamps).toEqual([]);
+    },
+    SLOW,
+  );
 });

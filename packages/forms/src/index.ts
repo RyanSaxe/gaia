@@ -98,4 +98,5 @@ export {
 } from "./shrub/sow.ts";
 export { type ShrubAsked, shrub } from "./shrub/index.ts";
 export { Surface, gridOf } from "./surface.ts";
+export { type TreeAsked, tree } from "./tree/index.ts";
 export { tubeOf } from "./tube.ts";

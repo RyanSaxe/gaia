@@ -34,8 +34,15 @@ export const about = (d: Vec3, k: number, draw: Draw): Vec3 =>
     d[2] + wobble(draw, k),
   ]);
 
+/** What is left of a way when its part along the unit vector `axis` is taken out. */
+export const squareTo = (a: Vec3, axis: Vec3): Vec3 =>
+  along(a, axis, -dot(a, axis));
+
+/** The way to the sun over the ground. */
+export const SUN_SIDE = normalized([SUN[0], 0, SUN[2]]);
+
 /** Straight across the sun. Leaves and petals take most of their light from here. */
-export const ACROSS = normalized(along(UP, SUN, -dot(UP, SUN)));
+export const ACROSS = normalized(squareTo(UP, SUN));
 
 /** Turns a normal most of the way across the sun, so that sun and shade inside one mass stay close in value. `k` is how much of its form is kept. */
 export const calm = (n: Vec3, k = 0.4): Vec3 =>
