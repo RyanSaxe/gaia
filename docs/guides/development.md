@@ -18,8 +18,8 @@ Set `GAIA_PROJECT` to a local project path to skip the start page, or to
 
 Set `GAIA_WORLD=painted` to open a folder as the
 [painted world](../concepts/architecture.md#the-painted-world), which is still
-being made. Name the folder in `GAIA_PROJECT` or choose it with File > Open
-Folder. It asks Jev nothing.
+being made and draws nothing yet. Name the folder in `GAIA_PROJECT` or choose it
+with File > Open Folder. It has no bundled worlds, and it asks Jev nothing.
 
 To test requests without spending money or sending code to OpenRouter, use the
 local stand-in described in
@@ -205,6 +205,12 @@ It fails unless the world opens, the engine connects, and nothing reports an
 error ([`app-opens.ts`](../../tools/app-opens.ts)). With `--painted` it opens
 the showcase's code as the painted world instead, and fails unless the app
 builds the world's files and the page loads them.
+
+`pnpm painted-checksum` builds the painted world of one fixed project in the
+app's Electron and prints a checksum of every piece
+([`painted-checksum.ts`](../../tools/painted-checksum.ts)). When a change
+touches what the builder makes, CI runs it on Linux, Windows and macOS and fails
+unless all three agree.
 
 Install the git hook with `prek install`. The pre-commit hook runs only fast
 formatting and lint checks, never tests. Run relevant tests during development

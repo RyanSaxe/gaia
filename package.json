@@ -23,12 +23,14 @@
     "showcase": "tsx tools/showcase.ts",
     "probe": "tsx tools/probe.ts",
     "app-opens": "tsx tools/app-opens.ts",
+    "painted-checksum": "tsx tools/painted-checksum.ts",
     "bench": "tsx tools/bench.ts"
   },
   "devDependencies": {
     "@gaia/kinds": "workspace:*",
     "@gaia/primitives": "workspace:*",
     "@gaia/schema": "workspace:*",
+    "@gaia/sky": "workspace:*",
     "@gaia/world": "workspace:*",
     "@types/node": "^26.6.4",
     "esbuild": "^0.28.2",

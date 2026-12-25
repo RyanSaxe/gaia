@@ -17,6 +17,9 @@ importers:
       '@gaia/schema':
         specifier: workspace:*
         version: link:packages/schema
+      '@gaia/sky':
+        specifier: workspace:*
+        version: link:packages/sky
       '@gaia/world':
         specifier: workspace:*
         version: link:packages/world
