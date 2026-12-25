@@ -34,7 +34,14 @@ export {
   type Wash,
 } from "./paint/paint.ts";
 export { pour } from "./paint/pour.ts";
-export type { Pose, Rings, Solids, Sweep } from "./paint/solids.ts";
+export type {
+  Grain,
+  Plank,
+  Pose,
+  Rings,
+  Solids,
+  Sweep,
+} from "./paint/solids.ts";
 export {
   type Canvas,
   type Dab,

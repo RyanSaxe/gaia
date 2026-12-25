@@ -21,7 +21,7 @@ import { R, SUNUP } from "./light.ts";
 import { MARK, type Marks } from "./marks.ts";
 import { normalized } from "./turns.ts";
 
-/** Brush shapes of leaves, broad ones and fine ones. */
+/** Brush shapes of broad leaves. */
 const BROAD = [
   MARK.leaves,
   MARK.ragged,
@@ -29,7 +29,8 @@ const BROAD = [
   MARK.lobed,
   MARK.ragged,
 ] as const;
-const FINE = [MARK.birch, MARK.leaves, MARK.birch, MARK.ragged] as const;
+/** Brush shapes of fine leaves. */
+export const FINE = [MARK.birch, MARK.leaves, MARK.birch, MARK.ragged] as const;
 
 export interface Pad {
   readonly size?: number;
