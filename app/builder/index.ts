@@ -42,7 +42,7 @@ async function build(
         : { type: "failed", id, message: (error as Error).message },
     );
   } finally {
-    if (running.id === id) running = null;
+    if (running?.id === id) running = null;
   }
 }
 

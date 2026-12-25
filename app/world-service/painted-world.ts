@@ -11,8 +11,6 @@ export interface PaintedOptions {
   readonly engine: EngineClient;
   readonly builder: BuilderClient;
   readonly root: string;
-  /** Gaia's app-data folder, which the main process sets. */
-  readonly dataDir?: string;
   readonly progress: (done: number, total: number) => void;
 }
 
@@ -20,9 +18,9 @@ export async function openPainted({
   engine,
   builder,
   root,
-  dataDir = process.env.GAIA_DATA_DIR,
   progress,
 }: PaintedOptions): Promise<PaintedWorld> {
+  const dataDir = process.env.GAIA_DATA_DIR;
   if (dataDir === undefined) {
     throw new Error("GAIA_DATA_DIR names no folder to keep the world in.");
   }

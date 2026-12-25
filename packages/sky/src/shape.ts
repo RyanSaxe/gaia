@@ -22,8 +22,6 @@ interface Make {
   readonly inner: number;
   /** How far the air has torn it. */
   readonly torn: number;
-  /** How far the wind leans it over. */
-  readonly lean?: number;
   /** How much its floor rises from one end to the other. */
   readonly slope?: number;
   /** A summer cloud: shoulders without horns or loose bits. */
@@ -31,34 +29,6 @@ interface Make {
 }
 
 const top = (x: number, h: number, w: number): Top => ({ x, h, w });
-
-/** One summit off the middle and a long low tail. */
-function heap(d: Draw): Make {
-  const m = between(d, 0.24, 0.44);
-  return {
-    tall: between(d, 0.3, 0.42),
-    tops: [
-      top(m, 1, between(d, 0.17, 0.25)),
-      top(
-        m + between(d, 0.2, 0.32),
-        between(d, 0.45, 0.8),
-        between(d, 0.12, 0.2),
-      ),
-      top(
-        m - between(d, 0.15, 0.24),
-        between(d, 0.3, 0.62),
-        between(d, 0.1, 0.16),
-      ),
-      top(
-        between(d, 0.74, 0.9),
-        between(d, 0.18, 0.42),
-        between(d, 0.08, 0.16),
-      ),
-    ],
-    inner: 15,
-    torn: 0.55,
-  };
-}
 
 /** Small heads of unequal height side by side on one long flat floor, with a gap or two. */
 function street(d: Draw): Make {
@@ -72,73 +42,6 @@ function street(d: Draw): Make {
     x += w * between(d, 1, 1.9) + (d() < 0.2 ? 0.08 : 0);
   }
   return { tall: between(d, 0.13, 0.19), tops, inner: 10, torn: 0.5 };
-}
-
-/** A tall head that leans with the wind above its low company. */
-function tower(d: Draw): Make {
-  const m = between(d, 0.32, 0.5);
-  return {
-    tall: between(d, 0.62, 0.86),
-    lean: between(d, 0.12, 0.34),
-    tops: [
-      top(m, 1, between(d, 0.12, 0.17)),
-      top(
-        m + between(d, 0.12, 0.2),
-        between(d, 0.5, 0.72),
-        between(d, 0.1, 0.15),
-      ),
-      top(
-        m - between(d, 0.14, 0.24),
-        between(d, 0.22, 0.42),
-        between(d, 0.12, 0.18),
-      ),
-      top(
-        between(d, 0.72, 0.88),
-        between(d, 0.14, 0.3),
-        between(d, 0.08, 0.16),
-      ),
-    ],
-    inner: 17,
-    torn: 0.55,
-  };
-}
-
-/** Half gone: one good shoulder left, the rest eaten to rags. */
-function ragged(d: Draw): Make {
-  const m = between(d, 0.22, 0.38);
-  return {
-    tall: between(d, 0.24, 0.34),
-    tops: [
-      top(m, 1, between(d, 0.13, 0.2)),
-      top(
-        m + between(d, 0.18, 0.28),
-        between(d, 0.5, 0.75),
-        between(d, 0.1, 0.16),
-      ),
-      top(between(d, 0.62, 0.8), between(d, 0.4, 0.62), between(d, 0.1, 0.17)),
-    ],
-    inner: 9,
-    torn: 1.25,
-  };
-}
-
-/** Wide and low, many shoulders behind one another. Its floor lies behind the hills. */
-function bank(d: Draw): Make {
-  const n = 7 + Math.floor(d() * 3);
-  const summit = between(d, 0.3, 0.7);
-  return {
-    tall: between(d, 0.2, 0.27),
-    tops: Array.from({ length: n }, (_, i) => {
-      const x = clamp((i + between(d, 0.2, 0.8)) / n, 0.05, 0.95);
-      return top(
-        x,
-        (1 - 0.6 * Math.abs(x - summit)) * between(d, 0.5, 1),
-        between(d, 0.08, 0.15),
-      );
-    }),
-    inner: 24,
-    torn: 0.35,
-  };
 }
 
 /** The summer cumulus: one high dome a little off the middle, shoulders that step down from it to both sides, one flat floor. */
@@ -251,11 +154,7 @@ function line(d: Draw): Make {
 const scud = (): Make => ({ tall: 0.24, tops: [], inner: 0, torn: 1 });
 
 const MAKES = {
-  heap,
   street,
-  tower,
-  ragged,
-  bank,
   cumulus,
   hump,
   low,
@@ -288,7 +187,6 @@ export interface Shape {
   /** 1 when the lee side is on the right, else -1. */
   readonly way: 1 | -1;
   readonly slope: number;
-  readonly lean: number;
   readonly torn: number;
   readonly clean: boolean;
   readonly frame: Frame;
@@ -390,13 +288,9 @@ export function shapeOf(seed: number, kind: BodyKind): Shape {
   const { tall } = make;
   const way = d() < 0.5 ? 1 : -1;
   const flip = (x: number): number => (way > 0 ? x : 1 - x);
-  const lean = (make.lean ?? 0) * way;
   const slope = make.slope ?? 0;
   const sky = skylineOf(make);
-  const place: Place = (x, y) => [
-    flip(x) + lean * (Math.max(0, y) / tall) ** 1.3 * tall,
-    y + slope * (flip(x) - 0.5),
-  ];
+  const place: Place = (x, y) => [flip(x), y + slope * (flip(x) - 0.5)];
 
   const standing: (Omit<DrawnHead, "kids"> & { readonly quiet: boolean })[] =
     [];
@@ -441,7 +335,6 @@ export function shapeOf(seed: number, kind: BodyKind): Shape {
     tall,
     way,
     slope,
-    lean,
     torn: make.torn,
     clean: make.clean === true,
     frame: kind === "scud" ? SCUD_FRAME : frameOf([...heads, ...bits], tall),

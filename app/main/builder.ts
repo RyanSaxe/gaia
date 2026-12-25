@@ -7,6 +7,7 @@ import {
   type MessagePortMain,
   utilityProcess,
 } from "electron";
+import { BUILDER_FLAGS } from "../builder/flags.ts";
 import type { FromMain } from "../world-service/protocol.ts";
 
 export function startBuilder(
@@ -16,9 +17,7 @@ export function startBuilder(
   const builder = utilityProcess.fork(join(here, "builder.js"), [], {
     serviceName: "Gaia builder",
     stdio: "inherit",
-    // V8's Maglev compiler sometimes gives new objects another object's numbers (vitest.config.ts), and a world must
-    // come out the same on every machine.
-    execArgv: ["--no-maglev"],
+    execArgv: BUILDER_FLAGS,
   });
   const { port1, port2 } = new MessageChannelMain();
   builder.postMessage(null, [port1]);

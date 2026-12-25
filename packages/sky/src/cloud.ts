@@ -4,7 +4,7 @@
 // only the values of the marks move, never the marks. Each stroke also knows how
 // long it lasts, so a cloud gathers and falls apart dab by dab.
 
-import { type Brushes, type Mark, brushes } from "./marks.ts";
+import type { Brushes, Mark } from "./marks.ts";
 import {
   type Draw,
   between,
@@ -53,10 +53,7 @@ interface Painted {
 const DAY: ReadonlySet<CloudKind> = new Set<CloudKind>([
   "cumulus",
   "hump",
-  "heap",
   "street",
-  "tower",
-  "bank",
 ]);
 
 /** The values of a stroke before those of its lights: how long it lasts, and how much sky it sees. */
@@ -684,10 +681,7 @@ function paintWisp({ seed, px, ways }: Order, of: Brushes): Painted {
 }
 
 /** Paints one cloud and cuts it out of its sheet. Returns null when no paint was laid. */
-export function paintCloud(
-  order: Order,
-  of: Brushes = brushes(),
-): Painting | null {
+export function paintCloud(order: Order, of: Brushes): Painting | null {
   const { sheet, frame } =
     order.kind === "wisp"
       ? paintWisp(order, of)

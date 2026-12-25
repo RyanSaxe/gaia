@@ -7,7 +7,7 @@ import { join } from "node:path";
 
 export const WORLD_SCHEME = "gaia-world";
 /** Addresses are `gaia-world://files/<project ID>/<file>`. An ID can't be the host, which browsers turn to lower case. */
-const ORIGIN = `${WORLD_SCHEME}://files`;
+const HOST = "files";
 
 /** A commit hash or a content hash, by the same rule as the engine's store. */
 const PROJECT_ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -23,15 +23,13 @@ export function worldFolder(dataDir: string, projectId: string): string {
 }
 
 export const worldUrl = (projectId: string, file: string): string =>
-  `${ORIGIN}/${projectId}/${file}`;
+  `${WORLD_SCHEME}://${HOST}/${projectId}/${file}`;
 
 /** The path of the file that an address names, or null when it names none. */
 export function worldFileAt(dataDir: string, address: string): string | null {
-  const { origin, pathname, host } = new URL(address);
+  const { pathname, host } = new URL(address);
   const [, projectId, file, ...deeper] = pathname.split("/");
-  if (host !== new URL(ORIGIN).host || origin !== new URL(ORIGIN).origin) {
-    return null;
-  }
+  if (host !== HOST) return null;
   if (projectId === undefined || file === undefined || deeper.length > 0) {
     return null;
   }

@@ -88,14 +88,14 @@ Gaia is getting a new world, painted in brush strokes, whose files the app makes
 itself. `GAIA_WORLD=painted` switches it on. So far it has only its sky, and its
 page draws nothing yet.
 
-Main forks one more utility process, the builder (`app/builder`), and hands it
-and the world service a `MessagePort` to each other. The world service reads the
-code graph and derives the world's plan from it. The builder shares the plan's
-pieces out among worker threads, tells the service how many are done, and writes
-each file whole into `projects/<project ID>/world` in Gaia's app data. A piece
-that can't be made fails the whole build, so a world never has a hole in it. The
-messages are declared in
-[`app/builder/protocol.ts`](../../app/builder/protocol.ts).
+Main forks one more utility process than the diagram above shows, the builder
+(`app/builder`), and hands it and the world service a `MessagePort` to each
+other. The world service reads the code graph and derives the world's plan from
+it. The builder shares the plan's pieces out among worker threads, tells the
+service how many are done, and writes each file whole into
+`projects/<project ID>/world` in Gaia's app data. A piece that can't be made
+fails the whole build, so a world never has a hole in it. The messages are
+declared in [`app/builder/protocol.ts`](../../app/builder/protocol.ts).
 
 The page loads the finished files from `gaia-world://`, a scheme that main
 serves ([`world-scheme.ts`](../../app/main/world-scheme.ts)). An address can
@@ -107,7 +107,7 @@ Maglev compiler, which has been seen to mix up numbers.
 
 ## Packages
 
-The diagram lists each package's role and direct imports.
+The diagram lists each package's role and direct imports, except those of `sky`.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../images/architecture-packages-dark.svg">
@@ -123,7 +123,7 @@ shapes the land, places things on it and moves the person across it. `realize`
 turns blueprints into parts, and `render` draws them.
 
 `sky` composes and paints the clouds of the painted world. It imports only
-`schema`, and the diagram does not show it yet.
+`schema`.
 
 The world, terrain, kinds, primitives, realize and sky packages stay pure: no
 DOM, clock, filesystem, `Math.random` or Three.js. Keeping those layers pure

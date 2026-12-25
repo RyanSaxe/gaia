@@ -47,7 +47,7 @@ function bodyOf(shape: Shape): Ball[] {
     const x = lerp(0.02, 0.98, (i + 0.5 + 0.5 * (d() - 0.5)) / 28);
     const high = shape.skyline(x);
     return {
-      x: x + shape.lean * 0.12 * tall,
+      x,
       y: (d() - 0.4) * tall * 0.25,
       z: high * 0.42 + shape.slope * (x - 0.5),
       r: Math.min(high * 0.46, tall * 0.34),

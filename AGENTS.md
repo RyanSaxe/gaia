@@ -20,7 +20,7 @@ fixtures and verification.
 - Kinds declare roles, and primitives implement them. Jev chooses from closed,
   instructed fields. Numeric scales use word levels, and code supplies free
   numbers, coordinates and measurements.
-- Primitives, kinds, world, realize and terrain are pure: no unseeded
+- Primitives, kinds, world, realize, terrain and sky are pure: no unseeded
   randomness, clock, DOM, filesystem or Three.js. Pass time and seeds as data.
 - Primitives write all vitality channels and choose palette swatches. Shared
   rendering code owns shaders. A vitality change must not rebuild geometry.

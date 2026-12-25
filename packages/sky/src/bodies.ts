@@ -17,8 +17,8 @@ import { sunAt, wayToward } from "./sun.ts";
 import type { Way } from "./volume.ts";
 
 /**
- * The seed of a project's sky. The engine names a project after its first commit,
- * so the sky stays the same through every later commit, rename and clone.
+ * The seed of a project's sky. The engine names a repository after its first
+ * commit, so its sky stays the same through every later commit, rename and clone.
  */
 export const skySeedOf = (projectId: string): number =>
   ((seedOf(`${projectId}|world`) >>> 1) % 90000) + 1;
@@ -403,7 +403,7 @@ function bodyOf(seed: number, slot: Slot, of: Taste, key: string): Body {
     key,
     kind,
     seed: 1 + Math.floor(d() * 1e6),
-    wide: wide * (kind === "tower" ? 0.62 : 1),
+    wide,
     // The wind carries it along its path, and when the world opens it stands where the composition wants it.
     at: (life): Standing => {
       const blown = path * (opens - 0.5 + (life - opens) * slow);
