@@ -2,6 +2,7 @@
 
 import { clamp, lerp, noise, smooth } from "@gaia/numbers";
 import type { Reach } from "./brooks.ts";
+import { type Box, drawerAt, filed } from "./drawers.ts";
 
 /** Meters from a brook's middle within which it shapes the ground. */
 export const REACHES = 22;
@@ -27,50 +28,27 @@ const NONE: Run = {
   brim: -1e9,
 };
 
-/** Things filed by the square they touch, so a point asks only its neighbors. */
-export class Filed<T> {
-  readonly #size: number;
-  readonly #at = new Map<number, T[]>();
-
-  constructor(size: number) {
-    this.#size = size;
-  }
-
-  #square(x: number, z: number): number {
-    const i = Math.floor(x / this.#size);
-    const j = Math.floor(z / this.#size);
-    return (i + 4096) * 8192 + j + 4096;
-  }
-
-  /** Files a thing under every square within `reach` of the box from (x0, z0) to (x1, z1). */
-  add(
-    [x0, x1]: readonly [number, number],
-    [z0, z1]: readonly [number, number],
-    reach: number,
-    thing: T,
-  ): void {
-    const size = this.#size;
-    const first = (v: number): number => Math.floor((v - reach) / size);
-    const last = (v: number): number => Math.floor((v + reach) / size);
-    for (let j = first(Math.min(z0, z1)); j <= last(Math.max(z0, z1)); j++) {
-      for (let i = first(Math.min(x0, x1)); i <= last(Math.max(x0, x1)); i++) {
-        const key = this.#square((i + 0.5) * size, (j + 0.5) * size);
-        const had = this.#at.get(key);
-        if (had === undefined) this.#at.set(key, [thing]);
-        else had.push(thing);
-      }
-    }
-  }
-
-  near(x: number, z: number): readonly T[] {
-    return this.#at.get(this.#square(x, z)) ?? [];
-  }
+/** The same place is asked about several times in a row, so the last answer is kept. */
+export function lastKept<T>(
+  ask: (x: number, z: number) => T,
+): (x: number, z: number) => T {
+  let lastX = NaN;
+  let lastZ = NaN;
+  let last: T;
+  return (x, z) => {
+    if (x === lastX && z === lastZ) return last;
+    last = ask(x, z);
+    lastX = x;
+    lastZ = z;
+    return last;
+  };
 }
 
-/** Steepest a bank of turf may be drawn, as meters up for each meter along. */
+/** Steepest a bank of turf lies where it has room, as meters up for each meter along. */
 const BANK = 0.3;
 /** How far the land may stand above or below what it banks up to, `e` meters past its edge. */
-const leeway = (e: number): number => (e <= 0 ? 0 : (BANK * e * e) / (e + 2.5));
+export const leeway = (e: number): number =>
+  e <= 0 ? 0 : (BANK * e * e) / (e + 2.5);
 
 /** How high a bank stands `d` meters from water at `level`, at the least, or the sheet would lie out over the grass. */
 export const brimOf = (level: number, d: number): number =>
@@ -79,12 +57,32 @@ export const brimOf = (level: number, d: number): number =>
 /** Bays reach farther into the bank than points do into the water, so a brook is never pinched off. */
 const bay = (n: number): number => (n < 0 ? 1.8 : 0.5) * n;
 
-/** A straight piece of a brook. */
+/** A straight piece of a brook, from `a` along (ex, ez). */
 interface Segment {
   readonly a: Reach;
   readonly b: Reach;
+  readonly ex: number;
+  readonly ez: number;
+  /** The square of its length, and its length. */
+  readonly square: number;
+  readonly long: number;
   /** Which brook it is of. */
   readonly of: number;
+}
+
+const segmentOf = (a: Reach, b: Reach, of: number): Segment => {
+  const ex = b.x - a.x;
+  const ez = b.z - a.z;
+  const square = ex * ex + ez * ez + 1e-9;
+  return { a, b, ex, ez, square, long: Math.hypot(ex, ez) + 1e-9, of };
+};
+
+/** One brook of several about a point. */
+interface One {
+  readonly of: number;
+  d: number;
+  level: number;
+  sum: number;
 }
 
 /** What the segments about a point add up to, each by its weight. */
@@ -95,28 +93,37 @@ class Blend {
   half = 0;
   rush = 0;
   inner = 0;
+  /** Each brook by itself. The segments of one follow one another. */
+  readonly each: One[] = [];
 
-  add({ a, b }: Segment, x: number, z: number): void {
-    const ex = b.x - a.x;
-    const ez = b.z - a.z;
+  add({ a, b, ex, ez, square, long, of }: Segment, x: number, z: number): void {
     const dx = x - a.x;
     const dz = z - a.z;
-    const t = clamp((dx * ex + dz * ez) / (ex * ex + ez * ez + 1e-9));
+    const t = clamp((dx * ex + dz * ez) / square);
     const u = dx - ex * t;
     const v = dz - ez * t;
     const qq = u * u + v * v;
+    const off = Math.sqrt(qq);
     const k = qq + 0.12;
     const w = 1 / (k * k * k);
-    const h = a.half + (b.half - a.half) * t;
-    this.d = Math.min(this.d, Math.sqrt(qq) - h);
+    const half = a.half + (b.half - a.half) * t;
+    const d = off - half;
+    const level = w * (a.level + (b.level - a.level) * t);
+    this.d = Math.min(this.d, d);
     this.sum += w;
-    this.level += w * (a.level + (b.level - a.level) * t);
-    this.half += w * h;
+    this.level += level;
+    this.half += w * half;
     this.rush += w * (a.rush + (b.rush - a.rush) * t);
     this.inner +=
       (w * (a.bend + (b.bend - a.bend) * t) * (u * ez - v * ex)) /
-      (Math.sqrt(qq) + 0.3) /
-      (Math.hypot(ex, ez) + 1e-9);
+      (off + 0.3) /
+      long;
+    const one = this.each.at(-1);
+    if (one?.of === of) {
+      one.d = Math.min(one.d, d);
+      one.level += level;
+      one.sum += w;
+    } else this.each.push({ of, d: Math.min(1e9, d), level, sum: w });
   }
 }
 
@@ -126,7 +133,7 @@ class Blend {
  * leaves the lower one its bed.
  */
 function brimBetween(
-  brooks: readonly Blend[],
+  brooks: readonly One[],
   all: number,
   sway: number,
 ): number {
@@ -143,24 +150,28 @@ export function runningOf(
   brooks: readonly (readonly Reach[])[],
   o: number,
 ): (x: number, z: number) => Run {
-  const filed = new Filed<Segment>(16);
-  for (const [of, line] of brooks.entries()) {
-    for (const [i, b] of line.entries()) {
-      const a = line[i - 1];
-      if (a === undefined) continue;
-      filed.add([a.x, b.x], [a.z, b.z], REACHES, { a, b, of });
-    }
-  }
-  return (x, z) => {
-    const near = filed.near(x, z);
-    if (near.length === 0) return NONE;
+  const segments = brooks.flatMap((line, of) =>
+    line.slice(1).map((b, i) => segmentOf(line[i] as Reach, b, of)),
+  );
+  const files = filed(
+    16,
+    segments.map(({ a, b }): Box => [
+      Math.min(a.x, b.x) - REACHES,
+      Math.min(a.z, b.z) - REACHES,
+      Math.max(a.x, b.x) + REACHES,
+      Math.max(a.z, b.z) + REACHES,
+    ]),
+  );
+  const { starts, things } = files;
+  const nearest = (x: number, z: number): Run => {
+    const drawer = drawerAt(files, x, z);
+    const from = starts[drawer] as number;
+    const to = starts[drawer + 1] as number;
+    if (from === to) return NONE;
     const all = new Blend();
-    const each = new Map<number, Blend>();
-    for (const segment of near) {
+    for (let k = from; k < to; k++) {
+      const segment = segments[things[k] as number] as Segment;
       all.add(segment, x, z);
-      let one = each.get(segment.of);
-      if (one === undefined) each.set(segment.of, (one = new Blend()));
-      one.add(segment, x, z);
     }
     const { sum } = all;
     const level = all.level / sum;
@@ -184,9 +195,10 @@ export function runningOf(
         0.09,
         all.inner / sum + 0.05 * (noise(x / 4 + 70, z / 4 + o) - 0.5),
       ),
-      brim: each.size > 1 ? brimBetween([...each.values()], brim, sway) : brim,
+      brim: all.each.length > 1 ? brimBetween(all.each, brim, sway) : brim,
     };
   };
+  return lastKept(nearest);
 }
 
 interface Brink {
@@ -198,11 +210,17 @@ interface Brink {
   readonly low: number;
 }
 
-/** Behind falling water the ground is cut away from the brink to a stride past the foot, so no corner of the mesh can come through the sheet. Gives the highest the ground may be at a point. */
-export function brinksOf(
-  brooks: readonly (readonly Reach[])[],
-): (x: number, z: number) => number {
-  const filed = new Filed<Brink>(8);
+const NO_BRINKS: readonly Brink[] = [];
+
+export interface Brinks {
+  /** The highest the ground may be at a point. Behind falling water it is cut away from the brink to a stride past the foot, so no corner of the mesh can come through the sheet. */
+  most(x: number, z: number): number;
+  /** Whether water falls right beside a point. */
+  isBeside(x: number, z: number): boolean;
+}
+
+export function brinksOf(brooks: readonly (readonly Reach[])[]): Brinks {
+  const falls: Brink[] = [];
   for (const line of brooks) {
     for (const [i, b] of line.entries()) {
       const a = line[i - 1];
@@ -214,20 +232,47 @@ export function brinksOf(
       const sin = (b.x - a.x) / l;
       const cos = (b.z - a.z) / l;
       const low = b.level - 0.4;
-      filed.add([x, x], [z, z], half + 3, { x, z, sin, cos, half, low });
+      falls.push({ x, z, sin, cos, half, low });
     }
   }
-  return (x, z) => {
-    let most = Infinity;
-    for (const f of filed.near(x, z)) {
-      const dx = x - f.x;
-      const dz = z - f.z;
-      const v = dx * f.sin + dz * f.cos;
-      const u = Math.abs(dx * f.cos - dz * f.sin);
-      if (v > -0.75 && v < 1.6 && u < f.half + 0.3) {
-        most = Math.min(most, f.low);
-      }
+  const files = filed(
+    8,
+    falls.map(({ x, z, half }): Box => {
+      const reach = half + 3;
+      return [x - reach, z - reach, x + reach, z + reach];
+    }),
+  );
+  // Hardly any place has one near it, so those few lists are made once.
+  const lists = new Map<number, readonly Brink[]>();
+  for (let drawer = 1; drawer < files.starts.length - 1; drawer++) {
+    const own = files.things.subarray(
+      files.starts[drawer],
+      files.starts[drawer + 1],
+    );
+    if (own.length > 0) {
+      lists.set(
+        drawer,
+        Array.from(own, (i) => falls[i] as Brink),
+      );
     }
-    return most;
+  }
+  const near = (x: number, z: number): readonly Brink[] =>
+    lists.get(drawerAt(files, x, z)) ?? NO_BRINKS;
+  return {
+    most: (x, z): number => {
+      let most = Infinity;
+      for (const f of near(x, z)) {
+        const dx = x - f.x;
+        const dz = z - f.z;
+        const v = dx * f.sin + dz * f.cos;
+        const u = Math.abs(dx * f.cos - dz * f.sin);
+        if (v > -0.75 && v < 1.6 && u < f.half + 0.3) {
+          most = Math.min(most, f.low);
+        }
+      }
+      return most;
+    },
+    isBeside: (x, z) =>
+      near(x, z).some((f) => Math.hypot(x - f.x, z - f.z) < f.half + 0.9),
   };
 }

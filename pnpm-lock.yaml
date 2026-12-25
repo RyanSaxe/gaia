@@ -131,6 +131,15 @@ importers:
         specifier: workspace:*
         version: link:../schema
 
+  packages/land:
+    dependencies:
+      '@gaia/numbers':
+        specifier: workspace:*
+        version: link:../numbers
+      '@gaia/plan':
+        specifier: workspace:*
+        version: link:../plan
+
   packages/numbers: {}
 
   packages/palettes:

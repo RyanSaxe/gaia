@@ -21,7 +21,7 @@ fixtures and verification.
   instructed fields. Numeric scales use word levels, and code supplies free
   numbers, coordinates and measurements.
 - Primitives, kinds, world, realize, terrain, numbers, palettes, plan, forms,
-  pieces and sky are pure: no unseeded randomness, clock, DOM, filesystem or
+  land, pieces and sky are pure: no unseeded randomness, clock, DOM, filesystem or
   Three.js. Pass time and seeds as data. One exception:
   `packages/forms/src/three.ts` passes on Three.js's vectors, matrices,
   quaternions and curves, because a form turns its parts exactly as the page

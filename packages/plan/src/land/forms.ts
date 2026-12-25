@@ -27,6 +27,8 @@ export interface Spot {
   readonly share: number;
   /** The scale of heights in this world. */
   readonly tall: number;
+  /** How near this is to a home, a way or a tree, 0 to 1. No cliff stands there. */
+  readonly quiet: number;
 }
 type Form = (at: Spot) => Rise;
 
@@ -69,7 +71,10 @@ interface Scarp {
  * never a fin. Along the line it rises and runs out over many strides. In a small
  * world, whose hills are lower, it is lower in the same measure.
  */
-function scarp({ x, z, tall }: Spot, { wave, high, off, rare }: Scarp): Rise {
+function scarp(
+  { x, z, tall, quiet }: Spot,
+  { wave, high, off, rare }: Scarp,
+): Rise {
   const u = x / wave + off;
   const v = z / wave - off;
   const e = 0.02;
@@ -85,7 +90,9 @@ function scarp({ x, z, tall }: Spot, { wave, high, off, rare }: Scarp): Rise {
     Math.min(1, tall / 0.85) *
     smooth(rare - 0.08, rare + 0.26, noise(x / 74 + off * 3, z / 74 + 7));
   if (all < 0.02) return FLAT;
-  const h = all * (1 + 0.45 * smooth(3.4, 5.5, all));
+  // Near people the face sinks to a low bank, and the slope takes over the rest of the rise, so nothing stands in a pit or on a mound.
+  const own = all * (1 - quiet);
+  const h = own * (1 + 0.45 * smooth(3.4, 5.5, own));
   // A face too low to be a cliff lies back as a turf bank one can walk up. A turfed ledge breaks a tall one, at a height that changes along the way.
   const wall = smooth(4.6, 5.8, h);
   const wide = lerp(3 + 3.4 * h, 1.4 + 0.34 * h, wall);

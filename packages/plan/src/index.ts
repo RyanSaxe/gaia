@@ -1,4 +1,28 @@
 export { CATALOG } from "./catalog.ts";
 export { compose } from "./compose.ts";
 export type { Judge, Question } from "./judge.ts";
-export type { Placed, Plan, Point } from "./world.ts";
+export {
+  type BareLand,
+  type Box,
+  type Cells,
+  type Files,
+  type LandRasters,
+  type Planned,
+  type Reach,
+  SKIRT,
+  SPURS,
+  Sheet,
+  type Wild,
+  type WildLines,
+  bareLandOf,
+  brimOf,
+  drawerAt,
+  filed,
+  lastKept,
+  leeway,
+  rastersFor,
+  softly,
+} from "./land/index.ts";
+export { type Landform, REGION } from "./character.ts";
+export { distances } from "./raster.ts";
+export { type Placed, type Plan, type Point, wayHalf } from "./world.ts";
