@@ -11,7 +11,7 @@ import type { Turn } from "./turns.ts";
 /** A mark painted in this ramp takes the ramp of the place its part is put. */
 export const TINT = 255;
 /** The most marks one part may hold. Something larger is several parts. */
-const MOST = 64;
+export const MOST = 64;
 
 /** What each bag of marks is for, in the order in which they are packed. */
 export const BAGS = [
@@ -96,7 +96,7 @@ export interface Wash {
   readonly apart?: boolean;
 }
 
-function hashOf(text: string): number {
+export function hashOf(text: string): number {
   let h = 2166136261;
   for (let i = 0; i < text.length; i++) {
     h ^= text.charCodeAt(i);
