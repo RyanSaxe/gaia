@@ -3,7 +3,7 @@
 import type { Files, Plan } from "@gaia/plan";
 import { type CareMap, careOf } from "./care.ts";
 import { speakersOf } from "./ground/lie.ts";
-import { type Tracks, tracksOf } from "./ground/ways/tracks.ts";
+import { type Tracks, tracksOf, wayTracks } from "./ground/ways/tracks.ts";
 import {
   type GroundTables,
   type Land,
@@ -13,6 +13,9 @@ import {
 } from "./relief/land.ts";
 import { allShared } from "./relief/shared.ts";
 import { type Waterside, watersideOf } from "./relief/waterside.ts";
+import { yardFiles, yardTracks } from "./yards/lawn.ts";
+import { plotsOf } from "./yards/plots.ts";
+import { type PackedYards, packedYards } from "./yards/packed.ts";
 
 /** Everything that is measured once. Its large tables lie in shared memory, so it can be posted to any thread. */
 export interface Measured extends GroundTables {
@@ -22,7 +25,11 @@ export interface Measured extends GroundTables {
   readonly care: CareMap;
   /** Which places and things have a say about the ground near them. */
   readonly speakers: Files;
+  /** The ways of the plan, and the paths of yards after them. */
   readonly tracks: Tracks;
+  readonly yards: PackedYards;
+  /** Which yards are near a place. */
+  readonly yardFiles: Files;
 }
 
 /** A land with all that was measured of it. */
@@ -34,13 +41,16 @@ export interface MeasuredLand extends Land {
 export function measured(plan: Plan): Measured {
   const tables = groundTables(plan);
   const land = landFrom(plan, tables);
+  const yards = plotsOf(land);
   return {
     ...tables,
     ...allShared({
       waterside: watersideOf(land),
       care: careOf(plan),
       speakers: speakersOf(plan),
-      tracks: tracksOf(land),
+      tracks: tracksOf(land, [...wayTracks(land), ...yardTracks(land, yards)]),
+      yardFiles: yardFiles(yards),
+      yards: packedYards(yards),
     }),
   };
 }

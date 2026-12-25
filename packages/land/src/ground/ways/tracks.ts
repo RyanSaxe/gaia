@@ -117,8 +117,17 @@ function crossingsOf(land: Land): Crossing[] {
   });
 }
 
-/** Follows every way of a plan and finds where it crosses water. */
-export function tracksOf(land: Land): Tracks {
+/** A way feet have made. */
+export interface Track {
+  readonly points: readonly Point[];
+  /** Half its width, in meters. */
+  readonly half: number;
+  /** Whether it is single stones through the grass. */
+  readonly isStepping: boolean;
+}
+
+/** The ways of a plan as they lie in the land. */
+export function wayTracks(land: Land): Track[] {
   const { plan } = land;
   const walked = plan.ways.filter((w) => w.points.length > 1);
   const light =
@@ -126,7 +135,7 @@ export function tracksOf(land: Land): Tracks {
       Math.floor(walked.length / 3)
     ] ?? 0;
   /** The lightest third of the ways, where they cross tended turf or meadow, are single stones for one person going to one door. */
-  const isStepping = ({ points, weight }: Plan["ways"][number]): boolean => {
+  const isLight = ({ points, weight }: Plan["ways"][number]): boolean => {
     if (weight > light) return false;
     const [x, z] = points[Math.floor(points.length / 2)] as Point;
     const { quality, chosen } = plan.regions[
@@ -136,9 +145,16 @@ export function tracksOf(land: Land): Tracks {
       chosen.ground === "short-turf" || chosen.ground === "tall-meadow";
     return isTurf && wholeness(quality) > 0.35;
   };
-  const stepping = walked.map(isStepping);
-  const half = walked.map((w, i) => (stepping[i] ? 0.5 : wayHalf(w.weight)));
-  const lines = walked.map(({ points }) =>
+  return walked.map((way): Track => {
+    const isStepping = isLight(way);
+    const half = isStepping ? 0.5 : wayHalf(way.weight);
+    return { points: way.points, half, isStepping };
+  });
+}
+
+/** Follows every way and finds where those of the plan cross water. */
+export function tracksOf(land: Land, tracks: readonly Track[]): Tracks {
+  const lines = tracks.map(({ points }) =>
     evenly(
       points.map(([x, z]) => [x, 0, z]),
       (long) => Math.max(1, Math.round(long / STEP)),
@@ -154,8 +170,8 @@ export function tracksOf(land: Land): Tracks {
   );
   const crossings = crossingsOf(land);
   return {
-    half: Float64Array.from(half),
-    stepping: Int32Array.from(stepping, Number),
+    half: Float64Array.from(tracks, (t) => t.half),
+    stepping: Int32Array.from(tracks, (t) => Number(t.isStepping)),
     starts: Int32Array.from(starts),
     x: Float64Array.from(lines.flat(), (p) => p[0]),
     z: Float64Array.from(lines.flat(), (p) => p[2]),
@@ -166,7 +182,7 @@ export function tracksOf(land: Land): Tracks {
     near: filed(
       DRAWER,
       pieces.map(({ p, way }) =>
-        boxAbout(p[0], p[2], (half[way] as number) + BESIDE),
+        boxAbout(p[0], p[2], (tracks[way] as Track).half + BESIDE),
       ),
     ),
     crossings,

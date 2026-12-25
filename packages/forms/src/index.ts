@@ -1,3 +1,4 @@
+export { wobble } from "./beds/chance.ts";
 export * as beds from "./beds/index.ts";
 export {
   boxOf,

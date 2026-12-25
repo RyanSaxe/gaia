@@ -1,6 +1,7 @@
 import { PER_MARK, Parts } from "@gaia/forms";
 import {
   type Paints,
+  type Signs,
   type Square,
   landOf,
   measured,
@@ -163,6 +164,50 @@ describe("what grows on the land", () => {
         ),
       ).reduce((a, b) => Math.min(a, b));
       expect(nearest).toBeGreaterThan(0);
+    },
+    SLOW,
+  );
+});
+
+describe("the yards of homes and landmarks", () => {
+  const { yards, yardSolids } = paintsOf(land, new Parts());
+
+  it(
+    "each have a named board clear of ways and water, and no two villages share a name",
+    () => {
+      expect(yards.length).toBe(
+        plan.placed.filter((p) => p.stature === "walls").length,
+      );
+      for (const { signs } of yards) {
+        const { x, z, text } = (signs as Signs).board;
+        expect(text).not.toBe("");
+        expect(land.worn(x, z)).toBeLessThan(0.5);
+        expect(land.water(x, z)).toBeUndefined();
+      }
+      const names = new Map(
+        yards.map(({ id, signs }) => [id, signs?.board.text]),
+      );
+      const villages = plan.regions.map(({ lead }) => names.get(lead));
+      expect(new Set(villages).size).toBe(villages.length);
+    },
+    SLOW,
+  );
+
+  it(
+    "leave the ground before every home open",
+    () => {
+      const solids = yards.flatMap(({ id }) => yardSolids(id));
+      expect(solids.length).toBeGreaterThan(100);
+      const doors = homes.map(({ x, z, turn, foot }) => [
+        x + Math.sin(turn) * (foot + 1),
+        z + Math.cos(turn) * (foot + 1),
+      ]);
+      for (const [x = 0, z = 0] of doors) {
+        const near = solids.filter(
+          ({ at }) => Math.hypot(at[0] - x, at[2] - z) < 0.4,
+        );
+        expect(near).toEqual([]);
+      }
     },
     SLOW,
   );

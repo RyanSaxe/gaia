@@ -18,6 +18,10 @@ import type { LandPlan } from "./relief/land.ts";
 export const wholeness = (quality: number): number =>
   1 - Math.min(1, Math.max(0, (0.85 - quality) / 0.4)) ** 1.5;
 
+/** How a thing is kept, from 0 ruined to 4 thriving, cut from how whole it looks, so it always agrees with the land it stands on. */
+export const keptStep = (quality: number): number =>
+  [0.001, 0.25, 0.81, 1].filter((least) => wholeness(quality) >= least).length;
+
 /** How far a thing speaks, and how far the land of one region runs into that of the next, in meters. */
 const REACH = 17;
 const BORDER = 11;

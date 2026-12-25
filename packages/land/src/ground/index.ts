@@ -4,6 +4,8 @@ import { Paint, type Parts, Planter } from "@gaia/forms";
 import type { MeasuredLand } from "../held.ts";
 import type { Skin } from "../relief/earth.ts";
 import type { Near } from "../relief/stones.ts";
+import { withYards } from "../yards/lawn.ts";
+import { yardsOf } from "../yards/packed.ts";
 import { skinOf } from "./coat.ts";
 import type { Square } from "./dice.ts";
 import { Field, type Ground } from "./field.ts";
@@ -22,12 +24,12 @@ interface Cover {
 
 /** The ground of a land. Any square may be asked for in any order, and always comes out the same. */
 export function coverOn(land: MeasuredLand, parts: Parts): Cover {
-  const { tracks, speakers, care } = land.held;
+  const { tracks, speakers, care, yards, yardFiles } = land.held;
   const ground: Ground = {
     seed: land.plan.seed,
     height: land.height,
     rough: land.rough,
-    lie: lieOn(land, speakers, care),
+    lie: withYards(lieOn(land, speakers, care), yardsOf(yards), yardFiles),
   };
   const walks = Array.from(
     tracks.half,
