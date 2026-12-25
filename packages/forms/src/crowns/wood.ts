@@ -15,18 +15,15 @@ import {
   smooth,
   sub,
 } from "@gaia/numbers";
-import { gapOf } from "../beds/chance.ts";
+import { SUN_SIDE, gapOf } from "../beds/chance.ts";
 import { type Line, curve, pointOn } from "../lines.ts";
-import { R, SUN } from "../paint/light.ts";
+import { R } from "../paint/light.ts";
 import { MARK } from "../paint/marks.ts";
 import type { Paint } from "../paint/paint.ts";
 import { normalized } from "../paint/turns.ts";
 import { skinned } from "../rings.ts";
 import { scatter } from "../scatter.ts";
 import { Surface } from "../surface.ts";
-
-/** The way to the sun over the ground. */
-const SUN_SIDE = normalized([SUN[0], 0, SUN[2]]);
 
 interface Bough {
   /** Where a finished point goes instead, to fit a stem to the land. */

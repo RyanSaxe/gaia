@@ -13,7 +13,7 @@ import {
   sub,
   totalOf,
 } from "@gaia/numbers";
-import { type Draw, UP, gapOf, wobble } from "../beds/chance.ts";
+import { type Draw, UP, gapOf, squareTo, wobble } from "../beds/chance.ts";
 import { R } from "../paint/light.ts";
 import { MARK, type Marks } from "../paint/marks.ts";
 import { type PaintsPart, TINT } from "../paint/paint.ts";
@@ -336,7 +336,7 @@ function runFrom<T extends CourseStone>(
 /** Whether a stone stands off the straight line of its run. */
 function isBent({ p, n }: CourseStone, a: Vec3, way: Vec3): boolean {
   const o = sub(p, a);
-  return Math.abs(dot(along(o, way, -dot(o, way)), n)) > 0.008;
+  return Math.abs(dot(squareTo(o, way), n)) > 0.008;
 }
 
 /** Lays the stones of one course from end to end, half a meter to a part where the wall runs straight. Gives back those that must be drawn alone. */
@@ -366,7 +366,7 @@ export function course<T extends CourseStone>(
       0.006,
     );
     const facing = stretch.reduce<Vec3>((sum, s) => add(sum, s.n), [0, 0, 0]);
-    const n = normalized(along(facing, onward, -dot(facing, onward)));
+    const n = normalized(squareTo(facing, onward));
     // The shade under a stone lies under it on both sides of the wall.
     const way = cross(n, onward)[1] < 0 ? scale(onward, -1) : onward;
     const variant = unlike.pick("course", middle, 0.7, VARIANTS, draw);

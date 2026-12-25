@@ -17,7 +17,14 @@ import {
   smooth,
   totalOf,
 } from "@gaia/numbers";
-import { type Draw, UP, gapOf, strayed, wobble } from "../beds/chance.ts";
+import {
+  type Draw,
+  UP,
+  gapOf,
+  squareTo,
+  strayed,
+  wobble,
+} from "../beds/chance.ts";
 import { R, SUNUP } from "../paint/light.ts";
 import { MARK } from "../paint/marks.ts";
 import { TINT } from "../paint/paint.ts";
@@ -462,7 +469,7 @@ class Heaping {
     const square = cross(grow, d);
     const across: Vec3 =
       dot(square, square) < 0.02 ? [d[2], 0.1, -d[0]] : square;
-    return [grow, normalized(along(across, d, -dot(across, d)))];
+    return [grow, normalized(squareTo(across, d))];
   }
 
   #lay(tuft: Tuft, look: Look, side: number, long: number): void {
