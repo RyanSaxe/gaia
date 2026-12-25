@@ -8,7 +8,7 @@ import {
   type Weight,
   landmark,
 } from "@gaia/forms";
-import { streamOf, totalOf } from "@gaia/numbers";
+import { distance, streamOf, totalOf } from "@gaia/numbers";
 import { beforeAll, describe, expect, it } from "vitest";
 
 const FORMS = [
@@ -105,6 +105,17 @@ describe("landmarks", () => {
     },
     SLOW,
   );
+
+  it("give every fern at the foot of their walls its fronds", () => {
+    const placed = whole.paints.flatMap((paint) => paint.placed);
+    const hearts = placed.filter(({ id }) => id.startsWith("fern-heart"));
+    const fronds = placed.filter(({ id }) => id.startsWith("frond"));
+    expect(hearts).not.toEqual([]);
+    for (const { p } of hearts) {
+      const own = fronds.filter((frond) => distance(frond.p, p) < 0.1);
+      expect(own.length).toBeGreaterThan(3);
+    }
+  });
 
   it(
     "stand lower and dark once they are ruins",
