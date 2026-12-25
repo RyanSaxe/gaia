@@ -10,9 +10,9 @@ import { Vector3 } from "./three.ts";
 /** The way to the sun over the ground. */
 const SUN_SIDE = normalized([SUN[0], 0, SUN[2]]);
 
-/** Light thrown back by the grass, so the shaded side of wood is a cool green gray and never black. */
-export const bounce = (n: Vec3): number =>
-  0.11 * smooth(0.25, -0.75, dot(n, SUN_SIDE)) + 0.03 * smooth(0.2, -0.9, n[1]);
+/** Light thrown back by the grass, so the shaded side of wood is a cool green gray and never black. `side` is the way to the sun over the ground. */
+export const bounce = (n: Vec3, side = SUN_SIDE): number =>
+  0.11 * smooth(0.25, -0.75, dot(n, side)) + 0.03 * smooth(0.2, -0.9, n[1]);
 
 export interface Skin {
   /** Places round it. */

@@ -76,6 +76,7 @@
         "packages/numbers/src/**",
         "packages/plan/src/**",
         "packages/forms/src/**",
+        "packages/pieces/src/**",
         "packages/terrain/src/**"
       ],
       "rules": {
@@ -416,6 +417,31 @@
               {
                 "group": ["@gaia/*"],
                 "message": "This file is the door to three.js and to nothing else."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/pieces/src/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [],
+            "patterns": [
+              {
+                "group": ["three", "three/**"],
+                "message": "Only @gaia/render and the app draw. Everything else stays plain data so workers and tests run without a GPU."
+              },
+              {
+                "group": ["node:*", "fs", "path", "os", "child_process"],
+                "message": "This code runs in workers. Files and processes belong to the builder and the Rust engine."
+              },
+              {
+                "group": ["@gaia/*", "!@gaia/numbers", "!@gaia/forms"],
+                "message": "A packer knows paint, and not what is painted or where it stands."
               }
             ]
           }

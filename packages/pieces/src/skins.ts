@@ -1,0 +1,260 @@
+// Washed surfaces as corners of 20 bytes, all that look alike in one run.
+//
+//   0   place 3 x 32
+//   12  the way it faces 3 x 8, its ramp 8
+//   16  tone 16, openness 8, share of the second ramp 8
+//   20  the shares of four ramps 4 x 8, where a wash has them
+
+import type { Paint, Solids, Wash } from "@gaia/forms";
+import type { Vec3 } from "@gaia/numbers";
+import { Box } from "./box.ts";
+import { toByte, toHalf, toSigned } from "./codes.ts";
+
+/** All that a run of corners has in common. */
+export interface Style {
+  readonly patch: number;
+  readonly rough: number;
+  readonly shift: number;
+  /** The second ramp, 0 where no corner has any of it. */
+  readonly second: number;
+  /** Four ramps to mix by the corners' shares. */
+  readonly rows?: readonly number[];
+  readonly cast: boolean;
+  readonly order: number;
+  readonly apart: boolean;
+}
+
+export type Index = Uint16Array | Uint32Array;
+export type Ball = readonly [x: number, y: number, z: number, radius: number];
+
+export interface Skin {
+  readonly style: Style;
+  readonly stride: 20 | 24;
+  readonly corners: Uint8Array;
+  readonly count: number;
+  /** Left out, the corners are triangles as they come. */
+  readonly index?: Index;
+  /** What it lies in, with a meter to spare. */
+  readonly ball: Ball;
+  /** Where the land blends: two palettes and the share of the second for each corner, or one such mix for all. */
+  readonly mixes?: Float32Array;
+  readonly palette?: readonly [first: number, second: number, share: number];
+}
+
+/** One surface before it is packed. */
+interface Sheet {
+  readonly style: Style;
+  readonly positions: Float32Array;
+  readonly normals: Float32Array;
+  readonly rows: Float32Array;
+  readonly tone: Float32Array;
+  readonly open: Float32Array;
+  readonly mix: Float32Array;
+  readonly share?: Float32Array;
+  readonly index?: ArrayLike<number>;
+}
+
+const WOOD = { patch: 1.6, rough: 0.12 } as const;
+const BUILT = { patch: 1.1, rough: 0.16 } as const;
+const PLAIN = { shift: 0, second: 0, cast: true, order: 1, apart: false };
+
+/** Counting past this many corners takes four bytes. */
+export const indexOf = (index: ArrayLike<number>, corners: number): Index =>
+  corners <= 65_535 ? Uint16Array.from(index) : Uint32Array.from(index);
+
+const filled = (
+  of: ArrayLike<number> | undefined,
+  n: number,
+  usual: number,
+): Float32Array =>
+  of === undefined ? new Float32Array(n).fill(usual) : Float32Array.from(of);
+
+/** Four ramps, the first in the place of any that is missing. */
+const four = (rows: readonly number[]): number[] =>
+  [0, 1, 2, 3].map((i) => rows[i] ?? rows[0] ?? 0);
+
+/** How a wash looks, whose corners have so much of its second ramp. */
+function styleOf(wash: Wash, mix: Float32Array): Style {
+  const { patch, rough, shift = 0, second, rows } = wash;
+  const { cast = true, order = 1, apart = false } = wash;
+  const isMixed = mix.some((share) => share > 1e-4);
+  return {
+    patch,
+    rough,
+    shift,
+    second: isMixed && second !== undefined ? second.row : 0,
+    cast,
+    order,
+    apart,
+    ...(rows === undefined ? {} : { rows: four(rows) }),
+  };
+}
+
+function sheetOf(wash: Wash): Sheet {
+  const { mesh, row, rows, second } = wash;
+  const n = mesh.positions.length / 3;
+  const mix = filled(second?.mix, n, 0);
+  return {
+    style: styleOf(wash, mix),
+    positions: Float32Array.from(mesh.positions),
+    normals: Float32Array.from(mesh.normals),
+    rows:
+      typeof row === "number"
+        ? new Float32Array(n).fill(row)
+        : Float32Array.from(row),
+    tone: filled(wash.tone, n, 0),
+    open: filled(wash.ao, n, 1),
+    mix,
+    index: mesh.index,
+    ...(rows === undefined ? {} : { share: filled(wash.share, n * 4, 0) }),
+  };
+}
+
+const near = (of: readonly number[], i: number, fine: number): number =>
+  Math.round((of[i] as number) * fine);
+
+/** Joins the corners of loose triangles that are alike to three millimeters, where that saves enough. */
+function welded(
+  solids: Solids,
+): Pick<Sheet, "positions" | "normals" | "rows" | "tone" | "index"> {
+  const { positions, normals, rows, tone } = solids;
+  const loose = {
+    positions: Float32Array.from(positions),
+    normals: Float32Array.from(normals),
+    rows: Float32Array.from(rows),
+    tone: Float32Array.from(tone),
+  };
+  if (rows.length <= 1500) return loose;
+  const known = new Map<string, number>();
+  const kept: number[] = [];
+  const index = rows.map((row, i) => {
+    const at = i * 3;
+    const place = `${near(positions, at, 333)},${near(positions, at + 1, 333)},${near(positions, at + 2, 333)}`;
+    const facing = `${near(normals, at, 16)},${near(normals, at + 1, 16)},${near(normals, at + 2, 16)}`;
+    const key = `${place}|${facing}|${row}`;
+    const had = known.get(key);
+    if (had !== undefined) return had;
+    known.set(key, kept.length);
+    return kept.push(i) - 1;
+  });
+  if (kept.length >= rows.length * 0.85) return loose;
+  const pick = (of: readonly number[], wide: number): Float32Array =>
+    Float32Array.from(kept.flatMap((i) => of.slice(i * wide, (i + 1) * wide)));
+  return {
+    positions: pick(positions, 3),
+    normals: pick(normals, 3),
+    rows: pick(rows, 1),
+    tone: pick(tone, 1),
+    index,
+  };
+}
+
+function solidSheet(
+  solids: Solids,
+  look: { readonly patch: number; readonly rough: number },
+): Sheet[] {
+  if (solids.rows.length === 0) return [];
+  const made = welded(solids);
+  const n = made.rows.length;
+  return [
+    {
+      style: { ...PLAIN, ...look },
+      ...made,
+      open: new Float32Array(n).fill(1),
+      mix: new Float32Array(n),
+    },
+  ];
+}
+
+const keyOf = ({ style, index }: Sheet): string =>
+  JSON.stringify([
+    style.patch,
+    style.rough,
+    style.shift,
+    style.second,
+    style.cast,
+    style.rows,
+    style.order,
+    style.apart,
+    index !== undefined,
+  ]);
+
+const at = (of: Float32Array, i: number): number => of[i] as number;
+
+/** Writes the corners of one sheet from corner `first` on. */
+function writeCorners(
+  into: { readonly bytes: Uint8Array; readonly stride: number },
+  sheet: Sheet,
+  first: number,
+  box: Box,
+): void {
+  const { stride } = into;
+  const { buffer } = into.bytes;
+  const view = new DataView(buffer);
+  const { positions, normals, rows, tone, open, mix, share } = sheet;
+  box.holdAll(positions);
+  for (let i = 0; i < rows.length; i++) {
+    const o = (first + i) * stride;
+    for (let a = 0; a < 3; a++) {
+      view.setFloat32(o + a * 4, at(positions, i * 3 + a), true);
+      view.setInt8(o + 12 + a, toSigned(at(normals, i * 3 + a)));
+    }
+    view.setUint8(o + 15, toByte(at(rows, i)));
+    view.setUint16(o + 16, toHalf(at(tone, i)), true);
+    view.setUint8(o + 18, toByte(at(open, i) * 255));
+    view.setUint8(o + 19, toByte(at(mix, i) * 255));
+    if (share === undefined) continue;
+    for (let k = 0; k < 4; k++) {
+      view.setUint8(o + 20 + k, toByte(at(share, i * 4 + k) * 255));
+    }
+  }
+}
+
+export function ballOf({ low, high }: Box, spare: number): Ball {
+  const middle = (a: 0 | 1 | 2): number => (low[a] + high[a]) * 0.5;
+  const [x, y, z]: Vec3 = [middle(0), middle(1), middle(2)];
+  const radius = Math.hypot(high[0] - x, high[1] - y, high[2] - z);
+  return [x, y, z, radius + spare];
+}
+
+/** One run of corners from sheets that look alike. */
+function skinOf(sheets: readonly Sheet[]): Skin {
+  const { style, index } = sheets[0] as Sheet;
+  const stride = style.rows === undefined ? 20 : 24;
+  const count = sheets.reduce((n, { rows }) => n + rows.length, 0);
+  const corners = new Uint8Array(count * stride);
+  const box = new Box();
+  const joined: number[] = [];
+  let first = 0;
+  for (const sheet of sheets) {
+    writeCorners({ bytes: corners, stride }, sheet, first, box);
+    const own = sheet.index ?? [];
+    for (let i = 0; i < own.length; i++) {
+      joined.push((own[i] as number) + first);
+    }
+    first += sheet.rows.length;
+  }
+  return {
+    style,
+    stride,
+    corners,
+    count,
+    ball: ballOf(box, 1),
+    ...(index === undefined ? {} : { index: indexOf(joined, count) }),
+  };
+}
+
+/** All surfaces of a thing: its washes, its wood and what was built. Those that look alike are one run, in the order in which the first of each was painted. */
+export function skinsOf(paints: readonly Paint[]): Skin[] {
+  const alike = new Map<string, Sheet[]>();
+  const sheets = paints.flatMap(({ washes, wood, built }) => [
+    ...washes.filter(({ mesh }) => mesh.index.length > 0).map(sheetOf),
+    ...solidSheet(wood, WOOD),
+    ...solidSheet(built, BUILT),
+  ]);
+  for (const sheet of sheets) {
+    const key = keyOf(sheet);
+    alike.set(key, [...(alike.get(key) ?? []), sheet]);
+  }
+  return [...alike.values()].map(skinOf);
+}
