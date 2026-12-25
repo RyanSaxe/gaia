@@ -9,13 +9,13 @@ export type Bank = readonly [all: number, east: number, south: number];
 /** A sheet of water. Every list holds its numbers for one vertex after another. */
 export interface Water {
   readonly mesh: Mesh;
-  /** Meters to the ground under it. A little below zero where the sheet runs on under its bank. */
+  /** Meters to the ground under it, by which it is colored. A little below zero where the sheet runs on under its bank. On a fall it is that of the pool and not of the air behind the water. */
   readonly depth: readonly number[];
   /** How high the banks stand round a point, 0 open sky to 1 tall wood. */
   readonly ao: readonly number[];
   /** The skyline there, in three numbers. */
   readonly bank: ArrayLike<number>;
-  /** 0 still to 1 falling. */
+  /** 0 still to about 1 falling. */
   readonly mix: ArrayLike<number>;
   /** The way it runs, times its speed, in two numbers. */
   readonly flow: ArrayLike<number>;

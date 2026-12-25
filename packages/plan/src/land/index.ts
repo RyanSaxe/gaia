@@ -19,7 +19,7 @@ import type { Cells } from "./sheet.ts";
 import { type Wild, type WildLines, isOwn, isWild, wildOf } from "./wild.ts";
 
 export type { Reach } from "./brooks.ts";
-export { type Box, type Files, drawerAt, filed } from "./drawers.ts";
+export { type Box, type Files, boxAbout, drawerAt, filed } from "./drawers.ts";
 export type { LandRasters } from "./dry.ts";
 export { brimOf, isBrink, lastKept, leeway } from "./running.ts";
 export { type Cells, Sheet, softly } from "./sheet.ts";

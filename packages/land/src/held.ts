@@ -1,6 +1,9 @@
 // What is measured of a painted land once, for all threads.
 
-import type { Plan } from "@gaia/plan";
+import type { Files, Plan } from "@gaia/plan";
+import { type CareMap, careOf } from "./care.ts";
+import { speakersOf } from "./ground/lie.ts";
+import { type Tracks, tracksOf } from "./ground/ways/tracks.ts";
 import {
   type GroundTables,
   type Land,
@@ -15,6 +18,11 @@ import { type Waterside, watersideOf } from "./relief/waterside.ts";
 export interface Measured extends GroundTables {
   /** What stands at the edges of the water. */
   readonly waterside: Waterside;
+  /** How cared for the land looks. */
+  readonly care: CareMap;
+  /** Which places and things have a say about the ground near them. */
+  readonly speakers: Files;
+  readonly tracks: Tracks;
 }
 
 /** A land with all that was measured of it. */
@@ -26,7 +34,15 @@ export interface MeasuredLand extends Land {
 export function measured(plan: Plan): Measured {
   const tables = groundTables(plan);
   const land = landFrom(plan, tables);
-  return { ...tables, waterside: allShared(watersideOf(land)) };
+  return {
+    ...tables,
+    ...allShared({
+      waterside: watersideOf(land),
+      care: careOf(plan),
+      speakers: speakersOf(plan),
+      tracks: tracksOf(land),
+    }),
+  };
 }
 
 /** The land of a plan, as any thread has it at once. */

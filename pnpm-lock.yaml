@@ -139,6 +139,9 @@ importers:
       '@gaia/numbers':
         specifier: workspace:*
         version: link:../numbers
+      '@gaia/palettes':
+        specifier: workspace:*
+        version: link:../palettes
       '@gaia/plan':
         specifier: workspace:*
         version: link:../plan

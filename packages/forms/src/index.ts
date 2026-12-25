@@ -126,6 +126,7 @@ export {
   Strokes,
   type Taker,
   lit,
+  nearest,
   plan,
   sheet,
   yawed,

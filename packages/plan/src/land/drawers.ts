@@ -4,6 +4,14 @@
 /** The least and the most x and z that a thing reaches. */
 export type Box = readonly [x0: number, z0: number, x1: number, z1: number];
 
+/** The box about a place, `far` meters to each side. */
+export const boxAbout = (x: number, z: number, far: number): Box => [
+  x - far,
+  z - far,
+  x + far,
+  z + far,
+];
+
 export interface Files {
   /** Meters across one drawer. */
   readonly size: number;

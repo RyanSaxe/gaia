@@ -15,6 +15,7 @@ export {
   type Wild,
   type WildLines,
   bareLandOf,
+  boxAbout,
   brimOf,
   drawerAt,
   filed,
