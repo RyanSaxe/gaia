@@ -16,7 +16,7 @@ import { TINT, hashOf } from "@gaia/forms";
 import type { Vec3 } from "@gaia/numbers";
 import { Box } from "../box.ts";
 import { sizeCode, stepsOf, wayCode } from "../codes.ts";
-import type { PartFacts } from "../placements.ts";
+import { type PartFacts, bladeOf } from "../placements.ts";
 import { type Nest, type Nested, nestOf } from "./nest.ts";
 
 /** A part in the library. */
@@ -25,7 +25,7 @@ export interface PackedPart extends PartFacts {
   readonly number: number;
   /** How many times its marks are put together, four to one. */
   readonly levels: number;
-  /** All its marks are this many times smaller than painted, so a use has to say so many times larger ones. */
+  /** Its marks are packed this many times smaller than painted, but for the widths of those that stand for others. A use has to say so many times larger marks. */
   readonly shrink: number;
 }
 
@@ -67,11 +67,10 @@ function boxOf(leaves: readonly Nested[]): {
   const box = new Box();
   for (const { numbers } of leaves) box.holdAll(numbers.subarray(0, 3));
   const [x, y, z] = box.low;
-  const grown = (a: 0 | 1 | 2): number =>
-    Math.max(0.02, box.high[a] - box.low[a] + 0.02);
+  const [w, h, d] = box.size(0);
   return {
     low: [x - 0.01, y - 0.01, z - 0.01],
-    size: [grown(0), grown(1), grown(2)],
+    size: [w + 0.02, h + 0.02, d + 0.02],
   };
 }
 
@@ -84,11 +83,9 @@ function usualOf(
     leaves
       .map(({ numbers: n }) => size(n[3] as number, n[7] as number))
       .toSorted((a, b) => a - b)[Math.trunc(leaves.length / 2)] as number;
-  // A brush of grass paints several blades at once.
-  const blade = middleOf((wide, high) => 0.25 * Math.min(wide, high));
   return {
     radius: Math.max(0.01 / shrink, middleOf(Math.max)),
-    blade: Math.max(0.004 / shrink, blade),
+    blade: Math.max(0.004 / shrink, middleOf(bladeOf)),
   };
 }
 
@@ -132,13 +129,17 @@ export function packLibrary(
     id,
     nestOf(numbers),
   ]);
-  const count = nests.reduce((n, [, { marks }]) => n + marks.length, 0);
+  const count = nests.reduce(
+    (n, [, { parents, leaves }]) => n + parents.length + leaves.length,
+    0,
+  );
   const words = new Uint32Array(rowsFor(count * WORDS));
   const heads = new Float32Array(rowsFor(nests.length * HEAD));
   const parts = new Map<string, PackedPart>();
   let first = 0;
-  for (const [number, [id, { levels, marks, shrink }]] of nests.entries()) {
-    const leaves = marks.slice((4 ** levels - 1) / 3) as Nested[];
+  for (const [number, [id, nest]] of nests.entries()) {
+    const { levels, parents, leaves, shrink } = nest;
+    const marks = [...parents, ...leaves];
     const usual = usualOf(leaves, shrink);
     const { low, size } = boxOf(leaves);
     for (const [i, mark] of marks.entries()) {

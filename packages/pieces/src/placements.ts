@@ -88,6 +88,10 @@ function showing(marks: number, full: number): number {
   return count;
 }
 
+/** How thick the blades of a mark are. A brush of grass paints several at once. */
+export const bladeOf = (wide: number, high: number): number =>
+  0.25 * Math.min(wide, high);
+
 /** What a painted part tells of itself. */
 export function factsOf(numbers: readonly number[]): PartFacts {
   const marks = numbers.length / PER_MARK;
@@ -97,8 +101,7 @@ export function factsOf(numbers: readonly number[]): PartFacts {
     const wide = Math.abs(numbers[s + 3] as number);
     const high = Math.abs(numbers[s + 7] as number);
     sum += Math.max(wide, high);
-    // A brush of grass paints several blades at once.
-    blades.push(0.25 * Math.min(wide, high));
+    blades.push(bladeOf(wide, high));
   }
   blades.sort((a, b) => a - b);
   return {

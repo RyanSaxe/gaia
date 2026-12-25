@@ -132,8 +132,8 @@ function loosened(solids: Solids): Loose {
     };
     for (let i = 0; i < limb.tone.length - sides; i++) {
       const next = i % sides === sides - 1 ? i + 1 - sides : i + 1;
-      for (const corner of [i, next, i + sides]) add(corner);
-      for (const corner of [next, next + sides, i + sides]) add(corner);
+      const [up, across] = [i + sides, next + sides];
+      for (const corner of [i, next, up, next, across, up]) add(corner);
     }
   }
   return { positions, normals, rows, tone };

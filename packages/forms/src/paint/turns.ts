@@ -21,13 +21,8 @@ export function normalized(a: Vec3): Vec3 {
 export function lying(n: Vec3, to: Vec3): Turn {
   const x = onto(to, n, onto([0, 0, 1], n));
   const z = cross(x, n);
-  const basis = new Matrix4().makeBasis(
-    new Vector3(...x),
-    new Vector3(...n),
-    new Vector3(...z),
-  );
-  const q = new Quaternion().setFromRotationMatrix(basis);
-  return [q.x, q.y, q.z, q.w];
+  const pose = poseOf(x, n, z, [0, 0, 0]);
+  return new Quaternion().setFromRotationMatrix(pose).toArray();
 }
 
 /** The turn that takes one way to another. */

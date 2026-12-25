@@ -24,13 +24,15 @@ export interface Nested {
 export interface Nest {
   /** How many levels of parents lie over the painted marks. */
   readonly levels: number;
-  /** The coarsest first, and the painted ones last, by their rank. Nothing stands where a parent has no leaves. */
-  readonly marks: readonly (Nested | undefined)[];
-  /** Some parts have a parent larger than a size can say. All sizes of such a part are divided by this. */
+  /** The marks that stand for others, the coarsest level first. Nothing stands where a parent has no leaves. */
+  readonly parents: readonly (Nested | undefined)[];
+  /** The painted marks, by their rank. */
+  readonly leaves: readonly Nested[];
+  /** Some parts have a parent larger than a size can say. All sizes and lifts of such a part are divided by this, but for the widths of its parents. */
   readonly shrink: number;
 }
 
-/** The share of its square that each brush shape paints, by its number, counted on the sheet. The page's shader has the same. */
+/** The share of its square that each brush shape paints, by its number, counted on the sheet. The page's shader has the same. Merged marks go by the rougher numbers in merge.ts. */
 const FILL = [
   0.4, 0.39, 0.18, 0.23, 0.09, 0.24, 0.34, 0.38, 0.25, 0.17, 0.35, 0.15, 0.42,
   0.21, 0.2, 0.28,
@@ -271,5 +273,5 @@ export function nestOf(painted: readonly number[]): Nest {
     const { numbers } = mark;
     for (const k of [7, 17]) numbers[k] = (numbers[k] as number) / shrink;
   }
-  return { levels, marks: [...parents, ...leaves], shrink };
+  return { levels, parents, leaves, shrink };
 }

@@ -34,20 +34,15 @@ export interface Packing {
   readonly isJoined?: boolean;
 }
 
-/** Marks of one bag for one range of distances. */
-export interface MarkLevel {
-  readonly marks: PackedMarks;
-  /** How large a usual mark of the bag was painted, in meters. */
-  readonly radius: number;
-  /** Whether marks were put together for it. */
-  readonly isMerged: boolean;
-}
-
 /** The marks of a bag, as painted and for afar. A bag of few marks has one level, which is for every distance. */
 export interface PackedBag {
-  readonly near?: MarkLevel;
-  readonly middle?: MarkLevel;
-  readonly far?: MarkLevel;
+  /** How large a usual mark of the bag was painted, in meters. */
+  readonly radius: number;
+  readonly near?: PackedMarks;
+  /** Marks that were put together, for the middle distance. */
+  readonly middle?: PackedMarks;
+  /** The same for afar. Without `near` these are the marks as painted. */
+  readonly far?: PackedMarks;
   /** The marks for farthest away before they were packed, to be joined with those of other things. */
   readonly farStrokes?: Strokes;
 }
@@ -114,13 +109,15 @@ function keptOf(
 ): { readonly middle: number; readonly far: number } {
   const isOther = isCrown(bag) && body !== "tree";
   const { middle, far } = isOther ? CROWN : KEPT[body];
-  const share = isOther ? 1 : count / Math.max(1, all);
+  const share = isOther ? 1 : count / all;
   const most = body === "tree" && all > DENSE.marks ? DENSE.middle : middle;
   return {
     middle: Math.max(160, Math.round(most * share)),
     far: Math.max(48, Math.round(far * share)),
   };
 }
+
+const level = (own: Strokes): PackedMarks => packMarks(own, { by: "reach" });
 
 function packBag(
   strokes: Strokes,
@@ -129,27 +126,21 @@ function packBag(
   { isNearOnly = false, gathering }: Packing,
 ): PackedBag {
   const radius = usualRadius(strokes);
-  const level = (own: Strokes, isMerged: boolean): MarkLevel => ({
-    marks: packMarks(own, { by: "reach" }),
-    radius,
-    isMerged,
-  });
   if (isNearOnly) {
-    const marks = packMarks(strokes, {
-      by: "reach",
-      isCover: gathering === "cover",
-    });
-    return { near: { marks, radius, isMerged: false } };
+    const isCover = gathering === "cover";
+    return { radius, near: packMarks(strokes, { by: "reach", isCover }) };
   }
   if (strokes.count <= kept.far * WORTH) {
-    return { far: level(strokes, false), farStrokes: strokes };
+    return { radius, far: level(strokes), farStrokes: strokes };
   }
   const farStrokes = merged(strokes, kept.far, { ...how, isFar: true });
-  const near = level(strokes, false);
-  const far = level(farStrokes, true);
-  if (strokes.count <= kept.middle * WORTH) return { near, far, farStrokes };
-  const middle = merged(strokes, kept.middle, { ...how, isFar: false });
-  return { near, middle: level(middle, true), far, farStrokes };
+  const near = level(strokes);
+  const far = level(farStrokes);
+  if (strokes.count <= kept.middle * WORTH) {
+    return { radius, near, far, farStrokes };
+  }
+  const middle = level(merged(strokes, kept.middle, { ...how, isFar: false }));
+  return { radius, near, middle, far, farStrokes };
 }
 
 function packSweepsOf(paints: readonly Paint[]): Packed["sweeps"] {
@@ -177,8 +168,8 @@ function packBags(
   const packOne = (bag: Bag, own: Strokes, i: number): PackedBag => {
     if (isSoft(bag)) {
       const seed = packing.seed ^ ((i + 1) * 997);
-      const marks = packMarks(own, { by: "chance", seed });
-      return { near: { marks, radius: usualRadius(own), isMerged: false } };
+      const near = packMarks(own, { by: "chance", seed });
+      return { radius: usualRadius(own), near };
     }
     const isTree = isCrown(bag);
     const hasSurface = !isTree && how.hasSurface;

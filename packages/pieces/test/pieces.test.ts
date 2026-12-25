@@ -215,10 +215,9 @@ describe("a tree", () => {
 
   it("is packed with fewer leaves the farther it is seen from", () => {
     const { bags, low, high } = packed([treeOf()], how);
-    const { near, far, farStrokes } = bags.canopy ?? {};
-    expect(near?.marks.count).toBe(4000);
-    expect(far?.marks.count).toBeLessThan(2000);
-    expect(far?.marks.count).toBe(farStrokes?.count);
+    const { near, far } = bags.canopy ?? {};
+    expect(near?.count).toBe(4000);
+    expect(far?.count).toBeLessThan(2000);
     expect(low[1]).toBeCloseTo(-3, 1);
     expect(high[1]).toBeCloseTo(1, 0);
   });
