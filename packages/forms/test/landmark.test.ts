@@ -1,0 +1,119 @@
+import {
+  BAGS,
+  type Block,
+  type Form,
+  type LandmarkAsked,
+  Parts,
+  type Post,
+  type Weight,
+  landmark,
+} from "@gaia/forms";
+import { streamOf, totalOf } from "@gaia/numbers";
+import { beforeAll, describe, expect, it } from "vitest";
+
+const FORMS = [
+  "tower",
+  "mill",
+  "keep",
+  "arcade",
+  "hall",
+  "bridge",
+  "tree",
+] as const satisfies readonly LandmarkAsked["form"][];
+
+/** A landmark takes a second, and many times that on a busy machine. */
+const SLOW = 120_000;
+
+type Asked = Omit<LandmarkAsked, "rand">;
+const TOWER = {
+  form: "tower",
+  stone: "honey",
+  roof: "slate",
+  build: "slender",
+  weight: 1,
+  age: 0,
+} as const satisfies Asked;
+
+const built = (asked: Asked, seed: string, parts = new Parts()): Form =>
+  landmark({ ...asked, rand: streamOf(seed) }, parts);
+
+/** Everything a landmark is painted with. */
+const numbersOf = ({ paints }: Form): unknown =>
+  paints.map(({ bags, built: planks, wood, washes, placed }) => [
+    BAGS.map((name) => bags[name].numbers),
+    planks.positions,
+    wood.positions,
+    washes,
+    placed,
+  ]);
+
+const marksOf = ({ paints }: Form): number =>
+  totalOf(paints.map(({ marks }) => marks));
+
+/** How far a place on the ground is from what a walker can't go through. */
+function roomBeside(solid: Post | Block, x: number, z: number): number {
+  const [dx, dz] = [x - solid.at[0], z - solid.at[2]];
+  if ("radius" in solid) return Math.hypot(dx, dz) - solid.radius;
+  const [sin, cos] = [Math.sin(solid.turn), Math.cos(solid.turn)];
+  const off = [
+    Math.abs(dx * cos - dz * sin) - solid.half[0],
+    Math.abs(dx * sin + dz * cos) - solid.half[2],
+  ];
+  return Math.hypot(...off.map((far) => Math.max(0, far)));
+}
+
+/** How much room there is where one arrives. */
+const roomBefore = ({ front, solids }: Form): number => {
+  const [x, , z] = front?.at ?? [0, 0, 0];
+  return Math.min(...solids.map((solid) => roomBeside(solid, x, z)));
+};
+
+describe("landmarks", () => {
+  let whole: Form;
+  beforeAll(() => {
+    whole = built(TOWER, "a landmark");
+  }, SLOW);
+
+  it(
+    "are the same whenever they are built, whoever used the parts before",
+    () => {
+      const parts = new Parts();
+      built({ ...TOWER, form: "mill" }, "another", parts);
+      const again = numbersOf(built(TOWER, "a landmark", parts));
+      expect(again).toEqual(numbersOf(whole));
+      expect(again).not.toEqual(numbersOf(built(TOWER, "a second landmark")));
+    },
+    SLOW,
+  );
+
+  it.each(FORMS)(
+    "make a %s larger the more it weighs, within its marks and with room to arrive",
+    (form) => {
+      const parts = new Parts();
+      const [least, more] = ([0, 2] as const satisfies Weight[]).map((weight) =>
+        built({ ...TOWER, form, weight }, "a landmark", parts),
+      ) as [Form, Form];
+      expect(more.height + more.radius).toBeGreaterThan(
+        least.height + least.radius,
+      );
+      for (const one of [least, more]) {
+        expect(one.solids).not.toEqual([]);
+        expect(roomBefore(one)).toBeGreaterThan(0.4);
+      }
+      expect(marksOf(least)).toBeLessThanOrEqual(60_000);
+      expect(marksOf(more)).toBeLessThanOrEqual(130_000);
+    },
+    SLOW,
+  );
+
+  it(
+    "stand lower and dark once they are ruins",
+    () => {
+      const ruin = built({ ...TOWER, age: 4 }, "a landmark");
+      expect(whole.lamps).not.toEqual([]);
+      expect(ruin.lamps).toEqual([]);
+      expect(ruin.height).toBeLessThan(whole.height);
+    },
+    SLOW,
+  );
+});
