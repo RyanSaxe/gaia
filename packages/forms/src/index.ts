@@ -11,6 +11,7 @@ export {
 } from "./bodies.ts";
 export * as crowns from "./crowns/index.ts";
 export { type Heath, heath } from "./flowers/heath.ts";
+export { type FlowersAsked, flowers } from "./flowers/index.ts";
 export { type Blades, blades } from "./garden/parts.ts";
 export type { Age, Block, Form, Lamp, Post, Weight } from "./form.ts";
 export { type Limb, type Skin, bounce, limbOf } from "./limb.ts";
@@ -95,5 +96,6 @@ export {
   sheet,
   yawed,
 } from "./shrub/sow.ts";
+export { type ShrubAsked, shrub } from "./shrub/index.ts";
 export { Surface, gridOf } from "./surface.ts";
 export { tubeOf } from "./tube.ts";
