@@ -50,6 +50,10 @@ export {
   wayOn,
 } from "./lines.ts";
 export { type Mesh, vertexOf } from "./mesh.ts";
+export type { Growth } from "./home/growths.ts";
+export { type HomePlan, planHome } from "./home/plan.ts";
+export { TRADITIONS, type Tradition } from "./home/traditions.ts";
+export type { Volume } from "./home/volumes.ts";
 export { R, SUN, SUNUP } from "./paint/light.ts";
 export { MARK, type Mark, Marks, PER_MARK } from "./paint/marks.ts";
 export {
