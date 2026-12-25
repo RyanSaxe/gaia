@@ -105,6 +105,9 @@ importers:
       '@gaia/numbers':
         specifier: workspace:*
         version: link:../numbers
+      '@gaia/palettes':
+        specifier: workspace:*
+        version: link:../palettes
       three:
         specifier: ^0.186.1
         version: 0.186.1
@@ -121,6 +124,12 @@ importers:
 
   packages/numbers: {}
 
+  packages/palettes:
+    dependencies:
+      '@gaia/numbers':
+        specifier: workspace:*
+        version: link:../numbers
+
   packages/pieces:
     dependencies:
       '@gaia/forms':
@@ -129,6 +138,9 @@ importers:
       '@gaia/numbers':
         specifier: workspace:*
         version: link:../numbers
+      '@gaia/palettes':
+        specifier: workspace:*
+        version: link:../palettes
 
   packages/plan:
     dependencies:

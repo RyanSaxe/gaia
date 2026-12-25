@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@gaia/numbers": "workspace:*",
+    "@gaia/palettes": "workspace:*",
     "three": "^0.186.1"
   },
   "devDependencies": {

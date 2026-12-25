@@ -77,6 +77,7 @@
         "packages/plan/src/**",
         "packages/forms/src/**",
         "packages/pieces/src/**",
+        "packages/palettes/src/**",
         "packages/terrain/src/**"
       ],
       "rules": {
@@ -376,7 +377,7 @@
                 "message": "This code runs in workers and the renderer. Files and processes belong to the builder and the Rust engine."
               },
               {
-                "group": ["@gaia/*", "!@gaia/numbers"],
+                "group": ["@gaia/*", "!@gaia/numbers", "!@gaia/palettes"],
                 "message": "A form knows only what it is asked for, not the world it will stand in."
               }
             ]
@@ -424,6 +425,23 @@
       }
     },
     {
+      "files": ["packages/palettes/src/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [],
+            "patterns": [
+              {
+                "group": ["@gaia/*", "three", "three/**", "node:*"],
+                "message": "Palettes are plain colors that everything else may read."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["packages/pieces/src/**"],
       "rules": {
         "no-restricted-imports": [
@@ -440,7 +458,12 @@
                 "message": "This code runs in workers. Files and processes belong to the builder and the Rust engine."
               },
               {
-                "group": ["@gaia/*", "!@gaia/numbers", "!@gaia/forms"],
+                "group": [
+                  "@gaia/*",
+                  "!@gaia/numbers",
+                  "!@gaia/palettes",
+                  "!@gaia/forms"
+                ],
                 "message": "A packer knows paint, and not what is painted or where it stands."
               }
             ]

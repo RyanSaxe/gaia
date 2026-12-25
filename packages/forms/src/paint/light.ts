@@ -3,6 +3,7 @@
 // anything again.
 
 import { type Vec3, dot, smooth } from "@gaia/numbers";
+import { RAMPS, type Ramp } from "@gaia/palettes";
 import { normalized } from "./turns.ts";
 
 /** The way to the sun at noon. */
@@ -10,59 +11,6 @@ export const SUN = normalized([-0.58, 0.64, 0.52]);
 
 /** Where a rounded mass of leaves turns its lit side. */
 export const SUNUP = normalized([SUN[0], SUN[1] + 0.55, SUN[2]]);
-
-/** The names of the ramps every palette fills with colors of its own. A mark keeps its ramp by number, which is its place in this list. */
-const RAMPS = [
-  "leaf",
-  "deep",
-  "blue",
-  "ivy",
-  "moss",
-  "crown",
-  "oak",
-  "birch",
-  "woods",
-  "mist",
-  "lawn",
-  "canna",
-  "soil",
-  "ochre",
-  "cream",
-  "rosy",
-  "earth",
-  "clay",
-  "slate",
-  "timber",
-  "white",
-  "bark",
-  "stone",
-  "glass",
-  "dark",
-  "rose",
-  "coral",
-  "sun",
-  "gold",
-  "lily",
-  "daisy",
-  "violet",
-  "sky",
-  "water",
-  "foam",
-  "straw",
-  "wild",
-  "rust",
-  "lichen",
-  "bone",
-  "blossom",
-  "lamp",
-  "lead",
-  "thatch",
-  "room",
-  "glassHigh",
-  "glassLow",
-  "poppy",
-] as const;
-type Ramp = (typeof RAMPS)[number];
 
 /** Every ramp's number, by its name. */
 export const R = Object.fromEntries(

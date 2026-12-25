@@ -10,7 +10,15 @@ export {
 } from "./bodies.ts";
 export type { Age, Block, Form, Lamp, Post, Weight } from "./form.ts";
 export { type Limb, type Skin, bounce, limbOf } from "./limb.ts";
-export { type Line, curve, fork, longOf, pointOn, wayOn } from "./lines.ts";
+export {
+  type Line,
+  curve,
+  evenly,
+  fork,
+  longOf,
+  pointOn,
+  wayOn,
+} from "./lines.ts";
 export { type Mesh, vertexOf } from "./mesh.ts";
 export { R, SUN, SUNUP } from "./paint/light.ts";
 export { MARK, type Mark, Marks, PER_MARK } from "./paint/marks.ts";
