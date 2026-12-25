@@ -205,7 +205,7 @@ function streaks(marks: Marks, draw: Draw): void {
   }
 }
 
-export interface Grain {
+interface Grain {
   readonly from: Vec3;
   readonly to: Vec3;
   /** The way the board faces, and how wide it is. */
