@@ -8,9 +8,18 @@ importers:
 
   .:
     devDependencies:
+      '@gaia/forms':
+        specifier: workspace:*
+        version: link:packages/forms
       '@gaia/kinds':
         specifier: workspace:*
         version: link:packages/kinds
+      '@gaia/numbers':
+        specifier: workspace:*
+        version: link:packages/numbers
+      '@gaia/pieces':
+        specifier: workspace:*
+        version: link:packages/pieces
       '@gaia/plan':
         specifier: workspace:*
         version: link:packages/plan

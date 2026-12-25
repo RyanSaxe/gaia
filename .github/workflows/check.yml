@@ -65,8 +65,9 @@ jobs:
       - run: pnpm check
       - run: cargo test --locked --quiet
       - run: cargo clippy --all-targets --quiet -- -D warnings
-      # The showcase is planned as a painted world, and the builder makes its files,
-      # in the Electron the app ships with, whose arithmetic is not Node's.
+      # The showcase is planned as a painted world, some stones are painted and
+      # packed, and the builder makes its files, in the Electron the app ships
+      # with, whose arithmetic is not Node's.
       - if: needs.painted-changes.outputs.changed == 'true'
         run: pnpm painted-checksum --out painted-${{ runner.os }}.txt
       - if: needs.painted-changes.outputs.changed == 'true'
@@ -95,6 +96,7 @@ jobs:
         run: |
           if git diff --quiet HEAD^1 HEAD -- \
             packages/numbers packages/plan packages/sky \
+            packages/forms packages/palettes packages/pieces \
             packages/schema/src packages/terrain/src packages/world/src/land.ts \
             app/builder app/renderer/terrain/fixtures/showcase-graph.json \
             "tools/painted-checksum*" pnpm-lock.yaml .github/workflows/check.yml

@@ -27,7 +27,10 @@
     "bench": "tsx tools/bench.ts"
   },
   "devDependencies": {
+    "@gaia/forms": "workspace:*",
     "@gaia/kinds": "workspace:*",
+    "@gaia/numbers": "workspace:*",
+    "@gaia/pieces": "workspace:*",
     "@gaia/plan": "workspace:*",
     "@gaia/primitives": "workspace:*",
     "@gaia/schema": "workspace:*",
