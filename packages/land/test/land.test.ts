@@ -32,6 +32,19 @@ const places = Array.from({ length: 60 * 60 }, (_, k): [number, number] => [
   (Math.floor(k / 60) - 30) * 11.3,
 ]).filter(([x, z]) => inside(x, z));
 
+/** Places inside the shore of still water that lie dry. Where a brook runs in, its own banks may. */
+const dryIn = ({
+  at,
+  radius,
+}: (typeof land.stills)[number]): (readonly [number, number])[] =>
+  places
+    .map(([x, z]) => {
+      const by = (2 * radius) / plan.size;
+      return [at[0] + x * by, at[1] + z * by] as const;
+    })
+    .filter(([x, z]) => land.shore(x, z) < -0.3 && land.brook(x, z) > 9)
+    .filter(([x, z]) => land.water(x, z) === undefined);
+
 /** What each of several threads reads of the same squares, when all of them ask at the same moment. */
 async function readTogether(
   threads: number,
@@ -186,6 +199,15 @@ describe("the land of a painted world", () => {
         }
         expect(land.water(x, z)).toBeUndefined();
       }
+    },
+    SLOW,
+  );
+
+  it(
+    "fills every lake and pond to its shore, whatever was built beside it",
+    () => {
+      const dry = land.stills.flatMap(dryIn);
+      expect(dry).toEqual([]);
     },
     SLOW,
   );

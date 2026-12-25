@@ -20,7 +20,7 @@ import {
   rastersFor,
 } from "@gaia/plan";
 import { type CalmMaps, calmIn, calmOf } from "./calm.ts";
-import { type Floor, floorsOf, flooredOf } from "./floors.ts";
+import { type Floor, TURF, floorsOf, flooredOf } from "./floors.ts";
 import type { Rough } from "./laid.ts";
 import {
   type Between,
@@ -108,6 +108,9 @@ const plannedOf = ({ seed, size, ground }: LandPlan): Planned => ({
   crossings: ground.crossings,
 });
 
+/** Meters from still water within which what is built keeps off its shore. No floor stands higher over the bare land than turf climbs on that way. */
+const SHORE = 14;
+
 /** How high a bank stands over water at the least, `d` meters from it. */
 const lip = (d: number): number => 0.2 * (1 - Math.exp(-2 * d));
 
@@ -159,21 +162,30 @@ export function landFrom(plan: LandPlan, held: GroundTables): Land {
     calmFor(held.calm, size),
     held.wild,
   );
-  const { waters, wild, edge, o } = bare;
+  const { waters, wild, edge, o, dry } = bare;
   const { run, shore: still, brinks } = waters;
   const floored = flooredOf(bare, held.floors);
   const trodden = troddenOn(held.treads);
+  const isBuilt = (x: number, z: number): boolean =>
+    floored.isOn(x, z) || trodden(x, z).bare > 0.5;
+  /** Floors and ways lift the land far about them. By still water they may do so only as fast as a bank of turf climbs from its shore, or a home beside a pond would fill it up. */
+  const offShore = (x: number, z: number, h: number): number => {
+    const { water, d } = still(x, z);
+    if (water === undefined || d > SHORE || isBuilt(x, z)) return h;
+    const bed = waters.wetted(x, z, dry(x, z));
+    return Math.min(h, bed + TURF * Math.max(0, d));
+  };
   const rough = (x: number, z: number): number => {
     const way = trodden(x, z);
-    return waters.carved(x, z, walked(floored.height(x, z), way), way.ford);
+    const h = offShore(x, z, walked(floored.height(x, z), way));
+    return waters.carved(x, z, h, way.ford);
   };
   const beside: Rough = {
     height: rough,
     isFirm: (x, z) =>
       run(x, z).d < 0.35 ||
       still(x, z).d < 0.35 ||
-      floored.isOn(x, z) ||
-      trodden(x, z).bare > 0.5 ||
+      isBuilt(x, z) ||
       brinks.isBeside(x, z),
     brim: (x, z): number => {
       const brook = run(x, z);
