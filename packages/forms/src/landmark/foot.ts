@@ -3,7 +3,6 @@
 // wall and thins and thickens, so no wall ends in a ruled line.
 
 import {
-  TAU,
   type Vec3,
   along,
   clamp,
@@ -14,15 +13,18 @@ import {
   scale,
   smooth,
 } from "@gaia/numbers";
-import { type Draw, wobble } from "../beds/chance.ts";
+import { wobble } from "../beds/chance.ts";
 import { R } from "../paint/light.ts";
 import { MARK } from "../paint/marks.ts";
 import { normalized } from "../paint/turns.ts";
+import { fern } from "../shrub/frond.ts";
 import { type PaintsThing, bell } from "./cover.ts";
 import { type Face, type Field, planOn } from "./sheet.ts";
 import type { Site } from "./site.ts";
 
 const RUN = 0.4;
+/** A fern in a corner is small, so it has fewer fronds than one in a wood, and fewer leaflets on them. */
+const FERN = { fronds: 7, n: 216, light: -0.02 } as const;
 /** How thick moss and grass may stand. */
 const FULL = [0.35, 0.65, 0.95] as const;
 type Lush = 0 | 1 | 2;
@@ -70,46 +72,6 @@ const verge =
       });
     }
   };
-
-/** The dark low heart of a fern. */
-const heart: PaintsThing = ({ bags: { leaves } }, draw) => {
-  for (let i = 0; i < 12; i++) {
-    leaves.add({
-      p: [wobble(draw, 0.3), 0.07 * draw(), wobble(draw, 0.3)],
-      n: [0, 1, 0],
-      dir: [draw() - 0.5, draw() - 0.5, draw() - 0.5],
-      w: 0.11,
-      h: 0.085,
-      mark: oneOf([MARK.ragged, MARK.leaves], draw),
-      row: R.deep,
-      tone: -0.21 + wobble(draw, 0.03),
-      face: 0.4,
-      seed: draw(),
-      flex: 0.01,
-    });
-  }
-};
-
-/** Seven fronds have no paint of their own yet. Their draws go by, so whatever grows after them stays where it is. */
-const FROND_DRAWS = 7 * 5;
-
-function fern(
-  { cover, verge: paint }: Site,
-  draw: Draw,
-  p: Vec3,
-  size: number,
-): void {
-  draw();
-  const variant = cover.next("fern heart", 32);
-  cover.place(paint, "fern heart", variant, heart, {
-    p,
-    turn: draw() * TAU,
-    size,
-    full: 0.5,
-    rows: R.deep,
-  });
-  for (let i = 0; i < FROND_DRAWS; i++) draw();
-}
 
 interface Foot {
   readonly field?: Field | undefined;
@@ -168,7 +130,11 @@ export function skirt(
     due -= (long / count) * smooth(0.5, 1, full) * 1.5;
     if (due > 0) continue;
     due = 0.6 + 0.9 * draw();
-    const at = foot(0.18 + 0.2 * draw());
-    fern(site, draw, at, (0.5 + 0.4 * draw()) * most);
+    fern(site.ferns, draw, {
+      ...FERN,
+      p: foot(0.18 + 0.2 * draw()),
+      size: (0.5 + 0.4 * draw()) * most,
+      dry: 0.5 * site.decay,
+    });
   }
 }

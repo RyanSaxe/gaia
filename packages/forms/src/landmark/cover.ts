@@ -1,12 +1,12 @@
 // The small things a landmark is covered with, each painted once for a whole world
-// in many variants and then placed: ivy, garlands, moss, bushes, bark, the grain of
-// timber and the sprays of a tree. Everything placed waits until the whole landmark
+// in many variants and then placed: ivy, garlands, moss, ferns, bushes, bark, the
+// grain of timber and the sprays of a tree. Everything placed waits until the whole landmark
 // stands, because only then is it known how much of it the budget leaves.
 
 import { type Vec3, add, dot, drawsFrom, scale, sub } from "@gaia/numbers";
 import { type Draw, UP } from "../beds/chance.ts";
 import { OUT } from "../home/laying.ts";
-import { type Marks, PER_MARK } from "../paint/marks.ts";
+import { Marks, PER_MARK } from "../paint/marks.ts";
 import {
   type Bag,
   MOST,
@@ -15,16 +15,21 @@ import {
   type Place,
   rankOf,
 } from "../paint/paint.ts";
+import { Planter, type Sown, plan } from "../shrub/sow.ts";
 import { Matrix4, Quaternion, Vector3 } from "../three.ts";
 
 /** Paints a thing round the origin. It knows only its key and variant, and draws from its own numbers. */
 export type PaintsThing = (paint: Paint, draw: Draw, variant: number) => void;
 
-/** A piece of a thing, no larger than a part, about its own middle. */
+/** A piece of a thing, no larger than a part. */
 interface Piece {
   readonly key: string;
   readonly bag: Bag;
   readonly numbers: readonly number[];
+}
+
+/** The same about its own middle, and where that was. */
+interface Centered extends Piece {
   readonly middle: Vec3;
 }
 
@@ -120,7 +125,7 @@ function split(
 /** Moves marks so that their middle is the origin, and says where it was. */
 function centered(
   numbers: readonly number[],
-): Pick<Piece, "numbers" | "middle"> {
+): Pick<Centered, "numbers" | "middle"> {
   const sum = new Vector3();
   for (let i = 0; i < numbers.length; i += PER_MARK) {
     sum.add(new Vector3().fromArray(numbers, i));
@@ -130,14 +135,14 @@ function centered(
   return { numbers: numbers.map((x, i) => x - by(i % PER_MARK)), middle };
 }
 
-const things = new Map<string, readonly Piece[]>();
+const things = new Map<string, readonly Centered[]>();
 /** A thing in pieces, as its key and variant alone make it. */
 function piecesOf(
   key: string,
   variant: number,
   paintIt: PaintsThing,
   parts: Parts,
-): readonly Piece[] {
+): readonly Centered[] {
   const id = `${key}|${variant}`;
   const had = things.get(id);
   if (had !== undefined) return had;
@@ -208,6 +213,26 @@ const isDouble = (a: Standing, b: Standing): boolean =>
 const turnBy = (turn: Quaternion | number): Quaternion =>
   typeof turn === "number" ? spin(UP, turn) : turn.clone();
 
+/** Puts plants among the uses that wait, and not straight into the paint. */
+class WaitingPlanter extends Planter {
+  readonly #uses: Use[];
+
+  constructor(paint: Paint, uses: Use[]) {
+    super(paint);
+    this.#uses = uses;
+  }
+
+  protected override put({ key, variant, strokes, at }: Sown): void {
+    const numbers = plan(`numbers:${key}`, variant, () => {
+      const marks = new Marks();
+      for (const stroke of strokes) marks.add(stroke);
+      return marks.numbers;
+    });
+    const piece = { key, bag: at.bag, numbers };
+    this.#uses.push(new Use(this.paint, piece, variant, at));
+  }
+}
+
 export class Cover {
   readonly uses: Use[] = [];
   readonly #parts: Parts;
@@ -219,6 +244,11 @@ export class Cover {
   constructor(start: number, parts: Parts) {
     this.#start = start;
     this.#parts = parts;
+  }
+
+  /** Gives a planter for a paint, whose plants wait here for the budget. */
+  planter(paint: Paint): Planter {
+    return new WaitingPlanter(paint, this.uses);
   }
 
   /** Hands out the variants of a key in turn, from a start of its own, so nothing stands beside its double. */

@@ -9,6 +9,7 @@ import { Joiner } from "../home/joiner.ts";
 import { frameAt } from "../home/space.ts";
 import { R } from "../paint/light.ts";
 import { Paint, type Parts } from "../paint/paint.ts";
+import type { Planter } from "../shrub/sow.ts";
 import { Cover } from "./cover.ts";
 import type { Field, Sheet } from "./sheet.ts";
 
@@ -91,12 +92,14 @@ type Kept = 0 | 1 | 2 | 3 | 4;
 
 export class Site {
   readonly paint: Paint;
-  /** What grows at the foot of the walls, apart from the ivy, so that a full budget never thins it. */
+  /** What grows at the foot of the walls, apart from the ivy, so that it is thinned only after the ivy and the crowns. */
   readonly verge: Paint;
   /** That verge, and the beds and whole trees that come with paint of their own. */
   readonly more: Paint[];
   readonly parts: Parts;
   readonly cover: Cover;
+  /** What sows the ferns of its verge. */
+  readonly ferns: Planter;
   readonly rank: Weight;
   readonly care: Kept;
   readonly decay: number;
@@ -134,6 +137,7 @@ export class Site {
     this.rose = roses[nth] as number;
     this.#warm = at5([1, 1, 2, 3, 3], weight);
     this.cover = new Cover(rand.fork("parts").next(), parts);
+    this.ferns = this.cover.planter(this.verge);
   }
 
   /** Whether nobody has lived there for a long time, so that it fails or lies in ruins. */
