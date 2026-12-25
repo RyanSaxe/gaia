@@ -64,7 +64,7 @@ export function patch(
 }
 
 /** The value of a mass of leaves at a point: broad drifts of light and shade, and clumps a hand wide. */
-export interface Mass {
+interface Mass {
   /** How deep or proud it lies there. */
   readonly hollow: number;
   readonly swell: number;
@@ -73,20 +73,34 @@ export interface Mass {
   readonly mossy: number;
 }
 
-export function massed([x, y, z]: Vec3, seed: number, clump: number): Mass {
+/** The broad drifts of a mass of leaves, seen from its lit side: from 0 to 1 and as a value, and where moss would grow. */
+interface Drift {
+  readonly u: number;
+  readonly big: number;
+  readonly tone: number;
+  readonly moss: number;
+}
+
+export function driftAt([x, y, z]: Vec3, seed: number, clump: number): Drift {
   const u = x * 0.8 + z * 0.6;
   const big = fbm(u / (1.15 * clump) + seed, y / (0.85 * clump), 3);
+  const tone = lerp(-0.13, 0.13, smooth(0.36, 0.64, big));
+  return { u, big, tone, moss: noise(u / 1.1 + 40, y / 0.8 + seed) };
+}
+
+export function massed(p: Vec3, seed: number, clump: number): Mass {
+  const [, y] = p;
+  const { u, tone, moss } = driftAt(p, seed, clump);
   const middle = noise(u * 2.4 + seed, y * 2.7);
   const fine =
     fbm(u * 2.7 + seed * 3, y * 3.1 + seed, 2) +
     (noise(u * 31.7, y * 27.3) - 0.5) * 0.12;
   const hollow = smooth(0.47, 0.4, fine);
   const swell = smooth(0.53, 0.62, fine);
-  const drift = lerp(-0.13, 0.13, smooth(0.36, 0.64, big));
   return {
     hollow,
     swell,
-    tone: -0.18 * hollow + 0.08 * swell + drift + (middle - 0.5) * 0.1,
-    mossy: smooth(0.45, 0.85, noise(u / 1.1 + 40, y / 0.8 + seed)),
+    tone: -0.18 * hollow + 0.08 * swell + tone + (middle - 0.5) * 0.1,
+    mossy: smooth(0.45, 0.85, moss),
   };
 }
