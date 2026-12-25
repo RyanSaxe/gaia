@@ -142,7 +142,10 @@ const postsOf = (trunks: readonly Trunk[], least = 0): readonly Post[] =>
     height: 2.5,
   }));
 
-type Built = Pick<Form, "radius" | "height" | "solids" | "lamps">;
+type Built = Pick<Form, "radius" | "height" | "drape" | "solids" | "lamps">;
+
+/** Only the foot of a standing tree leans with its slope. */
+const drapeOf = ({ weight }: Ask): number => 1.1 + 0.25 * weight;
 
 /** What was planned before it died. Of the slender trees it is a poplar. */
 function ruinPlanOf({ ask, species, stance }: Tree): Plan {
@@ -210,7 +213,7 @@ function ruin(planted: Tree, end: number): Built {
   if (foot === "flowers") {
     posy(ask, draw, ring, 0.8 + 0.12 * weight, 2 + weight);
   }
-  return { ...left, solids: postsOf(trunks) };
+  return { ...left, drape: drapeOf(ask), solids: postsOf(trunks) };
 }
 
 /** The bark a dead tree still wears. Most have none, and stand silver. */
@@ -398,6 +401,7 @@ function alive(planted: Tree, age: Exclude<Age, 4>): Built {
   return {
     radius: stood.radius,
     height: stood.height,
+    drape: drapeOf(ask),
     solids: postsOf(stood.trunks, 0.1),
     lamps,
   };
@@ -413,6 +417,7 @@ export function tree(asked: TreeAsked, parts: Parts): Form {
   const {
     radius,
     height,
+    drape,
     solids,
     lamps = [],
   } = age === 4 || isGone ? ruin(planted, end) : alive(planted, age);
@@ -421,6 +426,7 @@ export function tree(asked: TreeAsked, parts: Parts): Form {
     radius,
     height,
     sink: ask.sink,
+    ...(drape === undefined ? {} : { drape }),
     solids,
     lamps,
   };
