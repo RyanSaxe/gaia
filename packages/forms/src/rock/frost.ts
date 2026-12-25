@@ -1,7 +1,8 @@
 // What frost makes of a stone.
 
+import type { Age } from "../form.ts";
 import { type Stream, TAU, type Vec3, add, dot, scale } from "@gaia/numbers";
-import { type Age, anyway, leaned, sunk, tipped } from "./group.ts";
+import { anyway, leaned, sunk, tipped } from "./group.ts";
 import { block } from "./shapes.ts";
 import {
   type Stone,

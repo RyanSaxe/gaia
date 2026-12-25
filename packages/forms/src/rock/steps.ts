@@ -1,12 +1,11 @@
 // Low stones a stride apart, worn flat by feet and round by water. They never
 // stand up: what makes them a place is the way they lead.
 
+import type { Age, Weight } from "../form.ts";
 import { type Stream, TAU } from "@gaia/numbers";
 import {
-  type Age,
   type Group,
   type Spot,
-  type Weight,
   anyway,
   crumbs,
   levelAxis,

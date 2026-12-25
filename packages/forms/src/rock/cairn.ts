@@ -1,16 +1,9 @@
 // Stones people heaped, from three balanced ones to a mound with a door.
 
+import type { Age, Weight } from "../form.ts";
 import { type Stream, TAU, type Vec3, clamp, fbm, lerp } from "@gaia/numbers";
 import { type Mesh, box, lathe, placed, reshaped } from "../mesh.ts";
-import {
-  type Age,
-  type Group,
-  type Spot,
-  type Weight,
-  anyway,
-  polar,
-  sunk,
-} from "./group.ts";
+import { type Group, type Spot, anyway, polar, sunk } from "./group.ts";
 import { block, boulder, loaf, plate } from "./shapes.ts";
 import {
   type Stone,

@@ -16,7 +16,7 @@ import {
   sub,
   unit,
 } from "@gaia/numbers";
-import { about, cubeOf } from "../cubes.ts";
+import { Cubes, about, cubeOf } from "../cubes.ts";
 import { SUN, taken } from "./light.ts";
 import type { Mark, Marks } from "./marks.ts";
 import { type Bag, type Paint, rankOf } from "./paint.ts";
@@ -72,30 +72,16 @@ interface Seat {
 /** Seats filed by the cube they lie in, so a touch asks only those about it. */
 class Seats {
   readonly all: Seat[] = [];
-  readonly #reach: number;
-  readonly #at = new Map<number, number[]>();
+  readonly #filed: Cubes<number>;
 
   constructor(reach: number, seats: readonly Seat[] = []) {
-    this.#reach = reach;
+    this.#filed = new Cubes(reach);
     for (const seat of seats) this.add(seat);
-  }
-
-  #cube(p: Vec3): Vec3 {
-    const [x, y, z] = p;
-    const reach = this.#reach;
-    return [
-      Math.floor(x / reach),
-      Math.floor(y / reach),
-      Math.floor(z / reach),
-    ];
   }
 
   add(seat: Seat): number {
     const i = this.all.push(seat) - 1;
-    const key = cubeOf(...this.#cube(seat.p));
-    const had = this.#at.get(key);
-    if (had === undefined) this.#at.set(key, [i]);
-    else had.push(i);
+    this.#filed.add(seat.p, i);
     return i;
   }
 
@@ -103,7 +89,7 @@ class Seats {
   nearest(p: Vec3, n: Vec3, most: number): number {
     let best = most * most;
     let at = -1;
-    for (const seats of about(this.#at, ...this.#cube(p))) {
+    for (const seats of this.#filed.about(p)) {
       for (const i of seats) {
         const seat = this.all[i] as Seat;
         if (dot(seat.n, n) < 0.93) continue;
