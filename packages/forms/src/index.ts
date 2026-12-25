@@ -1,3 +1,4 @@
+export * as beds from "./beds/index.ts";
 export {
   boxOf,
   coneOf,
@@ -8,6 +9,9 @@ export {
   torusOf,
   turnedOf,
 } from "./bodies.ts";
+export * as crowns from "./crowns/index.ts";
+export { type Heath, heath } from "./flowers/heath.ts";
+export { type Blades, blades } from "./garden/parts.ts";
 export type { Age, Block, Form, Lamp, Post, Weight } from "./form.ts";
 export { type Limb, type Skin, bounce, limbOf } from "./limb.ts";
 export {
@@ -78,5 +82,18 @@ export { DRY } from "./rock/brush.ts";
 export { WORN } from "./rock/edges.ts";
 export { type RockAsked, rock } from "./rock/index.ts";
 export { scatter } from "./scatter.ts";
+export { type Fern, fern } from "./shrub/frond.ts";
+export {
+  type Bags,
+  Planter,
+  type Sheet,
+  type Stroke,
+  Strokes,
+  type Taker,
+  lit,
+  plan,
+  sheet,
+  yawed,
+} from "./shrub/sow.ts";
 export { Surface, gridOf } from "./surface.ts";
 export { tubeOf } from "./tube.ts";
