@@ -1,0 +1,419 @@
+// Paths. The strongest links between places become ways, and they share one
+// network as real footpaths do: a later way joins an earlier one where it can and
+// ends there.
+
+import { type Divided, cellAt, pointOf } from "./divide.ts";
+import type { Focus } from "./focus.ts";
+import { type CodeModel, parentOf } from "./model.ts";
+import { byText, cents, heldIn } from "./numbers.ts";
+import {
+  Least,
+  eachAround,
+  distances,
+  isIn,
+  meander,
+  nearestOn,
+  smoothLine,
+} from "./raster.ts";
+import type { Relief } from "./waters.ts";
+import {
+  type Crossing,
+  type Point,
+  type Stream,
+  type Way,
+  wayHalf,
+} from "./world.ts";
+
+/** Meters from a foot to the middle of the nearest way. */
+const CLEAR = 1.7;
+/** What it counts for that one folder lies in another, against the links of the code: as much as one reference. */
+const LIES_IN = 0.25;
+/** What a stride costs on a way that is trodden already, against one through the grass. */
+const TROD = 0.32;
+
+/** Where a path meets a place: a step outside its front. */
+const frontOf = (f: Focus): Point => [
+  f.x + Math.sin(f.turn) * (f.foot + CLEAR),
+  f.z + Math.cos(f.turn) * (f.foot + CLEAR),
+];
+
+const farBetween = (a: Focus, b: Focus): number =>
+  Math.hypot(a.x - b.x, a.z - b.z);
+
+interface Want {
+  readonly from: Focus;
+  readonly to: Focus;
+  readonly weight: number;
+}
+
+/** The places that ways lead to, by the code they stand for. */
+class Stops {
+  readonly #byId: ReadonlyMap<string, Focus>;
+  readonly size: number;
+
+  constructor(homes: readonly Focus[]) {
+    this.#byId = new Map(homes.map((f) => [f.entity.id, f]));
+    this.size = homes.length;
+  }
+
+  of(id: string): Focus | undefined {
+    return this.#byId.get(id);
+  }
+
+  /** The nearest place of a directory over a path. */
+  above(path: string): Focus | undefined {
+    for (let p = path; p !== "";) {
+      p = parentOf(p);
+      const stop = this.of(`dir:${p}`);
+      if (stop !== undefined) return stop;
+    }
+    return undefined;
+  }
+
+  for(path: string): Focus | undefined {
+    return this.of(`file:${path}`) ?? this.above(path);
+  }
+}
+
+/** The links of the code between places, the strongest first. A link counts for less the farther it has to go, so the first ways are the ones people would really walk. */
+function linksBetween(model: CodeModel, stops: Stops): Want[] {
+  const sum = new Map<string, { from: Focus; to: Focus; weight: number }>();
+  for (const l of model.links) {
+    const a = stops.for(l.from);
+    const b = stops.for(l.to);
+    if (a === undefined || b === undefined || a === b) continue;
+    const [from, to] = a.entity.id < b.entity.id ? [a, b] : [b, a];
+    const key = `${from.entity.id}\n${to.entity.id}`;
+    heldIn(sum, key, () => ({ from, to, weight: 0 })).weight += l.weight;
+  }
+  const pullOf = ({ from, to, weight }: Want): number =>
+    weight / (1 + farBetween(from, to) / 45);
+  const nameOf = ({ from, to }: Want): string => from.entity.id + to.entity.id;
+  return [...sum.values()].toSorted(
+    (a, b) => pullOf(b) - pullOf(a) || byText(nameOf(a), nameOf(b)),
+  );
+}
+
+/** Which places are joined already, by whatever way round. */
+class Joined {
+  readonly #under = new Map<Focus, Focus>();
+
+  #top(f: Focus): Focus {
+    let top = f;
+    for (;;) {
+      const over = this.#under.get(top);
+      if (over === undefined) return top;
+      top = over;
+    }
+  }
+
+  are(a: Focus, b: Focus): boolean {
+    return this.#top(a) === this.#top(b);
+  }
+
+  join(a: Focus, b: Focus): void {
+    const [p, q] = [this.#top(a), this.#top(b)];
+    if (p !== q) this.#under.set(p, q);
+  }
+}
+
+/** Which places to join: the strongest links that connect them, then each village still apart to the one its folder lies in. A home that nothing links to has no way to its door. */
+function wanted(model: CodeModel, d: Divided, homes: readonly Focus[]): Want[] {
+  const stops = new Stops(homes);
+  const joined = new Joined();
+  const degree = new Map<Focus, number>();
+  const wants: Want[] = [];
+  const take = (want: Want): void => {
+    wants.push(want);
+    joined.join(want.from, want.to);
+    for (const f of [want.from, want.to]) {
+      degree.set(f, (degree.get(f) ?? 0) + 1);
+    }
+  };
+  const spare: Want[] = [];
+  for (const link of linksBetween(model, stops)) {
+    if (joined.are(link.from, link.to)) spare.push(link);
+    else take(link);
+  }
+  for (const { lead } of d.regions.slice(1)) {
+    const from = stops.of(lead.entity.id);
+    const to = stops.above(lead.path);
+    if (from === undefined || to === undefined) continue;
+    if (!joined.are(from, to)) take({ from, to, weight: LIES_IN });
+  }
+  // A few strong links close loops, so a walk need not turn back.
+  const isShort = ({ from, to }: Want): boolean =>
+    (degree.get(from) ?? 0) < 4 &&
+    (degree.get(to) ?? 0) < 4 &&
+    farBetween(from, to) < 170;
+  let loops = Math.ceil(stops.size * 0.16);
+  for (const link of spare) {
+    if (loops === 0) break;
+    if (!isShort(link)) continue;
+    take(link);
+    loops--;
+  }
+  return wants;
+}
+
+/** What a stride costs on each cell: more through a brook, beside water and close to a house, and Infinity where nobody can go. */
+function strideCosts(
+  d: Divided,
+  relief: Relief,
+  homes: readonly Focus[],
+): Float64Array {
+  const { n, step, min } = d;
+  const toStill = distances(n, step, (q) =>
+    relief.waters.some((w) => isIn(w, ...pointOf(d, q))),
+  );
+  const brook = new Set(
+    relief.streams.flatMap((s) => s.points.map(([x, z]) => cellAt(d, x, z))),
+  );
+  const costOf = (q: number): number => {
+    if ((d.plot[q] as number) < 0) return Infinity;
+    if ((toStill[q] as number) < step * 1.6) return Infinity;
+    if (brook.has(q)) return 8;
+    return (relief.toWater[q] as number) < 5 ? 2.2 : 1;
+  };
+  const cost = Float64Array.from({ length: n * n }, (_, q) => costOf(q));
+  for (const f of homes) {
+    const reach = f.foot + 6;
+    const k = Math.ceil(reach / step);
+    const ci = Math.floor((f.x - min) / step);
+    const cj = Math.floor((f.z - min) / step);
+    for (let j = Math.max(0, cj - k); j <= Math.min(n - 1, cj + k); j++) {
+      for (let i = Math.max(0, ci - k); i <= Math.min(n - 1, ci + k); i++) {
+        const q = j * n + i;
+        const [x, z] = pointOf(d, q);
+        const far = Math.hypot(x - f.x, z - f.z);
+        if (far < f.foot + CLEAR) cost[q] = Infinity;
+        else if (far < reach) {
+          cost[q] =
+            (cost[q] as number) + 2.2 * (1 - (far - f.foot) / (reach - f.foot));
+        }
+      }
+    }
+  }
+  return cost;
+}
+
+/** A way while later links may still use it. */
+interface Laid {
+  readonly from: string;
+  readonly to: string;
+  weight: number;
+  readonly points: readonly Point[];
+  /** How many cells it runs over. */
+  readonly cells: number;
+}
+
+/** The ways of a world while they are laid, each over the ones before it. */
+class Network {
+  readonly ways: Laid[] = [];
+  readonly #d: Divided;
+  readonly #relief: Relief;
+  readonly #homes: readonly Focus[];
+  readonly #model: CodeModel;
+  readonly #cost: Float64Array;
+  /** The way that runs over each cell, or -1. */
+  readonly #owner: Int32Array;
+
+  constructor(
+    model: CodeModel,
+    d: Divided,
+    relief: Relief,
+    homes: readonly Focus[],
+  ) {
+    this.#model = model;
+    this.#d = d;
+    this.#relief = relief;
+    this.#homes = homes;
+    this.#cost = strideCosts(d, relief, homes);
+    this.#owner = new Int32Array(d.n * d.n).fill(-1);
+  }
+
+  /** Finds the easiest course between two cells, or null where there is none. */
+  #course(start: number, goal: number): number[] | null {
+    const { n, step } = this.#d;
+    const { base } = this.#relief;
+    const cost = this.#cost;
+    const dist = new Float64Array(n * n).fill(Infinity);
+    const back = new Int32Array(n * n).fill(-1);
+    const gi = goal % n;
+    const gj = Math.floor(goal / n);
+    const left = (q: number): number =>
+      TROD * step * Math.hypot((q % n) - gi, Math.floor(q / n) - gj);
+    const strideTo = (q: number, p: number, len: number): number => {
+      if ((this.#owner[p] as number) >= 0) return TROD;
+      const slope =
+        Math.abs((base[p] as number) - (base[q] as number)) / (len * step);
+      const here = cost[p] === Infinity ? 1 : (cost[p] as number);
+      return here + 5 * slope;
+    };
+    const queue = new Least();
+    dist[start] = 0;
+    queue.push(left(start), start);
+    while (queue.size > 0) {
+      const [key, q] = queue.pop();
+      if (q === goal) break;
+      if (key > (dist[q] as number) + left(q) + 1e-9) continue;
+      eachAround(n, q, (p, len) => {
+        if (cost[p] === Infinity && p !== goal) return;
+        const next = (dist[q] as number) + len * step * strideTo(q, p, len);
+        if (next >= (dist[p] as number)) return;
+        dist[p] = next;
+        back[p] = q;
+        queue.push(next + left(p), p);
+      });
+    }
+    if (dist[goal] === Infinity) return null;
+    const path: number[] = [];
+    for (let q = goal; q >= 0; q = back[q] as number) path.push(q);
+    return path.toReversed();
+  }
+
+  /** Lays a link. Only its new stretches become ways, and where it runs along an earlier way, that way carries it too. */
+  lay(want: Want): void {
+    const d = this.#d;
+    const a = frontOf(want.from);
+    const b = frontOf(want.to);
+    const start = cellAt(d, ...a);
+    const goal = cellAt(d, ...b);
+    if (start < 0 || goal < 0) return;
+    const path = this.#course(start, goal);
+    if (path === null) return;
+    const carried = new Map<number, number>();
+    let run: number[] = [];
+    let from = a;
+    for (const q of path) {
+      const on = this.#owner[q] as number;
+      if (on < 0) {
+        run.push(q);
+        continue;
+      }
+      const { points } = this.ways[on] as Laid;
+      const meet = points[nearestOn(points, pointOf(d, q))] as Point;
+      this.#stretch(want, from, run, meet);
+      run = [];
+      from = meet;
+      carried.set(on, (carried.get(on) ?? 0) + 1);
+    }
+    this.#stretch(want, from, run, b);
+    for (const [id, cells] of carried) {
+      const way = this.ways[id] as Laid;
+      if (cells >= 0.4 * way.cells) way.weight += want.weight;
+    }
+  }
+
+  /** Lays one new stretch over the cells of `run`, unless it is too short to see. */
+  #stretch(
+    { from, to, weight }: Want,
+    start: Point,
+    run: readonly number[],
+    end: Point,
+  ): void {
+    const isFirst = this.ways.length === 0 && run.length > 0;
+    if (run.length < 2 && !isFirst) return;
+    const id = this.ways.length;
+    const seed = this.#model.seeds(`${from.entity.id}>${to.entity.id}`);
+    const between = run.slice(1, -1).map((q) => pointOf(this.#d, q));
+    const points = meander(smoothLine([start, ...between, end], 8, 3), 3, {
+      sway: 2.6,
+      wave: 19,
+      seed,
+    }).map((p) => clearOf(p, this.#homes));
+    this.ways.push({
+      from: from.entity.id,
+      to: to.entity.id,
+      weight,
+      points,
+      cells: run.length,
+    });
+    for (const [x, z] of points) {
+      const q = cellAt(this.#d, x, z);
+      if (q >= 0 && (this.#owner[q] as number) < 0) this.#owner[q] = id;
+    }
+  }
+}
+
+/** Moves a point back out of a foot that smoothing pulled its course over. */
+function clearOf(point: Point, homes: readonly Focus[]): Point {
+  let [x, z] = point;
+  let moved = true;
+  // Between close neighbors each pushes the point toward the other, a little less every time.
+  for (let pass = 0; moved && pass < 24; pass++) {
+    moved = false;
+    for (const f of homes) {
+      const far = Math.hypot(x - f.x, z - f.z);
+      const least = f.foot + CLEAR;
+      if (far >= least - 0.01 || far === 0) continue;
+      moved = true;
+      x = f.x + ((x - f.x) / far) * least;
+      z = f.z + ((z - f.z) / far) * least;
+    }
+  }
+  return [cents(x), cents(z)];
+}
+
+/** Where two short pieces of line cross, as a share of the first, or null. */
+function crossingOf(
+  [ax, az]: Point,
+  [bx, bz]: Point,
+  [cx, cz]: Point,
+  [ex, ez]: Point,
+): number | null {
+  if (Math.abs(ax - cx) > 12 || Math.abs(az - cz) > 12) return null;
+  const det = (bx - ax) * (ez - cz) - (bz - az) * (ex - cx);
+  if (Math.abs(det) < 1e-9) return null;
+  const t = ((cx - ax) * (ez - cz) - (cz - az) * (ex - cx)) / det;
+  const u = ((cx - ax) * (bz - az) - (cz - az) * (bx - ax)) / det;
+  return t >= 0 && t < 1 && u >= 0 && u < 1 ? t : null;
+}
+
+const piecesOf = (points: readonly Point[]): (readonly [Point, Point])[] =>
+  points.slice(1).map((p, i) => [points[i] as Point, p]);
+
+function crossingsOf(
+  ways: readonly Laid[],
+  streams: readonly Stream[],
+): Crossing[] {
+  const meets = (w: Laid, way: number, s: Stream, stream: number): Crossing[] =>
+    piecesOf(w.points).flatMap(([a, b]) =>
+      piecesOf(s.points).flatMap(([c, e]) => {
+        const t = crossingOf(a, b, c, e);
+        if (t === null) return [];
+        const turn = Math.atan2(b[0] - a[0], b[1] - a[1]);
+        return {
+          way,
+          stream,
+          x: cents(a[0] + t * (b[0] - a[0])),
+          z: cents(a[1] + t * (b[1] - a[1])),
+          turn: Math.round(turn * 1000) / 1000,
+          width: cents(2 * wayHalf(w.weight)),
+        };
+      }),
+    );
+  return ways.flatMap((w, way) =>
+    streams.flatMap((s, stream) => meets(w, way, s, stream)),
+  );
+}
+
+export function waysOf(
+  model: CodeModel,
+  d: Divided,
+  relief: Relief,
+  homes: readonly Focus[],
+): { readonly ways: Way[]; readonly crossings: Crossing[] } {
+  const network = new Network(model, d, relief, homes);
+  for (const want of wanted(model, d, homes)) network.lay(want);
+  const { ways } = network;
+  return {
+    ways: ways.map(({ from, to, weight, points }) => ({
+      from,
+      to,
+      weight: cents(weight),
+      points,
+    })),
+    crossings: crossingsOf(ways, relief.streams),
+  };
+}

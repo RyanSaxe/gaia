@@ -1,0 +1,15 @@
+{
+  "name": "@gaia/plan",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@gaia/numbers": "workspace:*",
+    "@gaia/schema": "workspace:*",
+    "@gaia/terrain": "workspace:*",
+    "@gaia/world": "workspace:*"
+  }
+}
