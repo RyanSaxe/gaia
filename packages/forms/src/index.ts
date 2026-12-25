@@ -10,13 +10,14 @@ export {
   turnedOf,
 } from "./bodies.ts";
 export * as crowns from "./crowns/index.ts";
-export { type Heath, heath } from "./flowers/heath.ts";
 export { iris } from "./flowers/beside.ts";
 export { daisy, poppy } from "./flowers/heads.ts";
+export { type Heath, heath } from "./flowers/heath.ts";
 export { type FlowersAsked, flowers } from "./flowers/index.ts";
 export { foxglove, spire } from "./flowers/spires.ts";
 export type { Flower, Flowering } from "./flowers/stems.ts";
 export { shoots } from "./flowers/young.ts";
+export type { Age, Block, Form, Lamp, Post, Weight } from "./form.ts";
 export { type Bush, bush as yardBush } from "./garden/bush.ts";
 export { type Fence, fence } from "./garden/fence.ts";
 export { type Gate, gate } from "./garden/gate.ts";
@@ -38,7 +39,12 @@ export {
   turf,
   wildAt,
 } from "./garden/yard.ts";
-export type { Age, Block, Form, Lamp, Post, Weight } from "./form.ts";
+export type { Growth } from "./home/growths.ts";
+export { type HomeAsked, home } from "./home/index.ts";
+export { type HomePlan, planHome } from "./home/plan.ts";
+export { TRADITIONS, type Tradition } from "./home/traditions.ts";
+export type { Volume } from "./home/volumes.ts";
+export { type LandmarkAsked, landmark } from "./landmark/index.ts";
 export { type Limb, type Skin, bounce, limbOf } from "./limb.ts";
 export {
   type Line,
@@ -50,12 +56,6 @@ export {
   wayOn,
 } from "./lines.ts";
 export { type Mesh, vertexOf } from "./mesh.ts";
-export type { Growth } from "./home/growths.ts";
-export { type HomeAsked, home } from "./home/index.ts";
-export { type HomePlan, planHome } from "./home/plan.ts";
-export { TRADITIONS, type Tradition } from "./home/traditions.ts";
-export type { Volume } from "./home/volumes.ts";
-export { type LandmarkAsked, landmark } from "./landmark/index.ts";
 export { R, SUN, SUNUP } from "./paint/light.ts";
 export { MARK, type Mark, Marks, PER_MARK } from "./paint/marks.ts";
 export {
@@ -117,6 +117,7 @@ export { scatter } from "./scatter.ts";
 export { type Blossom, type Bunch, blossom, bunch } from "./shrub/blossom.ts";
 export { type Care, careAt } from "./shrub/care.ts";
 export { type Fern, fern } from "./shrub/frond.ts";
+export { type ShrubAsked, shrub } from "./shrub/index.ts";
 export {
   type Bags,
   Planter,
@@ -129,7 +130,6 @@ export {
   sheet,
   yawed,
 } from "./shrub/sow.ts";
-export { type ShrubAsked, shrub } from "./shrub/index.ts";
 export { Surface, gridOf } from "./surface.ts";
 export { type TreeAsked, tree } from "./tree/index.ts";
 export { tubeOf } from "./tube.ts";

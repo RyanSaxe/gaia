@@ -20,6 +20,7 @@ import { vertexOf } from "../mesh.ts";
 import { R } from "../paint/light.ts";
 import { MARK } from "../paint/marks.ts";
 import { scatter } from "../scatter.ts";
+import { polar } from "../shrub/growing.ts";
 import { Surface, gridOf } from "../surface.ts";
 import type { Matrix4 } from "../three.ts";
 import { footBeds, ledgeBush } from "./beds.ts";
@@ -33,12 +34,6 @@ import { balcony } from "./round.ts";
 import { type Site, at5, range, seedOf } from "./site.ts";
 import { levelAt, thinBark } from "./trees.ts";
 
-const ring = (a: number, o: number, y: number): Vec3 => [
-  Math.cos(a) * o,
-  y,
-  Math.sin(a) * o,
-];
-
 /** How thick its bole is, for a size of 1. */
 const GIRTH = 1.12;
 
@@ -46,12 +41,12 @@ const GIRTH = 1.12;
 function planOf(draw: Draw): Plan {
   const first = draw() * TAU;
   const upper = Array.from({ length: 4 }, (_, i): Mass => ({
-    c: ring(first + i * 1.6 + 0.6, 1.9 + 0.5 * draw(), 7 + 0.4 * draw()),
+    c: polar(first + i * 1.6 + 0.6, 1.9 + 0.5 * draw(), 7 + 0.4 * draw()),
     r: [1.8, 1.15],
     t: 0.74 + 0.05 * i,
   }));
   const lower = Array.from({ length: 7 }, (_, i): Mass => ({
-    c: ring(
+    c: polar(
       first + (i * TAU) / 7 + wobble(draw, 0.4),
       3.3 + 1.2 * draw(),
       lerp(5.6, 4.3, ((i * 3) % 7) / 6) + 0.3 * draw(),
