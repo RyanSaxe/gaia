@@ -201,6 +201,10 @@ export function runningOf(
   return lastKept(nearest);
 }
 
+/** Whether water falls between two points of a brook. Where it does, the ground behind it is cut away. */
+export const isBrink = (a: Reach, b: Reach): boolean =>
+  a.level - b.level > 0.28;
+
 interface Brink {
   readonly x: number;
   readonly z: number;
@@ -224,7 +228,7 @@ export function brinksOf(brooks: readonly (readonly Reach[])[]): Brinks {
   for (const line of brooks) {
     for (const [i, b] of line.entries()) {
       const a = line[i - 1];
-      if (a === undefined || a.level - b.level <= 0.28) continue;
+      if (a === undefined || !isBrink(a, b)) continue;
       const x = (a.x + b.x) / 2;
       const z = (a.z + b.z) / 2;
       const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;

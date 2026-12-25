@@ -46,8 +46,8 @@ export interface WildLines {
 
 export interface Wild {
   readonly lines: WildLines;
-  /** Whether it opens to a sea, whose surface lies at 0. */
-  readonly hasSea: boolean;
+  /** The way the sea lies from the middle of the land, if there is one. Its surface lies at 0. */
+  readonly seaward: number | undefined;
   /** The height at a place `past` meters beyond the edge, where the land inside would be `own` high. */
   readonly join: (x: number, z: number, past: number, own: number) => number;
   /** Meters to the sea's edge, below zero in the sea. */
@@ -241,7 +241,7 @@ function coversOf({
   toSea,
   cliffs,
   hillside,
-}: Parts): Omit<Wild, "lines" | "hasSea" | "join" | "toSea" | "shoreAt"> {
+}: Parts): Omit<Wild, "lines" | "seaward" | "join" | "toSea" | "shoreAt"> {
   const hollowAt = (x: number, z: number, d: number): number => {
     const q = inlandAt(d);
     return q && q * hillside.along("hollow", hillside.at(x, z).t);
@@ -404,13 +404,14 @@ export function wildOf(
   const coast = hasSea
     ? coastOf(lake.at, outline, o, chances, known?.ends)
     : undefined;
-  const { toSea, shoreAt, ends } = coast ?? {
+  const rim = known?.rim ?? rimOf(outline, own);
+  const { toSea, shoreAt, ends, open } = coast ?? {
     toSea: NO_SEA,
     shoreAt: noShore,
     ends: [],
+    open: lowestOf(rim),
   };
-  const rim = known?.rim ?? rimOf(outline, own);
-  const far = hillsOf(rim, coast?.open ?? lowestOf(rim), hasSea, o);
+  const far = hillsOf(rim, open, hasSea, o);
   const cliffs = cliffsOf(outline, coast, o);
   const hill =
     known?.hill ?? hillLineOf({ outline, toSea, cliffs, o, own, far });
@@ -420,7 +421,7 @@ export function wildOf(
   const standing = endsOf(parts);
   return {
     lines: { rim, ends, hill },
-    hasSea,
+    seaward: hasSea ? open : undefined,
     toSea,
     shoreAt,
     join: (x, z, past, h): number => {
