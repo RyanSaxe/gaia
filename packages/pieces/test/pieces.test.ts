@@ -15,13 +15,13 @@ import {
   packMarks,
   packPlacements,
   packSweeps,
+  packed,
   skinsOf,
 } from "@gaia/pieces";
 import { describe, expect, it } from "vitest";
 
 /** Leaves strewn through a ball two meters wide, in two colors, darker below. */
-function crownOf(count: number): Strokes {
-  const { bags } = new Paint(new Parts());
+function strewLeaves({ bags }: Paint, count: number): void {
   const draw = drawsFrom(5);
   while (bags.canopy.count < count) {
     const p: Vec3 = [draw() * 2 - 1, draw() * 2 - 1, draw() * 2 - 1];
@@ -36,7 +36,28 @@ function crownOf(count: number): Strokes {
       seed: draw(),
     });
   }
-  return { count, numbers: Float32Array.from(bags.canopy.numbers) };
+}
+
+function crownOf(count: number): Strokes {
+  const paint = new Paint(new Parts());
+  strewLeaves(paint, count);
+  return { count, numbers: Float32Array.from(paint.bags.canopy.numbers) };
+}
+
+/** One limb and a crown of 4000 leaves. */
+function treeOf(): Paint {
+  const paint = new Paint(new Parts());
+  const line = curve(
+    [
+      [0, -3, 0],
+      [0, 0, 0],
+    ],
+    8,
+  );
+  const { surface, rings } = limbOf(line, () => 0.1);
+  paint.wood.sweep(surface, rings, 3);
+  strewLeaves(paint, 4000);
+  return paint;
 }
 
 const numbersOf = ({ numbers }: Strokes, k: number): number[] =>
@@ -50,12 +71,12 @@ describe("marks", () => {
   it.each([0, 1, 2])("keep their places to a millimeter along axis %i", (a) => {
     const crown = crownOf(300);
     const { count, words, low, size } = packMarks(crown, { by: "reach" });
-    const packed = Array.from({ length: count }, (_, i) => {
+    const places = Array.from({ length: count }, (_, i) => {
       const step = words[i * 12 + a] as number;
       return (low[a] as number) + (step / 65_535) * (size[a] as number);
     });
     const painted = sorted(numbersOf(crown, a));
-    const off = sorted(packed).map((v, i) => Math.abs(v - (painted[i] ?? 9)));
+    const off = sorted(places).map((v, i) => Math.abs(v - (painted[i] ?? 9)));
     expect(Math.max(...off)).toBeLessThan(1e-3);
   });
 
@@ -117,18 +138,18 @@ describe("placements", () => {
         { bag, p: [i, 0, 0], turn: 0, size: 1 },
       );
     }
-    const packed = packPlacements(
+    const placements = packPlacements(
       paint.placed,
       ({ id }) => factsOf(parts.all.get(id) ?? []),
       "thing",
     );
-    expect(packed?.runs.map(({ bag, count }) => [bag, count])).toEqual([
+    expect(placements?.runs.map(({ bag, count }) => [bag, count])).toEqual([
       ["leaves", 20],
       ["bloom", 20],
     ]);
-    const named = packed?.runs.map(({ start }) => {
-      const part = (packed.words[start * 6 + 1] as number) >>> 16;
-      return packed.parts[part];
+    const named = placements?.runs.map(({ start }) => {
+      const part = (placements.words[start * 6 + 1] as number) >>> 16;
+      return placements.parts[part];
     });
     expect(named).toEqual(["leaves|0", "bloom|0"]);
   });
@@ -152,5 +173,36 @@ describe("sweeps", () => {
     expect(high[1] - low[1]).toBeCloseTo(8, 1);
     // Less than the places of its corners alone.
     expect(words.byteLength).toBeLessThan(rings.count * rings.sides * 12);
+  });
+});
+
+describe("a tree", () => {
+  const how = {
+    body: "tree",
+    seed: 1,
+    factsFor: () => factsOf([]),
+  } as const;
+
+  it("is packed with fewer leaves the farther it is seen from", () => {
+    const { bags, low, high } = packed([treeOf()], how);
+    const { near, far, farStrokes } = bags.canopy ?? {};
+    expect(near?.marks.count).toBe(4000);
+    expect(far?.marks.count).toBeLessThan(2000);
+    expect(far?.marks.count).toBe(farStrokes?.count);
+    expect(low[1]).toBeCloseTo(-3, 1);
+    expect(high[1]).toBeCloseTo(1, 0);
+  });
+
+  it("gives its limb as triangles where it is joined with others", () => {
+    const alone = packed([treeOf()], how);
+    const joined = packed([treeOf()], { ...how, isJoined: true });
+    const counts = [alone, joined].map((p) => [
+      p.sweeps.length,
+      p.skins.length,
+    ]);
+    expect(counts).toEqual([
+      [1, 0],
+      [0, 1],
+    ]);
   });
 });

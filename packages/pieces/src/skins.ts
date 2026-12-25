@@ -36,6 +36,8 @@ export interface Skin {
   readonly index?: Index;
   /** What it lies in, with a meter to spare. */
   readonly ball: Ball;
+  readonly low: Box["low"];
+  readonly high: Box["high"];
   /** Where the land blends: two palettes and the share of the second for each corner, or one such mix for all. */
   readonly mixes?: Float32Array;
   readonly palette?: readonly [first: number, second: number, share: number];
@@ -54,8 +56,8 @@ interface Sheet {
   readonly index?: ArrayLike<number>;
 }
 
-const WOOD = { patch: 1.6, rough: 0.12 } as const;
-const BUILT = { patch: 1.1, rough: 0.16 } as const;
+export const WOOD = { patch: 1.6, rough: 0.12 } as const;
+export const BUILT = { patch: 1.1, rough: 0.16 } as const;
 const PLAIN = { shift: 0, second: 0, cast: true, order: 1, apart: false };
 
 /** Counting past this many corners takes four bytes. */
@@ -110,12 +112,38 @@ function sheetOf(wash: Wash): Sheet {
   };
 }
 
+/** Loose triangles, three corners each. */
+type Loose = Pick<Solids, "positions" | "normals" | "rows" | "tone">;
+
+/** Cuts limbs into loose triangles and adds them to those there are. */
+function loosened(solids: Solids): Loose {
+  const [positions, normals] = [[...solids.positions], [...solids.normals]];
+  const [rows, tone] = [[...solids.rows], [...solids.tone]];
+  for (const limb of solids.sweeps) {
+    const { sides, row } = limb;
+    const add = (corner: number): void => {
+      for (let k = corner * 3; k < corner * 3 + 3; k++) {
+        positions.push(limb.positions[k] as number);
+        normals.push(limb.normals[k] as number);
+      }
+      rows.push(row);
+      tone.push(limb.tone[corner] as number);
+    };
+    for (let i = 0; i < limb.tone.length - sides; i++) {
+      const next = i % sides === sides - 1 ? i + 1 - sides : i + 1;
+      for (const corner of [i, next, i + sides]) add(corner);
+      for (const corner of [next, next + sides, i + sides]) add(corner);
+    }
+  }
+  return { positions, normals, rows, tone };
+}
+
 const near = (of: readonly number[], i: number, fine: number): number =>
   Math.round((of[i] as number) * fine);
 
 /** Joins the corners of loose triangles that are alike to three millimeters, where that saves enough. */
 function welded(
-  solids: Solids,
+  solids: Loose,
 ): Pick<Sheet, "positions" | "normals" | "rows" | "tone" | "index"> {
   const { positions, normals, rows, tone } = solids;
   const loose = {
@@ -150,7 +178,7 @@ function welded(
 }
 
 function solidSheet(
-  solids: Solids,
+  solids: Loose,
   look: { readonly patch: number; readonly rough: number },
 ): Sheet[] {
   if (solids.rows.length === 0) return [];
@@ -240,17 +268,23 @@ function skinOf(sheets: readonly Sheet[]): Skin {
     corners,
     count,
     ball: ballOf(box, 1),
+    low: box.low,
+    high: box.high,
     ...(index === undefined ? {} : { index: indexOf(joined, count) }),
   };
 }
 
-/** All surfaces of a thing: its washes, its wood and what was built. Those that look alike are one run, in the order in which the first of each was painted. */
-export function skinsOf(paints: readonly Paint[]): Skin[] {
+/** All surfaces of a thing: its washes, its wood and what was built. Those that look alike are one run, in the order in which the first of each was painted. Its limbs are only there if they are to be `cut` into triangles. */
+export function skinsOf(
+  paints: readonly Paint[],
+  limbs: "left" | "cut" = "left",
+): Skin[] {
+  const solid = limbs === "cut" ? loosened : (solids: Solids): Loose => solids;
   const alike = new Map<string, Sheet[]>();
   const sheets = paints.flatMap(({ washes, wood, built }) => [
     ...washes.filter(({ mesh }) => mesh.index.length > 0).map(sheetOf),
-    ...solidSheet(wood, WOOD),
-    ...solidSheet(built, BUILT),
+    ...solidSheet(solid(wood), WOOD),
+    ...solidSheet(solid(built), BUILT),
   ]);
   for (const sheet of sheets) {
     const key = keyOf(sheet);

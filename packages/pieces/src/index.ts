@@ -1,4 +1,12 @@
 export {
+  type Body,
+  type MarkLevel,
+  type Packed,
+  type PackedBag,
+  type Packing,
+  packed,
+} from "./pack.ts";
+export {
   type Order,
   type PackedMarks,
   type Strokes,
@@ -16,3 +24,15 @@ export {
   packPlacements,
 } from "./placements.ts";
 export { type PackedSweeps, packSweeps } from "./sweeps/index.ts";
+export {
+  DOORSTEP,
+  FAR,
+  type Level,
+  MIDDLE,
+  type Pool,
+  type Shape,
+  type Shapes,
+  type Shaping,
+  shaped,
+} from "./shapes/index.ts";
+export type { Ramp } from "./shapes/far/index.ts";
