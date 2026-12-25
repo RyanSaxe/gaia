@@ -47,7 +47,7 @@ const SIZES = [
   { name: "vital", high: 17, wide: 7.3, budget: 130000 },
 ] as const;
 
-/** A tree while it is painted: what was asked, and what it may spend. */
+/** A tree while it is painted: what was asked, and the marks it is planned for. */
 interface Tree extends Omit<TreeAsked, "rand"> {
   readonly ask: Ask;
   readonly budget: number;
@@ -98,7 +98,7 @@ const isThinned = ({ bag }: Placed): boolean =>
   bag === "canopy" || bag === "leaves";
 
 /** Thins the crown, and what climbs, evenly toward the budget of the tree. Parts that were not full to begin with are counted as fewer marks than they show, so a tree may end up half as large again as its budget, and a small one more. */
-function fitted({ ask, budget }: Tree): Paint {
+function thinned({ ask, budget }: Tree): Paint {
   const { paint } = ask.planter;
   const { canopy, leaves } = paint.bags;
   const draw = ask.draw("fit");
@@ -417,7 +417,7 @@ export function tree(asked: TreeAsked, parts: Parts): Form {
     lamps = [],
   } = age === 4 || isGone ? ruin(planted, end) : alive(planted, age);
   return {
-    paints: [fitted(planted)],
+    paints: [thinned(planted)],
     radius,
     height,
     sink: ask.sink,
