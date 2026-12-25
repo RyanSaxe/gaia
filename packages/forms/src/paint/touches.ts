@@ -255,9 +255,12 @@ export interface Lying extends Ramps {
   readonly faces?: Vec3;
 }
 
+/** All that laying a part asks of a stream. */
+type Rand = Pick<Stream, "next" | "range">;
+
 /** What a part's x is turned toward, and how far it strays from that. */
 interface Way {
-  readonly rand: Stream;
+  readonly rand: Rand;
   readonly way: Vec3;
   readonly stray: number;
 }
@@ -299,7 +302,7 @@ const valueOf = (d: Dab): number =>
   (0.5 + 0.5 * (d.ao ?? 1)) * taken(d.n) + (d.tone ?? 0);
 
 export interface Laying {
-  readonly rand: Stream;
+  readonly rand: Rand;
   /** The fewest touches that make a part. */
   readonly least: number;
   /** The company as it may lie, or nothing where it cannot. */
