@@ -6,16 +6,25 @@ import {
   Parts,
   Planter,
   R,
+  Site,
   type Spot,
   type Wash,
   beds,
   board,
+  fence,
   fern,
+  type Form,
+  garden,
+  gate,
+  hedge,
   spaced,
   stand,
+  wall,
+  type Yard,
 } from "@gaia/forms";
-import { type Vec3, drawsFrom } from "@gaia/numbers";
+import { type Vec3, drawsFrom, streamOf } from "@gaia/numbers";
 import { describe, expect, it } from "vitest";
+import { SLOW, numbersOf } from "./plants.ts";
 
 /** A hillside with a path along z = 0. */
 const HILL: beds.Ground = {
@@ -169,4 +178,118 @@ describe("yards", () => {
     }
     expect(yard.placed.length).toBeGreaterThan(0);
   });
+});
+
+/** Every place that a yard's wood and its washes go through, and where its parts stand. */
+const placesOn = ({ firm: { paint } }: Yard): readonly Vec3[] => [
+  ...Array.from({ length: paint.wood.positions.length / 3 }, (_, i): Vec3 => [
+    paint.wood.positions[i * 3] as number,
+    paint.wood.positions[i * 3 + 1] as number,
+    paint.wood.positions[i * 3 + 2] as number,
+  ]),
+  ...paint.washes.flatMap(cornersOf),
+  ...paint.placed.map(({ p }) => p),
+];
+
+const yardOn = (age: Yard["age"]): Yard => {
+  const parts = new Parts();
+  return {
+    parts,
+    firm: new Site(new Paint(parts)),
+    loose: new Site(new Paint(parts)),
+    draw: drawsFrom(5),
+    height: (x, z) => HILL.height(x, z),
+    age,
+    seed: 5,
+    detail: 0,
+  };
+};
+
+const EDGE = {
+  points: [
+    [0, 0],
+    [6, 1],
+    [8, 6],
+  ],
+  front: false,
+  seed: 5,
+} as const;
+const EDGES: Readonly<Record<string, (yard: Yard) => void>> = {
+  pickets: (yard) => fence(yard, { ...EDGE, of: "picket" }),
+  rails: (yard) => fence(yard, { ...EDGE, of: "rail" }),
+  hazel: (yard) => fence(yard, { ...EDGE, of: "wattle" }),
+  hedge: (yard) => hedge(yard, { ...EDGE, share: 3000 }),
+  wall: (yard) => wall(yard, EDGE),
+};
+
+const THINGS = [
+  "hives",
+  "well",
+  "bench",
+  "washing",
+  "vegetables",
+  "woodpile",
+  "barrow",
+  "apple",
+] as const;
+const made = (
+  thing: (typeof THINGS)[number],
+  age: Yard["age"],
+  parts = new Parts(),
+): Form => garden({ thing, age, rand: streamOf("a yard") }, parts);
+
+describe("garden things", () => {
+  it.each(Object.entries(EDGES))(
+    "that bound a yard follow its slope: %s",
+    (_, painted) => {
+      const yard = yardOn(1);
+      painted(yard);
+      const over = placesOn(yard).map(([x, y, z]) => y - HILL.height(x, z));
+      const least = over.reduce((a, b) => Math.min(a, b));
+      const most = over.reduce((a, b) => Math.max(a, b));
+      expect(least).toBeLessThan(0);
+      expect(least).toBeGreaterThan(-1);
+      expect(most).toBeGreaterThan(0.6);
+      expect(most).toBeLessThan(1.6);
+    },
+    SLOW,
+  );
+
+  it("fall apart when nobody comes", () => {
+    const [kept, ruined] = ([0, 4] as const).map((age) => {
+      const yard = yardOn(age);
+      fence(yard, { ...EDGE, of: "picket" });
+      return yard.firm.paint.wood.rows.length;
+    }) as [number, number];
+    expect(ruined).toBeLessThan(kept * 0.7);
+  });
+
+  it("leave the way through a gate free where it stands open", () => {
+    const yard = yardOn(0);
+    const at = { x: 0, z: 0, turn: 0, half: 0.7 };
+    gate(yard, { ...at, of: "picket", hasArch: true });
+    // A person walks along z past the open leaf, below the arch.
+    const inWay = placesOn(yard).filter(([x, y, z]) => {
+      const over = y - HILL.height(x, z);
+      return x > 0 && x < 0.45 && over > 0.3 && over < 1.7;
+    });
+    expect(inWay).toEqual([]);
+  });
+
+  it.each(THINGS)(
+    "are the same whenever they are made, and keep near where they stand: %s",
+    (thing) => {
+      const used = new Parts();
+      made(thing === "well" ? "apple" : "well", 2, used);
+      const form = made(thing, 2, used);
+      expect(numbersOf(form)).toEqual(numbersOf(made(thing, 2)));
+      const { radius, height, paints } = form;
+      for (const { p } of paints.flatMap(({ placed }) => placed)) {
+        expect(Math.hypot(p[0], p[2])).toBeLessThan(radius * 1.5 + 0.3);
+        // Beans climb out of a bed that is low by its own account.
+        expect(p[1]).toBeLessThan(height + 0.7);
+      }
+    },
+    SLOW,
+  );
 });

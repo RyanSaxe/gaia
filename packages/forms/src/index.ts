@@ -17,16 +17,26 @@ export { type FlowersAsked, flowers } from "./flowers/index.ts";
 export { foxglove, spire } from "./flowers/spires.ts";
 export type { Flower, Flowering } from "./flowers/stems.ts";
 export { shoots } from "./flowers/young.ts";
+export { type Bush, bush as yardBush } from "./garden/bush.ts";
+export { type Fence, fence } from "./garden/fence.ts";
+export { type Gate, gate } from "./garden/gate.ts";
+export { type Hedge, hedge } from "./garden/hedge.ts";
+export { type GardenAsked, garden } from "./garden/index.ts";
 export { type Blades, blades } from "./garden/parts.ts";
 export { type Board, board } from "./garden/timber.ts";
+export { type Wall, wall } from "./garden/wall.ts";
+export { type Weed, wilds } from "./garden/wilds.ts";
 export {
   Site,
   type Spot,
   type Stead,
+  type Turf,
   type Yard,
   spaced,
   stand,
   tangent,
+  turf,
+  wildAt,
 } from "./garden/yard.ts";
 export type { Age, Block, Form, Lamp, Post, Weight } from "./form.ts";
 export { type Limb, type Skin, bounce, limbOf } from "./limb.ts";

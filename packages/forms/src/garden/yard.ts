@@ -28,7 +28,7 @@ export interface Yard {
   readonly seed: number;
   /** 0 beside the eye, 1 across the way, 2 from far off. */
   readonly detail: 0 | 1 | 2;
-  /** Where nothing may move in, as on the path. */
+  /** Where no weed may take root, as on the path. Its leaves may still hang over. */
   readonly isShut?: (x: number, z: number) => boolean;
 }
 
@@ -51,6 +51,9 @@ export function stand(
   build(own);
   pour(into, own.paint, at, turn);
 }
+
+/** The middle of a yard. What a household leaves out is a block of its own, painted there on level ground. */
+export const MIDDLE: Stead = { x: 0, z: 0, turn: 0 };
 
 /** The same on the ground of a yard, among the things that are made to last. */
 export const standIn = (
