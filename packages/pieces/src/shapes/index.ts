@@ -29,7 +29,7 @@ import {
   gathered,
 } from "./corners.ts";
 import { type Ramp, USUAL, coarserOf } from "./far/index.ts";
-import { listIn } from "./lists.ts";
+import { listIn } from "../lists.ts";
 import { outlineShift } from "./outline.ts";
 import { type Lattice, type Pool, latticeOf, poolOf } from "./pool.ts";
 import { CUT, stripsOf } from "./strips.ts";

@@ -3,7 +3,7 @@
 // move by far less than a doorknob. How much surface has gone in it and in all joins
 // before it counts as well, so a fence does not shrink away picket by picket.
 
-import { listIn } from "../lists.ts";
+import { listIn } from "../../lists.ts";
 import { Joined, endsOf } from "../triangle.ts";
 import type { Body } from "./body.ts";
 import { Heap } from "./heap.ts";

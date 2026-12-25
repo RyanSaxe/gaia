@@ -23,6 +23,7 @@ export {
   factsOf,
   packPlacements,
 } from "./placements.ts";
+export { type Library, type PackedPart, packLibrary } from "./parts/library.ts";
 export { type PackedSweeps, packSweeps } from "./sweeps/index.ts";
 export {
   DOORSTEP,

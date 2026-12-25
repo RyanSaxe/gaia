@@ -3,7 +3,7 @@
 
 import type { Vec3 } from "@gaia/numbers";
 import type { Corners, Triangles } from "../corners.ts";
-import { listIn } from "../lists.ts";
+import { listIn } from "../../lists.ts";
 import { crossOf } from "../triangle.ts";
 import type { Body } from "./body.ts";
 import type { Back } from "./sheets.ts";

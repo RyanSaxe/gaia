@@ -12,6 +12,7 @@ import {
   type Strokes,
   factsOf,
   merged,
+  packLibrary,
   packMarks,
   packPlacements,
   packSweeps,
@@ -152,6 +153,35 @@ describe("placements", () => {
       return placements.parts[part];
     });
     expect(named).toEqual(["leaves|0", "bloom|0"]);
+  });
+});
+
+describe("the library of parts", () => {
+  it("keeps a part's colors in the few marks that stand for all", () => {
+    const parts = new Parts();
+    // Sixteen leaves in a row, the last four in another color.
+    new Paint(parts).part(
+      "twig",
+      0,
+      (marks) => {
+        for (let i = 0; i < 16; i++) {
+          const row = i < 12 ? 3 : 5;
+          marks.add({ p: [i, 0, 0], n: [0, 1, 0], w: 0.4, mark: 2, row });
+        }
+      },
+      { bag: "leaves", p: [0, 0, 0], turn: 0, size: 1 },
+    );
+    const { parts: packedParts, marks } = packLibrary(parts.all);
+    expect(packedParts.get("twig|0")).toMatchObject({ levels: 2, marks: 16 });
+    const rowsFrom = (first: number, count: number): number[] =>
+      Array.from({ length: count }, (_, i) => {
+        const word = marks[(first + i) * 4 + 3] as number;
+        return (word >>> 4) & 63;
+      });
+    // One mark for all, then four, then the leaves.
+    expect(rowsFrom(0, 1)).toEqual([3]);
+    expect(rowsFrom(1, 4)).toEqual([3, 3, 3, 5]);
+    expect(rowsFrom(5, 16).filter((row) => row === 5)).toHaveLength(4);
   });
 });
 
