@@ -127,8 +127,8 @@ turns blueprints into parts, and `render` draws them.
 their water and heights, where each piece of code stands and as what, and the
 ways between them. Whoever judges chooses among closed options, and until Jev
 does, a stand-in guesses. It divides the land with functions of `world` and
-`terrain`. `forms` builds the things that stand in it, so far stones, plants and
-what a garden holds, as paint: brush marks, washed surfaces and small shared
+`terrain`. `forms` builds the things that stand in it, from stones and plants to
+homes and landmarks, as paint: brush marks, washed surfaces and small shared
 parts that are painted once and placed many times. `pieces` packs that paint
 into the compact words the graphics chip reads, with coarser shapes and fewer,
 larger marks for afar. The app calls none of them yet. `sky` composes and paints
