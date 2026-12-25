@@ -9,6 +9,7 @@ import type { Paint, Solids, Wash } from "@gaia/forms";
 import type { Vec3 } from "@gaia/numbers";
 import { Box } from "./box.ts";
 import { toByte, toHalf, toSigned } from "./codes.ts";
+import { listIn } from "./lists.ts";
 
 /** All that a run of corners has in common. */
 export interface Style {
@@ -286,9 +287,6 @@ export function skinsOf(
     ...solidSheet(solid(wood), WOOD),
     ...solidSheet(solid(built), BUILT),
   ]);
-  for (const sheet of sheets) {
-    const key = keyOf(sheet);
-    alike.set(key, [...(alike.get(key) ?? []), sheet]);
-  }
+  for (const sheet of sheets) listIn(alike, keyOf(sheet)).push(sheet);
   return [...alike.values()].map(skinOf);
 }

@@ -40,6 +40,7 @@ export {
   type Placed,
   TINT,
   type Wash,
+  hashOf,
   rankOf,
 } from "./paint/paint.ts";
 export { pour } from "./paint/pour.ts";

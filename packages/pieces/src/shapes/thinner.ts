@@ -6,7 +6,7 @@
 import { clamp, smooth } from "@gaia/numbers";
 import { Box } from "../box.ts";
 import type { Corners, Triangles } from "./corners.ts";
-import { listIn } from "./lists.ts";
+import { listIn } from "../lists.ts";
 import { Joined, type Three, edgeOf, facingOf } from "./triangle.ts";
 
 /** What one level may change: meters, height on a ramp, which runs from 0, dark, to 1, light, and a share. Pieces thinner than `drop` go. */

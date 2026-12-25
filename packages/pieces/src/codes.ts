@@ -1,6 +1,6 @@
 // Numbers in fewer bits, as the graphics chip reads them.
 
-import { clamp } from "@gaia/numbers";
+import { type Vec3, clamp } from "@gaia/numbers";
 
 const float = new Float32Array(1);
 const word = new Uint32Array(float.buffer);
@@ -60,3 +60,16 @@ export function folded(
   if (up >= 0) return [x, y];
   return [(1 - Math.abs(y)) * sign(x), (1 - Math.abs(x)) * sign(y)];
 }
+
+/** A direction in 16 bits: a place on an unfolded octahedron, a byte each way. */
+export function wayCode([x, y, z]: Vec3): number {
+  const l = Math.abs(x) + Math.abs(y) + Math.abs(z) || 1;
+  const [a, b] = folded(x / l, z / l, y);
+  return toByte((a * 0.5 + 0.5) * 255) | (toByte((b * 0.5 + 0.5) * 255) << 8);
+}
+
+/** A size in a byte, 24 steps to a doubling, from two millimeters. */
+export const sizeCode = (size: number): number =>
+  size <= 0 ? 0 : clamp(Math.round(24 * Math.log2(size / 0.002)), 1, 255);
+/** The largest size that can be said so. */
+export const LARGEST = 0.002 * 2 ** (255 / 24);

@@ -3,7 +3,7 @@
 // or a sheet on the line would be dark.
 
 import type { Vec3 } from "@gaia/numbers";
-import { listIn } from "../lists.ts";
+import { listIn } from "../../lists.ts";
 import type { Body } from "./body.ts";
 
 /** Meters between the two sides of a thing that has no thickness left. */

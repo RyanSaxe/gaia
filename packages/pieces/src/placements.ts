@@ -17,7 +17,9 @@ import {
 import { type Vec3, clamp } from "@gaia/numbers";
 import { type Ball, ballOf } from "./skins.ts";
 import { Box } from "./box.ts";
-import { folded, toByte, toSigned } from "./codes.ts";
+import { sizeCode, toByte, toSigned, wayCode } from "./codes.ts";
+import { listIn } from "./lists.ts";
+import { levelsOf } from "./parts/nest.ts";
 
 /** What the packer has to know of a part, painted or packed. */
 export interface PartFacts {
@@ -63,19 +65,9 @@ const nearest = (v: number, most: number): number => stepped(v, 0, most);
 const stepped = (v: number, low: number, high: number): number =>
   clamp(Math.round(v), low, high);
 
-/** How thick a twig is, 24 steps to a doubling, from two millimeters. */
-const twigCode = (size: number): number =>
-  size <= 0 ? 0 : stepped(24 * Math.log2(size / 0.002), 1, 255);
 /** A size of a part, 20 steps to a doubling, from a centimeter. */
 const partCode = (size: number): number =>
   toByte(20 * Math.log2(Math.max(size, 1e-6) / 0.01));
-
-/** A direction as a place on an unfolded octahedron, a byte each way. */
-function wayByte([x, y, z]: Vec3): number {
-  const l = Math.abs(x) + Math.abs(y) + Math.abs(z) || 1;
-  const [a, b] = folded(x / l, z / l, y);
-  return toByte((a * 0.5 + 0.5) * 255) | (toByte((b * 0.5 + 0.5) * 255) << 8);
-}
 
 function turnWord(turn: Place["turn"]): number {
   const q =
@@ -141,12 +133,7 @@ const band = (v: number, small: number, large: number): 0 | 1 | 2 => {
 /** Groups by a number, from the least group to the largest. */
 function groupsBy(uses: readonly Use[], of: (use: Use) => number): Use[][] {
   const groups = new Map<number, Use[]>();
-  for (const use of uses) {
-    const key = of(use);
-    const had = groups.get(key);
-    if (had === undefined) groups.set(key, [use]);
-    else had.push(use);
-  }
+  for (const use of uses) listIn(groups, of(use)).push(use);
   return [...groups].toSorted(([a], [b]) => a - b).map(([, group]) => group);
 }
 
@@ -184,10 +171,6 @@ function gathered(
   return groupsBy(seen, (use) => many(use) + size(use) * 2).flatMap(halved);
 }
 
-/** How often the marks of a part can be put together, four to one, until one is left. */
-const levelsOf = (marks: number): number =>
-  marks <= 1 ? 0 : Math.min(3, Math.ceil(Math.log(marks) / Math.log(4) - 1e-9));
-
 function runOf(uses: readonly Use[], bag: Bag, start: number): Run {
   const box = new Box();
   let [levels, most, radius, blade, size] = [0, 1, 0.02, 0.005, 0.2];
@@ -215,8 +198,8 @@ function runOf(uses: readonly Use[], bag: Bag, start: number): Run {
 /** The way a placement takes the sun, and how far its marks keep their own. */
 const sunWord = ({ light, own = 1 }: Placed): number =>
   light === undefined
-    ? wayByte([0, 1, 0]) | (15 << 16)
-    : wayByte(light) | (nearest(clamp(own) * 15, 15) << 16);
+    ? wayCode([0, 1, 0]) | (15 << 16)
+    : wayCode(light) | (nearest(clamp(own) * 15, 15) << 16);
 
 /** Its ramp, its second one, and the share of marks that have turned to that. */
 function rampWord({ row = 0, into, share = 0 }: Placed): number {
@@ -244,7 +227,7 @@ function wordsOf(
       (nearest(((tone + 0.64) / 1.28) * 255, 255) << 16) |
       (toByte(full * 255) << 24),
     sunWord(at) | (toByte(hangs * 255) << 20),
-    rampWord(at) | (twigCode(Math.max(0, stem)) << 20),
+    rampWord(at) | (sizeCode(Math.max(0, stem)) << 20),
   ];
 }
 
@@ -308,11 +291,7 @@ export function packPlacements(
     return { at, part, facts: factsFor(at), mark: at.mark ?? at.size };
   };
   const bags = new Map<Bag, Placed[]>();
-  for (const at of shown) {
-    const had = bags.get(at.bag);
-    if (had === undefined) bags.set(at.bag, [at]);
-    else had.push(at);
-  }
+  for (const at of shown) listIn(bags, at.bag).push(at);
   const ordered: Use[] = [];
   const runs: Run[] = [];
   for (const [bag, list] of bags) {

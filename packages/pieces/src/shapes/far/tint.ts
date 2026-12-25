@@ -2,7 +2,7 @@
 // something larger becomes a tint of that, as the eye would mix the two.
 
 import { clamp } from "@gaia/numbers";
-import { listIn } from "../lists.ts";
+import { listIn } from "../../lists.ts";
 import { crossOf } from "../triangle.ts";
 import type { Body, Ramp } from "./body.ts";
 
