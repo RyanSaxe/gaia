@@ -1,0 +1,130 @@
+import { Paint, Parts, boxOf, gridOf, sphereOf } from "@gaia/forms";
+import {
+  DOORSTEP,
+  FAR,
+  MIDDLE,
+  type Pool,
+  type Shape,
+  type Shapes,
+  shaped,
+  skinsOf,
+} from "@gaia/pieces";
+import { describe, expect, it } from "vitest";
+
+const LEVELS = [DOORSTEP, MIDDLE, ...FAR];
+const PLAIN = { row: 3, patch: 1, rough: 0.2 };
+
+type Place = readonly [x: number, y: number, z: number];
+
+/** The places that a pool's corners lie at, as the page finds them. */
+function placesOf({ corners, stride, low, step, up }: Pool): Place[] {
+  const view = new DataView(corners.buffer);
+  return Array.from({ length: corners.length / stride }, (_, i) => {
+    const at = (a: number): number => view.getUint16(i * stride + a * 2, true);
+    return [
+      low[0] + at(0) * step,
+      low[1] + at(1) * up,
+      low[2] + at(2) * step,
+    ] as const;
+  });
+}
+
+const strayOf = ({ error = -1 }: Shape): number => error;
+const farthest = (shapes: readonly Shape[]): Shape =>
+  shapes.reduce((a, b) => (strayOf(b) > strayOf(a) ? b : a));
+
+function shapedPaint(add: (paint: Paint) => void, how = {}): Shapes {
+  const paint = new Paint(new Parts());
+  add(paint);
+  return shaped(skinsOf([paint]), how);
+}
+
+/** Level at both ends of the line at x = 4 and curved between them. */
+const heightAt = (x: number, z: number): number =>
+  Math.max(0.5, Math.sin(x * 3 + z));
+
+/** The corners of a piece of rolling ground, four meters long, that was packed alone. */
+function groundFrom(x0: number, wide: number): Place[] {
+  const mesh = gridOf(
+    (u, v) => [x0 + v * wide, heightAt(x0 + v * wide, u * 4), u * 4],
+    12,
+    12,
+  );
+  const { pools } = shapedPaint(
+    ({ washes }) => washes.push({ ...PLAIN, mesh }),
+    { isStill: true, lockRim: true, levels: [DOORSTEP] },
+  );
+  return placesOf(pools[0] as Pool);
+}
+
+/** Where corners lie along the line at x = 4. */
+const rimOf = (places: readonly Place[]): Place[] =>
+  places
+    .filter(([x]) => Math.abs(x - 4) < 1e-3)
+    .toSorted((a, b) => a[2] - b[2]);
+
+/** One ball at every level, which the tests only read. */
+const ball = shapedPaint(
+  ({ washes }) => washes.push({ ...PLAIN, mesh: sphereOf(1.5, 60, 40) }),
+  { levels: LEVELS },
+);
+
+describe("surfaces", () => {
+  it("take fewer triangles the farther they may stray", () => {
+    const levels = ball.shapes.toSorted((a, b) => strayOf(a) - strayOf(b));
+    const lengths = levels.map(({ index }) => index.length);
+    expect(levels.length).toBeGreaterThan(3);
+    expect(new Set(levels.map(strayOf)).size).toBe(levels.length);
+    expect(lengths).toEqual(lengths.toSorted((a, b) => b - a));
+    expect(lengths.at(-1)).toBeLessThan((lengths[0] as number) / 10);
+  });
+
+  it("keep their outline from afar", () => {
+    const { shapes, pools } = ball;
+    const { corners } = farthest(shapes);
+    const places = placesOf(pools[0] as Pool).slice(0, corners);
+    for (const axis of [0, 1, 2] as const) {
+      const reach = places.map((place) => place[axis]);
+      expect(Math.max(...reach)).toBeGreaterThan(1.5 - 0.7);
+      expect(Math.max(...reach)).toBeLessThan(1.5 + 0.7);
+      expect(Math.min(...reach)).toBeLessThan(-1.5 + 0.7);
+    }
+  });
+
+  it("lose a doorknob from afar and keep the house", () => {
+    const { shapes, pools } = shapedPaint(
+      ({ built }) => {
+        built.box([0, 2, 0], [6, 4, 5], 20);
+        built.box([0, 6.5, 0], [0.05, 0.05, 0.05], 24);
+      },
+      { levels: LEVELS },
+    );
+    const { corners } = farthest(shapes);
+    const heights = placesOf(pools[0] as Pool)
+      .slice(0, corners)
+      .map(([, y]) => y);
+    expect(Math.max(...heights)).toBeCloseTo(4, 1);
+  });
+
+  it("of neighbors still meet when each is packed alone", () => {
+    const rim = rimOf(groundFrom(0, 4));
+    expect(rim).toHaveLength(13);
+    const other = rimOf(groundFrom(4, 6));
+    expect(other.map(([, , z]) => z)).toEqual(rim.map(([, , z]) => z));
+    for (const [i, [, y]] of rim.entries()) {
+      expect(other[i]?.[1]).toBeCloseTo(y, 3);
+    }
+  });
+
+  it("that touch nothing get a finer box of their own", () => {
+    const { pools } = shapedPaint(
+      ({ washes }) => {
+        washes.push({ ...PLAIN, mesh: boxOf(900, 1, 900) });
+        washes.push({ ...PLAIN, mesh: boxOf(1, 1, 1), apart: true });
+      },
+      { isStill: true },
+    );
+    const [land, twig] = pools.map(({ step }) => step);
+    expect(twig).toBeLessThan((land as number) / 100);
+  });
+});
