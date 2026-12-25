@@ -1,4 +1,5 @@
-import { landOf, measured } from "@gaia/land";
+import { Parts } from "@gaia/forms";
+import { type Skin, landOf, measured, reliefOn } from "@gaia/land";
 import { type OutputFile, build } from "esbuild";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
@@ -48,6 +49,51 @@ async function readTogether(
   });
   return Promise.all(all);
 }
+
+/** Earth in one plain color. */
+const plain: Skin = (mesh) => [{ mesh, row: 0, patch: 1, rough: 0.3 }];
+
+describe("the land as it is painted", () => {
+  const near = homes[0] ?? { x: 0, z: 0 };
+  const [i, j] = [Math.floor(near.x / 48), Math.floor(near.z / 48)];
+
+  it(
+    "gives a square the same paint whatever was painted before it",
+    () => {
+      const alone = reliefOn(land, plain, new Parts()).square(i, j, 1);
+      const relief = reliefOn(land, plain, new Parts());
+      relief.square(i + 1, j, 0);
+      relief.hills();
+      const after = relief.square(i, j, 1);
+      expect(after.placed).toEqual(alone.placed);
+      expect(after.washes).toEqual(alone.washes);
+      expect(after.bags).toEqual(alone.bags);
+    },
+    SLOW,
+  );
+
+  it(
+    "lays every lake and pond at its level, as deep as the ground under it",
+    () => {
+      const { waters } = reliefOn(land, plain, new Parts());
+      for (const { level, at } of land.stills) {
+        const own = waters.find((w) => w.at === at);
+        const [sheet] = own?.paint().water ?? [];
+        expect(sheet?.mesh.index.length).toBeGreaterThan(0);
+        for (const [k, deep] of (sheet?.depth ?? []).entries()) {
+          const [x, y, z] = [0, 1, 2].map(
+            (axis) => sheet?.mesh.positions[k * 3 + axis],
+          ) as [number, number, number];
+          expect(y).toBe(level);
+          if (deep > 0 && land.shore(x, z) < 0) {
+            expect(land.height(x, z)).toBeCloseTo(level - deep, 4);
+          }
+        }
+      }
+    },
+    SLOW,
+  );
+});
 
 describe("the land of a painted world", () => {
   it(

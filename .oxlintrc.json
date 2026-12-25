@@ -76,9 +76,9 @@
         "packages/numbers/src/**",
         "packages/plan/src/**",
         "packages/forms/src/**",
-        "packages/land/src/**",
         "packages/pieces/src/**",
         "packages/palettes/src/**",
+        "packages/land/src/**",
         "packages/terrain/src/**"
       ],
       "rules": {
@@ -409,6 +409,7 @@
                   "@gaia/*",
                   "!@gaia/forms",
                   "!@gaia/numbers",
+                  "!@gaia/palettes",
                   "!@gaia/plan"
                 ],
                 "message": "The land follows from the plan alone and is painted with the tools of forms."

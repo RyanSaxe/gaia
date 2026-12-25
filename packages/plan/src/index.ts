@@ -18,6 +18,7 @@ export {
   brimOf,
   drawerAt,
   filed,
+  isBrink,
   lastKept,
   leeway,
   rastersFor,

@@ -10,7 +10,7 @@ import { TURF } from "./floors.ts";
 /** Meters across a square of ground. */
 export const CHUNK = 48;
 
-/** Meters about a square that are read with it: farther than any bank spreads and than a wall is long, so two squares agree along their border. */
+/** Meters about a square that are read with it: farther than any bank spreads. Two squares agree along their border, save here and there on the skyline or where a wall is longer than this. */
 const MARGIN = 18;
 /** Meters that a bank can spread from a steep place. */
 const SPREADS = 8;

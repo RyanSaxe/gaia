@@ -38,8 +38,8 @@ export type LandPlan = Omit<Plan, "ground"> & {
   readonly ground: Omit<Plan["ground"], "grid"> & { readonly grid: Cells };
 };
 
-/** All that is measured of a land. Its large tables lie in shared memory, so it can be posted to any thread. */
-export interface Measured {
+/** What takes long to measure of the ground. Its large tables lie in shared memory, so it can be posted to any thread. */
+export interface GroundTables {
   readonly rasters: LandRasters;
   readonly palettes: PaletteRasters;
   readonly calm: CalmMaps;
@@ -119,8 +119,8 @@ const calmFor = (
   feet: calmIn(feet, size),
 });
 
-/** Measures the land of a plan, all but its squares, which fill as they are asked for. */
-export function measured(plan: Plan): Measured {
+/** Measures the ground of a plan, all but its squares, which fill as they are asked for. */
+export function groundTables(plan: Plan): GroundTables {
   const { regions, ways, placed, size, ground } = plan;
   const planned = plannedOf(plan);
   const rasters = rastersFor(
@@ -149,8 +149,8 @@ export function measured(plan: Plan): Measured {
   };
 }
 
-/** The land of a plan as any thread has it at once. */
-export function landOf(plan: LandPlan, held: Measured): Land {
+/** The land of a plan as any thread that is given its tables has it at once. */
+export function landFrom(plan: LandPlan, held: GroundTables): Land {
   const { size, regions: areas } = plan;
   const planned = plannedOf(plan);
   const bare = bareLandOf(

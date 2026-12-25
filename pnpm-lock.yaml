@@ -133,6 +133,9 @@ importers:
 
   packages/land:
     dependencies:
+      '@gaia/forms':
+        specifier: workspace:*
+        version: link:../forms
       '@gaia/numbers':
         specifier: workspace:*
         version: link:../numbers
