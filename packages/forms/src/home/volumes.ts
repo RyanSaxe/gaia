@@ -4,10 +4,12 @@
 
 import { clamp, lerp } from "@gaia/numbers";
 import { Matrix4, Vector3 } from "../three.ts";
+import { frameAt } from "./space.ts";
 
 export type Side = -1 | 1;
 export const SIDES: readonly Side[] = [-1, 1];
 export type Both<T> = Readonly<Record<Side, T>>;
+/** One thing for each side. */
 export const both = <T>(of: (side: Side) => T): Both<T> => ({
   [-1]: of(-1),
   1: of(1),
@@ -28,11 +30,11 @@ abstract class Standing {
   readonly back: Matrix4;
   #x: number;
 
-  constructor(x: number, z: number, turned: Matrix4) {
+  constructor(x: number, z: number, frame: Matrix4) {
     this.#x = x;
     this.z = z;
-    this.frame = turned.setPosition(x, 0, z);
-    this.back = this.frame.clone().invert();
+    this.frame = frame;
+    this.back = frame.clone().invert();
   }
 
   get x(): number {
@@ -67,6 +69,8 @@ export interface SpanAsked {
   readonly x: number;
   readonly z: number;
   readonly turn: number;
+  /** Where it stands, if that isn't on the ground of the house: a dormer stands on a roof. */
+  readonly frame?: Matrix4;
   /** How far the wall on each side stands from the ridge. At 0 there is no slope: it leans on something there. */
   readonly wide: Both<number>;
   /** Its length along the ridge, the height of its walls, and how far the ridge rises above them. */
@@ -95,6 +99,8 @@ export interface SpanAsked {
 export interface Slope {
   readonly reach: number;
   readonly eave: number;
+  /** Whether it runs down over a porch. */
+  readonly isLong: boolean;
 }
 
 /** A stretch of building under one ridge. */
@@ -124,13 +130,15 @@ export class Span extends Standing {
   readonly slopes: Both<Slope | undefined>;
   readonly eaves: Both<number>;
   readonly beneath: Span | undefined;
+  readonly hasOwnRoof: boolean;
   readonly #soft: number;
   /** How far the hip of each end runs in from the edge of the roof. */
   readonly #run: Both<number>;
   readonly #intoBeneath: Matrix4 | undefined;
 
   constructor(asked: SpanAsked) {
-    super(asked.x, asked.z, new Matrix4().makeRotationY(asked.turn));
+    const { x, z, turn } = asked;
+    super(x, z, asked.frame ?? frameAt(x, 0, z, turn));
     const { wide, l, h, rise, oz, hip = { [-1]: 0, 1: 0 }, beneath } = asked;
     this.id = asked.id;
     this.turn = asked.turn;
@@ -157,6 +165,7 @@ export class Span extends Standing {
     const full = (asked.run ?? Math.min(this.w * 0.36, l * 0.4)) + oz;
     this.#run = both((e) => (hip[e] >= 1 ? full : hip[e] * this.w * 0.4));
     this.beneath = beneath;
+    this.hasOwnRoof = beneath === undefined;
     this.#intoBeneath = beneath?.back.clone().multiply(this.frame);
   }
 
@@ -173,6 +182,7 @@ export class Span extends Standing {
     const down = this.top - this.eaves[s] - 0.05;
     return {
       reach,
+      isLong: eave !== undefined,
       eave: eave ?? this.top - down / flared(this.wide[s] / reach, flare),
     };
   }
@@ -249,10 +259,13 @@ export interface DrumAsked {
 /** A round tower. */
 export class Drum extends Standing {
   readonly round = true;
+  readonly hasOwnRoof = true;
+  readonly isTower = true;
   readonly hangs: boolean;
   readonly id: string;
   readonly radius: number;
   readonly h: number;
+  readonly rise: number;
   readonly top: number;
   readonly from: number;
   /** How far its roof reaches from its middle. */
@@ -260,11 +273,12 @@ export class Drum extends Standing {
   readonly skin = "wall";
 
   constructor(asked: DrumAsked) {
-    super(asked.x, asked.z, new Matrix4());
+    super(asked.x, asked.z, new Matrix4().setPosition(asked.x, 0, asked.z));
     const { spread = 1.34, from = -1.3 } = asked;
     this.id = asked.id;
     this.radius = asked.radius;
     this.h = asked.h;
+    this.rise = asked.rise;
     this.top = asked.h + asked.rise;
     this.from = from;
     this.hangs = from > -1;
