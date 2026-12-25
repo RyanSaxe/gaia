@@ -62,7 +62,17 @@ export {
   layOn,
   spread,
 } from "./paint/touches.ts";
-export { type Turn, lying, normalized, toward } from "./paint/turns.ts";
+export {
+  type Turn,
+  after,
+  between,
+  lying,
+  normalized,
+  poseOf,
+  tipped,
+  toward,
+  turned,
+} from "./paint/turns.ts";
 export { DRY } from "./rock/brush.ts";
 export { WORN } from "./rock/edges.ts";
 export { type RockAsked, rock } from "./rock/index.ts";
