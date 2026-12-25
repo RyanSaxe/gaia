@@ -51,6 +51,7 @@ export {
 } from "./lines.ts";
 export { type Mesh, vertexOf } from "./mesh.ts";
 export type { Growth } from "./home/growths.ts";
+export { type HomeAsked, home } from "./home/index.ts";
 export { type HomePlan, planHome } from "./home/plan.ts";
 export { TRADITIONS, type Tradition } from "./home/traditions.ts";
 export type { Volume } from "./home/volumes.ts";
