@@ -13,7 +13,7 @@ import { type Draw, UP, gapOf, wobble } from "../beds/chance.ts";
 import { R, SUNUP } from "../paint/light.ts";
 import { MARK } from "../paint/marks.ts";
 import { TINT } from "../paint/paint.ts";
-import { normalized } from "../paint/turns.ts";
+import { between, normalized } from "../paint/turns.ts";
 import { tubeOf } from "../tube.ts";
 import { type Bough, boughAt, boughsOf } from "./boughs.ts";
 import {
@@ -28,7 +28,7 @@ import {
   polar,
 } from "./growing.ts";
 import { heap } from "./heap.ts";
-import { type Stroke, between, facing, lit, plan } from "./sow.ts";
+import { type Stroke, facing, lit, plan } from "./sow.ts";
 import { ROUND, anyWay, arch } from "./strokes.ts";
 
 const LILACS: Hues = {

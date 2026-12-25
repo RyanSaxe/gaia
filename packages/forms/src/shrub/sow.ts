@@ -3,15 +3,7 @@
 // head and its stem are two bags of one plan put down by one placement, so they
 // can never come apart.
 
-import {
-  type Vec3,
-  add,
-  cross,
-  dot,
-  drawsFrom,
-  scale,
-  sub,
-} from "@gaia/numbers";
+import { type Vec3, add, dot, drawsFrom, scale, sub } from "@gaia/numbers";
 import { ACROSS, type Draw } from "../beds/chance.ts";
 import type { Mark } from "../paint/marks.ts";
 import {
@@ -21,7 +13,7 @@ import {
   hashOf,
   rankOf,
 } from "../paint/paint.ts";
-import type { Turn } from "../paint/turns.ts";
+import { type Turn, turned } from "../paint/turns.ts";
 import { Matrix4, Quaternion, Vector3 } from "../three.ts";
 
 /** A mark of a plan. */
@@ -111,12 +103,12 @@ export function shareOf(many: number, count: number): number {
 }
 
 /** Orders strokes so that the first of a plan are the last to go, and those marked `near` are the ones a second ramp takes. */
-function laid(strokes: readonly Stroke[]): readonly Stroke[] {
+export function laid(strokes: readonly Stroke[]): readonly Stroke[] {
   const count = strokes.length;
   const out: (Stroke | undefined)[] = Array.from({ length: count });
-  const turned = orderOf(count, "turned");
+  const second = orderOf(count, "turned");
   for (const [i, stroke] of strokes.filter((s) => s.near).entries()) {
-    out[turned[i] as number] = stroke;
+    out[second[i] as number] = stroke;
   }
   const free = orderOf(count, "shown").filter((i) => out[i] === undefined);
   for (const [i, stroke] of strokes.filter((s) => !s.near).entries()) {
@@ -286,32 +278,15 @@ export const fanned = (n: number, low: number): readonly Vec3[] =>
     return [Math.cos(i * 2.39996) * q, y, Math.sin(i * 2.39996) * q];
   });
 
-/** The turn that takes y to `d` and z to `side`, which stands at a right angle to it. */
-export function framed(d: Vec3, side: Vec3): Turn {
-  const [x, y, z] = [cross(d, side), d, side].map((v) => new Vector3(...v)) as [
-    Vector3,
-    Vector3,
-    Vector3,
-  ];
-  const basis = new Matrix4().makeBasis(x, y, z);
+/** The turn that brings the three axes of a part to these ways. */
+export function turnTo(x: Vec3, y: Vec3, z: Vec3): Turn {
+  const basis = new Matrix4().makeBasis(
+    new Vector3(...x),
+    new Vector3(...y),
+    new Vector3(...z),
+  );
   return asTurn(new Quaternion().setFromRotationMatrix(basis));
 }
-
-/** The turn that takes one way to another. */
-export const between = (from: Vec3, to: Vec3): Turn =>
-  asTurn(
-    new Quaternion().setFromUnitVectors(
-      new Vector3(...from),
-      new Vector3(...to),
-    ),
-  );
-
-/** A turn after another. */
-export const after = (second: Turn, first: Turn): Turn =>
-  asTurn(quaternion(second).multiply(quaternion(first)));
-
-export const turned = (a: Vec3, turn: Turn): Vec3 =>
-  new Vector3(...a).applyQuaternion(quaternion(turn)).toArray();
 
 /** Where a point of a plan stands once it is placed. */
 export const placedAt = (

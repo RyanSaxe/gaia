@@ -17,7 +17,7 @@ import { type Draw, UP, about, wobble } from "../beds/chance.ts";
 import { R } from "../paint/light.ts";
 import { MARK } from "../paint/marks.ts";
 import { TINT } from "../paint/paint.ts";
-import { normalized } from "../paint/turns.ts";
+import { normalized, turned } from "../paint/turns.ts";
 import { berries, blossom } from "./blossom.ts";
 import {
   type Planter,
@@ -28,7 +28,6 @@ import {
   plan,
   run,
   sheet,
-  turned,
   yawed,
 } from "./sow.ts";
 import {
