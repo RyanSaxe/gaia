@@ -36,6 +36,8 @@ export interface Form {
   readonly height: number;
   /** How far it is built to sink into a slope. */
   readonly sink: number;
+  /** The height up to which it leans with the slope it stands on, less and less as it rises. Left out, all of it leans. */
+  readonly drape?: number;
   readonly solids: readonly (Post | Block)[];
   readonly lamps?: readonly Lamp[];
   /** Where a person arrives, if it has a front: a place and the way it faces. */
