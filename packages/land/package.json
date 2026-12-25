@@ -9,6 +9,7 @@
   "dependencies": {
     "@gaia/forms": "workspace:*",
     "@gaia/numbers": "workspace:*",
+    "@gaia/palettes": "workspace:*",
     "@gaia/plan": "workspace:*"
   }
 }

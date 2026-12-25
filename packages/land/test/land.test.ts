@@ -1,11 +1,17 @@
-import { Parts } from "@gaia/forms";
-import { type Skin, landOf, measured, reliefOn } from "@gaia/land";
+import { PER_MARK, Parts } from "@gaia/forms";
+import {
+  type Paints,
+  type Square,
+  landOf,
+  measured,
+  paintsOf,
+} from "@gaia/land";
 import { type OutputFile, build } from "esbuild";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 import { describe, expect, it } from "vitest";
-import { type Square, readOf } from "./reading.ts";
+import { type Place, readOf } from "./reading.ts";
 import { planOf } from "./world.ts";
 
 /** Laying out a world and its ground takes some seconds, and many times that on a busy machine. */
@@ -29,7 +35,7 @@ const places = Array.from({ length: 60 * 60 }, (_, k): [number, number] => [
 /** What each of several threads reads of the same squares, when all of them ask at the same moment. */
 async function readTogether(
   threads: number,
-  squares: readonly Square[],
+  squares: readonly Place[],
 ): Promise<number[][][]> {
   // Node runs a thread only from plain JavaScript.
   const { outputFiles } = await build({
@@ -50,9 +56,6 @@ async function readTogether(
   return Promise.all(all);
 }
 
-/** Earth in one plain color. */
-const plain: Skin = (mesh) => [{ mesh, row: 0, patch: 1, rough: 0.3 }];
-
 describe("the land as it is painted", () => {
   const near = homes[0] ?? { x: 0, z: 0 };
   const [i, j] = [Math.floor(near.x / 48), Math.floor(near.z / 48)];
@@ -60,11 +63,11 @@ describe("the land as it is painted", () => {
   it(
     "gives a square the same paint whatever was painted before it",
     () => {
-      const alone = reliefOn(land, plain, new Parts()).square(i, j, 1);
-      const relief = reliefOn(land, plain, new Parts());
-      relief.square(i + 1, j, 0);
-      relief.hills();
-      const after = relief.square(i, j, 1);
+      const alone = paintsOf(land, new Parts()).square(i, j, 1);
+      const paints = paintsOf(land, new Parts());
+      paints.square(i + 1, j, 0);
+      paints.hills();
+      const after = paints.square(i, j, 1);
       expect(after.placed).toEqual(alone.placed);
       expect(after.washes).toEqual(alone.washes);
       expect(after.bags).toEqual(alone.bags);
@@ -75,7 +78,7 @@ describe("the land as it is painted", () => {
   it(
     "lays every lake and pond at its level, as deep as the ground under it",
     () => {
-      const { waters } = reliefOn(land, plain, new Parts());
+      const { waters } = paintsOf(land, new Parts());
       for (const { level, at } of land.stills) {
         const own = waters.find((w) => w.at === at);
         const [sheet] = own?.paint().water ?? [];
@@ -95,12 +98,69 @@ describe("the land as it is painted", () => {
   );
 });
 
+/** Every part that stands on a square, by its name and place. */
+const standing = (paints: Paints, q: Square): string[] =>
+  paints.cell(q).placed.map(({ id, p }) => `${id} ${p.join(" ")}`);
+
+describe("what grows on the land", () => {
+  const { x, z } = homes[0] ?? { x: 0, z: 0 };
+  const cell: Square = { x, z, size: 32, detail: 1 };
+
+  it(
+    "stands where it stands, however the ground is cut into squares",
+    () => {
+      const paints = paintsOf(land, new Parts());
+      const quarters = [
+        [-8, -8],
+        [-8, 8],
+        [8, -8],
+        [8, 8],
+      ].flatMap(([dx = 0, dz = 0]) =>
+        standing(paints, { x: x + dx, z: z + dz, size: 16, detail: 1 }),
+      );
+      const whole = standing(paints, cell);
+      expect(whole.length).toBeGreaterThan(100);
+      expect(quarters.toSorted()).toEqual(whole.toSorted());
+    },
+    SLOW,
+  );
+
+  it(
+    "stands on the ground, and never in deep water",
+    () => {
+      const { placed } = paintsOf(land, new Parts()).cell(cell);
+      for (const { p } of placed) {
+        expect(Math.abs(p[1] - land.height(p[0], p[2]))).toBeLessThan(0.3);
+        expect(land.water(p[0], p[2])?.depth ?? 0).toBeLessThan(0.4);
+      }
+    },
+    SLOW,
+  );
+
+  it(
+    "plants no far woods inside the land's edge",
+    () => {
+      const { numbers, count } = paintsOf(land, new Parts()).farWoods().bags
+        .far;
+      expect(count).toBeGreaterThan(10_000);
+      const nearest = Array.from({ length: count }, (_, k) =>
+        land.past(
+          numbers[k * PER_MARK] as number,
+          numbers[k * PER_MARK + 2] as number,
+        ),
+      ).reduce((a, b) => Math.min(a, b));
+      expect(nearest).toBeGreaterThan(0);
+    },
+    SLOW,
+  );
+});
+
 describe("the land of a painted world", () => {
   it(
     "is the same for many threads that ask for the same ground at once",
     async () => {
       const middle = homes[0] ?? { x: 0, z: 0 };
-      const squares = [0, 1, 2, 3, 4, 5].map((k): Square => [
+      const squares = [0, 1, 2, 3, 4, 5].map((k): Place => [
         Math.floor(middle.x / 48) + (k % 3) - 1,
         Math.floor(middle.z / 48) + (k >> 1) - 1,
       ]);

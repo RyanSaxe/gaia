@@ -3,12 +3,12 @@
 
 import { type LandPlan, type Measured, landOf } from "@gaia/land";
 import { parentPort, workerData } from "node:worker_threads";
-import { type Square, readOf } from "./reading.ts";
+import { type Place, readOf } from "./reading.ts";
 
 interface Asked {
   readonly plan: LandPlan;
   readonly held: Measured;
-  readonly squares: readonly Square[];
+  readonly squares: readonly Place[];
   /** How many threads are still on their way to the start. */
   readonly waiting: Int32Array;
 }

@@ -133,7 +133,8 @@ parts that are painted once and placed many times. `land` says how high the
 ground lies at every point of a plan and what is there. It is measured once into
 shared memory, which every thread then reads. A square of ground is worked out
 when a thread first asks for it, and shared from then on. `land` also paints that
-ground piece by piece: earth, cliffs, shores, water and the hills around. `pieces` packs all that paint
+ground piece by piece: earth, cliffs, shores and water,
+what grows on it, the ways through it, and the hills and woods around. `pieces` packs all that paint
 into the compact words the graphics chip reads, with coarser shapes and fewer,
 larger marks for afar. The app calls none of them yet. `sky` composes and paints
 the clouds and imports only `schema`. `numbers` holds the noise, random streams

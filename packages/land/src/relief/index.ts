@@ -29,7 +29,7 @@ export interface Waters {
 }
 
 export interface Relief {
-  /** Every square with earth in it. It is `CHUNK` meters wide, and (i, j) starts at (i, j) times that. */
+  /** Every square that is to be laid. A few beside them would hold a little earth too, and there the underlay of `hills` shows. It is `CHUNK` meters wide, and (i, j) starts at (i, j) times that. */
   readonly squares: readonly (readonly [i: number, j: number])[];
   /** One square: earth, cliffs, reeds, lily pads and stones. */
   readonly square: (i: number, j: number, fine: Fine) => Paint;
