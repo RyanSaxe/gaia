@@ -28,6 +28,7 @@
   },
   "devDependencies": {
     "@gaia/kinds": "workspace:*",
+    "@gaia/plan": "workspace:*",
     "@gaia/primitives": "workspace:*",
     "@gaia/schema": "workspace:*",
     "@gaia/sky": "workspace:*",

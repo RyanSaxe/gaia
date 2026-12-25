@@ -6,13 +6,15 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
+import { CATALOG, compose } from "@gaia/plan";
 import { type Sky, readSky, skySeedOf } from "@gaia/sky";
 import { buildWorld } from "../app/builder/build.ts";
+import { snapshotGraphOf } from "../app/renderer/terrain/snapshot-facts.ts";
 
 const folder = process.argv[2];
 if (folder === undefined) throw new Error("No folder to build into.");
 
-const checksum = (bytes: Uint8Array): string =>
+const checksum = (bytes: Uint8Array | string): string =>
   createHash("sha256").update(bytes).digest("hex").slice(0, 16);
 
 /** The rows of one body on a picture that is `by` times smaller than the full ones. */
@@ -31,8 +33,13 @@ function cut(
   );
 }
 
+const graph = snapshotGraphOf("showcase");
+const planned = Object.entries(compose(graph, CATALOG)).map(
+  ([part, value]) => `plan ${part} ${checksum(JSON.stringify(value))}`,
+);
+
 const world = await buildWorld(
-  { sky: skySeedOf("painted-checksum") },
+  { sky: skySeedOf(graph.projectId) },
   {
     folder,
     module: new URL("./builder-thread.mjs", import.meta.url),
@@ -44,15 +51,15 @@ const world = await buildWorld(
 const file = gunzipSync(readFileSync(join(folder, world.sky)));
 const sky = readSky(file);
 const { cover, open, first, ...halves } = sky.pictures;
-const lines = sky.bodies.map((body) => {
+const clouds = sky.bodies.map((body) => {
   const pictures = [
     ...[cover, open, first].map((picture) => cut(sky, picture, body, 1)),
     ...Object.values(halves).map((picture) => cut(sky, picture, body, 2)),
   ];
   return `cloud ${body.key} ${body.w}x${body.h} ${pictures.map(checksum).join(" ")}`;
 });
-// The last line covers the whole file. The ones before it name the clouds that differ, for whoever can't run the system they differ on.
+// The last line covers the whole file. The clouds before it say which of them differ, for whoever can't run the system they differ on.
 writeFileSync(
   join(folder, "checksums.txt"),
-  `${[...lines, `sky ${checksum(file)}`].join("\n")}\n`,
+  `${[...planned, ...clouds, `sky ${checksum(file)}`].join("\n")}\n`,
 );
