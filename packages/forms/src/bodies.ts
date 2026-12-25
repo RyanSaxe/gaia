@@ -57,6 +57,9 @@ function sheet(
   }
 }
 
+/** The way a side of a box faces. Of a box without any height both ends face down, as in three.js. */
+const out = (size: number): number => (size > 0 ? 1 : -1);
+
 /** A box about the origin, each side cut into so many squares. */
 export function boxOf(
   w: number,
@@ -73,12 +76,12 @@ export function boxOf(
     at: (x: number, y: number) => Vec3,
     n: Vec3,
   ): void => sheet(making, size, cuts, at, n);
-  put([d, h], [nd, nh], (x, y) => [w / 2, -y, -x], [1, 0, 0]);
-  put([d, h], [nd, nh], (x, y) => [-w / 2, -y, x], [-1, 0, 0]);
-  put([w, d], [nw, nd], (x, y) => [x, h / 2, y], [0, 1, 0]);
-  put([w, d], [nw, nd], (x, y) => [x, -h / 2, -y], [0, -1, 0]);
-  put([w, h], [nw, nh], (x, y) => [x, -y, d / 2], [0, 0, 1]);
-  put([w, h], [nw, nh], (x, y) => [-x, -y, -d / 2], [0, 0, -1]);
+  put([d, h], [nd, nh], (x, y) => [w / 2, -y, -x], [out(w), 0, 0]);
+  put([d, h], [nd, nh], (x, y) => [-w / 2, -y, x], [out(-w), 0, 0]);
+  put([w, d], [nw, nd], (x, y) => [x, h / 2, y], [0, out(h), 0]);
+  put([w, d], [nw, nd], (x, y) => [x, -h / 2, -y], [0, out(-h), 0]);
+  put([w, h], [nw, nh], (x, y) => [x, -y, d / 2], [0, 0, out(d)]);
+  put([w, h], [nw, nh], (x, y) => [-x, -y, -d / 2], [0, 0, out(-d)]);
   return making.done();
 }
 
