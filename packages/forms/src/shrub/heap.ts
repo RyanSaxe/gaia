@@ -21,20 +21,19 @@ import { type Draw, UP, gapOf, strayed, wobble } from "../beds/chance.ts";
 import { R, SUNUP } from "../paint/light.ts";
 import { MARK } from "../paint/marks.ts";
 import { TINT } from "../paint/paint.ts";
-import { normalized } from "../paint/turns.ts";
+import { normalized, turned } from "../paint/turns.ts";
 import { type Bough, outOf, topOf } from "./boughs.ts";
 import { type Care, careAt } from "./care.ts";
 import { LAWN } from "./foot.ts";
 import {
   type Planter,
   type Stroke,
-  framed,
   lit,
   nearest,
   nearestFew,
   plan,
   sheet,
-  turned,
+  turnTo,
   yawed,
 } from "./sow.ts";
 import {
@@ -502,7 +501,7 @@ class Heaping {
     this.#planter.sow(key, variant, strokes, {
       bag: "leaves",
       p,
-      turn: framed(d, across),
+      turn: turnTo(cross(d, across), d, across),
       size: side,
       mark: long / (0.56 * fine),
       row,

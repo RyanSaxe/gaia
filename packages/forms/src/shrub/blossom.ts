@@ -16,11 +16,10 @@ import { type Draw, UP, about, calm, strayed, wobble } from "../beds/chance.ts";
 import { R, SUNUP } from "../paint/light.ts";
 import { MARK, type Marks } from "../paint/marks.ts";
 import { TINT } from "../paint/paint.ts";
-import { normalized } from "../paint/turns.ts";
+import { between, normalized } from "../paint/turns.ts";
 import {
   type Planter,
   type Stroke,
-  between,
   facing,
   fanned,
   lit,

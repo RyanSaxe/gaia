@@ -18,14 +18,13 @@ import type { Line } from "../lines.ts";
 import { R, SUNUP } from "../paint/light.ts";
 import { MARK, type Mark } from "../paint/marks.ts";
 import { TINT } from "../paint/paint.ts";
-import { type Turn, normalized } from "../paint/turns.ts";
+import { type Turn, after, normalized } from "../paint/turns.ts";
 import type { Care } from "../shrub/care.ts";
 import { polar } from "../shrub/growing.ts";
 import {
   type Planter,
   type Stroke,
   type Taker,
-  after,
   leaned,
   nearest,
   run,

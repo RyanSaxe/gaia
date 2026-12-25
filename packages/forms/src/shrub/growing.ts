@@ -7,7 +7,7 @@ import type { Post, Weight } from "../form.ts";
 import { R, SUNUP } from "../paint/light.ts";
 import { MARK } from "../paint/marks.ts";
 import { TINT } from "../paint/paint.ts";
-import { normalized } from "../paint/turns.ts";
+import { after, between, normalized } from "../paint/turns.ts";
 import { bunch } from "./blossom.ts";
 import { type Bough, footOf, rimOf, topOf } from "./boughs.ts";
 import type { Care } from "./care.ts";
@@ -17,8 +17,6 @@ import { cane, hay, mat, straps } from "./low.ts";
 import {
   type Planter,
   type Stroke,
-  after,
-  between,
   lit,
   plan,
   run,

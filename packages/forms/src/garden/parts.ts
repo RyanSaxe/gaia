@@ -26,10 +26,10 @@ import {
   layFlat,
   spread,
 } from "../paint/touches.ts";
-import { type Turn, normalized } from "../paint/turns.ts";
+import { normalized } from "../paint/turns.ts";
 import { LAWN } from "../shrub/foot.ts";
 import { ROUND, anyWay } from "../shrub/strokes.ts";
-import { Matrix4, Quaternion, Vector3 } from "../three.ts";
+import { turnTo } from "../shrub/sow.ts";
 
 /** How many different parts there are of each. */
 const VARIANTS = 96;
@@ -203,18 +203,6 @@ function streaks(marks: Marks, draw: Draw): void {
       seed: draw(),
     });
   }
-}
-
-/** The turn that brings the three axes of a part to these ways. */
-function turnTo(x: Vec3, y: Vec3, z: Vec3): Turn {
-  const [a, b, c] = [x, y, z].map((v) => new Vector3(...v)) as [
-    Vector3,
-    Vector3,
-    Vector3,
-  ];
-  const basis = new Matrix4().makeBasis(a, b, c);
-  const q = new Quaternion().setFromRotationMatrix(basis);
-  return [q.x, q.y, q.z, q.w];
 }
 
 export interface Grain {
