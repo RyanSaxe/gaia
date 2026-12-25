@@ -3,6 +3,7 @@
 import { type Vec3, along, clamp, cross, noise } from "@gaia/numbers";
 import { type Draw, wobble } from "../beds/chance.ts";
 import { outOf, placeIn, wayIn } from "../home/space.ts";
+import { showsGrain } from "../home/timber.ts";
 import { R } from "../paint/light.ts";
 import { MARK } from "../paint/marks.ts";
 import { TINT } from "../paint/paint.ts";
@@ -37,8 +38,7 @@ const strokes: PaintsThing = ({ bags: { solids } }, draw) => {
 export const planed =
   ({ cover, paint }: Site, draw: Draw): Grain =>
   ({ p, way, long, wide, row, tone, pose }) => {
-    const isTimber = row === R.timber || row === R.white;
-    if (!isTimber || wide < 0.075 || long < 0.5) return;
+    if (!showsGrain(row, wide, long)) return;
     const n = outOf(pose);
     const run = wayIn(pose, ...way);
     const middle = placeIn(pose, ...p);

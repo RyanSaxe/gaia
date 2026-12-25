@@ -196,19 +196,19 @@ class Window {
       const s = draw() < 0.5 ? -1 : 1;
       const isLow = draw() < 0.6;
       const [ax, ay] = isLow
-        ? [(draw() - 0.5) * w * 0.7, 0.01]
+        ? [wobble(draw, w) * 0.7, 0.01]
         : [(s * w) / 2, h * (0.15 + 0.5 * draw())];
       const k = 0.07 + 0.13 * draw();
       const tooth: readonly (readonly [number, number])[] = isLow
         ? [
             [-k * 0.6, 0],
             [k * 0.6, 0],
-            [k * (draw() - 0.5), k * 1.5],
+            [wobble(draw, k), k * 1.5],
           ]
         : [
             [0, -k * 0.7],
             [0, k * 0.7],
-            [-s * k * 1.3, k * (draw() - 0.5)],
+            [-s * k * 1.3, wobble(draw, k)],
           ];
       const corners = tooth.map(([tx, ty]) => [
         x + ax + tx,

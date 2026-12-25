@@ -1,7 +1,7 @@
 // Chimneys: warm stone, brick or washed plaster, with something climbing one side.
 
 import { type Vec3, drawsFrom, fbm, lerp, smooth } from "@gaia/numbers";
-import type { Draw } from "../beds/chance.ts";
+import { type Draw, wobble } from "../beds/chance.ts";
 import { boxOf, coneOf, cylinderOf, discOf } from "../bodies.ts";
 import { R } from "../paint/light.ts";
 import { Matrix4 } from "../three.ts";
@@ -181,7 +181,7 @@ class Chimney {
     const dir = joiner.way(0.1, 1, 0);
     for (let k = 0; k < 16; k++) {
       const y = 1.45 + 1.5 * draw() ** 1.4;
-      const x = (draw() - 0.5) * cw * 0.7 * (1 - (y - 1.4) * 0.25);
+      const x = wobble(draw, cw) * 0.7 * (1 - (y - 1.4) * 0.25);
       const p = joiner.at(x, y, front + 0.03);
       const soot = -0.3 + 0.12 * (y - 1.4);
       site.stain(draw, p, n, dir, [0.34, 0.2], R.bark, soot, 0.02);

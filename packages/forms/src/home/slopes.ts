@@ -1,5 +1,6 @@
 // The roof over one span: its slopes, its hips, its verges and its ridge.
 
+import { wobble } from "../beds/chance.ts";
 import {
   type Vec3,
   add,
@@ -20,7 +21,7 @@ import type { RoofSheet } from "./roofsheet.ts";
 import { placeIn, steps } from "./space.ts";
 import { SIDES, type Side, type Slope, type Span } from "./volumes.ts";
 
-export interface SlopesAsked {
+interface SlopesAsked {
   readonly seed: number;
   /** How far it sags against the great roofs. */
   readonly give?: number;
@@ -192,7 +193,7 @@ class Slopes {
   #coping(a: Vec3, b: Vec3, s: Side, e: Side, i: number): void {
     const draw = drawsFrom(this.#how.seed + i * 7 + s);
     const up: Vec3 = [0, 0.16, -e * 0.13];
-    const tone = 0.02 + 0.08 * (draw() - 0.5);
+    const tone = 0.02 + wobble(draw, 0.08);
     this.#joiner.bar(add(a, up), add(b, up), 0.15, R.stone, tone, 0.34);
   }
 

@@ -91,7 +91,7 @@ type TowerAsked = { readonly spread?: number; readonly from?: number };
 type PorchAsked = Partial<Porch> & Pick<Porch, "y">;
 
 /** Which way the slope of a lean-to falls: outward, inward, to the back or to the front. */
-export type Fall = "out" | "in" | "back" | "front";
+type Fall = "out" | "in" | "back" | "front";
 
 /** Where a glasshouse may stand: a warm wall, and the side of the house it is on. */
 export interface Glass {

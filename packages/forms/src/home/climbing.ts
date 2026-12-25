@@ -21,7 +21,7 @@ import { lengthOf } from "./space.ts";
 import { facing } from "./turns.ts";
 import type { Volume } from "./volumes.ts";
 
-export interface Climbing {
+interface Climbing {
   readonly seed: number;
   /** It grows at a point where this is above 0.5. */
   readonly cover: (p: Vec3) => number;
@@ -73,7 +73,7 @@ export function climbOver(site: Site, mesh: Mesh, asked: Climbing): void {
     const rise = 0.13 * (0.3 * mass.swell - 0.4 * mass.hollow) * full + out(p);
     uses.add(part, draw, {
       p: along(p, n, rise),
-      turn: facing(n, (draw() - 0.5) * free),
+      turn: facing(n, wobble(draw, free)),
       size: (size / 0.063) * (full < 0.4 ? 0.88 : 1),
       full,
       ...site.dyed({
@@ -91,7 +91,7 @@ export function climbOver(site: Site, mesh: Mesh, asked: Climbing): void {
   });
 }
 
-export interface Garland {
+interface Garland {
   /** Leaves to the meter, and how large they are. */
   readonly per?: number;
   readonly size?: number;

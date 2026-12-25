@@ -167,7 +167,7 @@ export class Site implements Omit<Asked, "land"> {
 }
 
 /** The ramps and the value of something that climbs. */
-export type Dye = Pick<Place, "into" | "share"> & {
+type Dye = Pick<Place, "into" | "share"> & {
   readonly row: number;
   readonly tone: number;
 };

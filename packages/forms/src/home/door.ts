@@ -9,7 +9,7 @@ import { frameAt, within } from "./space.ts";
 import { SIDES } from "./volumes.ts";
 import type { Wall } from "./walls.ts";
 
-export interface DoorAsked {
+interface DoorAsked {
   /** Its middle along the wall, and the height of the floor it opens on. */
   readonly x: number;
   readonly sill: number;

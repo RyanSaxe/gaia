@@ -20,7 +20,7 @@ export const flared = (k: number, flare: number): number =>
   1 - (1 - clamp(k)) ** flare;
 
 /** What walls a volume has. One on posts is open, and keeps wood dry. */
-export type Skin = "wall" | "rough" | "posts" | "glass";
+type Skin = "wall" | "rough" | "posts" | "glass";
 
 /** Where a volume stands: its place on the ground, and how it is turned. */
 abstract class Standing {
@@ -243,7 +243,7 @@ export class Span extends Standing {
   }
 }
 
-export interface DrumAsked {
+interface DrumAsked {
   readonly id: string;
   readonly x: number;
   readonly z: number;

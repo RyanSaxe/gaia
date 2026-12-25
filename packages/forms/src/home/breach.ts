@@ -370,7 +370,7 @@ class Breach {
         [x + s * off, y + 0.12, -0.02],
         [long, 0.22, 0.1],
         R.stone,
-        (this.#draw() - 0.5) * 0.1,
+        wobble(this.#draw, 0.1),
       );
       isLong = !isLong;
     }
@@ -419,7 +419,7 @@ class Breach {
         ],
         [0.2, 0.17, thick + 0.06],
         R.stone,
-        0.02 + (this.#draw() - 0.5) * 0.1,
+        0.02 + wobble(this.#draw, 0.1),
         a,
       );
     }

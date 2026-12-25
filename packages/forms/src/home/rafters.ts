@@ -146,7 +146,7 @@ class Rafters {
       const wall = this.#wall(({ side }) => side === s);
       if (wall?.runs === undefined || w < 2) continue;
       for (let i = 0; i < (l > 5 ? 2 : 1); i++) {
-        const z = (draw() - 0.5) * (l - 1.4);
+        const z = wobble(draw, l - 1.4);
         const x = clamp(-s * z, -l / 2, l / 2);
         if (!canCarry(wall, x) || draw() < 0.25) continue;
         if (kept.some((g) => Math.abs(g - z) < 0.8)) continue;

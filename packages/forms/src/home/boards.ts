@@ -14,7 +14,7 @@ import { oriented } from "./turns.ts";
 import type { Run } from "./space.ts";
 import type { Wall } from "./walls.ts";
 
-export interface Boarding {
+interface Boarding {
   readonly row: number;
   /** How high the wall goes. */
   readonly top: number;
@@ -136,7 +136,7 @@ class Boards {
     const { lap, rows, wide } = LAPS;
     const draw = this.#draw;
     const count = Math.floor((w - 0.1) / wide);
-    const shift = (draw() - 0.5) * (w - 0.1 - count * wide);
+    const shift = wobble(draw, w - 0.1 - count * wide);
     if (this.#how.isPainted !== undefined) return;
     let y = this.#foot + 0.1 + lap;
     for (let j = 0; y + lap < this.#top; j += rows) {
@@ -248,7 +248,7 @@ class Boards {
       });
     }
     if (draw() >= 0.6) return;
-    const px = c + (draw() - 0.5) * len * 0.4;
+    const px = c + wobble(draw, len) * 0.4;
     this.#stroke({
       p: this.#joiner.at(px, y + (draw() - 0.6) * lap * 0.6, 0.014),
       dir: this.#along,
