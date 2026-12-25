@@ -55,6 +55,7 @@ export { type HomeAsked, home } from "./home/index.ts";
 export { type HomePlan, planHome } from "./home/plan.ts";
 export { TRADITIONS, type Tradition } from "./home/traditions.ts";
 export type { Volume } from "./home/volumes.ts";
+export { type LandmarkAsked, landmark } from "./landmark/index.ts";
 export { R, SUN, SUNUP } from "./paint/light.ts";
 export { MARK, type Mark, Marks, PER_MARK } from "./paint/marks.ts";
 export {
