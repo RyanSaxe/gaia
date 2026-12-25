@@ -108,7 +108,7 @@ Maglev compiler, which has been seen to mix up numbers.
 ## Packages
 
 The diagram lists each package's role and direct imports, except those of
-`numbers`, `plan` and `sky`.
+`numbers`, `plan`, `forms` and `sky`.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../images/architecture-packages-dark.svg">
@@ -127,15 +127,18 @@ turns blueprints into parts, and `render` draws them.
 their water and heights, where each piece of code stands and as what, and the
 ways between them. Whoever judges chooses among closed options, and until Jev
 does, a stand-in guesses. It divides the land with functions of `world` and
-`terrain`. The app does not call it yet. `sky` composes and paints the clouds
-and imports only `schema`. `numbers` holds the noise and random streams that
-`plan` draws from, and imports nothing.
+`terrain`. `forms` builds the things that stand in it, so far stones, as paint:
+brush marks, washed surfaces and small shared parts that are painted once and
+placed many times. The app calls neither yet. `sky` composes and paints the
+clouds and imports only `schema`. `numbers` holds the noise, random streams and
+vectors that `plan` and `forms` reckon with, and imports nothing.
 
-The world, terrain, kinds, primitives, realize, numbers, plan and sky packages
-stay pure: no DOM, clock, filesystem, `Math.random` or Three.js. Keeping those
-layers pure ensures world composition and geometry remain deterministic and
-independent of the runtime. The app connects them to Electron, workers and the
-renderer.
+The world, terrain, kinds, primitives, realize, numbers, plan, forms and sky
+packages stay pure: no DOM, clock, filesystem, `Math.random` or Three.js. Only
+`forms` borrows Three.js's vectors, matrices, quaternions and curves, through
+one file that the linter holds to them. Keeping those layers pure ensures world
+composition and geometry remain deterministic and independent of the runtime.
+The app connects them to Electron, workers and the renderer.
 
 ## Composing a component
 

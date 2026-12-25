@@ -1,0 +1,176 @@
+// A surface as the page will hold it: places and normals in numbers of 32 bits, and
+// triangles between them. It is moved and lit exactly as three.js moves and lights
+// a geometry, so what is painted on it lies where it is drawn.
+
+import type { Vec3 } from "@gaia/numbers";
+import { Matrix3, Matrix4, Vector3 } from "./three.ts";
+
+/** Reads place or normal `i` into a vector. */
+const read = (of: Float32Array, i: number, into: Vector3): Vector3 =>
+  into.fromArray(of, i * 3);
+
+const changed = (
+  of: Float32Array,
+  change: (v: Vector3) => Vector3,
+): Float32Array => {
+  const out = new Float32Array(of.length);
+  const v = new Vector3();
+  for (let i = 0; i < of.length / 3; i++) {
+    change(read(of, i, v)).toArray(out, i * 3);
+  }
+  return out;
+};
+
+/** The normals that follow from the triangles. Where several meet they are evened out by their areas. */
+function normalsOf(
+  positions: Float32Array,
+  index: readonly number[],
+): Float32Array {
+  const sums = new Float32Array(positions.length);
+  const [a, b, c, sum] = [
+    new Vector3(),
+    new Vector3(),
+    new Vector3(),
+    new Vector3(),
+  ];
+  for (let t = 0; t < index.length; t += 3) {
+    const corners = index.slice(t, t + 3) as [number, number, number];
+    read(positions, corners[0], a);
+    read(positions, corners[1], b);
+    read(positions, corners[2], c);
+    c.sub(b);
+    a.sub(b);
+    c.cross(a);
+    for (const v of corners) {
+      read(sums, v, sum)
+        .add(c)
+        .toArray(sums, v * 3);
+    }
+  }
+  return changed(sums, (v) => v.normalize());
+}
+
+export class Surface {
+  readonly positions: Float32Array;
+  readonly normals: Float32Array;
+  readonly index: readonly number[];
+  /** Each place's own shift in value, where it has one. */
+  readonly tone: Float32Array | undefined;
+
+  constructor(
+    positions: Float32Array,
+    normals: Float32Array,
+    index: readonly number[],
+    tone?: Float32Array,
+  ) {
+    this.positions = positions;
+    this.normals = normals;
+    this.index = index;
+    this.tone = tone;
+  }
+
+  /** A surface whose normals follow from its triangles. */
+  static of(
+    points: readonly Vec3[],
+    index: readonly number[],
+    tone?: readonly number[],
+  ): Surface {
+    const positions = Float32Array.from(points.flat());
+    return new Surface(
+      positions,
+      normalsOf(positions, index),
+      index,
+      tone && Float32Array.from(tone),
+    );
+  }
+
+  /** How many places it has. */
+  get count(): number {
+    return this.positions.length / 3;
+  }
+
+  place(i: number): Vec3 {
+    const { x, y, z } = read(this.positions, i, new Vector3());
+    return [x, y, z];
+  }
+
+  normal(i: number): Vec3 {
+    const { x, y, z } = read(this.normals, i, new Vector3());
+    return [x, y, z];
+  }
+
+  /** The same surface, moved, turned and scaled. */
+  under(matrix: Matrix4): Surface {
+    const facing = new Matrix3().getNormalMatrix(matrix);
+    return new Surface(
+      changed(this.positions, (v) => v.applyMatrix4(matrix)),
+      changed(this.normals, (v) => v.applyNormalMatrix(facing)),
+      this.index,
+      this.tone,
+    );
+  }
+
+  shifted(x: number, y: number, z: number): Surface {
+    return this.under(new Matrix4().makeTranslation(x, y, z));
+  }
+
+  scaled(x: number, y: number, z: number): Surface {
+    return this.under(new Matrix4().makeScale(x, y, z));
+  }
+
+  turnedX(angle: number): Surface {
+    return this.under(new Matrix4().makeRotationX(angle));
+  }
+
+  turnedY(angle: number): Surface {
+    return this.under(new Matrix4().makeRotationY(angle));
+  }
+
+  turnedZ(angle: number): Surface {
+    return this.under(new Matrix4().makeRotationZ(angle));
+  }
+
+  /** The same with every corner of every triangle a place of its own. */
+  apart(): Surface {
+    const pick = (of: Float32Array, wide: number): Float32Array =>
+      Float32Array.from(
+        this.index.flatMap((v) => [...of.subarray(v * wide, (v + 1) * wide)]),
+      );
+    return new Surface(
+      pick(this.positions, 3),
+      pick(this.normals, 3),
+      Array.from({ length: this.index.length }, (_, i) => i),
+      this.tone && pick(this.tone, 1),
+    );
+  }
+
+  /** The same places with normals that follow from its triangles as they lie now. */
+  relit(): Surface {
+    return new Surface(
+      this.positions,
+      normalsOf(this.positions, this.index),
+      this.index,
+      this.tone,
+    );
+  }
+}
+
+/** A sheet from a function of two numbers from 0 to 1, in `nu` by `nv` squares. */
+export function gridOf(
+  at: (u: number, v: number) => Vec3,
+  nu: number,
+  nv: number,
+): Surface {
+  const points: Vec3[] = [];
+  const index: number[] = [];
+  for (let j = 0; j <= nv; j++) {
+    for (let i = 0; i <= nu; i++) {
+      points.push(at(i / nu, j / nv));
+      if (i === nu || j === nv) continue;
+      const a = j * (nu + 1) + i;
+      const b = a + nu + 1;
+      index.push(a, a + 1, b, a + 1, b + 1, b);
+    }
+  }
+  return Surface.of(points, index);
+}

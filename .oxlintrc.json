@@ -75,6 +75,7 @@
         "packages/sky/src/**",
         "packages/numbers/src/**",
         "packages/plan/src/**",
+        "packages/forms/src/**",
         "packages/terrain/src/**"
       ],
       "rules": {
@@ -285,7 +286,7 @@
             "paths": [],
             "patterns": [
               {
-                "group": ["three", "three/*"],
+                "group": ["three", "three/**"],
                 "message": "Only @gaia/render and the app draw. Everything else stays plain data so workers and tests run without a GPU."
               },
               {
@@ -310,7 +311,7 @@
             "paths": [],
             "patterns": [
               {
-                "group": ["three", "three/*"],
+                "group": ["three", "three/**"],
                 "message": "Only @gaia/render and the app draw. Everything else stays plain data so workers and tests run without a GPU."
               },
               {
@@ -335,7 +336,7 @@
             "paths": [],
             "patterns": [
               {
-                "group": ["three", "three/*"],
+                "group": ["three", "three/**"],
                 "message": "Only @gaia/render and the app draw. Everything else stays plain data so workers and tests run without a GPU."
               },
               {
@@ -351,6 +352,70 @@
                   "@gaia/sky"
                 ],
                 "message": "A plan says what stands where. How it looks is up to whoever paints it."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/forms/src/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [],
+            "patterns": [
+              {
+                "group": ["three", "three/**"],
+                "message": "Forms take three.js's maths from ./three.ts and nothing else of it."
+              },
+              {
+                "group": ["node:*", "fs", "path", "os", "child_process"],
+                "message": "This code runs in workers and the renderer. Files and processes belong to the builder and the Rust engine."
+              },
+              {
+                "group": ["@gaia/*", "!@gaia/numbers"],
+                "message": "A form knows only what it is asked for, not the world it will stand in."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      // The one door to three.js for forms. Only its maths may pass, so they
+      // stay plain data that workers and tests can make without a GPU.
+      "files": ["packages/forms/src/three.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "three",
+                "allowImportNames": [
+                  "CatmullRomCurve3",
+                  "Matrix3",
+                  "Matrix4",
+                  "Quaternion",
+                  "Vector3"
+                ],
+                "message": "Only three.js's maths may pass here. Everything that draws belongs to @gaia/render and the app."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["three/**"],
+                "message": "Only the names above may pass."
+              },
+              {
+                "group": ["node:*", "fs", "path", "os", "child_process"],
+                "message": "This code runs in workers and the renderer. Files and processes belong to the builder and the Rust engine."
+              },
+              {
+                "group": ["@gaia/*"],
+                "message": "This file is the door to three.js and to nothing else."
               }
             ]
           }

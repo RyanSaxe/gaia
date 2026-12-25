@@ -20,9 +20,12 @@ fixtures and verification.
 - Kinds declare roles, and primitives implement them. Jev chooses from closed,
   instructed fields. Numeric scales use word levels, and code supplies free
   numbers, coordinates and measurements.
-- Primitives, kinds, world, realize, terrain, numbers, plan and sky are pure: no
-  unseeded randomness, clock, DOM, filesystem or Three.js. Pass time and seeds
-  as data.
+- Primitives, kinds, world, realize, terrain, numbers, plan, forms and sky are
+  pure: no unseeded randomness, clock, DOM, filesystem or Three.js. Pass time
+  and seeds as data. One exception: `packages/forms/src/three.ts` passes on
+  Three.js's vectors, matrices, quaternions and curves, because a form turns its
+  parts exactly as the page that draws them will. The linter lets nothing else
+  of Three.js through.
 - Primitives write all vitality channels and choose palette swatches. Shared
   rendering code owns shaders. A vitality change must not rebuild geometry.
 - Keep primitives at `@1` and edit them in place while complete world documents

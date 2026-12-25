@@ -100,6 +100,19 @@ importers:
         specifier: ^7.3.7
         version: 7.3.7(@types/node@26.6.4)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.15)
 
+  packages/forms:
+    dependencies:
+      '@gaia/numbers':
+        specifier: workspace:*
+        version: link:../numbers
+      three:
+        specifier: ^0.186.1
+        version: 0.186.1
+    devDependencies:
+      '@types/three':
+        specifier: ^0.186.0
+        version: 0.186.0
+
   packages/kinds:
     dependencies:
       '@gaia/schema':
