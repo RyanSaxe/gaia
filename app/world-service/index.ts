@@ -6,8 +6,11 @@
 
 import type { Unreachable } from "@gaia/schema";
 import type { MessagePortMain } from "electron";
+import type { FromBuilder } from "../builder/protocol.ts";
+import { type BuilderClient, createBuilderClient } from "./builder-client.ts";
 import { createEngineClient } from "./engine-client.ts";
 import { refreshWorld, openWorld } from "./open-world.ts";
+import { openPainted } from "./painted-world.ts";
 import type {
   EngineStatus,
   FromMain,
@@ -33,6 +36,8 @@ const toMain = (message: ToMain): void =>
 const engine = createEngineClient((line) =>
   toMain({ type: "engine.send", line }),
 );
+/** The builder of painted worlds. Null unless `GAIA_WORLD=painted`. */
+let builder: BuilderClient | null = null;
 let status: EngineStatus = { state: "starting" };
 let renderer: MessagePortMain | null = null;
 let root: string | null = null;
@@ -221,12 +226,37 @@ function watchCommits(port: MessagePortMain, document: WorldDocument): void {
   watching = { port, timer };
 }
 
+/** Builds the painted world for one page. */
+async function paint(
+  port: MessagePortMain,
+  painter: BuilderClient,
+  folder: string,
+): Promise<void> {
+  try {
+    await engineUp();
+    const world = await openPainted({
+      engine,
+      builder: painter,
+      root: folder,
+      progress: (done, total) =>
+        send(port, { type: "world.building", done, total }),
+    });
+    send(port, { type: "world.built", world });
+    toMain({ type: "world.opened", root: folder, name: world.name });
+  } catch (error) {
+    const message = (error as Error).message;
+    console.error(`gaia: could not build ${folder}: ${message}`);
+    send(port, { type: "world.failed", root: folder, message });
+  }
+}
+
 /** Opens the world for one page and sends every message to that page's port only. `github` is the "owner/repo" of a clone. */
 async function open(
   port: MessagePortMain,
   folder: string,
   github?: string,
 ): Promise<void> {
+  if (builder !== null) return paint(port, builder, folder);
   try {
     await engineUp();
     const document = await openWorld({
@@ -349,6 +379,7 @@ function attachRendererPort(
 ): void {
   renderer?.close();
   stopWatching();
+  builder?.cancel();
   // The old page can no longer answer the consent question. The next page's opening asks again.
   consenting?.reject(new Error("The page that was asked went away."));
   consenting = null;
@@ -359,6 +390,14 @@ function attachRendererPort(
   );
   port?.start();
   report(status);
+}
+
+function attachBuilder(port: MessagePortMain | undefined): void {
+  if (port === undefined) throw new Error("The builder came without a port.");
+  const client = createBuilderClient((message) => port.postMessage(message));
+  port.on("message", (event) => client.receive(event.data as FromBuilder));
+  port.start();
+  builder = client;
 }
 
 parent.on("message", (event) => {
@@ -374,6 +413,12 @@ parent.on("message", (event) => {
       break;
     case "engine.line":
       engine.receive(message.line);
+      break;
+    case "builder.port":
+      attachBuilder(event.ports[0]);
+      break;
+    case "builder.down":
+      builder?.disconnect(`The builder ${message.reason}.`);
       break;
     case "renderer.port":
       attachRendererPort(message.root, event.ports[0] ?? null);

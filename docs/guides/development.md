@@ -16,6 +16,11 @@ Set `GAIA_PROJECT` to a local project path to skip the start page, or to
 `proving`, `showcase` or `showcase-fixed` for a bundled test world. Set
 `GAIA_ENGINE` to use an engine binary at a different path.
 
+Set `GAIA_WORLD=painted` to open a folder as the
+[painted world](../concepts/architecture.md#the-painted-world), which is still
+being made. Name the folder in `GAIA_PROJECT` or choose it with File > Open
+Folder. It asks Jev nothing.
+
 To test requests without spending money or sending code to OpenRouter, use the
 local stand-in described in
 [Jev setup](../getting-started/connect-jev.md#local-development).
@@ -197,7 +202,9 @@ walk tests in the showcase and the proving ground
 `pnpm app-opens` opens the showcase in the real app, as a person starts Gaia:
 Electron's main process, the world service and the engine binary, with Jev off.
 It fails unless the world opens, the engine connects, and nothing reports an
-error ([`app-opens.ts`](../../tools/app-opens.ts)).
+error ([`app-opens.ts`](../../tools/app-opens.ts)). With `--painted` it opens
+the showcase's code as the painted world instead, and fails unless the app
+builds the world's files and the page loads them.
 
 Install the git hook with `prek install`. The pre-commit hook runs only fast
 formatting and lint checks, never tests. Run relevant tests during development

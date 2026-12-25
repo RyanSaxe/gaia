@@ -2,7 +2,8 @@
 // newline-delimited JSON-RPC between them, and opens one window. Each page load
 // gets a new MessagePort to the world service and the folder to open, which
 // comes from `GAIA_PROJECT` or File > Open Folder. With no folder, the page
-// shows the start page.
+// shows the start page. With `GAIA_WORLD=painted` it also forks the builder and
+// opens the page of the painted world.
 
 import { basename, join, resolve } from "node:path";
 import {
@@ -18,9 +19,11 @@ import {
   utilityProcess,
 } from "electron";
 import type { FromMain, ToMain } from "../world-service/protocol.ts";
+import { startBuilder } from "./builder.ts";
 import { resolveEnginePath } from "./engine-path.ts";
 import { superviseEngine } from "./engine.ts";
 import { createJevKeyStore } from "./jev-key.ts";
+import { registerWorldScheme, serveWorlds } from "./world-scheme.ts";
 
 const here = import.meta.dirname;
 
@@ -45,7 +48,14 @@ function windowTitle(world: string | null, root: string | null): string {
   return root === null ? "Gaia" : `Gaia · ${basename(root)}`;
 }
 
+/**
+ * Whether Gaia shows the painted world, which the app builds itself and which is
+ * still being made. Without it Gaia opens the world it always did.
+ */
+const painted = process.env.GAIA_WORLD === "painted";
+
 app.setName("Gaia");
+if (painted) registerWorldScheme();
 
 void app.whenReady().then(() => {
   // Sets the Dock icon when Gaia runs from source. A packaged app uses build/icon.icns.
@@ -68,6 +78,9 @@ void app.whenReady().then(() => {
   });
   const toService = (message: FromMain, ports?: MessagePortMain[]): void =>
     service.postMessage(message, ports);
+
+  const builder = painted ? startBuilder(here, toService) : null;
+  if (painted) serveWorlds(dataDir);
 
   const engine = superviseEngine(
     resolveEnginePath({
@@ -99,6 +112,7 @@ void app.whenReady().then(() => {
   app.on("before-quit", () => {
     engine.stop();
     service.kill();
+    builder?.stop();
   });
 
   const window = new BrowserWindow({
@@ -198,6 +212,11 @@ void app.whenReady().then(() => {
   const url = process.env.ELECTRON_RENDERER_URL;
   /** Loads the page. The first load opens the fixture world that `GAIA_PROJECT` named, if any. Later loads open `root`. */
   function load(): Promise<void> {
+    if (painted) {
+      return url === undefined
+        ? window.loadFile(join(here, "../renderer/painted.html"))
+        : window.loadURL(`${url}/painted.html`);
+    }
     const world = carried ?? undefined;
     carried = null;
     if (url === undefined) {

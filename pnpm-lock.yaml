@@ -62,6 +62,9 @@ importers:
       '@gaia/schema':
         specifier: workspace:*
         version: link:../packages/schema
+      '@gaia/sky':
+        specifier: workspace:*
+        version: link:../packages/sky
       '@gaia/terrain':
         specifier: workspace:*
         version: link:../packages/terrain

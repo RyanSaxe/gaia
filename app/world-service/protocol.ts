@@ -14,6 +14,10 @@ export type FromMain =
   | { readonly type: "engine.up" }
   /** The engine process exited. Main restarts it after a backoff. */
   | { readonly type: "engine.down"; readonly reason: string }
+  /** The builder runs, and the message carries a MessagePort to it. Only the painted world (`GAIA_WORLD=painted`) has one. */
+  | { readonly type: "builder.port" }
+  /** The builder's process exited. */
+  | { readonly type: "builder.down"; readonly reason: string }
   /** A renderer page loaded. The message carries the page's MessagePort and the folder to open, or null for the start page. */
   | { readonly type: "renderer.port"; readonly root: string | null };
 
@@ -192,6 +196,13 @@ export interface Settled {
   readonly areas: readonly string[];
 }
 
+/** A painted world as its page receives it. */
+export interface PaintedWorld {
+  readonly name: string;
+  /** The addresses of its files, under the app's own scheme (`world-files.ts`). */
+  readonly files: { readonly sky: string };
+}
+
 /** World service → renderer. */
 export type ToRenderer =
   | { readonly type: "engine.status"; readonly status: EngineStatus }
@@ -206,6 +217,14 @@ export type ToRenderer =
       readonly document: WorldDocument;
       readonly stood?: LastSpot;
     }
+  /** The builder has finished `done` of the `total` pieces of the painted world. */
+  | {
+      readonly type: "world.building";
+      readonly done: number;
+      readonly total: number;
+    }
+  /** The painted world is whole. */
+  | { readonly type: "world.built"; readonly world: PaintedWorld }
   | {
       readonly type: "world.failed";
       readonly root: string;
