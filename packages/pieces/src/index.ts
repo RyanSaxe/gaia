@@ -1,6 +1,5 @@
 export {
   type Body,
-  type MarkLevel,
   type Packed,
   type PackedBag,
   type Packing,

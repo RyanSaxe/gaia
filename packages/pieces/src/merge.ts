@@ -7,7 +7,7 @@ import { type Vec3, clamp, length, lerp } from "@gaia/numbers";
 import { Box } from "./box.ts";
 import type { Strokes } from "./marks.ts";
 
-/** How much of its square each brush shape paints, and how wide it is against its height, by its number. */
+/** Roughly how much of its square each brush shape paints, and how wide it is against its height, by its number. */
 const SHAPES: readonly (readonly [fill: number, aspect: number])[] = [
   [0.52, 1.38],
   [0.46, 1.16],
