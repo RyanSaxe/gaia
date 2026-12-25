@@ -339,7 +339,7 @@ export function ledgeBush(
       h: 0.036,
       mark: MARK.petal,
       row: bloom,
-      tone: -0.04 + 0.1 * (draw() - 0.5),
+      tone: -0.04 + wobble(draw, 0.1),
       face: 0.8,
       seed: draw(),
       flex: 0.01,

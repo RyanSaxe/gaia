@@ -364,7 +364,7 @@ class Window {
     if (draw() >= 0.5) return;
     for (let i = 0; i < 2; i++) {
       const at: Vec3 = [
-        (draw() - 0.5) * w * 0.4,
+        wobble(draw, w) * 0.4,
         h * (0.25 + 0.45 * i) + draw() * 0.1,
         0.05,
       ];
@@ -456,7 +456,7 @@ class Window {
     const spring = this.#spring;
     for (const s of SIDES) {
       if (draw() < decay * 0.6) continue;
-      const sag = decay * (draw() - 0.5) * 0.4;
+      const sag = wobble(draw, decay) * 0.4;
       const x = s * (w * 0.76 + 0.16);
       const leaf: Vec3 = [w * 0.48, spring, 0.05];
       joiner.box([x, spring / 2, 0.09], leaf, shutter, -0.02, sag);
@@ -486,7 +486,7 @@ function flowerBox(site: Site, frame: Matrix4, w: number, draw: Draw): void {
     const isFlower = i > 120;
     const p = placeIn(
       frame,
-      (draw() - 0.5) * (w + 0.2),
+      wobble(draw, w + 0.2),
       (isFlower ? 0.02 : -0.16) + 0.2 * draw(),
       0.24 + 0.2 * (draw() - 0.3),
     );

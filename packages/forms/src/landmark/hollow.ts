@@ -430,7 +430,7 @@ class Hollow {
         h: 0.016 + 0.045 * draw(),
         mark: MARK.streak,
         row: draw() < 0.25 ? R.bark : R.timber,
-        tone: -0.16 + 0.16 * (1 - f) + 0.3 * burnt + 0.12 * (draw() - 0.5),
+        tone: -0.16 + 0.16 * (1 - f) + 0.3 * burnt + wobble(draw, 0.12),
         face: 0,
         lift: 0.01,
         seed: draw(),
@@ -661,7 +661,7 @@ class Hollow {
         for (let k = 0; k < 4; k++) {
           const x = -side * (wide * 1.18 + k * 0.13 * wide);
           const slat: Vec3 = [wide * 0.12, h * 0.9, 0.05];
-          const tone = -0.02 + 0.06 * (draw() - 0.5);
+          const tone = -0.02 + wobble(draw, 0.06);
           joiner.box([x, h * 0.46, 0.08], slat, R.blue, tone, 0.1 * side);
         }
       }
@@ -822,7 +822,7 @@ class Hollow {
         -Math.sin(a) * Math.cos(g) * d,
       ]);
       const long = (0.05 + 0.5 * draw() * (1 - d / girth)) * this.#size ** 0.6;
-      const tone = -0.04 + 0.12 * (draw() - 0.5);
+      const tone = -0.04 + wobble(draw, 0.12);
       const [inner, end] = [along(at, way, 0.5), along(at, way, -long)];
       carver.bar(inner, end, girth * 0.055, R.timber, tone);
     }

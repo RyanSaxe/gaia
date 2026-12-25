@@ -105,7 +105,7 @@ export class Ground {
     this.#moved(this.at, paintIt);
   }
 
-  /** The same for all of a paint of its own. */
+  /** The same for all of a paint of its own, which places no shared parts. */
   settle(own: Paint): void {
     moveAll(own, raising(this.at));
   }

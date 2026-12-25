@@ -565,8 +565,8 @@ class Arcade {
       site.draws("rubble"),
       many,
       (own) => [
-        (this.#gap - 0.5) * this.#wide + (own() - 0.5) * this.#bay * 1.5,
-        (own() - 0.5) * (deep + 3.5),
+        (this.#gap - 0.5) * this.#wide + wobble(own, this.#bay) * 1.5,
+        wobble(own, deep + 3.5),
       ],
       { size: 0.7 + rank * 0.08 },
     );

@@ -132,7 +132,7 @@ export function bunting(site: Site, a: Vec3, b: Vec3, draw: Draw): void {
       Float32Array.from(normals),
       [0, 1, 2],
     );
-    const tone = -0.02 + 0.08 * (draw() - 0.5);
+    const tone = -0.02 + wobble(draw, 0.08);
     joiner.add(flag, rows[i % 4] as number, tone);
   }
 }
@@ -255,7 +255,7 @@ export function rubble(
         h: long * 0.18,
         mark: MARK.streak,
         row: R.lawn,
-        tone: -0.09 + 0.08 * (draw() - 0.5),
+        tone: -0.09 + wobble(draw, 0.08),
         face: 0.9,
         seed: draw(),
         flex: 0.02,
@@ -274,7 +274,7 @@ function approach(site: Site, z: number, gate: number, draw: Draw): void {
       spots.push({
         x: s * (gate * 0.5 + 0.75 + 2.2 * k + 0.5 * draw()),
         z: z - 0.35 - 1.1 * k * k + wobble(draw, 0.7),
-        back: clamp(0.95 - 0.7 * k + 0.4 * (draw() - 0.5), 0, 1),
+        back: clamp(0.95 - 0.7 * k + wobble(draw, 0.4), 0, 1),
       });
       if (i % 2 === 0) continue;
       spots.push({

@@ -21,7 +21,7 @@ import {
 import { coneOf, discOf } from "../bodies.ts";
 import { R } from "../paint/light.ts";
 import { MARK } from "../paint/marks.ts";
-import type { Grain } from "../paint/solids.ts";
+import { type Grain, showsGrain } from "../paint/solids.ts";
 import { normalized } from "../paint/turns.ts";
 import { tubeOf } from "../tube.ts";
 import { GRAINS, GRAIN_LONG, HEWN } from "./fabric.ts";
@@ -30,10 +30,6 @@ import { OUT } from "./laying.ts";
 import type { Site } from "./site.ts";
 import { outOf, placeIn, steps, turnFrom, wayIn } from "./space.ts";
 import { oriented } from "./turns.ts";
-
-/** Whether a plank is of planed wood, and large enough to show its grain. */
-export const showsGrain = (row: number, wide: number, long: number): boolean =>
-  (row === R.timber || row === R.white) && wide >= 0.075 && long >= 0.5;
 
 /** Lays the grain a planed timber shows on the side that is looked at, in lengths along it. */
 export const planed =

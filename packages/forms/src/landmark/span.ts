@@ -300,11 +300,7 @@ class Span {
       const g = draw() * Math.PI;
       const n: Vec3 = [-Math.cos(g), -Math.sin(g), 0];
       const y = h - w / 2 + (Math.sin(g) * w) / 2;
-      const p: Vec3 = [
-        x + (Math.cos(g) * w) / 2,
-        y,
-        (draw() - 0.5) * (deep - 0.5),
-      ];
+      const p: Vec3 = [x + (Math.cos(g) * w) / 2, y, wobble(draw, deep - 0.5)];
       const t = x / wide + 0.5 + (Math.cos(g) * w) / 2 / wide;
       paint.bags.solids.add({
         p: along(p, n, 0.02),
@@ -427,7 +423,7 @@ export function pierBeds(
       for (let k = 0; k < (site.rank > 1 ? 3 : 2); k++) {
         if (draw() < 0.22) continue;
         spots.push({
-          x: x + (draw() - 0.5) * (pier + 1.3),
+          x: x + wobble(draw, pier + 1.3),
           z: s * (deep / 2 + out * (0.35 + 0.8 * draw())),
           back: draw(),
         });

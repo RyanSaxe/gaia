@@ -129,7 +129,7 @@ class Creeper {
           many === 1
             ? 0.3 + 0.2 * draw()
             : lerp(0.5, -0.42, (i + wobble(draw, 0.4)) / (many - 1));
-        const stray = (k / 14) * (draw() - 0.5);
+        const stray = wobble(draw, k / 14);
         const x = (this.#hand * at + stray) * (w - 0.4);
         if (!this.#isRoom(x, k < 10 ? 0.42 : 0.16, stems)) continue;
         stems.push(this.#stemAt(x, i === 0, draw));
