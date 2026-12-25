@@ -9,8 +9,8 @@ export type Turn = readonly [x: number, y: number, z: number, w: number];
 
 /** Unit length. A zero vector stays as it is. */
 export function normalized(a: Vec3): Vec3 {
-  const { x, y, z } = new Vector3(...a).normalize();
-  return [x, y, z];
+  const by = 1 / (Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]) || 1);
+  return [a[0] * by, a[1] * by, a[2] * by];
 }
 
 /** The turn that lays a part's floor on a face that looks along `n`, with the part's x toward `to`. */

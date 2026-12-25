@@ -100,7 +100,8 @@ export class Marks {
     stem = 0,
     seed = seedAt(p),
   }: Mark): void {
-    this.numbers.push(...p, w, ...n, h, ...dir);
-    this.numbers.push(flex, mark, row, tone, ao, face, lift, seed, stem);
+    this.numbers.push(p[0], p[1], p[2], w, n[0], n[1], n[2], h);
+    this.numbers.push(dir[0], dir[1], dir[2], flex, mark, row, tone, ao);
+    this.numbers.push(face, lift, seed, stem);
   }
 }

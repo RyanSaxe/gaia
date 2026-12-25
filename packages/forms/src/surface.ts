@@ -7,7 +7,7 @@ import { Matrix3, Matrix4, Vector3 } from "./three.ts";
 
 /** Reads place or normal `i` into a vector. */
 const read = (of: Float32Array, i: number, into: Vector3): Vector3 =>
-  into.fromArray(of, i * 3);
+  into.set(of[i * 3] as number, of[i * 3 + 1] as number, of[i * 3 + 2]);
 
 const changed = (
   of: Float32Array,
@@ -16,7 +16,10 @@ const changed = (
   const out = new Float32Array(of.length);
   const v = new Vector3();
   for (let i = 0; i < of.length / 3; i++) {
-    change(read(of, i, v)).toArray(out, i * 3);
+    const { x, y, z } = change(read(of, i, v));
+    out[i * 3] = x;
+    out[i * 3 + 1] = y;
+    out[i * 3 + 2] = z;
   }
   return out;
 };
@@ -42,9 +45,10 @@ function normalsOf(
     a.sub(b);
     c.cross(a);
     for (const v of corners) {
-      read(sums, v, sum)
-        .add(c)
-        .toArray(sums, v * 3);
+      read(sums, v, sum).add(c);
+      sums[v * 3] = sum.x;
+      sums[v * 3 + 1] = sum.y;
+      sums[v * 3 + 2] = sum.z;
     }
   }
   return changed(sums, (v) => v.normalize());
@@ -132,10 +136,15 @@ export class Surface {
 
   /** The same with every corner of every triangle a place of its own. */
   apart(): Surface {
-    const pick = (of: Float32Array, wide: number): Float32Array =>
-      Float32Array.from(
-        this.index.flatMap((v) => [...of.subarray(v * wide, (v + 1) * wide)]),
-      );
+    const pick = (of: Float32Array, wide: number): Float32Array => {
+      const out = new Float32Array(this.index.length * wide);
+      for (const [i, v] of this.index.entries()) {
+        for (let k = 0; k < wide; k++) {
+          out[i * wide + k] = of[v * wide + k] as number;
+        }
+      }
+      return out;
+    };
     return new Surface(
       pick(this.positions, 3),
       pick(this.normals, 3),

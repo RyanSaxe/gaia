@@ -120,12 +120,14 @@ export class Solids {
 
   /** Adds a surface as loose triangles. */
   add(surface: Surface, row: number, tone = 0, pose = HERE): void {
-    const loose = surface.apart().under(pose);
-    this.positions.push(...loose.positions);
-    this.normals.push(...loose.normals);
-    for (let i = 0; i < loose.count; i++) {
+    const { positions, normals } = surface.under(pose);
+    for (const v of surface.index) {
+      for (let k = v * 3; k < v * 3 + 3; k++) {
+        this.positions.push(positions[k] as number);
+        this.normals.push(normals[k] as number);
+      }
       this.rows.push(row);
-      this.tone.push(tone + (loose.tone?.[i] ?? 0));
+      this.tone.push(tone + (surface.tone?.[v] ?? 0));
     }
   }
 
