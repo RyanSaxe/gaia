@@ -385,8 +385,8 @@ class Hall {
       leaves: 7000 + rank * 4500,
     });
     const spots = Array.from({ length: 5 + rank * 2 }, (): Bedded => ({
-      x: (draw() - 0.5) * radius * 1.3,
-      z: (draw() - 0.5) * radius * 1.3,
+      x: wobble(draw, radius) * 1.3,
+      z: wobble(draw, radius) * 1.3,
       y: raised + 0.1,
       back: draw(),
     }));

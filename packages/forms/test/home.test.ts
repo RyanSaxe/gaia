@@ -38,11 +38,11 @@ const isIndoors = ({ volumes }: HomePlan, x: number, z: number): boolean =>
 
 /** The ground a home covers, in square meters. */
 const groundOf = (plan: HomePlan): number => {
-  const steps = Array.from({ length: 160 }, (_, i) => (i - 80) / 2);
+  const steps = Array.from({ length: 80 }, (_, i) => i - 39.5);
   const covered = steps.map(
     (x) => steps.filter((z) => isIndoors(plan, x, z)).length,
   );
-  return totalOf(covered) / 4;
+  return totalOf(covered);
 };
 
 describe("plans of homes", () => {

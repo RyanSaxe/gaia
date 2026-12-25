@@ -3,11 +3,10 @@
 import { type Vec3, along, clamp, cross, noise } from "@gaia/numbers";
 import { type Draw, wobble } from "../beds/chance.ts";
 import { outOf, placeIn, wayIn } from "../home/space.ts";
-import { showsGrain } from "../home/timber.ts";
 import { R } from "../paint/light.ts";
 import { MARK } from "../paint/marks.ts";
 import { TINT } from "../paint/paint.ts";
-import type { Grain } from "../paint/solids.ts";
+import { type Grain, showsGrain } from "../paint/solids.ts";
 import { ASIDE, type PaintsThing, bell, facing } from "./cover.ts";
 import type { Site } from "./site.ts";
 

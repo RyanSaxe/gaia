@@ -14,11 +14,9 @@ import {
 } from "@gaia/numbers";
 import { wobble } from "../beds/chance.ts";
 import { cubeOf } from "../cubes.ts";
-import { driftAt } from "../home/cover.ts";
 import type { Mesh } from "../mesh.ts";
 import { R } from "../paint/light.ts";
-import { MARK } from "../paint/marks.ts";
-import { held } from "../paint/masses.ts";
+import { LAYERS, driftAt, held, layerOf } from "../paint/masses.ts";
 import { TINT } from "../paint/paint.ts";
 import { normalized } from "../paint/turns.ts";
 import { scatter } from "../scatter.ts";
@@ -34,30 +32,10 @@ const WIDE = 0.24;
 /** The first variants are all ivy. In the 32 after them a quarter of the leaves have turned olive. */
 const PLAIN = 64;
 
-const LAYERS = [
-  { size: 1.5, tone: -0.12, ao: 0.75, marks: [MARK.ragged] },
-  {
-    size: 1.1,
-    tone: 0,
-    ao: 0.95,
-    marks: [MARK.ragged, MARK.dab, MARK.leaves, MARK.ragged],
-  },
-  {
-    size: 0.78,
-    tone: 0.09,
-    ao: 1,
-    marks: [MARK.leaves, MARK.ragged, MARK.dab, MARK.birch],
-  },
-] as const;
-
 type Kind = "edge" | "shade" | "lit";
 
-/** Whether a leaf lies deep, in the body or in the light, by its own chance. */
-function layerOf(k: number, kind: Kind): 0 | 1 | 2 {
-  if (kind === "edge") return k < 0.76 ? 1 : 2;
-  if (k < 0.3) return 0;
-  return k < 0.76 || kind === "shade" ? 1 : 2;
-}
+/** The share of leaves that are lit, except in the shade. */
+const LIGHTS = 0.24;
 
 /** A patch on a wall that faces along z. It is a window on one endless wall of ivy, so its tufts and hollows are those of the whole. */
 const patch =
@@ -79,7 +57,12 @@ const patch =
         fbm(cu * 2.7, cv * 3.1, 2) + (noise(cu * 31.7, cv * 27.3) - 0.5) * 0.12;
       const hollow = smooth(0.47, 0.4, fine);
       const tuft = smooth(0.53, 0.62, fine);
-      const layer = layerOf(draw(), kind);
+      const layer = layerOf(
+        draw(),
+        kind === "edge",
+        LIGHTS,
+        kind === "shade" ? 0 : 1,
+      );
       const look = LAYERS[layer];
       const s = size * look.size * (0.65 + draw() * 0.7);
       const isOlive = variant >= PLAIN && draw() < 0.25;

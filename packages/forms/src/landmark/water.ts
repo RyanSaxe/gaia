@@ -111,7 +111,7 @@ function spout(site: Site, frame: Matrix4, r: number, draw: Draw): void {
     site.paint.bags.bloom.add({
       p: placeIn(
         frame,
-        (draw() - 0.5) * 0.12 * (1 + k),
+        wobble(draw, 0.12) * (1 + k),
         y,
         -r + 0.68 + 0.16 * k + wobble(draw, 0.05),
       ),
@@ -261,7 +261,7 @@ class Falling {
     // Its light and its shade: long soft pulls of paint that stray past the edge.
     for (let c = 0; c < high * (12 + 44 * w); c++) {
       const k = draw() * Math.min(1, end * 1.12);
-      const a = (draw() - 0.5) * 2.2;
+      const a = wobble(draw, 2.2);
       const p = this.#path(k);
       const isEdge = Math.abs(a) > 0.8;
       const isBlue = !isEdge && draw() < 0.16 - 0.1 * k;
@@ -294,9 +294,9 @@ class Falling {
       const p = this.#path(k);
       this.#site.paint.bags.bloom.add({
         p: this.#at(
-          (draw() - 0.5) * wide * (1.8 + 2.4 * k),
+          wobble(draw, wide) * (1.8 + 2.4 * k),
           p[1],
-          p[2] + (draw() - 0.5) * 0.5 * k,
+          p[2] + wobble(draw, 0.5) * k,
         ),
         n: this.#way(0, 0.4, 1),
         dir: this.#way(wobble(draw, 0.3), -1, 0.05),
@@ -320,7 +320,7 @@ class Falling {
       const w = (0.3 + 0.4 * draw()) * (0.5 + 0.35 * r) * (1 - 0.3 * u);
       this.#site.paint.bags.stains.add({
         p: this.#at(
-          (draw() - 0.5) * r * (1.7 - 0.7 * u),
+          wobble(draw, r) * (1.7 - 0.7 * u),
           0.5 + u * Math.min(2.2, high * 0.2),
           this.#out + (draw() - 0.35) * r * 0.9 * (1 - u),
         ),

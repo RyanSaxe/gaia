@@ -6,7 +6,6 @@ import {
   along,
   dot,
   fbm,
-  lerp,
   noise,
   scale,
   smooth,
@@ -14,6 +13,7 @@ import {
 } from "@gaia/numbers";
 import { Cubes } from "../cubes.ts";
 import type { Mesh } from "../mesh.ts";
+import { driftAt } from "../paint/masses.ts";
 import { scatter } from "../scatter.ts";
 import { acrossOn } from "./turns.ts";
 
@@ -71,21 +71,6 @@ interface Mass {
   readonly tone: number;
   /** How far it turns to moss. */
   readonly mossy: number;
-}
-
-/** The broad drifts of a mass of leaves, seen from its lit side: from 0 to 1 and as a value, and where moss would grow. */
-interface Drift {
-  readonly u: number;
-  readonly big: number;
-  readonly tone: number;
-  readonly moss: number;
-}
-
-export function driftAt([x, y, z]: Vec3, seed: number, clump: number): Drift {
-  const u = x * 0.8 + z * 0.6;
-  const big = fbm(u / (1.15 * clump) + seed, y / (0.85 * clump), 3);
-  const tone = lerp(-0.13, 0.13, smooth(0.36, 0.64, big));
-  return { u, big, tone, moss: noise(u / 1.1 + 40, y / 0.8 + seed) };
 }
 
 export function massed(p: Vec3, seed: number, clump: number): Mass {

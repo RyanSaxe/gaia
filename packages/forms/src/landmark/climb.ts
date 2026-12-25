@@ -17,10 +17,10 @@ import {
   sub,
 } from "@gaia/numbers";
 import { type Draw, gapOf, strayed, wobble } from "../beds/chance.ts";
-import { driftAt } from "../home/cover.ts";
 import type { Mesh } from "../mesh.ts";
 import { R } from "../paint/light.ts";
 import { MARK } from "../paint/marks.ts";
+import { driftAt } from "../paint/masses.ts";
 import { normalized } from "../paint/turns.ts";
 import { scatter } from "../scatter.ts";
 import { ivy } from "./ivy.ts";

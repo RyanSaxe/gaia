@@ -272,7 +272,7 @@ class Elder {
         h: 0.02 + 0.04 * draw(),
         mark: MARK.streak,
         row: draw() < 0.35 ? R.moss : R.bark,
-        tone: -0.14 + 0.14 * (draw() - 0.5),
+        tone: -0.14 + wobble(draw, 0.14),
         face: 0,
         lift: 0.01,
         seed: draw(),

@@ -16,7 +16,7 @@ import {
   smooth,
   sub,
 } from "@gaia/numbers";
-import { UP } from "../beds/chance.ts";
+import { UP, wobble } from "../beds/chance.ts";
 import { placeIn } from "../home/space.ts";
 import { normalized } from "../paint/turns.ts";
 import { Matrix4, Vector3 } from "../three.ts";
@@ -269,9 +269,9 @@ export function brokenTop(
     const share = (block * (0.45 + 1.1 * draw())) / long;
     const n = Math.max(2, Math.round(share * count));
     const middle = (heights.length + n / 2) / count;
-    const v = at(middle) + (draw() - 0.5) * course * 1.5;
+    const v = at(middle) + wobble(draw, course) * 1.5;
     for (let k = 0; k < n && heights.length < count; k++) {
-      heights.push(Math.round(v / course) * course + (draw() - 0.5) * 0.04);
+      heights.push(Math.round(v / course) * course + wobble(draw, 0.04));
     }
   }
   return steady(heights, long, isClosed);

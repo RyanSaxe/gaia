@@ -133,7 +133,7 @@ function fallFrom(site: Site, wall: Wall, draw: Draw): void {
   if (broke === 0) return;
   const joiner = site.joiner(wall.frame);
   for (let i = 0; i < wall.w * 2.2 * broke; i++) {
-    const x = (draw() - 0.5) * wall.w;
+    const x = wobble(draw, wall.w);
     const missing = clamp((wall.top(x) - wall.line(x)) / 2.5);
     const p = joiner.at(x, 0, 0.25 + 1.3 * draw() ** 1.8);
     if (draw() > missing || site.hides(p, undefined, 0.1)) continue;

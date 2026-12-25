@@ -187,7 +187,7 @@ class Bridge {
     for (let i = 0; i < (site.isRuined ? 0 : wide * deep * 5); i++) {
       const t = draw();
       site.paint.bags.solids.add({
-        p: [(t - 0.5) * wide, deck(t) + 0.05, (draw() - 0.5) * (deep - 0.6)],
+        p: [(t - 0.5) * wide, deck(t) + 0.05, wobble(draw, deep - 0.6)],
         n: UP,
         dir: [0, 0, 1],
         w: 0.13 + 0.08 * draw(),
@@ -434,7 +434,7 @@ class Bridge {
       site,
       site.draws("rubble"),
       many,
-      (own) => [x + (own() - 0.5) * w * 1.2, (own() - 0.5) * (deep + 3)],
+      (own) => [x + wobble(own, w) * 1.2, wobble(own, deep + 3)],
       { size: 0.7 + rank * 0.07 },
     );
   }
