@@ -206,11 +206,12 @@ error ([`app-opens.ts`](../../tools/app-opens.ts)). With `--painted` it opens
 the showcase's code as the painted world instead, and fails unless the app
 builds the world's files and the page loads them.
 
-`pnpm painted-checksum` plans and builds the showcase as a painted world in the
-app's Electron and prints a checksum of every piece
+`pnpm painted-checksum` plans the showcase as a painted world, builds its sky,
+paints and packs a stone of each form, all in the app's Electron, and prints a
+checksum of every piece
 ([`painted-checksum.ts`](../../tools/painted-checksum.ts)). When a change
-touches the plan, the sky or the builder, CI runs it on Linux, Windows and macOS
-and fails unless all three agree.
+touches the plan, the forms, their packing, the sky or the builder, CI runs it
+on Linux, Windows and macOS and fails unless all three agree.
 
 Install the git hook with `prek install`. The pre-commit hook runs only fast
 formatting and lint checks, never tests. Run relevant tests during development

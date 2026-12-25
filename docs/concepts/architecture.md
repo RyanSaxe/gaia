@@ -130,10 +130,11 @@ does, a stand-in guesses. It divides the land with functions of `world` and
 `terrain`. `forms` builds the things that stand in it, so far stones, as paint:
 brush marks, washed surfaces and small shared parts that are painted once and
 placed many times. `pieces` packs that paint into the compact words the graphics
-chip reads, with fewer and larger marks for afar. The app calls none of them
-yet. `sky` composes and paints the clouds and imports only `schema`. `numbers`
-holds the noise, random streams and vectors that `plan` and `forms` reckon with,
-and `palettes` the ramps of color that every mark is painted from.
+chip reads, with coarser shapes and fewer, larger marks for afar. The app calls
+none of them yet. `sky` composes and paints the clouds and imports only
+`schema`. `numbers` holds the noise, random streams and vectors that `plan` and
+`forms` reckon with, and `palettes` the ramps of color that every mark is
+painted from.
 
 The world, terrain, kinds, primitives, realize, numbers, palettes, plan, forms,
 pieces and sky packages stay pure: no DOM, clock, filesystem, `Math.random` or

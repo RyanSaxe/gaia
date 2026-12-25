@@ -1,5 +1,7 @@
-// Builds the showcase as a painted world and writes a checksum of every piece. CI compares the files of macOS, Windows and Linux, because the same
-// plan has to give the same world everywhere.
+// Plans the showcase as a painted world, builds its sky, paints and packs a
+// stone of each form, and writes a checksum of every piece. CI compares the files
+// of macOS, Windows and Linux, because the same plan has to give the same world
+// everywhere.
 //
 // It runs the builder's own code in the app's Electron, started as Node. The
 // two do not reckon alike: their versions of V8 differ in the last digit of
