@@ -9,7 +9,7 @@ import { Surface } from "../surface.ts";
 export type Moves = (of: number[] | Float32Array, i: number) => void;
 
 /** How much a paint held at some time. */
-export interface Held {
+interface Held {
   readonly bags: Readonly<Record<Bag, number>>;
   readonly built: number;
   readonly wood: number;

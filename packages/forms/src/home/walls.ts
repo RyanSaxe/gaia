@@ -25,7 +25,7 @@ import {
   both,
 } from "./volumes.ts";
 
-export type Coat = "plaster" | "boards" | "stone" | "logs" | "round";
+type Coat = "plaster" | "boards" | "stone" | "logs" | "round";
 
 /** A wall as it was built. */
 interface Outline {

@@ -339,7 +339,7 @@ class Building {
   /** Posts and railings lean where nobody sets them right. */
   #tilt(): number {
     const { worn } = this.#site.care;
-    return worn > 0.4 ? (this.#draw() - 0.5) * 0.1 * worn : 0;
+    return worn > 0.4 ? wobble(this.#draw, 0.1) * worn : 0;
   }
 
   /** What carries the roof: a beam, and posts or arches that leave room before the door. */

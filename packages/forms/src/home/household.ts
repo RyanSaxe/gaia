@@ -38,7 +38,7 @@ import { SIDES, type Slope, Span } from "./volumes.ts";
 import type { Wall } from "./walls.ts";
 
 /** What the household finds when it moves in. */
-export interface Household {
+interface Household {
   readonly roofing: Roofing;
   readonly stairs: Stairs;
   readonly places: Places;
@@ -317,7 +317,7 @@ class Keeping {
         h: z * 0.72,
         mark: oneOf(FINE, draw),
         row: draw() < 0.7 ? R.leaf : R.moss,
-        tone: -0.06 + 0.16 * (draw() - 0.5) + 0.05 * smooth(0.6, high, y),
+        tone: -0.06 + wobble(draw, 0.16) + 0.05 * smooth(0.6, high, y),
         face: 0.4,
         lift: 0.02,
         seed: draw(),
@@ -332,7 +332,7 @@ class Keeping {
         h: 0.034,
         mark: fruit === R.daisy ? MARK.petal : MARK.dab,
         row: fruit,
-        tone: -0.08 + 0.1 * (draw() - 0.5),
+        tone: -0.08 + wobble(draw, 0.1),
         face: 0.6,
         lift: 0.03,
         seed: draw(),

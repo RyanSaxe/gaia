@@ -98,7 +98,7 @@ class Straw {
       const k = j / this.#rows;
       const long = gapOf(this.#sheet.at(0, k), this.#sheet.at(1, k));
       const count = Math.floor((long - 0.1) / REED_WIDE);
-      const slide = (draw() - 0.5) * (long - count * REED_WIDE - 0.1);
+      const slide = wobble(draw, long - count * REED_WIDE - 0.1);
       const laid: Run[] = [];
       this.#laid.set(j, laid);
       for (let i = 0; i < count; i++) {
@@ -192,7 +192,7 @@ class Straw {
     const half = isSmall ? 0.09 + 0.06 * draw() : 0.15 + 0.12 * draw();
     const wander = isEave
       ? 0.03 - 0.07 * draw()
-      : this.#wander(t, k0) + 0.16 * sheet.course * (draw() - 0.5) * 2;
+      : this.#wander(t, k0) + 0.16 * sheet.course * wobble(draw, 2);
     const end = Math.min(1 + 0.05 / deep, k0 - wander / deep);
     const k = clamp(end - half / deep);
     if (this.#isLaid(j, t) || end * deep < half * 1.2) return;
@@ -228,7 +228,7 @@ class Straw {
         w: half,
         h: (isSmall ? 0.06 : 0.085) * (0.7 + 0.6 * draw()),
         row: draw() < 0.9 * fresh ? R.straw : this.#row,
-        tone: tone + 0.006 + (draw() - 0.5) * (0.035 + 0.04 * d),
+        tone: tone + 0.006 + wobble(draw, 0.035 + 0.04 * d),
         lift: 0.045 + 0.02 * (1 - j / this.#rows),
       });
     }

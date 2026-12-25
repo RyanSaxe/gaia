@@ -1,5 +1,5 @@
 import { add, clamp, drawsFrom, fbm, smooth } from "@gaia/numbers";
-import type { Draw } from "../beds/chance.ts";
+import { type Draw, wobble } from "../beds/chance.ts";
 import { R } from "../paint/light.ts";
 import type { RoofSheet } from "./roofsheet.ts";
 import type { Site } from "./site.ts";
@@ -19,7 +19,7 @@ function inRows(
   const across = Math.max(1, Math.round(Math.sqrt((count * long) / deep)));
   const down = Math.ceil(count / across);
   const jittered = (i: number, of: number): number =>
-    (i + 0.5 + 0.9 * (draw() - 0.5)) / of;
+    (i + 0.5 + wobble(draw, 0.9)) / of;
   return (i) => [
     clamp(jittered(i % across, across), 0.12 / long, 1 - 0.12 / long),
     clamp(jittered(Math.floor(i / across), down), 0.1 / deep, 1 - 0.12 / deep),

@@ -55,7 +55,7 @@ function pointOn(
   ];
 }
 
-export interface Mound extends Spot {
+interface Mound extends Spot {
   readonly y?: number;
   readonly w: number;
   readonly h: number;
@@ -143,7 +143,7 @@ export function mound(
   }
 }
 
-export interface Bush extends Spot {
+interface Bush extends Spot {
   readonly w: number;
   readonly h: number;
   /** The ramps of its flowers and of its leaves. */
@@ -261,7 +261,7 @@ export function lavender(
   }
 }
 
-export interface Drift extends Spot {
+interface Drift extends Spot {
   readonly n: number;
   readonly h: number;
   readonly row: number;
@@ -323,7 +323,7 @@ function spire(
   }
 }
 
-export interface Mat extends Spot {
+interface Mat extends Spot {
   readonly w: number;
   readonly row: number;
   /** About how many leaves and flowers it is asked for. */

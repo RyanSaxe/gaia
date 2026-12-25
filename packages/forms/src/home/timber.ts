@@ -31,12 +31,15 @@ import type { Site } from "./site.ts";
 import { outOf, placeIn, steps, turnFrom, wayIn } from "./space.ts";
 import { oriented } from "./turns.ts";
 
+/** Whether a plank is of planed wood, and large enough to show its grain. */
+export const showsGrain = (row: number, wide: number, long: number): boolean =>
+  (row === R.timber || row === R.white) && wide >= 0.075 && long >= 0.5;
+
 /** Lays the grain a planed timber shows on the side that is looked at, in lengths along it. */
 export const planed =
   ({ uses }: Site, draw: Draw): Grain =>
   ({ p, way, long, wide, row, tone, pose }) => {
-    const isTimber = row === R.timber || row === R.white;
-    if (!isTimber || wide < 0.075 || long < 0.5) return;
+    if (!showsGrain(row, wide, long)) return;
     const t = wayIn(pose, ...way);
     const out = outOf(pose);
     // A brace leans out of the frame it is built in.
@@ -68,7 +71,7 @@ export const planed =
     }
   };
 
-export interface Beam {
+interface Beam {
   /** Whether its far end has snapped. */
   readonly isSplit?: boolean;
   /** How much moss grows along its top. */
@@ -133,7 +136,7 @@ export function oak(
   const side = normalized(cross(way, Math.abs(way[1]) > 0.95 ? [1, 0, 0] : UP));
   const top = normalized(cross(side, way));
   const down = (draw() - 0.35) * bow * long * 0.6;
-  const out = (draw() - 0.5) * bow * long * 0.6;
+  const out = wobble(draw, bow) * long * 0.6;
   const bent = (k: number): Vec3 => {
     const sunk = along(mix(a, b, k), top, -down * Math.sin(Math.PI * k));
     return along(sunk, side, out * Math.sin(Math.PI * k));
@@ -184,9 +187,9 @@ function endOf({ joiner, at, radius, way, tone }: Laid, k: 0 | 1): void {
 function splinters({ joiner, draw, w, at, way, side, top }: Laid): void {
   for (let i = 0; i < 5; i++) {
     const off = along(
-      scale(side, (draw() - 0.5) * w * 0.7),
+      scale(side, wobble(draw, w) * 0.7),
       top,
-      (draw() - 0.5) * w * 0.7,
+      wobble(draw, w) * 0.7,
     );
     const long = w * (0.8 + 2 * draw());
     const splinter = coneOf(w * 0.17, long, 4)

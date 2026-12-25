@@ -6,7 +6,7 @@ import { TILE } from "./fabric.ts";
 import type { Site } from "./site.ts";
 import type { Tradition } from "./traditions.ts";
 
-export interface Cover {
+interface Cover {
   readonly row: number;
   readonly tone: number;
   readonly patch: number;
@@ -14,7 +14,7 @@ export interface Cover {
   readonly drift: number;
 }
 
-export const COVERS: Readonly<Record<Tradition["cover"], Cover>> = {
+const COVERS: Readonly<Record<Tradition["cover"], Cover>> = {
   thatch: { row: R.thatch, drift: R.straw, tone: -0.1, patch: 1.6 },
   tile: { row: R.clay, drift: R.timber, tone: -0.12, patch: 1.2 },
   slate: { row: R.slate, drift: R.lead, tone: -0.12, patch: 1.2 },

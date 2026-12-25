@@ -14,7 +14,7 @@ import { type Run, outOf, placeIn, wayIn } from "./space.ts";
 import { oriented } from "./turns.ts";
 
 /** The part of a frame's face that stones are fitted into, and how far before the face they lie. */
-export interface Face {
+interface Face {
   readonly frame: Matrix4;
   readonly x: readonly [from: number, to: number];
   readonly y: readonly [from: number, to: number];

@@ -72,12 +72,12 @@ function billet(
   const z = pz + 0.15 + 0.1 * draw();
   const x = px + wobble(draw, 0.03);
   const rim = Array.from({ length: sides }, (_, i): Vec3 => {
-    const askew = isWhole ? 0 : 0.35 * (draw() - 0.5);
+    const askew = isWhole ? 0 : wobble(draw, 0.35);
     const a = turn + ((i + askew) / sides) * ROUND;
     const d = radius * (isWhole ? 0.95 + 0.1 * draw() : 0.72 + 0.5 * draw());
     return [x + Math.cos(a) * d, y + Math.sin(a) * d * 0.88, z];
   });
-  const tone = 0.05 + 0.13 * (draw() - 0.5);
+  const tone = 0.05 + wobble(draw, 0.13);
   const face: Vec3[] = [];
   const bark: Vec3[] = [];
   for (const [i, a] of rim.entries()) {
@@ -96,8 +96,8 @@ function billet(
   for (let i = 0; i < 3; i++) {
     paint.bags.solids.add({
       p: joiner.at(
-        x + (draw() - 0.5) * radius,
-        y + (draw() - 0.5) * radius,
+        x + wobble(draw, radius),
+        y + wobble(draw, radius),
         z + 0.01,
       ),
       n,

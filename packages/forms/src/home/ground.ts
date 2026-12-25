@@ -108,7 +108,6 @@ export class Ground {
   /** The same for all of a paint of its own. */
   settle(own: Paint): void {
     moveAll(own, raising(this.at));
-    own.placeAgain(own.placed.map(raised(this.at)));
   }
 
   /** Walls and steps go a good way into the ground. Where it lies deeper than that, they go down to it. */

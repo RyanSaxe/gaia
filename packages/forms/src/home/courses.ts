@@ -262,7 +262,7 @@ class Courses {
       const pad = Math.min(0.4, 0.11 / long);
       for (let i = -half - 1; i <= half; i++) {
         const u = i + 0.5 + this.#setIn(j);
-        const stray = (draw() - 0.5) * (this.#isRough ? 0.3 : 0.12);
+        const stray = wobble(draw, this.#isRough ? 0.3 : 0.12);
         const at = 0.5 + ((u + stray) * this.#wide) / long;
         const t = clamp(at, pad, 1 - pad);
         const isDone =

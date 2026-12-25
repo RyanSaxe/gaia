@@ -128,7 +128,7 @@ class Creeper {
         const at =
           many === 1
             ? 0.3 + 0.2 * draw()
-            : lerp(0.5, -0.42, (i + 0.4 * (draw() - 0.5)) / (many - 1));
+            : lerp(0.5, -0.42, (i + wobble(draw, 0.4)) / (many - 1));
         const stray = (k / 14) * (draw() - 0.5);
         const x = (this.#hand * at + stray) * (w - 0.4);
         if (!this.#isRoom(x, k < 10 ? 0.42 : 0.16, stems)) continue;
@@ -387,7 +387,7 @@ class Creeper {
     const draw = drawsFrom(this.#how.seed + 9);
     const many = w * top * (this.#isOld ? 14 : 5);
     for (let i = 0; i < many; i++) {
-      const x = (draw() - 0.5) * w;
+      const x = wobble(draw, w);
       const y = 0.4 + draw() * (top - 0.6);
       const c = field(x, y);
       if (c < 0.5 || c > 0.66 || this.#isInWindow(x, y)) continue;

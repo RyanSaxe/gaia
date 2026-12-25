@@ -24,13 +24,13 @@ function countOf(name: PartName): number {
 }
 
 /** One use of a part. */
-export interface Use {
+interface Use {
   readonly name: PartName;
   readonly variant: number;
   readonly at: Place;
 }
 /** Where a use is put. Left out, it is as large as it was painted and not turned. */
-export type Asked = Omit<Place, "bag" | "turn" | "size"> &
+type Asked = Omit<Place, "bag" | "turn" | "size"> &
   Partial<Pick<Place, "turn" | "size">>;
 
 /** Clumps of leaves may spread where others are left out. A blade of grass would only grow taller. */

@@ -15,7 +15,7 @@ import { flipped } from "./sheets.ts";
 import { placeIn } from "./space.ts";
 import type { Side, Slope, Span } from "./volumes.ts";
 
-export interface RidgeAsked {
+interface RidgeAsked {
   readonly v: Span;
   readonly seed: number;
   /** Its line, in the frame of the span, and its length. */
