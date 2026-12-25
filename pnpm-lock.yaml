@@ -141,6 +141,12 @@ importers:
 
   packages/schema: {}
 
+  packages/sky:
+    dependencies:
+      '@gaia/schema':
+        specifier: workspace:*
+        version: link:../schema
+
   packages/terrain:
     dependencies:
       '@gaia/primitives':
