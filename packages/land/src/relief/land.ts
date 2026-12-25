@@ -1,0 +1,290 @@
+// The height of the world at any point, and what lies there. Everything else only
+// draws what this says.
+//
+// Order: the bare land of the plan, floors under homes, ways, and water, which has
+// the last word. Then every bank is laid back. What takes long to measure is measured
+// once and shared by all threads.
+
+import { type Vec3, clamp, fbm, smooth } from "@gaia/numbers";
+import {
+  type BareLand,
+  type Cells,
+  type LandRasters,
+  type Landform,
+  type Plan,
+  type Planned,
+  type Reach,
+  type Wild,
+  type WildLines,
+  bareLandOf,
+  rastersFor,
+} from "@gaia/plan";
+import { type CalmMaps, calmIn, calmOf } from "./calm.ts";
+import { type Floor, floorsOf, flooredOf } from "./floors.ts";
+import type { Rough } from "./laid.ts";
+import {
+  type Between,
+  type PaletteMix,
+  type PaletteRasters,
+  paletteRastersOf,
+  regionsOf,
+} from "./regions.ts";
+import { allShared } from "./shared.ts";
+import { type SquareMemory, Squares, squareMemoryFor } from "./squares.ts";
+import { type Treads, treadsOf, troddenOn, walked } from "./treads.ts";
+
+/** The plan as a thread needs it: once the land is measured nobody reads the raster of the plan. */
+export type LandPlan = Omit<Plan, "ground"> & {
+  readonly ground: Omit<Plan["ground"], "grid"> & { readonly grid: Cells };
+};
+
+/** All that is measured of a land. Its large tables lie in shared memory, so it can be posted to any thread. */
+export interface Measured {
+  readonly rasters: LandRasters;
+  readonly palettes: PaletteRasters;
+  readonly calm: CalmMaps;
+  readonly wild: WildLines;
+  readonly floors: readonly Floor[];
+  readonly treads: Treads;
+  readonly squares: SquareMemory;
+}
+
+export interface WaterAt {
+  readonly level: number;
+  readonly depth: number;
+}
+
+export interface Land {
+  readonly plan: LandPlan;
+  readonly brooks: readonly (readonly Reach[])[];
+  /** Lakes and ponds at the heights one walks by them, the lake first. */
+  readonly stills: BareLand["stills"];
+  readonly wild: Wild;
+  /** Meters past the land's edge, below zero inside. */
+  readonly past: (x: number, z: number) => number;
+  /** The ground as it is drawn. */
+  readonly height: (x: number, z: number) => number;
+  readonly normal: (x: number, z: number) => Vec3;
+  /** The ground before its banks are laid back, for coarse surfaces. No square is worked out for it. */
+  readonly rough: (x: number, z: number) => number;
+  /** The heights of the square (i, j) with a point every `cell` meters and one row more on every side. */
+  readonly grid: (i: number, j: number, cell: number) => Float32Array;
+  /** How light the lawn is, about zero: slow swells of value that follow the form. */
+  readonly tone: (x: number, z: number) => number;
+  /** How trodden a point is, 0 to 1. */
+  readonly worn: (x: number, z: number) => number;
+  /** Meters to the waterline of the nearest brook, below zero in it. */
+  readonly brook: (x: number, z: number) => number;
+  /** Whether a brook's edge is gravel, 1 on the inside of a bend, or hanging turf, 0. */
+  readonly gravel: (x: number, z: number) => number;
+  /** Meters to the nearest shore of still water or the sea, below zero in the water and 40 at the most. */
+  readonly shore: (x: number, z: number) => number;
+  /** 1 at a waterline, falling to 0 three meters up the bank and rising to 2 under the water. By the sea it fades over 13 meters, and a spur is all wet. */
+  readonly damp: (x: number, z: number) => number;
+  /** The water over a point, if any. */
+  readonly water: (x: number, z: number) => WaterAt | undefined;
+  /** How much a place is part of a cliff and not of a bank, 0 to 1. */
+  readonly cliff: (x: number, z: number) => number;
+  /** How much of a place is a face of rock, 0 to 1. The rock is drawn where this is above nothing. */
+  readonly rock: (x: number, z: number) => number;
+  /** The same as the ground's cover sees it, which keeps off a face and off its foot. */
+  readonly stony: (x: number, z: number) => number;
+  /** How far a place is bare rock by its shape alone, 0 to 1: a cliff, and steep right there. */
+  readonly face: (x: number, z: number) => number;
+  /** 1 on a beach, where nothing grows. */
+  readonly sand: (x: number, z: number) => number;
+  readonly regions: (x: number, z: number) => Between;
+  readonly paletteMixAt: (x: number, z: number) => PaletteMix;
+}
+
+const plannedOf = ({ seed, size, ground }: LandPlan): Planned => ({
+  seed,
+  size,
+  n: ground.grid.n,
+  step: ground.grid.step,
+  min: ground.grid.min,
+  waters: ground.waters,
+  streams: ground.streams,
+  crossings: ground.crossings,
+});
+
+/** How high a bank stands over water at the least, `d` meters from it. */
+const lip = (d: number): number => 0.2 * (1 - Math.exp(-2 * d));
+
+const calmFor = (
+  { near, feet }: CalmMaps,
+  size: number,
+): Parameters<typeof bareLandOf>[2] => ({
+  near: calmIn(near, size),
+  feet: calmIn(feet, size),
+});
+
+/** Measures the land of a plan, all but its squares, which fill as they are asked for. */
+export function measured(plan: Plan): Measured {
+  const { regions, ways, placed, size, ground } = plan;
+  const planned = plannedOf(plan);
+  const rasters = rastersFor(
+    planned,
+    ground.grid,
+    regions.map((r) => r.chosen.landform as Landform),
+  );
+  const calm = calmOf(plan);
+  const bare = bareLandOf(planned, rasters, calmFor(calm, size));
+  const floors = floorsOf(bare, ground.pads, placed);
+  return {
+    ...allShared({
+      rasters,
+      calm,
+      floors,
+      palettes: paletteRastersOf(
+        planned,
+        rasters.region,
+        regions.map((r) => r.palette),
+        ground.pads,
+      ),
+      wild: bare.wild.lines,
+      treads: treadsOf(bare, flooredOf(bare, floors), ways, ground.crossings),
+    }),
+    squares: squareMemoryFor(size),
+  };
+}
+
+/** The land of a plan as any thread has it at once. */
+export function landOf(plan: LandPlan, held: Measured): Land {
+  const { size, regions: areas } = plan;
+  const planned = plannedOf(plan);
+  const bare = bareLandOf(
+    planned,
+    held.rasters,
+    calmFor(held.calm, size),
+    held.wild,
+  );
+  const { waters, wild, edge, o } = bare;
+  const { run, shore: still, brinks } = waters;
+  const floored = flooredOf(bare, held.floors);
+  const trodden = troddenOn(held.treads);
+  const rough = (x: number, z: number): number => {
+    const way = trodden(x, z);
+    return waters.carved(x, z, walked(floored.height(x, z), way), way.ford);
+  };
+  const beside: Rough = {
+    height: rough,
+    isFirm: (x, z) =>
+      run(x, z).d < 0.35 ||
+      still(x, z).d < 0.35 ||
+      floored.isOn(x, z) ||
+      trodden(x, z).bare > 0.5 ||
+      brinks.isBeside(x, z),
+    brim: (x, z): number => {
+      const brook = run(x, z);
+      const { water, d } = still(x, z);
+      return Math.max(
+        brook.d < 2.5
+          ? Math.max(brook.level + lip(brook.d), brook.brim - 0.02)
+          : -1e9,
+        water !== undefined && d < 2.5 ? water.level + lip(d) : -1e9,
+      );
+    },
+  };
+  const squares = new Squares(held.squares, beside);
+  const height = (x: number, z: number): number => squares.height(x, z);
+  const cliff = (x: number, z: number): number => squares.cliff(x, z);
+  const face = (x: number, z: number): number => {
+    const slope =
+      Math.hypot(
+        height(x + 1, z) - height(x - 1, z),
+        height(x, z + 1) - height(x, z - 1),
+      ) / 2;
+    return slope < 0.55 ? 0 : smooth(0.55, 1.05, slope) * cliff(x, z);
+  };
+  const normal = (x: number, z: number): Vec3 => {
+    const e = 0.6;
+    const dx = height(x + e, z) - height(x - e, z);
+    const dz = height(x, z + e) - height(x, z - e);
+    const l = Math.hypot(dx, 2 * e, dz);
+    return [-dx / l, (2 * e) / l, -dz / l];
+  };
+  const shore = (x: number, z: number): number =>
+    Math.min(40, still(x, z).d, edge(x, z) > 0 ? wild.toSea(x, z) : 40);
+  /** How damp the coast is, up to 24 meters from the sea. */
+  const dampBySea = (x: number, z: number, d: number): number => {
+    if (wild.spur(x, z)) return 0.98;
+    return d > 0
+      ? 0.24 * (1 - smooth(0, 13, d)) + 0.8 * (1 - smooth(0.2, 1.8, d))
+      : 1.05 + Math.min(1, -d / 6);
+  };
+  const regions = regionsOf(
+    planned,
+    held.rasters,
+    held.palettes,
+    areas.map((r) => r.palette),
+    o,
+  );
+  return {
+    plan,
+    brooks: bare.brooks,
+    stills: bare.stills,
+    wild,
+    past: edge,
+    height,
+    normal,
+    rough,
+    grid: (i, j, cell) => squares.grid(i, j, cell),
+    tone: (x, z): number => {
+      const w = 3;
+      const hollow =
+        (height(x + w, z) +
+          height(x - w, z) +
+          height(x, z + w) +
+          height(x, z - w)) /
+          4 -
+        height(x, z);
+      return (
+        -0.06 +
+        0.1 * (fbm(x / 26 + o, z / 19, 2) - 0.5) +
+        0.06 * (fbm(x / 7 + 5, z / 5 + o, 2) - 0.5) -
+        clamp(hollow * 0.35, -0.04, 0.06)
+      );
+    },
+    worn: (x, z) =>
+      Math.max(trodden(x, z).bare, edge(x, z) > 0 ? wild.beach(x, z) : 0),
+    brook: (x, z) => run(x, z).d,
+    gravel: (x, z) => run(x, z).gravel,
+    shore,
+    damp: (x, z): number => {
+      const toSea = edge(x, z) > 0 ? wild.toSea(x, z) : Infinity;
+      if (toSea < 24) return dampBySea(x, z, toSea);
+      const d = Math.min(run(x, z).d, shore(x, z));
+      return d > 0 ? 1 - smooth(0, 3, d) : 1 + Math.min(1, -d / 1.5);
+    },
+    water: (x, z): WaterAt | undefined => {
+      const h = height(x, z);
+      const over = (level: number): WaterAt | undefined =>
+        level > h ? { level, depth: level - h } : undefined;
+      const { water, d } = still(x, z);
+      if (water !== undefined && d < 0) return over(water.level);
+      const brook = run(x, z);
+      if (brook.d < 0.3 && brook.level > h) return over(brook.level);
+      return edge(x, z) > 0 && wild.toSea(x, z) < 0 ? over(0) : undefined;
+    },
+    cliff,
+    face,
+    rock: (x, z) =>
+      face(x, z) *
+      wild.rocky(x, z) *
+      (1 - smooth(0.2, 0.6, trodden(x, z).bare)),
+    stony: (x, z) =>
+      normal(x, z)[1] < 0.85
+        ? smooth(0.6, 0.95, face(x, z)) *
+          smooth(2.5, 5, run(x, z).d) *
+          wild.rocky(x, z)
+        : 0,
+    sand: (x, z) =>
+      edge(x, z) > 0
+        ? wild.beach(x, z) *
+          (1 - smooth(0.4, 0.9, height(x, z) - 0.055 * wild.toSea(x, z)))
+        : 0,
+    regions: (x, z) => regions.at(x, z),
+    paletteMixAt: (x, z) => regions.palettes(x, z),
+  };
+}

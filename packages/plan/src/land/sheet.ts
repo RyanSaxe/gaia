@@ -9,20 +9,20 @@ export interface Cells {
   readonly min: number;
 }
 
-/** The share of each of the four cells in a row about a point, `t` of the way from the second to the third. */
-function sharesOf(t: number): readonly number[] {
+/** Finds the share of each of the four cells in a row about a point, `t` of the way from the second to the third. */
+function sharesOf(t: number, into: Float64Array): void {
   const u = 1 - t;
-  return [
-    (u * u * u) / 6,
-    (3 * t * t * t - 6 * t * t + 4) / 6,
-    (3 * u * u * u - 6 * u * u + 4) / 6,
-    (t * t * t) / 6,
-  ];
+  into[0] = (u * u * u) / 6;
+  into[1] = (3 * t * t * t - 6 * t * t + 4) / 6;
+  into[2] = (3 * u * u * u - 6 * u * u + 4) / 6;
+  into[3] = (t * t * t) / 6;
 }
 
 /** Reads rasters at one point after another, each time from the sixteen cells about it. */
 export class Sheet {
   readonly #cells: Cells;
+  readonly #across = new Float64Array(4);
+  readonly #down = new Float64Array(4);
   readonly #at = new Int32Array(16);
   readonly #shares = new Float64Array(16);
 
@@ -37,22 +37,27 @@ export class Sheet {
     const v = (z - min) / step - 0.5;
     const i = Math.floor(u);
     const j = Math.floor(v);
-    const across = sharesOf(u - i);
-    const down = sharesOf(v - j);
+    const across = this.#across;
+    const down = this.#down;
+    sharesOf(u - i, across);
+    sharesOf(v - j, down);
+    const at = this.#at;
+    const shares = this.#shares;
     for (let q = 0; q < 4; q++) {
       const row = clamp(j - 1 + q, 0, n - 1) * n;
       for (let p = 0; p < 4; p++) {
-        this.#at[q * 4 + p] = row + clamp(i - 1 + p, 0, n - 1);
-        this.#shares[q * 4 + p] = (down[q] as number) * (across[p] as number);
+        at[q * 4 + p] = row + clamp(i - 1 + p, 0, n - 1);
+        shares[q * 4 + p] = (down[q] as number) * (across[p] as number);
       }
     }
   }
 
   read(raster: Float64Array): number {
+    const at = this.#at;
+    const shares = this.#shares;
     let sum = 0;
     for (let k = 0; k < 16; k++) {
-      sum +=
-        (this.#shares[k] as number) * (raster[this.#at[k] as number] as number);
+      sum += (shares[k] as number) * (raster[at[k] as number] as number);
     }
     return sum;
   }

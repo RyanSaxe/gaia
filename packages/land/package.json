@@ -1,0 +1,13 @@
+{
+  "name": "@gaia/land",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@gaia/numbers": "workspace:*",
+    "@gaia/plan": "workspace:*"
+  }
+}
