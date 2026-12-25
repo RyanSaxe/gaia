@@ -10,7 +10,7 @@ import {
   scale,
   totalOf,
 } from "@gaia/numbers";
-import type { Form, Post } from "../form.ts";
+import type { Age, Weight, Form, Post } from "../form.ts";
 import { R } from "../paint/light.ts";
 import { Paint, type Parts } from "../paint/paint.ts";
 import { boulders, mossy } from "./boulders.ts";
@@ -18,7 +18,7 @@ import { brushed } from "./brush.ts";
 import { cairn } from "./cairn.ts";
 import { cracks } from "./cracks.ts";
 import { type Foot, contact, footOf, turf } from "./foot.ts";
-import type { Age, Group, Maker, Weight } from "./group.ts";
+import type { Group, Maker } from "./group.ts";
 import { type Bloom, fern, herbs, posy, seedling, trail } from "./growth.ts";
 import { lichen } from "./lichen.ts";
 import type { Mantle } from "./moss.ts";

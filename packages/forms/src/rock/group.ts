@@ -1,6 +1,7 @@
 // What a way of building with stones hands to whoever dresses them, and what all
 // ways share.
 
+import type { Age, Weight } from "../form.ts";
 import { type Stream, TAU, type Vec3 } from "@gaia/numbers";
 import type { Mesh } from "../mesh.ts";
 import { hump } from "./shapes.ts";
@@ -28,10 +29,6 @@ export interface Group {
   readonly ferns?: number;
 }
 
-/** From trivial to vital. */
-export type Weight = 0 | 1 | 2 | 3 | 4;
-/** From thriving to ruined. */
-export type Age = 0 | 1 | 2 | 3 | 4;
 export type Maker = (weight: Weight, age: Age, r: Stream) => Group;
 
 /** A place on the ground. */

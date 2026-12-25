@@ -3,6 +3,11 @@
 import type { Vec3 } from "@gaia/numbers";
 import type { Paint } from "./paint/paint.ts";
 
+/** From trivial to vital. */
+export type Weight = 0 | 1 | 2 | 3 | 4;
+/** From thriving to ruined. */
+export type Age = 0 | 1 | 2 | 3 | 4;
+
 /** Something a person cannot walk through: a post round `at`, which is its foot. */
 export interface Post {
   readonly at: Vec3;

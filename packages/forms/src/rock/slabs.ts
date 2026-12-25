@@ -1,6 +1,7 @@
 // Bedded rock breaking through the turf: one tilted mass that has parted along its
 // beds, so it stands in broad steps, each with a lit top and a shaded edge.
 
+import type { Age, Weight } from "../form.ts";
 import {
   type Stream,
   type Vec3,
@@ -11,16 +12,7 @@ import {
   turnY,
   unit,
 } from "@gaia/numbers";
-import {
-  type Age,
-  type Group,
-  type Spot,
-  type Weight,
-  crumbs,
-  polar,
-  sunk,
-  tipped,
-} from "./group.ts";
+import { type Group, type Spot, crumbs, polar, sunk, tipped } from "./group.ts";
 import { boulder, plate, sized } from "./shapes.ts";
 import {
   type Stone,

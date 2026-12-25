@@ -1,11 +1,10 @@
 // Stones people raised on end, from a way mark to a ring or a stone table.
 
+import type { Age, Weight } from "../form.ts";
 import { type Stream, TAU, type Vec3, scale, unit } from "@gaia/numbers";
 import {
-  type Age,
   type Group,
   type Spot,
-  type Weight,
   anyway,
   crumbs,
   lowestTop,

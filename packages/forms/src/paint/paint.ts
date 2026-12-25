@@ -2,7 +2,7 @@
 // they take the light, of washes, which are surfaces laid in broken soft patches
 // of a few mixed colors, and of shared parts.
 
-import { type Vec3, drawsFrom } from "@gaia/numbers";
+import { type Vec3, drawsFrom, totalOf } from "@gaia/numbers";
 import type { Mesh } from "../mesh.ts";
 import { Marks, PER_MARK } from "./marks.ts";
 import { Solids } from "./solids.ts";
@@ -77,9 +77,9 @@ export interface Wash {
   readonly row: number | readonly number[];
   /** Up to four ramps, laid by the shares of each vertex. */
   readonly rows?: readonly number[];
-  readonly share?: readonly number[];
+  readonly share?: ArrayLike<number>;
   /** A second ramp, and how much of it there is at each vertex. */
-  readonly second?: { readonly row: number; readonly mix: readonly number[] };
+  readonly second?: { readonly row: number; readonly mix: ArrayLike<number> };
   /** How wide its patches are, in meters, and how rough. */
   readonly patch: number;
   readonly rough: number;
@@ -87,7 +87,7 @@ export interface Wash {
   readonly shift?: number;
   /** Each vertex's own shift in value, and openness. */
   readonly tone?: ArrayLike<number>;
-  readonly ao?: readonly number[];
+  readonly ao?: ArrayLike<number>;
   /** Whether it throws a shadow, which it does unless told otherwise. */
   readonly cast?: boolean;
   /** Its place among the washes that lie on each other. */
@@ -142,7 +142,7 @@ export class Paint {
   /** What was made: posts, planks and walls. */
   readonly built = new Solids(this.bags.solids);
   readonly washes: Wash[] = [];
-  readonly placed: Placed[] = [];
+  #placed: Placed[] = [];
   readonly #parts: Parts;
   #placedMarks = 0;
 
@@ -157,8 +157,18 @@ export class Paint {
     const { full = 1 } = at;
     let marks = 0;
     for (let i = 0; i < count; i++) if (rankOf(i) < full) marks++;
-    this.placed.push({ id, ...at, marks });
+    this.#placed.push({ id, ...at, marks });
     this.#placedMarks += marks;
+  }
+
+  get placed(): readonly Placed[] {
+    return this.#placed;
+  }
+
+  /** Puts these uses of parts in the place of all it had. */
+  placeAgain(placed: readonly Placed[]): void {
+    this.#placed = [...placed];
+    this.#placedMarks = totalOf(placed.map(({ marks }) => marks));
   }
 
   /** Every mark it shows, those of its placed parts included. */

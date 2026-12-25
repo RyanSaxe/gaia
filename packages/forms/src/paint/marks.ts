@@ -68,6 +68,22 @@ export class Marks {
     return this.numbers.length / PER_MARK;
   }
 
+  /** Drops the marks that do not stay, and makes the others larger to cover for them. */
+  thin(stays: (i: number) => boolean, by = 1): void {
+    const { count, numbers } = this;
+    let kept = 0;
+    for (let i = 0; i < count; i++) {
+      if (!stays(i)) continue;
+      const [from, to] = [i * PER_MARK, kept * PER_MARK];
+      numbers.copyWithin(to, from, from + PER_MARK);
+      for (const half of [3, 7]) {
+        numbers[to + half] = (numbers[to + half] as number) * by;
+      }
+      kept++;
+    }
+    numbers.length = kept * PER_MARK;
+  }
+
   add({
     p,
     n,

@@ -1,13 +1,12 @@
 // Field and river boulders: one doorstep stone, a stone with its young, a family,
 // a great split boulder, a tor.
 
+import type { Age, Weight } from "../form.ts";
 import { type Stream, TAU, type Vec3, scale, unit } from "@gaia/numbers";
 import { frosted } from "./frost.ts";
 import {
-  type Age,
   type Group,
   type Spot,
-  type Weight,
   anyway,
   crumbs,
   leaned,

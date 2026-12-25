@@ -1,6 +1,7 @@
 // What lies in, behind and over a group of stones: the packing of a wall, the dark
 // of a doorway, and earth that turf has closed over.
 
+import type { Age } from "../form.ts";
 import { type Stream, type Vec3, fbm3, noise } from "@gaia/numbers";
 import { type Mesh, vertexOf } from "../mesh.ts";
 import { R } from "../paint/light.ts";
@@ -8,7 +9,7 @@ import { MARK } from "../paint/marks.ts";
 import type { Paint, Wash } from "../paint/paint.ts";
 import { scatter } from "../scatter.ts";
 import { LAWN } from "./chances.ts";
-import type { Age, Group } from "./group.ts";
+import type { Group } from "./group.ts";
 import { type Canvas, dab } from "../paint/touches.ts";
 
 /** A mesh as a wash of one ramp, with a value of its own at each place. */

@@ -1,6 +1,7 @@
 // Dry-stone work: a heap that marks a corner, a stub, a length with its coping, a
 // wall with a stile, a fold with a gateway.
 
+import type { Age, Weight } from "../form.ts";
 import {
   type Stream,
   TAU,
@@ -19,10 +20,8 @@ import {
   spline,
 } from "../mesh.ts";
 import {
-  type Age,
   type Group,
   type Spot,
-  type Weight,
   anyway,
   lowestTop,
   sunk,

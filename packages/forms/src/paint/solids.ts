@@ -29,8 +29,8 @@ export interface Rings {
 /** A limb as it lies in a solid. */
 export interface Sweep extends Rings {
   readonly row: number;
-  readonly positions: Float32Array;
-  readonly normals: Float32Array;
+  readonly positions: ArrayLike<number>;
+  readonly normals: ArrayLike<number>;
   readonly tone: readonly number[];
 }
 
