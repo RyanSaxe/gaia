@@ -31,10 +31,40 @@ function fakeCrypto(available = true): KeyCrypto {
 }
 
 describe("createJevKeyStore", () => {
+  it("asks a Mac's keychain nothing until a key is saved", () => {
+    const asked: string[] = [];
+    const keychain = fakeCrypto();
+    const store = createJevKeyStore({
+      dataDir: makeTempDir(),
+      platform: "darwin",
+      baseEnv: () => ({}),
+      crypto: {
+        isEncryptionAvailable: () => (
+          asked.push("available"),
+          keychain.isEncryptionAvailable()
+        ),
+        encryptString: (key) => (
+          asked.push("encrypt"),
+          keychain.encryptString(key)
+        ),
+        decryptString: (key) => (
+          asked.push("decrypt"),
+          keychain.decryptString(key)
+        ),
+      },
+    });
+    expect(store.engineEnv()).toEqual({});
+    expect(store.status().canSave).toBe(true);
+    expect(asked).toEqual([]);
+    expect(store.save("sk-or-test").source).toBe("saved");
+    expect(asked).toContain("encrypt");
+  });
+
   it("encrypts, reads, and clears a saved OpenRouter key and enables GAIA_JEV=live", () => {
     const dataDir = makeTempDir();
     const store = createJevKeyStore({
       dataDir,
+      platform: "linux",
       crypto: fakeCrypto(true),
       baseEnv: () => ({}),
     });
@@ -75,6 +105,7 @@ describe("createJevKeyStore", () => {
     const dataDir = makeTempDir();
     const store = createJevKeyStore({
       dataDir,
+      platform: "linux",
       crypto: fakeCrypto(true),
       baseEnv: () => ({
         OPENROUTER_API_KEY: "sk-or-env",
@@ -98,6 +129,7 @@ describe("createJevKeyStore", () => {
     const dataDir = makeTempDir();
     const store = createJevKeyStore({
       dataDir,
+      platform: "linux",
       crypto: fakeCrypto(true),
       baseEnv: () => ({}),
     });
@@ -105,6 +137,7 @@ describe("createJevKeyStore", () => {
 
     const unavailable = createJevKeyStore({
       dataDir,
+      platform: "linux",
       crypto: fakeCrypto(false),
       baseEnv: () => ({}),
     });
