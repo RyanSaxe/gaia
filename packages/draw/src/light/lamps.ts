@@ -2,7 +2,9 @@
 // lamps that reach them, and under it the lamps themselves. The lamps of a home lie
 // together, so four to a square are enough.
 
-import { clamp } from "@gaia/numbers";
+import type { Lamp } from "@gaia/forms";
+import { add, clamp, scale, turnY } from "@gaia/numbers";
+import type { Stand } from "@gaia/pieces";
 import { UNITS } from "../gl/units.ts";
 import { bare, textureOn } from "./texture.ts";
 
@@ -13,6 +15,19 @@ export type StandingLamp = readonly [
   z: number,
   reach: number,
 ];
+
+/** How far a lamp reaches that doesn't say, in meters. */
+const REACH = 5;
+
+/** The lamps of a thing where they are when it stands somewhere. */
+export const lampsAt = (
+  lamps: readonly Lamp[],
+  stand: Pick<Stand, "at" | "scale" | "yaw">,
+): StandingLamp[] =>
+  lamps.map(({ at, reach = REACH }) => [
+    ...add(scale(turnY(at, stand.yaw), stand.scale), stand.at),
+    reach * stand.scale,
+  ]);
 
 /** Meters along the side of a square, unless the land is so wide that the plan would grow too large. */
 const SQUARE = 4;
