@@ -86,7 +86,7 @@ Audio graph renders a recorded walk offline.
 
 Gaia is getting a new world, painted in brush strokes, whose files the app makes
 itself. `GAIA_WORLD=painted` switches it on. The app builds the whole of it, and
-the page lets a person walk through it. It has no map, journal or sound yet.
+the page lets a person walk through it. It has no journal yet.
 
 Main forks one more utility process than the diagram above shows, the builder
 (`app/builder`), and hands it and the world service a `MessagePort` to each
@@ -238,7 +238,12 @@ The map is a finished picture of the world, taken while somebody may be walking
 in it ([`Painter.picture`](../../app/renderer/painted/painter.ts)). It is drawn
 in parts over several frames and read back as a whole. It leaves out everything
 that comes and goes with the person, so a world always has the same map,
-whatever was loaded.
+whatever was loaded. A worker
+([`studio.ts`](../../app/renderer/painted/easel/map/studio.ts)) looks for the
+side from which the world is seen best, turns the picture into a painting and
+writes the names of the villages into it. Each world has one map for wide and
+one for upright windows. The page makes the one it needs once the world is open,
+and the world service keeps it beside the world's files for the next time.
 
 A person can open the code that stands in the world, and search in it. The world
 service reads all texts from the engine, at the commit the world is built from,

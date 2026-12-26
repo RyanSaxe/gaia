@@ -17,6 +17,7 @@ import { bringBoards } from "./board/layer.ts";
 import { SearchBoard } from "./board/search-board.ts";
 import { rest } from "./beat/rest.ts";
 import { openGiven } from "./given.ts";
+import { hangMaps } from "./hang-maps.ts";
 import { Guide } from "./go/guide.ts";
 import { Targets } from "./go/targets.ts";
 import type { Target } from "./go/pick.ts";
@@ -94,6 +95,7 @@ interface Opened {
 
 /** A world that is on the chip, and what of it the page itself has to know. */
 interface Loaded {
+  readonly built: PaintedWorld;
   readonly painter: Painter;
   readonly obstacles: Obstacles;
   readonly sizes: Targets;
@@ -102,9 +104,10 @@ interface Loaded {
 
 async function load(
   gl: WebGL2RenderingContext,
-  { files }: PaintedWorld,
+  built: PaintedWorld,
   broken: (error: BrokenWorld) => void,
 ): Promise<Loaded> {
+  const { files } = built;
   const reader = new Reader(
     () => new LoadWorker(),
     navigator.hardwareConcurrency,
@@ -131,7 +134,7 @@ async function load(
   obstacles.place(painter.world.land.things);
   const places = await placesIn(files.land, (file) => reader.records(file));
   const heard = heardIn(places, painter.gusts, sky.seed);
-  return { painter, obstacles, sizes, heard };
+  return { built, painter, obstacles, sizes, heard };
 }
 
 /** What is made of a world for whoever walks in it. */
@@ -155,7 +158,7 @@ async function opened(canvas: HTMLCanvasElement): Promise<Opened> {
     load: (world, broken) => load(gl, world, broken),
     mended: ({ painter: { world } }): void => world.mend(),
   });
-  const { painter, heard } = given;
+  const { built, painter, heard } = given;
   const { world } = painter;
   const { ground, targets, nameOf } = knownOf(given);
   const keys = new HeldKeys();
@@ -198,6 +201,7 @@ async function opened(canvas: HTMLCanvasElement): Promise<Opened> {
   hangBoards(owner, nameOf).catch((error: Error) => {
     console.error(`gaia: there are no boards: ${error.message}`);
   });
+  hangMaps({ built, painter, targets, nameOf, easel, owner, person });
   // The world takes a second or two to load again. Nothing else can bring back what the chip has lost.
   canvas.addEventListener("webglcontextlost", () => window.location.reload());
   return { painter, stroll };
