@@ -44,9 +44,11 @@ function bunchOn(plot: Plot, { s, e }: Stand, own: Bunch, draw: Draw): void {
       (f.form === "star" ? 1 : 1 - 0.5 * s.mown) *
       lerp(0.9, 1.12, draw()) *
       (1 - 0.2 * s.dry),
-    full: own.full * (1 - 0.5 * s.dry),
   };
-  bunch(plot.planter, `${own.cover}-${own.k}`, f, own.look, at, R[own.row]);
+  const { look } = own;
+  const full = own.full * (1 - 0.5 * s.dry);
+  const key = `${own.cover}-${own.k}`;
+  bunch(plot.planter, key, f, { look, full }, at, R[own.row]);
 }
 
 /** One of the flowers of a cover, each as likely as it is spread. */

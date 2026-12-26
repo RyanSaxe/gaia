@@ -1,4 +1,4 @@
-import { PER_MARK, Parts } from "@gaia/forms";
+import { PER_MARK, Parts, type Placed } from "@gaia/forms";
 import {
   type Paints,
   type Signs,
@@ -126,11 +126,19 @@ describe("the land as it is painted", () => {
 const standing = (paints: Paints, q: Square): string[] =>
   paints.cell(q).placed.map(({ id, p }) => `${id} ${p.join(" ")}`);
 
-/** How far the wind moves each mark of a part, for all its variants. */
+/** How far the wind moves each mark of a part. */
+const swaysOf = (numbers: readonly number[] = []): number[] =>
+  numbers.filter((_, i) => i % PER_MARK === SWAY);
+
+/** The same for all variants of a part. */
 const swaysIn = ({ all }: Parts, name: string): number[][] =>
   [...all]
     .filter(([id]) => id.startsWith(`${name}|`))
-    .map(([, numbers]) => numbers.filter((_, i) => i % PER_MARK === SWAY));
+    .map(([, numbers]) => swaysOf(numbers));
+
+/** Every bunch of flower heads in a cell, without their leaves. */
+const headsOf = ({ placed }: ReturnType<Paints["cell"]>): Placed[] =>
+  placed.filter(({ id }) => /^ground:\w+-\d+-\d+\|/.test(id));
 
 describe("what grows on the land", () => {
   const { x, z } = homes[0] ?? { x: 0, z: 0 };
@@ -179,6 +187,30 @@ describe("what grows on the land", () => {
       const stems = swaysIn(parts, "ground:mace-stem");
       expect(stems.length).toBeGreaterThan(0);
       expect(swaysIn(parts, "ground:mace")).toEqual(stems);
+    },
+    SLOW,
+  );
+
+  it(
+    "gives every head of a flower the stalk it sways with",
+    () => {
+      const parts = new Parts();
+      const paints = paintsOf(land, parts);
+      const cells = homes
+        .slice(0, 6)
+        .map((home) =>
+          paints.cell({ x: home.x, z: home.z, size: 32, detail: 1 }),
+        );
+      const heads = cells.flatMap(headsOf);
+      expect(heads.length).toBeGreaterThan(0);
+      expect(heads.filter(({ full = 1 }) => full < 1)).toEqual([]);
+      for (const id of new Set(heads.map((head) => head.id))) {
+        const stalks = new Set(
+          swaysOf(parts.all.get(id.replace("|", "-leaf|"))),
+        );
+        const bare = swaysOf(parts.all.get(id)).filter((s) => !stalks.has(s));
+        expect(bare, id).toEqual([]);
+      }
     },
     SLOW,
   );
