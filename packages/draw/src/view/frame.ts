@@ -57,7 +57,14 @@ export interface Frame extends View {
   readonly time: number;
   /** Meters from the eye up to which something may lie in the shadow of the shadow maps. */
   readonly shaded: number;
+  /** Without the marks of things and all that is strewn over the land, so that one sees what crowns and bushes hide. What is built of surfaces stays, and so does what a piece of land is painted with. */
+  readonly isBare: boolean;
+  /** With what comes and goes with whoever walks. Without it a world always looks the same from a place, whatever was loaded. */
+  readonly hasNear: boolean;
 }
+
+/** What is left out of a picture. Usually nothing is. */
+type LeftOut = Partial<Pick<Frame, "hasNear" | "isBare">>;
 
 /** What is cast into a shadow map in one go. A map is made of several, so that no picture has to wait for all of it. */
 export interface Slice extends View {
@@ -86,17 +93,41 @@ export interface Drawn {
   drop(): void;
 }
 
+/** How far a ball of one meter reaches past its middle, to the side and upward, in the measure by which a shader tells what lies beside the picture. The narrower the view, the farther. */
+const reachOf = (matrix: Float32Array): Value =>
+  [0, 1].map((row) =>
+    Math.hypot(1, ...[0, 4, 8].map((column) => matrix[column + row] as number)),
+  );
+
 const valuesOf = (
   matrix: Float32Array,
   from: Vec3,
   pixels: number,
   time: number,
-): Values => ({ uViewProj: matrix, uEye: from, uPx: pixels, uTime: time });
+): Values => ({
+  uViewProj: matrix,
+  uReach: reachOf(matrix),
+  uEye: from,
+  uPx: pixels,
+  uTime: time,
+});
+
+/** Where a film begins in the whole picture, in pixels from its lower left, as shaders count them. */
+const filmAt = ({ film, lens }: Camera): Value => [
+  film.x,
+  lens.height - film.y - film.height,
+];
 
 /** A picture of what a camera sees. `more` is for what only some programs ask for. */
 export const frameOf = (
   camera: Camera,
-  { time, shaded, seen }: Pick<Frame, "seen" | "shaded" | "time">,
+  {
+    time,
+    shaded,
+    seen,
+    isBare = false,
+    hasNear = true,
+  }: LeftOut & Pick<Frame, "seen" | "shaded" | "time">,
   light: LightValues,
   more: Values = {},
 ): Frame => ({
@@ -106,10 +137,13 @@ export const frameOf = (
   time,
   shaded,
   seen,
+  isBare,
+  hasNear,
   values: {
     ...light,
     ...more,
     ...valuesOf(camera.matrix, camera.eye.at, camera.pixels, time),
+    uFilmAt: filmAt(camera),
   },
 });
 

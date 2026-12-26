@@ -8,7 +8,6 @@ import type {
   ThingRecord,
   WorldRecord,
 } from "../../../builder/records.ts";
-import type { Heights } from "../world/heights.ts";
 import {
   AFLOAT,
   BODY,
@@ -26,6 +25,9 @@ import { stonesIn } from "./stones.ts";
 
 /** Meters beside the way ahead in which something counts as being on it. */
 const BESIDE = 1.3;
+
+/** So high and so deep that nothing passes over it or under it. */
+const ALL_HEIGHTS = { feet: 1e4, step: -2e4 } as const;
 
 /** Yards are told in the world's own meters. */
 const AS_IT_IS: Stand = { at: [0, 0, 0], yaw: 0, scale: 1, lean: [0, 0] };
@@ -54,20 +56,18 @@ export class Obstacles {
 }
 
 export class Underfoot implements Ground {
+  readonly floor: (x: number, z: number) => number;
   readonly #land: Land;
-  readonly #heights: Heights;
   readonly #obstacles: Obstacles;
 
-  constructor(land: Land, heights: Heights, obstacles: Obstacles) {
+  constructor(
+    land: Land,
+    floor: (x: number, z: number) => number,
+    obstacles: Obstacles,
+  ) {
     this.#land = land;
-    this.#heights = heights;
+    this.floor = floor;
     this.#obstacles = obstacles;
-  }
-
-  /** A walker may come to where no square was painted. */
-  floor(x: number, z: number): number {
-    const height = this.#heights.at(x, z);
-    return Number.isNaN(height) ? this.#land.rough(x, z) : height;
   }
 
   water(x: number, z: number, floor: number): number | undefined {
@@ -124,6 +124,14 @@ export class Underfoot implements Ground {
       const ahead = -(px * dx + pz * dz) * far;
       return ahead > 0 && Math.abs(pz * dx - px * dz) * far < BESIDE;
     });
+  }
+
+  /** Whether nothing stands within `reach` meters of a place. Undefined while the rock there isn't worked out. Each question goes on with that for a moment. */
+  isEmpty(x: number, z: number, reach: number): boolean | undefined {
+    const { rocks, solids } = this.#obstacles;
+    const isBare = rocks.isBare(x, z, reach);
+    if (isBare !== true) return isBare;
+    return solids.met(x, z, { ...ALL_HEIGHTS, reach }).bumps.length === 0;
   }
 
   /** Goes on for a moment with working out the rock round a walker, always ahead of them. */

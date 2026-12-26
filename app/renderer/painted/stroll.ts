@@ -1,7 +1,15 @@
 // The walk through an opened world: a person who goes on with every beat of the screen,
 // and pictures of what they see as fast as the graphics chip keeps up.
 
-import { type Camera, type Eye, type Lens, RINGS, cameraOf } from "@gaia/draw";
+import {
+  type Camera,
+  type Eye,
+  type Glimpse,
+  type Lens,
+  type Part,
+  RINGS,
+  cameraOf,
+} from "@gaia/draw";
 import { Day } from "@gaia/palettes";
 import { Arrival } from "./arrival.ts";
 import { Line } from "./beat/line.ts";
@@ -9,6 +17,7 @@ import { rest } from "./beat/rest.ts";
 import { Screen, sizeOf } from "./beat/screen.ts";
 import type { Painter, Rings } from "./painter.ts";
 import type { HeldKeys } from "./easel/held.ts";
+import type { Owner } from "./easel/owner.ts";
 import { Person, type Place } from "./person/person.ts";
 import type { Ring } from "./walk/rings.ts";
 import type { Underfoot } from "./walk/underfoot.ts";
@@ -24,7 +33,8 @@ const LONGEST = 0.05;
 /** Milliseconds in which near things may be put on the chip: in a picture of a walk, and between two pictures while somebody waits to be set down. */
 const LOADING = { walking: 2, waiting: 20 } as const;
 
-const hourOf = (now: Date): number =>
+/** The time of day on a clock, 0 to 24. */
+export const hourOf = (now: Date): number =>
   now.getHours() + now.getMinutes() / 60 + now.getSeconds() / 3600;
 
 /** The last rings that a person made in the water, the newest first. */
@@ -60,6 +70,7 @@ export class Stroll {
   readonly #screen: Screen;
   readonly #line: Line;
   readonly #wake = new Wake();
+  #owner: Pick<Owner, "frame" | "is" | "resize"> | undefined;
   readonly #day = new Day(hourOf(new Date()));
   /** The hour at which the clock is held, for a picture that has to come out the same. */
   #hour: number | undefined;
@@ -86,6 +97,11 @@ export class Stroll {
     const { width, height, fine } = this.#screen.size;
     this.#canvas.width = Math.max(1, Math.round(width * fine));
     this.#canvas.height = Math.max(1, Math.round(height * fine));
+  }
+
+  /** What the person sees through now. */
+  get camera(): Camera {
+    return this.#cameraFrom(this.person.eye);
   }
 
   #cameraFrom(eye: Eye, upright = LENS.upright): Camera {
@@ -133,6 +149,11 @@ export class Stroll {
     return true;
   }
 
+  /** Stays where one is. A place that is still being made ready is given up. */
+  stay(): void {
+    this.#painter.world.stay();
+  }
+
   /** Walks on until `leave`. */
   begin(): void {
     this.leave();
@@ -150,24 +171,89 @@ export class Stroll {
     this.#day.set(hour ?? hourOf(new Date()));
   }
 
+  /** Whatever hangs on the easel. While something does, the land rests. */
+  open(owner: Pick<Owner, "frame" | "is" | "resize">): void {
+    this.#owner = owner;
+  }
+
+  get isWalking(): boolean {
+    return this.#owner === undefined || this.#owner.is === "walking";
+  }
+
+  /** The hour of the day, 0 to 24. */
+  get hour(): number {
+    return this.#day.clock;
+  }
+
+  /** Paints the land from somewhere, while nobody walks. */
+  paintFrom(eye: Eye): void {
+    this.#show(this.#cameraFrom(eye), 0);
+  }
+
+  /** Reads back a part of what one sees from somewhere, about so many spots of it. */
+  glimpseFrom(
+    eye: Eye,
+    part: Part,
+    spots: number,
+  ): { readonly glimpse: Glimpse; readonly form: number } {
+    const { width, height } = this.#canvas;
+    const [wide, high] = [part.right - part.left, part.bottom - part.top];
+    const form = (wide * width) / (high * height);
+    const across = Math.round(Math.sqrt(spots * form));
+    const size = { width: across, height: Math.round(across / form) };
+    const film = {
+      width: Math.round((2 * size.width) / wide),
+      height: Math.round((2 * size.height) / high),
+      fine: 1,
+    };
+    const { isTurned } = this.#painter.film;
+    const camera = cameraOf(eye, { ...LENS, ...film }, isTurned);
+    const shot = { camera, moment: this.#day, time: this.#time };
+    const glimpse = this.#painter.glimpse(shot, part, size);
+    return { glimpse, form: film.width / film.height };
+  }
+
+  /** Goes on with what comes near, and says whether the shadows are those of the hour. */
+  tend(): boolean {
+    const { camera } = this;
+    this.#painter.world.follow(camera, LOADING.walking);
+    return this.#painter.approach(camera.eye.at, this.#day);
+  }
+
   readonly #goOn = (now: number): void => {
     // The first beat may be dated before the walk began.
     const passed = Math.max(0, (now - this.#last) / 1000);
     const seconds = Math.min(LONGEST, passed);
     this.#last = now;
-    this.#time += seconds;
+    // The hour goes on behind the easel too.
     this.#day.advance(seconds);
     this.#day.set(this.#hour ?? hourOf(new Date()));
+    if (this.isWalking) this.#walk(now, seconds);
+    else this.#rest(now);
+    this.#beat = requestAnimationFrame(this.#goOn);
+  };
+
+  #rest(now: number): void {
+    if (!this.#line.hasRoom(now, false)) return;
+    if (this.#screen.hasChanged(now)) {
+      this.#fit();
+      this.#owner?.resize();
+    }
+    this.#owner?.frame(now);
+    this.#line.sent(now);
+  }
+
+  #walk(now: number, seconds: number): void {
+    this.#time += seconds;
     const ring = this.person.goOn(seconds);
     if (ring) this.#wake.add(ring, this.#time);
     // The walk goes on by the clock. Only its picture is left out where the chip is behind.
     if (this.#line.hasRoom(now)) this.#paint(now);
-    this.#beat = requestAnimationFrame(this.#goOn);
-  };
+  }
 
   #paint(now: number): void {
     if (this.#screen.hasChanged(now)) this.#fit();
-    const camera = this.#cameraFrom(this.person.eye);
+    const { camera } = this;
     this.#painter.world.follow(camera, LOADING.walking);
     this.#show(camera, this.#time - this.#paintedAt);
     this.#paintedAt = this.#time;

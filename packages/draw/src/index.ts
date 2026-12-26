@@ -24,6 +24,18 @@ export {
   type LitLand,
   type ShadowValues,
 } from "./light/light.ts";
+export {
+  type Glimpse,
+  type GlimpseOrder,
+  Glimpser,
+  type Part,
+} from "./glimpse/glimpse.ts";
+export {
+  Mosaic,
+  type MosaicSize,
+  type Taken,
+  smallerOn,
+} from "./glimpse/mosaic.ts";
 export { Paper, type Sheet } from "./paper/paper.ts";
 export type { Casters } from "./shadows/maps.ts";
 export { Shadows, type Shading } from "./shadows/shadows.ts";
@@ -46,12 +58,15 @@ export {
   type Camera,
   type Eye,
   type Lens,
+  type Opening,
   type Planes,
   cameraOf,
+  cutOut,
   isInside,
   planesOf,
   product,
 } from "./view/camera.ts";
+export { type Exposure, expose } from "./view/expose.ts";
 export {
   type Drawn,
   type Frame,

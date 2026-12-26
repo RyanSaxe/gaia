@@ -1,46 +1,96 @@
-// Listens to the keys and the pointer of whoever walks.
+// Listens to the keys and the pointer. Whatever is open takes them first, and what it
+// leaves is for whoever walks.
 
 import type { HeldKeys } from "../easel/held.ts";
+import type { Owner, ScreenSpot } from "../easel/owner.ts";
 import type { Person } from "./person.ts";
 
 /** Keys that would scroll the page, or leave it in some browsers. */
 const SCROLLS = /^(?:arrow|page)/i;
 
-function onKeys(keys: HeldKeys): void {
-  window.addEventListener("keydown", (event) => {
-    if (keys.press(event) && SCROLLS.test(event.key)) event.preventDefault();
-  });
-  window.addEventListener("keyup", (event) => keys.release(event));
-  window.addEventListener("blur", () => keys.forget());
+type Taker = Pick<Owner, "forget" | "is" | "key" | "pointer" | "release">;
+
+export interface Listeners {
+  readonly canvas: HTMLCanvasElement;
+  readonly owner: Taker;
+  readonly person: Person;
+  readonly keys: HeldKeys;
 }
 
-/** Drags the view with the pointer that went down first. */
-function onPointer(canvas: HTMLCanvasElement, person: Person): void {
-  let held: { readonly id: number; x: number; y: number } | undefined;
-  const end = ({ pointerId }: PointerEvent): void => {
-    if (pointerId !== held?.id) return;
+function onKeys({ owner, keys }: Listeners): void {
+  window.addEventListener("keydown", (event) => {
+    if (owner.key(event)) return;
+    if (keys.press(event) && SCROLLS.test(event.key)) event.preventDefault();
+  });
+  window.addEventListener("keyup", (event) => {
+    keys.release(event);
+    owner.release(event);
+  });
+  window.addEventListener("blur", () => {
+    keys.forget();
+    owner.forget();
+  });
+}
+
+const spotOf = ({ clientX, clientY }: MouseEvent): ScreenSpot => {
+  const { innerWidth: width, innerHeight: height } = window;
+  return { x: clientX / width, y: clientY / height, width, height };
+};
+
+/** Only the first finger and the left button count. */
+const isMeant = ({ isPrimary, button }: PointerEvent): boolean =>
+  isPrimary && button === 0;
+
+/** Clicks, and drags of the view. */
+function onPointer({ canvas, owner, person }: Listeners): void {
+  let isDown = false;
+  let held: PointerEvent | undefined;
+  const letGo = (): void => {
     held = undefined;
     person.hold(false);
   };
-  canvas.addEventListener("pointerdown", ({ pointerId, clientX, clientY }) => {
-    if (held) return;
-    held = { id: pointerId, x: clientX, y: clientY };
-    canvas.setPointerCapture(pointerId);
+  canvas.addEventListener("pointerdown", (event) => {
+    if (!isMeant(event)) return;
+    isDown = true;
+    if (owner.pointer("down", event, spotOf(event))) return;
+    held = event;
+    canvas.setPointerCapture(event.pointerId);
     person.hold(true);
   });
-  canvas.addEventListener("pointermove", ({ pointerId, clientX, clientY }) => {
-    if (pointerId !== held?.id) return;
-    person.drag(clientX - held.x, clientY - held.y);
-    [held.x, held.y] = [clientX, clientY];
+  canvas.addEventListener("pointermove", (event) => {
+    if (owner.pointer("move", event, spotOf(event))) {
+      // Something has opened under a view that is being dragged.
+      if (held) letGo();
+      return;
+    }
+    if (event.pointerId !== held?.pointerId) return;
+    person.drag(event.clientX - held.clientX, event.clientY - held.clientY);
+    held = event;
   });
-  canvas.addEventListener("pointerup", end);
-  canvas.addEventListener("pointercancel", end);
+  // The letters of a board lie over the land, and a press beside them may end there.
+  window.addEventListener("pointerup", (event) => {
+    if (!isDown || !isMeant(event)) return;
+    isDown = false;
+    if (held) letGo();
+    owner.pointer("up", event, spotOf(event));
+  });
+  canvas.addEventListener("pointercancel", ({ isPrimary }) => {
+    if (!isPrimary) return;
+    isDown = false;
+    letGo();
+  });
+  // Onto the letters of a board, or out of the window.
+  canvas.addEventListener("pointerleave", (event) => {
+    if (owner.is !== "walking") owner.pointer("move", event, spotOf(event));
+  });
+  canvas.addEventListener(
+    "wheel",
+    (event) => void owner.pointer("wheel", event, spotOf(event)),
+    { passive: true },
+  );
 }
 
-export function listen(
-  canvas: HTMLCanvasElement,
-  { person, keys }: { readonly person: Person; readonly keys: HeldKeys },
-): void {
-  onKeys(keys);
-  onPointer(canvas, person);
+export function listen(listeners: Listeners): void {
+  onKeys(listeners);
+  onPointer(listeners);
 }

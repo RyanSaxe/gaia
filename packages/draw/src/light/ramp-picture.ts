@@ -44,13 +44,14 @@ export class RampPicture {
     }));
   }
 
-  /** Shows an hour. While it moves on slowly one country after another is renewed, one for each picture. */
-  show(clock: number): void {
+  /** Shows an hour. While it moves on slowly one country after another is renewed, one for each picture, unless the hour has to be `isExact`. */
+  show(clock: number, isExact: boolean): void {
     this.#turn = (this.#turn + 1) % COUNTRIES.length;
     for (const [i, country] of COUNTRIES.entries()) {
       const { clock: had } = this.#shown[i] as Shown;
       const isStale = !(apart(had, clock) <= STALE);
-      if (isStale || (i === this.#turn && had !== clock)) {
+      const isDue = isExact || i === this.#turn;
+      if (isStale || (isDue && had !== clock)) {
         this.#renew(i, country, clock);
       }
     }

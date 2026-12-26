@@ -152,7 +152,9 @@ export class PlainMarks {
 
   addThings(frame: Frame, sizes: Sizes, group: Group, isFar: boolean): void {
     const thing = this.#things.get(group.build);
-    if (!thing || thing.all.length === 0) return;
+    if (!thing) return;
+    const bags = frame.hasNear ? thing.all : thing.own;
+    if (bags.length === 0) return;
     const { nearest, farthest, largest, first, count } = group;
     const reach = thing.radius * largest;
     const away = Math.max(1, nearest - reach - 2);
@@ -163,7 +165,7 @@ export class PlainMarks {
       away,
       isShaded: away < frame.shaded,
     };
-    for (const bag of thing.all) {
+    for (const bag of bags) {
       if (bag.look.isSoft) this.#addSoft(sizes, bag, seeing, largest);
       else if (!isFar) {
         const last = farthest + reach + 2;

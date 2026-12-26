@@ -33,7 +33,7 @@ export interface WorldOptions extends Omit<OpeningOptions, "read"> {
     address: string,
     stretch?: Stretch,
   ) => Promise<readonly WorldRecord[]>;
-  /** Is told once when a file can't be read any more while somebody walks. All that was there stays. */
+  /** Is told once when a file can't be read any more while somebody walks, and once more if that is so after `mend`. All that was there stays. */
   readonly broken: (error: BrokenWorld) => void;
   /** Bytes for all that comes and goes. */
   readonly most?: number;
@@ -129,10 +129,18 @@ export class World {
   }
 
   #lost(name: string, error: Error): void {
-    console.error(`gaia: lost ${name}: ${error.message}`);
-    if (!(error instanceof BrokenWorld) || this.#isBroken) return;
-    this.#isBroken = true;
-    this.#options.broken(error);
+    if (!(error instanceof BrokenWorld)) {
+      console.error(`gaia: lost ${name}: ${error.message}`);
+    } else if (!this.#isBroken) {
+      this.#isBroken = true;
+      this.#options.broken(error);
+    }
+  }
+
+  /** The files were made anew and lie where they were. What couldn't be read comes now, where nobody sees it change. */
+  mend(): void {
+    this.#isBroken = false;
+    this.#near.mend();
   }
 
   /** Has near things come and go round whoever looks through `camera`, for about so many milliseconds. It is called before every picture. */
@@ -168,6 +176,12 @@ export class World {
       places.push({ x, z });
     }
     return places;
+  }
+
+  /** Nobody goes anywhere: what was asked for is given up. */
+  stay(): void {
+    this.#goal = undefined;
+    this.#asked = undefined;
   }
 
   /** Waits until all is there that makes a difference to somebody at a place, and works on it for so many milliseconds at a time. It says false when another place was asked for meanwhile, or the world was left. */

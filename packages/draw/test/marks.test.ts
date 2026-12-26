@@ -290,6 +290,30 @@ describe("marks", () => {
     expect(chip.drawn).toHaveLength(1);
   });
 
+  it("leave out things and what grows on pieces in a bare picture", async () => {
+    const chip = new PaperChip();
+    const marks = await holding(chip, grown({ leaves: 40, sprays: 20 }));
+    const drawnOf = (seen: Partial<Seen>, isBare: boolean): number => {
+      chip.drawn.length = 0;
+      marks.draw({ ...frameFrom([0, 1, 8], seen), isBare });
+      return marksDrawn(chip);
+    };
+    const pieceOf = (growing: Growing): Seen["pieces"] => {
+      const name = "cover 0,0";
+      marks.holdPiece(name, { look: grown(growing).look });
+      const lies = { middle: 5, edge: 1, isShared: false };
+      return [{ name, kind: "cover", ...lies }];
+    };
+    const things = rowOf(1, 0);
+    expect(drawnOf(things, false)).toBeGreaterThan(0);
+    expect(drawnOf(things, true)).toBe(0);
+    const own = { pieces: pieceOf({ leaves: 40 }) };
+    expect(drawnOf(own, true)).toBe(drawnOf(own, false));
+    const growing = { pieces: pieceOf({ sprays: 20 }) };
+    expect(drawnOf(growing, false)).toBeGreaterThan(0);
+    expect(drawnOf(growing, true)).toBe(0);
+  });
+
   it("lay the washes of pieces on each other in the same order from everywhere", async () => {
     const chip = new PaperChip();
     const { library, look } = grown({ washes: 50 });
@@ -418,6 +442,30 @@ describe("clumps", () => {
     },
     SLOW,
   );
+
+  it("leave a picture without what is near as it was once somebody has been there", async () => {
+    const chip = new PaperChip();
+    const { library, look } = grown({ leaves: 300, sprays: 20 });
+    const marks = await holding(chip, { library, look });
+    marks.holdClumps("tree", "coarse", set);
+    marks.holdCell({ i: 0, j: 0 }, { ...NOWHERE, ...(clumps && { clumps }) });
+    const cell = { i: 0, j: 0, edge: 150, isEarly: false };
+    const pictureOf = (hasNear: boolean): readonly Float32Array[] => {
+      const frame = frameFrom([1, 1, 150], { ...rowOf(1, 0), cells: [cell] });
+      chip.written.length = 0;
+      marks.draw({ ...frame, hasNear });
+      marks.blend({ ...frame, hasNear });
+      return [...chip.written];
+    };
+    const before = pictureOf(false);
+    expect(pictureOf(true)).toEqual(before);
+    marks.holdNear("it", grown({ leaves: 4000, washes: 100 }).look.bags);
+    marks.holdClumps("tree", "fine", set);
+    if (clumps) marks.holdFine({ i: 0, j: 0 }, clumps, NOWHERE);
+    if (uses) marks.holdClumps("it", "own", { ...set, uses });
+    expect(pictureOf(true)).not.toEqual(before);
+    expect(pictureOf(false)).toEqual(before);
+  });
 
   it("stay as long as a cell uses them", async () => {
     const marks = await marksOn(new PaperChip());

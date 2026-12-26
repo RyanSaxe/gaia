@@ -91,6 +91,7 @@ layout(location = 8) in vec4 cellBox;
 layout(location = 9) in vec4 cellShares;
 uniform usampler2D uStrokeTex;
 uniform mat4 uViewProj;
+uniform vec2 uReach;
 uniform float uPx, uMax, uJit, uOwn, uThru, uGap, uNear;
 `;
 
@@ -151,8 +152,8 @@ void main() {${cornersOf(touch)}
   if (bandKeep <= 0.001 || left <= 0.001) ${GONE}
   keep *= bandKeep;
   vec4 cq = uViewProj*vec4(p, 1.);
-  float far0 = 1.12*cq.w + 6.*max(wW, hW)*grow;
-  if (st.rank > keep*1.3 + .004 || abs(cq.x) > far0 || abs(cq.y) > far0*1.5) ${GONE}${
+  vec2 past = 1.12*cq.w + max(2.*uReach, 6.)*max(wW, hW)*grow;
+  if (st.rank > keep*1.3 + .004 || abs(cq.x) > past.x || abs(cq.y) > past.y*1.5) ${GONE}${
     isCast
       ? ""
       : `

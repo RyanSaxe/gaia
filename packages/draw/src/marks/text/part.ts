@@ -40,6 +40,7 @@ uniform usampler2D uPlaceTex;
 uniform usampler2D uPartMarks;
 uniform sampler2D uPartHeaders;
 uniform mat4 uViewProj;
+uniform vec2 uReach;
 // How wide the pictures of the library are, as a power of two. Those of the shared parts are 2,048 wide, and no others.
 uniform int uLibShift;
 #define CLUMPS (uLibShift != 11)
@@ -125,7 +126,7 @@ Pose poseOf(uvec4 mw, vec3 pBoxMin, vec3 pBoxSize, vec3 plPos, vec4 plQ, float p
 const SEEN = /* glsl */ `
   float plPad = (max(plSize*3.0, plMark*3.0) + plSag*plSize*plSize + 0.75)*scInst;
   vec4 plClip = uViewProj*vec4(plCentre, 1.0);
-  if (plClip.w < -plPad || abs(plClip.x) > 1.15*plClip.w + plPad || abs(plClip.y) > 1.25*plClip.w + plPad) ${GONE}
+  if (plClip.w < -plPad || abs(plClip.x) > 1.15*plClip.w + plPad*uReach.x || abs(plClip.y) > 1.25*plClip.w + plPad*uReach.y) ${GONE}
   float occDrapeW = ${leaningAt("drape", "cRot.y")};
   vec3 occCentre = plCentre + vec3(0.0, (slopeX*cRot.x + slopeZ*cRot.z)*occDrapeW, 0.0);
   float occPad = (max(plSize, plMark)*1.15 + plSag*plSize*plSize + 0.25)*scInst + (abs(slopeX) + abs(slopeZ))*plSize*scInst;
@@ -311,8 +312,8 @@ void main() {${cornersOf(touch)}
   // Where a use has one mark left, those that become too small go by a chance of their own.
   float rank = (effL == 0) ? fract((CLUMPS ? 0.0 : float(plIdx)*0.6180339887) + partHash) : 0.0;
   vec4 cq = uViewProj*vec4(p, 1.);
-  float far0 = 1.12*cq.w + 6.*max(wW, hW)*grow;
-  if (rank > keep*1.3 + .004 || abs(cq.x) > far0 || abs(cq.y) > far0*1.5) ${GONE}
+  vec2 past = 1.12*cq.w + max(2.*uReach, 6.)*max(wW, hW)*grow;
+  if (rank > keep*1.3 + .004 || abs(cq.x) > past.x || abs(cq.y) > past.y*1.5) ${GONE}
   float sc = grow*smoothstep(keep*1.3 + .004, keep*.85, rank)*min(1., uMax/max(px, 1e-5))*stemVis*formShare${faded(form, isSoft)};${
     isCast
       ? ""
