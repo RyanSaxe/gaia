@@ -17,7 +17,12 @@ import {
   lastSpotIn,
 } from "./recent.ts";
 import { keepPicture } from "./pictures.ts";
-import { hang, hanging, paintingsOf } from "./wall.ts";
+import {
+  keepLasting,
+  lastingPictures,
+  paintingsOf,
+  takeDown,
+} from "./lasting-pictures.ts";
 import { worldsOf } from "./world-files.ts";
 
 interface StoreCallParams {
@@ -163,8 +168,9 @@ describe("the recent worlds", () => {
       { root: "/code/gaia", name: "gaia", at: 1 },
     ]);
     const place = { projectId: "p1", world: "c0ff" };
-    await hang(dataDir, place, "walltall", Uint8Array.of(1));
-    const picture = (await hanging(dataDir, "p1"))?.url;
+    await keepLasting(dataDir, place, "walltall", Uint8Array.of(1));
+    await keepLasting(dataDir, place, "sidetall", Uint8Array.of(4));
+    const { walltall: picture, ...rest } = await lastingPictures(dataDir, "p1");
     expect(picture).toBeDefined();
     const folder = join(worldsOf(dataDir, "p1"), "c0ff");
     await mkdir(folder, { recursive: true });
@@ -179,5 +185,8 @@ describe("the recent worlds", () => {
     ]);
     expect(await forgetRecent(engine, "/code/copy")).toBe("p1");
     expect(await offeredWorlds(engine, onWall)).toEqual([]);
+    await takeDown(dataDir, "p1");
+    expect(await lastingPictures(dataDir, "p1")).toEqual(rest);
+    expect(Object.keys(rest)).toEqual(["sidetall"]);
   });
 });

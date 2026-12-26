@@ -333,7 +333,7 @@ export type FromRenderer =
   | { readonly type: "world.watch"; readonly things: readonly string[] }
   /** The page shows the painted world with this name now, and reads no file of any other, so those can go. Only needed after another `world.built`. */
   | { readonly type: "world.shown"; readonly world: string }
-  /** Keeps a picture that the page has made of a painted world, which comes back in `PaintedWorld.pictures` as long as that world is there. The one named `wallwide` or `walltall`, a small copy of the map of that form, belongs to the project: it is what `RecentWorld.picture` shows, and it stays until the next one comes, whatever world is there. A name has small letters and digits only. */
+  /** Keeps a picture that the page has made of a painted world, which comes back in `PaintedWorld.pictures` as long as that world is there. The one named `wallwide` or `walltall`, a small copy of the map of that form, belongs to the project: it is what `RecentWorld.picture` shows, and it stays until the next one comes, whatever world is there. So do `sidewide` and `sidetall`, which hold as JSON from where the map of that form looks at the land. A name has small letters and digits only. */
   | {
       readonly type: "world.picture";
       readonly world: string;
