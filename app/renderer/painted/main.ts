@@ -72,18 +72,18 @@ const pace: Pace = {
   rest,
 };
 
+const GONE: Leaving = { isAway: true, hurry: () => {}, finish: () => {} };
 /** Until there is a painter, one simply stands where one wanted to go. */
 const NO_PAINTER: Cover = {
   isDry: true,
   ready: () => {},
   hurry: () => {},
   drop: () => {},
-  leave: (): Leaving => ({
-    isAway: true,
-    hurry: (): void => {},
-    finish: (): void => {},
-  }),
+  leave: () => GONE,
+  melt: () => GONE,
 };
+
+const cover = (): Cover => NO_PAINTER;
 
 async function hangBoards(owner: Owner, nameOf: NameOf): Promise<void> {
   const boards = await bringBoards();
@@ -255,11 +255,7 @@ async function entered(
     clock: pace.clock,
     rest,
   });
-  const owner = new Owner({
-    land,
-    easel,
-    cover: (): Cover => NO_PAINTER,
-  });
+  const owner = new Owner({ land, easel, cover });
   await Promise.all([
     stroll.arrive(beginsAt(ground, world.land.start, given.world.standing)),
     prepared(easel.programs),
@@ -269,7 +265,7 @@ async function entered(
   stroll.open(owner);
   listen({ canvas, owner, person, keys });
   const maps = new HungMaps(
-    { painter, easel, owner, person },
+    { painter, easel, owner, person, cover, land },
     { built: given.world, targets },
   );
   hangBoards(owner, maps.nameOf).catch((error: Error) => {

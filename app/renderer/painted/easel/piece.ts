@@ -136,6 +136,11 @@ export interface Pointed {
 export interface MapPiece extends Piece<"map"> {
   lean(): Small;
 }
+/** The map while it is made: a canvas with the painter at work on it. */
+export interface ComingPiece extends Piece<"map"> {
+  /** The finished map hangs in its place now. What was painted gives way to it. */
+  giveWay(): void;
+}
 export interface Small {
   light(lights: readonly Light[]): void;
   frame(milliseconds: number): void;

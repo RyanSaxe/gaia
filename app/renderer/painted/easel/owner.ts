@@ -9,6 +9,7 @@ import type { Seen } from "../arrive/seen.ts";
 import type { Ground } from "./furniture.ts";
 import { type HeldKey, HeldKeys } from "./held.ts";
 import type {
+  ComingPiece,
   Destination,
   Easel,
   Entry,
@@ -101,10 +102,14 @@ export interface Cover {
   /** As if he had never begun. */
   drop(): void;
   /** Carries the canvas away, right after the easel was drawn. From now on the world is drawn beneath. */
-  leave(how: {
-    readonly isCalm: boolean;
-    readonly isHurried: boolean;
-  }): Leaving;
+  leave(how: Farewell): Leaving;
+  /** Gives way to what hangs on the easel, where that is the finished picture of the same. The easel is drawn on beneath. */
+  melt(how: Farewell): Leaving;
+}
+/** How somebody wants a canvas to go. */
+interface Farewell {
+  readonly isCalm: boolean;
+  readonly isHurried: boolean;
 }
 export interface Leaving {
   /** Whether nothing hides the place any more. */
@@ -229,6 +234,8 @@ export class Owner implements Hand {
   #stepping: Stepping | undefined;
   /** Whether somebody asked for the map before it was there. It opens as soon as it comes, unless they went on to something else or asked once more. */
   #wantsMap = false;
+  /** What hangs there as long as there is no map. */
+  #coming: ComingPiece | undefined;
   /** The map of a newer world, until nothing is open any more. */
   #newer: MapPiece | undefined;
   /** The map that leans beside a board. */
@@ -282,11 +289,19 @@ export class Owner implements Hand {
 
   /** Brings a piece, or another one in its place. */
   plug<P extends PieceName>(name: P, piece: Required<Pieces>[P]): void {
+    const coming = name === "map" ? this.#awaited : undefined;
     this.#pieces[name] = piece;
-    if (name === "map") this.#newer = undefined;
-    if (name === "map" && this.#wantsMap && this.#stepping === undefined) {
-      this.turn();
-    }
+    if (name !== "map") return;
+    this.#newer = undefined;
+    if (coming !== undefined) {
+      this.#openPiece((this.#way.at(-1) as Step).entry);
+      coming.giveWay();
+    } else if (this.#wantsMap && this.#stepping === undefined) this.turn();
+  }
+  /** Brings what hangs there until there is a map. */
+  wait(coming: ComingPiece): void {
+    this.#coming = coming;
+    if (this.#wantsMap && this.#stepping === undefined) this.turn();
   }
 
   /** Brings the map of a newer world. Nobody sees it change: as long as something is open, the old one stays. */
@@ -305,7 +320,7 @@ export class Owner implements Hand {
   }
   #show(entry: Entry): void {
     this.#allow(entry.is);
-    if (this.#pieces[entry.is] === undefined) {
+    if (this.#pieceFor(entry.is) === undefined) {
       throw new Error(`There is no ${entry.is} to open.`);
     }
     this.#wantsMap = false;
@@ -347,6 +362,7 @@ export class Owner implements Hand {
     this.#allow("stepping");
     const from = this.#front;
     if (from === undefined) return;
+    this.#coming?.close();
     this.#remember();
     this.#stepping = {
       to,
@@ -361,7 +377,7 @@ export class Owner implements Hand {
   /** To the map with the light of what one chose, and from the map back to where one was. */
   turn(): void {
     const { is } = this;
-    if (this.#pieces.map === undefined) this.#wantsMap = !this.#wantsMap;
+    if (this.#pieceFor("map") === undefined) this.#wantsMap = !this.#wantsMap;
     else if (is === "map") this.back();
     else if (is !== "stepping") {
       this.show("map", { lights: this.#way.at(-1)?.lights ?? [] });
@@ -453,14 +469,21 @@ export class Owner implements Hand {
     this.#rise(passed);
     const isLit = this.#land.tend();
     if (isLit && now - this.#drawn > ANEW) this.#surround();
-    this.#front?.frame?.(passed);
-    this.#small?.frame(passed);
+    this.#moveOn(passed);
     const quiet = Math.min(1, Math.max(0, (now - this.#since) / SETTLE));
     if (this.easel.isStale || this.#quiet < 1) {
       this.easel.stand(this.#land.light(), quiet);
       this.#quiet = quiet;
     }
     return true;
+  }
+
+  /** What hangs there goes on, and so does the coming map, which may still be on its way out. */
+  #moveOn(passed: number): void {
+    for (const piece of new Set([this.#front, this.#coming])) {
+      piece?.frame?.(passed);
+    }
+    this.#small?.frame(passed);
   }
 
   /** The window has another size. What is open begins anew in it, and so does the painter. If he is done, one is simply there. */
@@ -482,7 +505,15 @@ export class Owner implements Hand {
 
   get #front(): AnyPiece | undefined {
     const front = this.#way.at(-1);
-    return front && this.#pieces[front.entry.is];
+    return front && this.#pieceFor(front.entry.is);
+  }
+  #pieceFor(name: PieceName): AnyPiece | undefined {
+    const piece = this.#pieces[name];
+    return name === "map" ? (piece ?? this.#coming) : piece;
+  }
+  /** The coming map, if somebody looks at it. */
+  get #awaited(): ComingPiece | undefined {
+    return this.#front === this.#coming ? this.#coming : undefined;
   }
   #allow(next: PieceName | "stepping"): void {
     if (!NEXT[this.is].includes(next)) {
@@ -514,7 +545,7 @@ export class Owner implements Hand {
   #bringUp(before?: AnyPiece): void {
     const front = this.#way.at(-1);
     const piece = this.#front;
-    if (before !== piece) before?.close();
+    for (const old of [before, this.#coming]) if (old !== piece) old?.close();
     this.#small = undefined;
     this.#isPointed = false;
     this.#risen = 0;
@@ -533,7 +564,7 @@ export class Owner implements Hand {
     if (front.entry.is === "map") this.easel.beside(this.#boardBeside());
   }
   #openPiece(entry: Entry): void {
-    const { map, code, search } = this.#pieces;
+    const { map = this.#coming, code, search } = this.#pieces;
     if (entry.is === "map") map?.open(entry.view, this);
     else if (entry.is === "code") code?.open(entry.view, this);
     else search?.open(entry.view, this);

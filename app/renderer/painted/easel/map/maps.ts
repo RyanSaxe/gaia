@@ -26,6 +26,8 @@ export interface MapsOptions {
     order: PictureOrder,
     each: (strip: PictureStrip) => void,
   ) => Promise<void>;
+  /** A map is begun that wasn't kept. The order is that of its picture, which is taken next. */
+  readonly begun: (order: PictureOrder, form: number) => void;
   /** The addresses of what was kept before, by its names. */
   readonly kept: Readonly<Record<string, string>>;
   readonly keep: (name: string, bytes: Uint8Array) => void;
@@ -180,6 +182,7 @@ export class Maps {
         about: { x: 0, z: 0 },
         isBareToo: true,
       };
+      this.#options.begun(order, form);
       // Copied and not given away: the copies are the worker's, so the page has nothing to tidy up.
       await take(order, (strip) => tell(studio, { type: "strip", strip }));
       const { painted } = await asked(studio, { type: "paint" }, "painted");
