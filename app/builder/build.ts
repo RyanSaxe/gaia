@@ -125,7 +125,7 @@ export async function buildWorld(
     sky,
     plan: await answered<Plan>({ type: "plan", graph }, pool),
   };
-  // Much of a graph changes nothing in the world, and some of it changes by the day, such as how many commits are recent.
+  // Much of a graph, such as its commit, changes nothing in the world.
   const plan = nameOf([version, planned]);
   if (last?.plan === plan) return reopen(folder, last, order);
   const built = await replacing(folder, dataDir, async (fresh) => {
