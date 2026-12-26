@@ -149,17 +149,19 @@ class Gatherer {
     const { file, gathering } = this.#f;
     const byRank = file.defs.toSorted((a, b) => b.entity.rank - a.entity.rank);
     const shown = byRank.slice(0, Math.max(0, this.#room()));
-    const crowded = this.#keepHouse(shown);
     const lean = tallIn(gathering, this.#gathers.woodland);
-    const others = byRank
-      .filter((def, i) => i >= shown.length || crowded.has(def.entity.id))
-      .map((def) =>
-        this.#member(
-          def,
-          "company",
-          this.#choosing.block(def, "company", { lean }),
-        ),
-      );
+    // Also chosen for what the garden may have no room for. Whoever judges over a network can then answer all of it at once.
+    const company = byRank.map((def) =>
+      this.#member(
+        def,
+        "company",
+        this.#choosing.block(def, "company", { lean }),
+      ),
+    );
+    const crowded = this.#keepHouse(shown);
+    const others = company.filter(
+      (m, i) => i >= shown.length || crowded.has(m.entity.id),
+    );
     const of = (...statures: readonly Stature[]): Member[] =>
       others.filter((m) => statures.includes(statureOf(m))).toSorted(bySize);
     this.#lay(gathering, of("crown"), of("full", "hard"), of("low"));

@@ -3,10 +3,10 @@
 
 import type { Block, Choice, Near, Seat, Stature } from "./blocks.ts";
 import type { RegionChosen } from "./character.ts";
-import { toldOf } from "./choosing.ts";
+import { restsOf, toldOf } from "./choosing.ts";
 import type { Facts } from "./facts.ts";
 import { type Asked, type Evidence, scoresOf } from "./ideas.ts";
-import { type Judge, decide } from "./judge.ts";
+import { ASKED_IN, type Judge, type Question, decide } from "./judge.ts";
 import type { Coded } from "./model.ts";
 import { cents } from "./numbers.ts";
 import { type Seeds, chanceIn } from "./seeds.ts";
@@ -43,7 +43,8 @@ export interface Country {
   readonly index: number;
   readonly seed: number;
   /** What is told of the whole region. */
-  readonly told: Readonly<Record<string, unknown>>;
+  readonly told: Question["told"];
+  readonly rests: Question["rests"];
 }
 
 const BESIDE: Readonly<Record<Near, string>> = {
@@ -105,7 +106,7 @@ export function placedAs(
   const told = {
     ...(thing.seat === "heart"
       ? country.told
-      : { ...toldOf(thing.facts), care: careOf(entity) }),
+      : { ...toldOf(thing.facts), ...careOf(entity) }),
     stands: near.map((n) => BESIDE[n]).join(", ") || "in the open",
   };
   const swayOf = (i: number): Asked["sway"] => [
@@ -120,9 +121,13 @@ export function placedAs(
         judge,
         {
           about: entity.id,
-          ask: `${block.says} ${choice.ask}`,
+          name: `${block.id}.${name}`,
+          round: ASKED_IN.looks,
+          given: block.says,
+          ask: choice.ask,
           options: choice.options,
           told,
+          rests: thing.seat === "heart" ? country.rests : restsOf(thing.facts),
           guess: scoresOf(choice, { says, sway: swayOf(i) }),
         },
         leaningNear(choice, near),
