@@ -10,16 +10,22 @@ const fileIn = (i: number): string => {
   return folder === "" ? `f${i}.py` : `${folder}/f${i}.py`;
 };
 
-function graphOf(files: number): CodeGraph {
-  const paths = Array.from({ length: files }, (_, i) => fileIn(i));
+/** `harbor` is how many more files lie in a folder of that name. */
+function graphOf(files: number, harbor = 0): CodeGraph {
+  const paths = [
+    ...Array.from({ length: files }, (_, i) => fileIn(i)),
+    ...Array.from({ length: harbor }, (_, i) => `harbor/h${i}.py`),
+  ];
   const nodes = [
-    ...FOLDERS.map((path): GraphNode => ({
-      kind: "dir",
-      id: `dir:${path}`,
-      lineage: path,
-      path,
-      measures: { lines: 1 },
-    })),
+    ...[...FOLDERS, ...(harbor > 0 ? ["harbor"] : [])].map(
+      (path): GraphNode => ({
+        kind: "dir",
+        id: `dir:${path}`,
+        lineage: path,
+        path,
+        measures: { lines: 1 },
+      }),
+    ),
     ...paths.flatMap((path, i): GraphNode[] => [
       {
         kind: "file",
@@ -64,3 +70,9 @@ function graphOf(files: number): CodeGraph {
 
 export const planOf = (files: number): Plan =>
   compose(graphOf(files), CATALOG).plan;
+
+/** The plan of the same project after a folder with so many files has come to it. */
+export function grownBy(files: number, harbor: number): Plan {
+  const { memory } = compose(graphOf(files), CATALOG);
+  return compose(graphOf(files, harbor), CATALOG, undefined, memory).plan;
+}

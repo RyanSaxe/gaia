@@ -7,6 +7,22 @@ export interface Cells {
   readonly step: number;
   readonly n: number;
   readonly min: number;
+  /** The width that the land had at first, where it has become wider since. */
+  readonly drawn?: number | undefined;
+}
+
+/** Where the first raster of a land began, and how many cells it has won on each side since. */
+export interface Won {
+  readonly min: number;
+  readonly won: number;
+}
+
+/** Points are found by the first raster of a land, however wide it has become. From another corner the last digit would come out otherwise, and every house would find other ground under it. */
+export function wonBy({ n, step, min, drawn }: Cells): Won {
+  const first = drawn === undefined ? n : Math.ceil(drawn / step);
+  return first >= n
+    ? { min, won: 0 }
+    : { min: (-first * step) / 2, won: (n - first) / 2 };
 }
 
 /** Finds the share of each of the four cells in a row about a point, `t` of the way from the second to the third. */
@@ -20,19 +36,25 @@ function sharesOf(t: number, into: Float64Array): void {
 
 /** Reads rasters at one point after another, each time from the sixteen cells about it. */
 export class Sheet {
-  readonly #cells: Cells;
+  readonly #n: number;
+  readonly #step: number;
+  readonly #first: Won;
   readonly #across = new Float64Array(4);
   readonly #down = new Float64Array(4);
   readonly #at = new Int32Array(16);
   readonly #shares = new Float64Array(16);
 
   constructor(cells: Cells) {
-    this.#cells = cells;
+    this.#n = cells.n;
+    this.#step = cells.step;
+    this.#first = wonBy(cells);
   }
 
   /** Several rasters are read at each point, so the cells and their shares are found once. */
   aim(x: number, z: number): void {
-    const { n, step, min } = this.#cells;
+    const n = this.#n;
+    const step = this.#step;
+    const { min, won } = this.#first;
     const u = (x - min) / step - 0.5;
     const v = (z - min) / step - 0.5;
     const i = Math.floor(u);
@@ -44,9 +66,9 @@ export class Sheet {
     const at = this.#at;
     const shares = this.#shares;
     for (let q = 0; q < 4; q++) {
-      const row = clamp(j - 1 + q, 0, n - 1) * n;
+      const row = clamp(j + won - 1 + q, 0, n - 1) * n;
       for (let p = 0; p < 4; p++) {
-        at[q * 4 + p] = row + clamp(i - 1 + p, 0, n - 1);
+        at[q * 4 + p] = row + clamp(i + won - 1 + p, 0, n - 1);
         shares[q * 4 + p] = (down[q] as number) * (across[p] as number);
       }
     }

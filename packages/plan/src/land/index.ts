@@ -22,7 +22,7 @@ export type { Reach } from "./brooks.ts";
 export { type Box, type Files, boxAbout, drawerAt, filed } from "./drawers.ts";
 export type { LandRasters } from "./dry.ts";
 export { brimOf, isBrink, lastKept, leeway } from "./running.ts";
-export { type Cells, Sheet, softly } from "./sheet.ts";
+export { type Cells, Sheet, softly, wonBy } from "./sheet.ts";
 export { ENDS, SKIRT, SPURS, type Wild, type WildLines } from "./wild.ts";
 
 /** The heights of the plan are drawn for a map. Walked at eye height they are twice too steep, so every height keeps this share of itself, water and earth alike, and nothing that ran downhill stops doing so. */
@@ -38,8 +38,6 @@ const loweredWater = (w: Water): Water => ({ ...w, level: w.level * EASE });
 export interface Planned extends Cells {
   readonly seed: number;
   readonly size: number;
-  /** The width its heights are drawn for, where it has grown since. */
-  readonly drawn?: number;
   /** The lake first. */
   readonly waters: readonly Water[];
   readonly streams: readonly Stream[];

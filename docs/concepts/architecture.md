@@ -139,6 +139,15 @@ because it has to outlive them
 reads it before it asks and orders, and the builder writes the next one when a
 new world is in its place.
 
+The heights and colors of that land lie in `ground.bin` beside it
+([`ground.ts`](../../app/builder/ground.ts)). What is measured in one place
+reaches far, so a new country at the rim would move all ground by less than a
+hair, and every house would have to be painted again. Each value that is as good
+as the one before therefore stays that one, to the last digit
+([`settled.ts`](../../packages/land/src/settled.ts)). Without the file a world
+is built all the same, and all of its houses are painted again when its land has
+become wider.
+
 While a page shows a world, the world service looks for new commits. The world
 of a new commit is built in the background, with fewer threads, and the page
 gets it if it looks different. Both lie side by side until the page says that it

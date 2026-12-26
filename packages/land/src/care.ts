@@ -36,9 +36,12 @@ const STEP = 3.5;
 /** The quality the land shows, on a grid over the world, and the houses near a place. */
 export interface CareMap {
   readonly n: number;
-  /** The width it covers, in meters. */
+  /** The points along each side of the land as it was at first, and the width in meters that they covered. */
+  readonly first: number;
   readonly span: number;
   readonly quality: Float64Array;
+  /** How loudly the land itself speaks among what stands on it: as loudly as half of all things are spoken to. */
+  readonly voice: number;
   readonly houses: Files;
 }
 
@@ -90,10 +93,10 @@ function spread(from: Float64Array, n: number, s: number): Float64Array {
 function regionScores(
   { regions, ground: { grid } }: Pick<Plan, "regions" | "ground">,
   n: number,
-  span: number,
+  middle: (i: number) => number,
 ): Float64Array {
   const cell = (i: number): number =>
-    Math.floor((((i + 0.5) / n - 0.5) * span - grid.min) / grid.step);
+    Math.floor((middle(i) - grid.min) / grid.step);
   return Float64Array.from({ length: n * n }, (_, k) => {
     const a = cell(k % n);
     const b = cell(Math.floor(k / n));
@@ -102,13 +105,20 @@ function regionScores(
   });
 }
 
-/** Measures how cared for the land is. */
-export function careOf(plan: Plan): CareMap {
-  const { placed, size } = plan;
-  const span = size * 1.15;
-  const n = Math.ceil(span / STEP);
+/** Measures how cared for the land is. The voice of the land follows from all of it at once, so `settled` may hold on to that of the land before. */
+export function careOf(
+  plan: Plan,
+  settled = (voice: number): number => voice,
+): CareMap {
+  const { placed, size, drawn = size } = plan;
+  const span = drawn * 1.15;
+  const first = Math.ceil(span / STEP);
+  // Where the land has become wider, points come on every side, and none of the old ones moves.
+  const won = Math.ceil((((size - drawn) * 1.15) / 2 / span) * first);
+  const n = first + 2 * won;
   const cell = (v: number): number =>
-    clamp(Math.floor((v / span + 0.5) * n), 0, n - 1);
+    clamp(Math.floor((v / span + 0.5) * first) + won, 0, n - 1);
+  const middle = (i: number): number => ((i - won + 0.5) / first - 0.5) * span;
   const at = (t: Placed): number => cell(t.z) * n + cell(t.x);
   const weight = new Float64Array(n * n);
   const told = new Float64Array(n * n);
@@ -120,15 +130,14 @@ export function careOf(plan: Plan): CareMap {
   }
   const good = spread(told, n, REACH / STEP);
   const much = spread(weight, n, REACH / STEP);
-  const land = spread(regionScores(plan, n, span), n, BORDER / STEP);
+  const land = spread(regionScores(plan, n, middle), n, BORDER / STEP);
   const near = placed
     .map((t) => much[at(t)] as number)
     .toSorted((a, b) => a - b);
-  const voice = Math.max(1e-9, near[near.length >> 1] ?? 1);
+  const voice = settled(Math.max(1e-9, near[near.length >> 1] ?? 1));
   const quality = land.map(
     (q, i) => ((good[i] as number) + q * voice) / ((much[i] as number) + voice),
   );
-  const middle = (i: number): number => ((i + 0.5) / n - 0.5) * span;
   // A ruin is too small a part of its neighborhood to be heard there, so it has the last word on the few steps round itself.
   for (const { x, z, foot, entity } of placed) {
     const bad = smooth(0.4, 0.33, entity.quality);
@@ -144,7 +153,14 @@ export function careOf(plan: Plan): CareMap {
       }
     }
   }
-  return { n, span, quality, houses: filed(32, housesOf(plan).map(yardBox)) };
+  return {
+    n,
+    first,
+    span,
+    quality,
+    voice,
+    houses: filed(32, housesOf(plan).map(yardBox)),
+  };
 }
 
 const yardBox = ({ x, z, foot }: Placed): Box => boxAbout(x, z, foot + HOME);
@@ -176,19 +192,23 @@ interface Care {
 
 export function careFrom(
   plan: Pick<LandPlan, "placed" | "size" | "seed">,
-  { n, span, quality: map, houses: files }: CareMap,
+  { n, first, span, quality: map, houses: files }: CareMap,
 ): Care {
   const { size } = plan;
   const s = plan.seed % 911;
   const houses = housesOf(plan);
+  const won = (n - first) / 2;
+  const inside = (v: number): number =>
+    clamp((v / span + 0.5) * first - 0.5, -won, n - won - 1.001);
   const quality = (x: number, z: number): number => {
-    const u = clamp((x / span + 0.5) * n - 0.5, 0, n - 1.001);
-    const v = clamp((z / span + 0.5) * n - 0.5, 0, n - 1.001);
+    const u = inside(x);
+    const v = inside(z);
     const i = Math.floor(u);
     const j = Math.floor(v);
     const f = u - i;
     const g = v - j;
-    const at = (k: number): number => map[j * n + i + k] as number;
+    const q = (j + won) * n + i + won;
+    const at = (k: number): number => map[q + k] as number;
     return (
       (at(0) * (1 - f) + at(1) * f) * (1 - g) +
       (at(n) * (1 - f) + at(n + 1) * f) * g

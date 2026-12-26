@@ -1,5 +1,6 @@
 export { careFrom } from "./care.ts";
 export type { Square } from "./ground/dice.ts";
+export { type Settled, settledOf } from "./settled.ts";
 export { type Measured, type MeasuredLand, landOf, measured } from "./held.ts";
 export { type LandMaps, landMaps } from "./maps.ts";
 export { type Paints, paintsOf } from "./paints.ts";
