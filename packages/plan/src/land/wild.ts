@@ -48,6 +48,8 @@ export interface Wild {
   readonly lines: WildLines;
   /** The way the sea lies from the middle of the land, if there is one. Its surface lies at 0. */
   readonly seaward: number | undefined;
+  /** The way in which the land lies open: to the sea, or else over the lowest stretch of the hills around, in radians from +z toward +x. */
+  readonly open: number;
   /** The height at a place `past` meters beyond the edge, where the land inside would be `own` high. */
   readonly join: (x: number, z: number, past: number, own: number) => number;
   /** Meters to the sea's edge, below zero in the sea. */
@@ -246,7 +248,10 @@ function coversOf({
   toSea,
   cliffs,
   hillside,
-}: Parts): Omit<Wild, "lines" | "seaward" | "join" | "toSea" | "shoreAt"> {
+}: Parts): Omit<
+  Wild,
+  "lines" | "open" | "seaward" | "join" | "toSea" | "shoreAt"
+> {
   const hollowAt = (x: number, z: number, d: number): number => {
     const q = inlandAt(d);
     return q && q * hillside.along("hollow", hillside.at(x, z).t);
@@ -433,6 +438,7 @@ export function wildOf(
   return {
     lines: { rim, ends, hill },
     seaward: hasSea ? open : undefined,
+    open,
     toSea,
     shoreAt,
     join: (x, z, past, h): number => {

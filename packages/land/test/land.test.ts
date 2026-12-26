@@ -7,6 +7,7 @@ import {
   landOf,
   landWith,
   measured,
+  startOf,
   paintsOf,
 } from "@gaia/land";
 import { type OutputFile, build } from "esbuild";
@@ -326,6 +327,31 @@ describe("the land of a painted world", () => {
       }
       expect(dry.data[0]).toBe(0);
       expect(dry.data.some((dryness) => dryness > 0)).toBe(true);
+    },
+    SLOW,
+  );
+});
+
+describe("where a person first stands", () => {
+  it(
+    "is dry ground with a house before them and nothing at their feet",
+    () => {
+      const { x, z, yaw } = startOf(land);
+      const [lookX, lookZ] = [-Math.sin(yaw), -Math.cos(yaw)];
+      const isBefore = (home: {
+        readonly x: number;
+        readonly z: number;
+      }): boolean => {
+        const [dx, dz] = [home.x - x, home.z - z];
+        const away = Math.hypot(dx, dz);
+        return away > 10 && away < 45 && (dx * lookX + dz * lookZ) / away > 0.8;
+      };
+      expect(land.water(x, z)).toBeUndefined();
+      expect(inside(x, z)).toBe(true);
+      expect(homes.some(isBefore)).toBe(true);
+      for (const { x: px, z: pz } of plan.placed) {
+        expect(Math.hypot(px - x, pz - z)).toBeGreaterThan(2);
+      }
     },
     SLOW,
   );
