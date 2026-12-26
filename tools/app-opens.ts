@@ -13,11 +13,15 @@
 // With --painted it opens one folder of the showcase's code, `v1`, as the painted
 // world (`GAIA_WORLD=painted`), which the app builds itself: the engine reads the
 // code, the builder makes the world's files, and the page loads its sky and opens
-// the code.
-// Usage: pnpm app-opens [--painted]
+// the code. Then it walks through that world (`painted-walk/walk.ts`), which finds
+// empty and black pictures, things that vanish or jump, and keys and clicks that do
+// nothing. With --keep, a run that fails leaves its log and pictures of what is wrong
+// in a folder.
+// Usage: pnpm app-opens [--painted [--keep FOLDER]]
 
 import { execFileSync, spawnSync } from "node:child_process";
 import {
+  copyFileSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -25,16 +29,20 @@ import {
   writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
+import { devNull, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { build } from "esbuild";
 import { webglErrors } from "../app/main/webgl-errors.ts";
 import { showcaseFiles } from "../app/renderer/terrain/showcase-code.ts";
 import { cargoEnv } from "./cargo-env.ts";
 
 /** How long the world may take to open. CI's macOS runners draw on a paravirtual GPU, where the first open takes minutes. */
 const OPEN_MS = 900_000;
+
+/** How long the walk may take after that. */
+const WALK_MS = 480_000;
 
 /** What the page has to do, step by step: what the run waits for, and the script that ends when it is there. The last one tells what opened. */
 type Steps = readonly (readonly [waiting: string, script: string])[];
@@ -67,8 +75,11 @@ const PAINTED: Steps = [
   ],
 ];
 
-const { painted } = parseArgs({
-  options: { painted: { type: "boolean", default: false } },
+const { painted, keep } = parseArgs({
+  options: {
+    painted: { type: "boolean", default: false },
+    keep: { type: "string" },
+  },
 }).values;
 
 const repo = resolve(import.meta.dirname, "..");
@@ -88,19 +99,34 @@ execFileSync("cargo", ["build", "-p", "gaia-engine", "--quiet"], {
 const scratch = mkdtempSync(join(tmpdir(), "gaia-opens-"));
 const out = join(scratch, "out.json");
 const opens = join(scratch, "opens.mjs");
+const walk = join(scratch, "walk.mjs");
+if (painted) {
+  await build({
+    entryPoints: [resolve(repo, "tools/painted-walk/walk.ts")],
+    bundle: true,
+    platform: "node",
+    format: "esm",
+    external: ["electron"],
+    outfile: walk,
+  });
+}
 writeFileSync(
   opens,
   `import { app } from "electron";
 import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 process.stdout.on("error", () => {});
 process.stderr.on("error", () => {});
-const { appDir, appMain, out, profile, openMs, steps } = JSON.parse(process.env.GAIA_OPENS);
+const { appDir, appMain, out, profile, openMs, steps, walk, walkMs, scratch } = JSON.parse(process.env.GAIA_OPENS);
+const began = Date.now();
 const problems = [];
 const messages = [];
 let result = null;
+let walked = null;
 const done = (opened) => {
   if (result !== null) return;
-  result = { opened, problems, messages };
+  result = { opened, problems, messages, walked };
   writeFileSync(out, JSON.stringify(result));
   app.exit(0);
 };
@@ -125,7 +151,8 @@ app.on("browser-window-created", (_, win) => {
   win.webContents.once("did-finish-load", async () => {
     const run = (js) => win.webContents.executeJavaScript(js);
     let waiting = "";
-    const late = setTimeout(() => (problems.push("still waiting " + waiting + " after " + openMs / 1000 + " s"), done(null)), openMs);
+    const lateAfter = (ms) => setTimeout(() => (problems.push("still waiting " + waiting + " after " + ms / 1000 + " s"), done(null)), ms);
+    let late = lateAfter(openMs);
     try {
       let status = "";
       for (const [forWhat, script] of steps) {
@@ -133,6 +160,19 @@ app.on("browser-window-created", (_, win) => {
         status = await run(script);
       }
       clearTimeout(late);
+      if (walk) {
+        waiting = "for the walk to end";
+        late = lateAfter(walkMs);
+        const { walkThrough } = await import(pathToFileURL(walk).href);
+        const opened = Date.now();
+        const { log, problems: wrong, pictures } = await walkThrough(win);
+        clearTimeout(late);
+        const [toOpen, toWalk] = [opened - began, Date.now() - opened].map((ms) => Math.round(ms / 1000));
+        log.push("the world was open after " + toOpen + " s, and the walk took " + toWalk + " s");
+        problems.push(...wrong.map((what) => "the walk: " + what));
+        walked = { log, pictures: pictures.map(({ name }) => name) };
+        for (const { name, png } of pictures) writeFileSync(join(scratch, name + ".png"), png);
+      }
       done({ status, title: win.getTitle() });
     } catch (error) {
       clearTimeout(late);
@@ -157,6 +197,28 @@ function showcaseFolder(): string {
     mkdirSync(dirname(join(folder, path)), { recursive: true });
     writeFileSync(join(folder, path), text);
   }
+  // A world goes by its project's first commit, and only without one by where the
+  // folder lies. This one is the same commit everywhere, so every run has the same world.
+  const at = "2026-01-01T00:00:00Z";
+  const git = (...args: string[]): void => {
+    execFileSync("git", args, {
+      cwd: folder,
+      env: {
+        ...process.env,
+        GIT_CONFIG_GLOBAL: devNull,
+        GIT_CONFIG_NOSYSTEM: "1",
+        GIT_AUTHOR_NAME: "Gaia",
+        GIT_AUTHOR_EMAIL: "gaia@example.com",
+        GIT_AUTHOR_DATE: at,
+        GIT_COMMITTER_NAME: "Gaia",
+        GIT_COMMITTER_EMAIL: "gaia@example.com",
+        GIT_COMMITTER_DATE: at,
+      },
+    });
+  };
+  git("init", "--quiet");
+  git("add", "--all");
+  git("commit", "--quiet", "--message", "The showcase's code");
   return folder;
 }
 const env: NodeJS.ProcessEnv = {
@@ -167,6 +229,9 @@ const env: NodeJS.ProcessEnv = {
     out,
     profile: join(scratch, "profile"),
     openMs: OPEN_MS,
+    walkMs: WALK_MS,
+    scratch,
+    ...(painted && { walk }),
     steps: painted ? PAINTED : LAB,
   }),
   GAIA_PROJECT: painted ? showcaseFolder() : "showcase",
@@ -181,7 +246,7 @@ delete env.GAIA_JEV;
 const run = spawnSync(electron, [opens], {
   env,
   encoding: "utf8",
-  timeout: OPEN_MS + 60_000,
+  timeout: OPEN_MS + WALK_MS + 60_000,
 });
 const said = `${run.stdout ?? ""}${run.stderr ?? ""}`;
 const result =
@@ -190,8 +255,16 @@ const result =
         opened: { status: string; title: string } | null;
         problems: string[];
         messages: string[];
+        walked: { log: string[]; pictures: string[] } | null;
       })
     : null;
+const walked = result?.walked ?? { log: [], pictures: [] };
+if (keep !== undefined) {
+  mkdirSync(keep, { recursive: true });
+  for (const name of walked.pictures) {
+    copyFileSync(join(scratch, `${name}.png`), join(keep, `${name}.png`));
+  }
+}
 rmSync(scratch, { recursive: true, force: true });
 
 const problems = [
@@ -211,7 +284,12 @@ if (result?.opened !== undefined && result.opened !== null) {
     `app-opens: the showcase opened in the app; ${result.opened.status}; the window reads "${result.opened.title}".`,
   );
 }
+for (const line of walked.log) console.log(`app-opens: ${line}`);
 for (const p of problems) console.log(`app-opens: ${p}`);
+if (keep !== undefined && problems.length > 0) {
+  const lines = [...walked.log, ...problems, ...(result?.messages ?? []), said];
+  writeFileSync(join(keep, "log.txt"), `${lines.join("\n")}\n`);
+}
 if (
   result?.opened === undefined ||
   result.opened === null ||

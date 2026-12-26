@@ -2,11 +2,11 @@
 // service for the world, loads it once the builder has made it, and lets a person walk
 // through it.
 
-import { cameraOf, contextOf, prepared } from "@gaia/draw";
-import { Day } from "@gaia/palettes";
+import { contextOf, prepared } from "@gaia/draw";
 import type { LandRecord } from "../../builder/records.ts";
 import type { PaintedWorld } from "../../world-service/protocol.ts";
 import { type WorldService, worldService } from "../service.ts";
+import { type Checks, type Opened, checksOf } from "./checks.ts";
 import { offerKey } from "./key.ts";
 import LoadWorker from "./load.ts?worker";
 import { coverOf } from "./arrive/cover.ts";
@@ -44,9 +44,8 @@ import { PlainStart } from "./start/plain.ts";
 import { Reader } from "./world/reader.ts";
 import { type Heard, heardIn, placesIn } from "./heard.ts";
 
-/** Milliseconds of loading between two pictures while the world opens, and while a check waits for a place. */
+/** Milliseconds of loading between two pictures while the world opens. */
 const TURN = 8;
-const WAITING = 20;
 
 /** The share of the world's pieces that are made, and of its files that are on the chip after the first, from 0 to 1. */
 let made = 0;
@@ -80,11 +79,6 @@ async function hangBoards(owner: Owner, nameOf: NameOf): Promise<void> {
   const boards = await bringBoards();
   owner.plug("code", new CodeBoard(code, nameOf, boards));
   owner.plug("search", new SearchBoard(code, nameOf, boards));
-}
-
-interface Opened {
-  readonly painter: Painter;
-  readonly stroll: Stroll;
 }
 
 /** A world that is on the chip, and what of it the page itself has to know. */
@@ -328,46 +322,7 @@ async function entered(
   });
   // The world takes a second or two to load again. Nothing else can bring back what the chip has lost.
   canvas.addEventListener("webglcontextlost", () => window.location.reload());
-  return { painter, stroll };
-}
-
-/** Where a picture is taken from. */
-interface Pose {
-  readonly x: number;
-  readonly y: number;
-  readonly z: number;
-  readonly yaw: number;
-  readonly pitch: number;
-  readonly hour: number;
-  /** Seconds that the clouds have been on their way, and that leaves and water have moved. */
-  readonly wind: number;
-  readonly time: number;
-  readonly width: number;
-  readonly height: number;
-  readonly fine: number;
-}
-
-async function shown(
-  canvas: HTMLCanvasElement,
-  { painter, stroll }: Opened,
-  pose: Pose,
-): Promise<number> {
-  const { x, y, z, yaw, pitch, hour, wind, time, width, height, fine } = pose;
-  stroll.leave();
-  if (!(await painter.world.ready({ x, z }, WAITING))) {
-    throw new Error("Another place was asked for meanwhile.");
-  }
-  const camera = cameraOf(
-    { at: [x, y, z], yaw, pitch },
-    { ...LENS, width, height, fine },
-    painter.film.isTurned,
-  );
-  [canvas.width, canvas.height] = [width, height];
-  const moment = new Day(hour, { isPinned: true });
-  moment.advance(wind);
-  const from = performance.now();
-  painter.paintAlone({ camera, moment, time }, { target: null, width, height });
-  return performance.now() - from;
+  return { gl, painter, stroll, owner, ground };
 }
 
 const canvas = document.querySelector("canvas") as HTMLCanvasElement;
@@ -377,23 +332,6 @@ const isCalm = (): boolean => calm.matches;
 const artist = new Artist();
 const world = opened(canvas);
 world.catch((error: Error) => canvas.replaceWith(error.message));
-
-/** What scripted checks ask of the page. */
-interface Checks {
-  readonly made: () => number;
-  readonly loaded: () => number;
-  readonly code: Library;
-  /** Resolves once somebody can walk, and rejects when the world can't be built or loaded. */
-  readonly ready: Promise<void>;
-  /** Ends the walk, paints one picture, and says how many milliseconds the page was busy with it. */
-  readonly shown: (pose: Pose) => Promise<number>;
-  /** Sets the person down somewhere once all is there. */
-  readonly arrive: (place: Place) => Promise<boolean>;
-  /** Holds the clock at an hour. */
-  readonly holdAt: (hour: number | undefined) => Promise<void>;
-  /** Where the person stands and looks, and how many pictures were painted so far. */
-  readonly where: () => Promise<Place & { readonly painted: number }>;
-}
 
 declare global {
   interface Window {
@@ -407,12 +345,5 @@ Reflect.set(window, "__painted", {
   loaded: (): number => loaded,
   code,
   ready,
-  shown: async (pose): Promise<number> => shown(canvas, await world, pose),
-  arrive: async (place): Promise<boolean> => (await world).stroll.arrive(place),
-  holdAt: async (hour): Promise<void> => (await world).stroll.holdAt(hour),
-  where: async (): ReturnType<Checks["where"]> => {
-    const { person, painted } = (await world).stroll;
-    const { at, yaw, pitch } = person.eye;
-    return { x: at[0], z: at[2], yaw, pitch, painted };
-  },
+  ...checksOf(canvas, world),
 } satisfies Checks);
