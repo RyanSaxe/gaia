@@ -28,6 +28,15 @@ export interface Treads {
   readonly files: Files;
 }
 
+/** Each straight piece by where it lies, with a view of the heights of its two ends. */
+export const piecesOf = ({
+  numbers,
+}: Treads): { readonly spot: string; readonly heights: Float64Array }[] =>
+  Array.from({ length: numbers.length / TREAD }, (_, i) => ({
+    spot: numbers.subarray(i * TREAD, i * TREAD + 4).join(),
+    heights: numbers.subarray(i * TREAD + 4, i * TREAD + 6),
+  }));
+
 /** What the ways near a point say of it. */
 interface Trodden {
   /** 1 on a way and 0 past its verge. */

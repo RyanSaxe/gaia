@@ -76,13 +76,14 @@ export interface Calm {
 
 /** `o` shifts every noise, so that no two worlds are alike. */
 export function dryOf(
-  cells: Cells & { readonly size: number; readonly drawn?: number | undefined },
+  cells: Cells & { readonly size: number },
   { base, toWater, landforms }: LandRasters,
   o: number,
   calm?: Calm,
 ): Field {
   const { size, drawn } = cells;
-  const tall = tallnessOf(drawn ?? size);
+  const wide = drawn ?? size;
+  const tall = tallnessOf(wide);
   const sheet = new Sheet(cells);
   const forms = landforms.map(({ name, share }) => ({
     form: FORMS[name],
@@ -159,7 +160,7 @@ export function dryOf(
       smooth(0.36, 0.54, noise(x / 62 + o, z / 62 + 33)) *
       smooth(2, 20, near);
     return (
-      h + free * Math.min(1, size / 300) * (tread - fold * smooth(6, 26, near))
+      h + free * Math.min(1, wide / 300) * (tread - fold * smooth(6, 26, near))
     );
   };
 }

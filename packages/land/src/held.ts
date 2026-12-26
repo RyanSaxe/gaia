@@ -2,6 +2,7 @@
 
 import type { Files, Plan } from "@gaia/plan";
 import { type CareMap, careOf } from "./care.ts";
+import { type Settled, settledIn } from "./settled.ts";
 import { speakersOf } from "./ground/lie.ts";
 import { type Tracks, tracksOf, wayTracks } from "./ground/ways/tracks.ts";
 import {
@@ -37,16 +38,17 @@ export interface MeasuredLand extends Land {
   readonly held: Measured;
 }
 
-/** Measures the land of a plan. One thread does this, and hands it to all others. */
-export function measured(plan: Plan): Measured {
-  const tables = groundTables(plan);
+/** Measures the land of a plan. One thread does this, and hands it to all others. `before` is what was measured of the same land last time (`settledOf`). */
+export function measured(plan: Plan, before?: Settled): Measured {
+  const keep = settledIn(plan, before);
+  const tables = groundTables(plan, before);
   const land = landFrom(plan, tables);
   const yards = plotsOf(land);
   return {
     ...tables,
     ...allShared({
       waterside: watersideOf(land),
-      care: careOf(plan),
+      care: keep.care(careOf(plan, keep.voice)),
       speakers: speakersOf(plan),
       tracks: tracksOf(land, [...wayTracks(land), ...yardTracks(land, yards)]),
       yardFiles: yardFiles(yards),

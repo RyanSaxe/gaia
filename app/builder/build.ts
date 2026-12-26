@@ -6,9 +6,11 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { gzip } from "node:zlib";
 import type { Composed, Memory, Plan } from "@gaia/plan";
+import { type Settled, settledOf } from "@gaia/land";
 import { type StoredBody, bodiesOf, skyFrom, writeSky } from "@gaia/sky";
 import { piecesOf } from "./close.ts";
 import { Crowd } from "./crowd.ts";
+import { groundFile, rememberGround } from "./ground.ts";
 import { freePieces, handOver, trim } from "./keep.ts";
 import { WORLDS, needRoom, roomForPieces } from "./limits.ts";
 import { nameOf } from "./names.ts";
@@ -152,18 +154,25 @@ interface Planned {
   readonly water?: string;
 }
 
-/** The files of a world, and the palette of its waters if it has any. */
-interface Filled extends Omit<BuiltWorld, "name"> {
+/** The files of a world, and what the next land of the project keeps of this one. */
+interface Filled {
+  readonly files: Omit<BuiltWorld, "name">;
+  /** The palette of its waters, if it has any. */
   readonly water: string | undefined;
+  readonly ground: Settled;
 }
 
 async function buildInto(
   folder: string,
   { sky: seed, plan, water: had }: Planned,
+  ground: string | undefined,
   { progress, laid, watched, ...offered }: Threads & Telling,
 ): Promise<Filled> {
   const sky = skyJobs(seed);
-  const land = await answered<Surveyed>({ type: "survey", plan }, offered);
+  const land = await answered<Surveyed>(
+    { type: "survey", plan, ...(ground !== undefined && { ground }) },
+    offered,
+  );
   const { size } = plan;
   const crowd = (): Crowd => new Crowd({ offered: offered.threads });
   const shelf = new Shelf(folder);
@@ -205,7 +214,11 @@ async function buildInto(
   });
   const file = await zipped(writeSky(skyFrom(seed, sky.bodies)));
   await writeFile(join(folder, SKY_FILE), file);
-  return { sky: SKY_FILE, land: files, water };
+  return {
+    files: { sky: SKY_FILE, land: files },
+    water,
+    ground: settledOf(plan, land.held),
+  };
 }
 
 const codeName = (
@@ -291,14 +304,16 @@ export async function buildWorld(
     const gone = await freePieces(pieces, bytes);
     if (gone < bytes) await freeBytes(dataDir, worlds, bytes - gone);
   };
-  let painted: string | undefined;
+  // Only a land that follows from the last one keeps its ground.
+  const ground = memory && groundFile(worlds);
+  let filled: Partial<Filled> = {};
   const make = async (fresh: string): Promise<BuiltWorld> => {
     await needRoom(fresh, planned.plan.size, letGo);
-    const { water, ...files } = await trimming(dataDir, () =>
-      buildInto(fresh, planned, { ...pool, progress, laid, watched }),
+    const { files, ...left } = await trimming(dataDir, () =>
+      buildInto(fresh, planned, ground, { ...pool, progress, laid, watched }),
     );
-    painted = water;
     offered.signal.throwIfAborted();
+    filled = left;
     const world = { name, ...files };
     await noteFinished(fresh, names, world);
     return world;
@@ -306,15 +321,20 @@ export async function buildWorld(
   const isThere = async (): Promise<boolean> =>
     (await finishedIn(folder)) !== undefined;
   const world = await whole(folder, dataDir, make, isThere);
-  const water = waterAfter(memory?.water, painted, first);
-  await remember(worlds, { ...next.memory, ...water });
+  const water = waterAfter(memory?.water, filled.water, first);
+  await remember(worlds, { ...next.memory, ...water }, filled.ground);
   return world;
 }
 
-/** Notes where the land lies now, for the next plan of the project. */
-async function remember(worlds: string, memory: Memory): Promise<void> {
+/** Notes where the land lies now and how its ground was measured, for the next land of the project. */
+async function remember(
+  worlds: string,
+  memory: Memory,
+  ground?: Settled,
+): Promise<void> {
   try {
     await rememberLand(worlds, memory);
+    if (ground !== undefined) await rememberGround(worlds, ground);
   } catch (error) {
     // The world stands. Only the next one may lie elsewhere.
     console.error("gaia: could not keep where the land lies:", error);

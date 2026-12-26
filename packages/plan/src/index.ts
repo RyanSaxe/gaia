@@ -36,6 +36,7 @@ export {
   leeway,
   rastersFor,
   softly,
+  wonBy,
 } from "./land/index.ts";
 export { type Landform, REGION } from "./character.ts";
 export { distances } from "./raster.ts";

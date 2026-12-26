@@ -14,23 +14,39 @@ export interface CalmMaps {
   readonly feet: Float32Array;
 }
 
-const cellsAcross = (size: number): number => Math.ceil((size + 80) / CELL);
+/** The widths of a land, now and at first. */
+type Widths = Pick<Plan, "size" | "drawn">;
+
+/** The cells over a land and what lies about it. */
+function cellsOver({ size, drawn = size }: Widths): Cells {
+  const first = Math.ceil((drawn + 80) / CELL);
+  const won = Math.max(0, Math.ceil(((size + 80) / CELL - first) / 2));
+  return { n: first + 2 * won, won, min: (-first * CELL) / 2 };
+}
+
+/** `min` is where they began at first, and `won` how many have come on each side since. */
+interface Cells {
+  readonly n: number;
+  readonly won: number;
+  readonly min: number;
+}
 
 export function calmOf({
   size,
+  drawn,
   placed,
   ways,
   ground: { pads },
-}: Pick<Plan, "size" | "placed" | "ways"> & {
-  readonly ground: Pick<Plan["ground"], "pads">;
-}): CalmMaps {
-  const n = cellsAcross(size);
-  const min = (-n * CELL) / 2;
+}: Widths &
+  Pick<Plan, "placed" | "ways"> & {
+    readonly ground: Pick<Plan["ground"], "pads">;
+  }): CalmMaps {
+  const { n, won, min } = cellsOver({ size, ...(drawn && { drawn }) });
   const near = new Float32Array(n * n);
   /** The cells that lie within `far` meters of `v`, along one side. */
   const about = (v: number, far: number): readonly [number, number] => [
-    Math.max(0, Math.floor((v - far - min) / CELL)),
-    Math.min(n - 1, Math.ceil((v + far - min) / CELL)),
+    Math.max(-won, Math.floor((v - far - min) / CELL)),
+    Math.min(n - won - 1, Math.ceil((v + far - min) / CELL)),
   ];
   /** Wholly calm within `full` meters, and no more so from `gone` meters on. */
   const hush = (x: number, z: number, full: number, gone: number): void => {
@@ -43,7 +59,8 @@ export function calmOf({
           min + (j + 0.5) * CELL - z,
         );
         const calm = 1 - smooth(full, gone, d);
-        if (calm > (near[j * n + i] as number)) near[j * n + i] = calm;
+        const q = (j + won) * n + i + won;
+        if (calm > (near[q] as number)) near[q] = calm;
       }
     }
   };
@@ -65,18 +82,19 @@ export function calmOf({
 /** Reads one of the maps between its cells. */
 export function calmIn(
   map: Float32Array,
-  size: number,
+  widths: Widths,
 ): (x: number, z: number) => number {
-  const n = cellsAcross(size);
-  const min = (-n * CELL) / 2;
+  const { n, won, min } = cellsOver(widths);
   const at = (q: number): number => map[q] as number;
   return (x, z) => {
     const u = (x - min) / CELL - 0.5;
     const v = (z - min) / CELL - 0.5;
     const i = Math.floor(u);
     const j = Math.floor(v);
-    if (i < 0 || j < 0 || i >= n - 1 || j >= n - 1) return 0;
-    const q = j * n + i;
+    const a = i + won;
+    const b = j + won;
+    if (a < 0 || b < 0 || a >= n - 1 || b >= n - 1) return 0;
+    const q = b * n + a;
     return lerp(
       lerp(at(q), at(q + 1), u - i),
       lerp(at(q + n), at(q + n + 1), u - i),

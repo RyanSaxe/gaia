@@ -9,6 +9,7 @@ import {
   Sheet,
   distances,
   softly,
+  wonBy,
 } from "@gaia/plan";
 
 /** How much of each palette every cell has. A border among the hills has to be a hundred meters wide and wander, or whole hillsides would change color at a seam that one sees from every height. Farther out a palette that is only a narrow strip melts into its neighbors. */
@@ -105,8 +106,10 @@ export function regionsOf(
 ): Regions {
   const { n, step, min } = cells;
   const sheet = new Sheet(cells);
+  const start = wonBy(cells);
+  const inside = (i: number): number => clamp(i + start.won, 0, n - 1);
   const near = (i: number, j: number): number =>
-    region[clamp(j, 0, n - 1) * n + clamp(i, 0, n - 1)] as number;
+    region[inside(j) * n + inside(i)] as number;
   const isLone = (i: number, j: number, here: number): boolean => {
     for (let q = -1; q <= 2; q++) {
       for (let p = -1; p <= 2; p++) {
@@ -124,8 +127,8 @@ export function regionsOf(
       z +
       9 * (noise(x / 17, z / 17 + o + 40) - 0.5) +
       3 * (noise(x / 4.3 + o + 9, z / 4.3) - 0.5);
-    const u = (wx - min) / step - 0.5;
-    const v = (wz - min) / step - 0.5;
+    const u = (wx - start.min) / step - 0.5;
+    const v = (wz - start.min) / step - 0.5;
     const i = Math.floor(u);
     const j = Math.floor(v);
     // Deep inside a region every cell about is its own.

@@ -24,6 +24,7 @@ import {
   compose,
   judgeBy,
 } from "@gaia/plan";
+import { rememberedGround } from "../ground.ts";
 import type { WorldOrder } from "../protocol.ts";
 import type { Stood } from "../world.ts";
 import { COVER } from "../records.ts";
@@ -45,6 +46,8 @@ export const planned = ({ graph, says, memory }: PlanOrder): Composed =>
 export interface SurveyOrder {
   readonly type: "survey";
   readonly plan: Plan;
+  /** The file with the ground of the project's last land, if this one follows from it (`ground.ts`). */
+  readonly ground?: string;
 }
 
 export interface Surveyed {
@@ -84,8 +87,8 @@ function coverCells(land: MeasuredLand): CoverCell[] {
   ];
 }
 
-export function survey({ plan }: SurveyOrder): Surveyed {
-  const held = measured(plan);
+export function survey({ plan, ground }: SurveyOrder): Surveyed {
+  const held = measured(plan, ground ? rememberedGround(ground) : undefined);
   const light = lighter(plan);
   const land = landOf(light, held);
   const { squares, waters } = paintsOf(land, new Parts());
