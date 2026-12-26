@@ -307,6 +307,29 @@ it("keeps a brook as loud as it is while one walks beside it", () => {
   expect(powerAt(0, 0, 99)).toBeLessThan(Math.min(...walked) / 4);
 });
 
+const onRing = (radius: number, turn: number): [x: number, z: number] => [
+  radius * Math.sin(turn),
+  radius * Math.cos(turn),
+];
+
+it("lets no lake cut out while one walks along its shore", () => {
+  const RADIUS = 30;
+  const POINTS = 31;
+  const shores = Float32Array.from(
+    Array.from({ length: POINTS }, (_, k) =>
+      onRing(RADIUS, (k * 2 * Math.PI) / POINTS),
+    ).flat(),
+  );
+  const flows = new Flows({ lists: { ...PLACES.lists, shores } });
+  const levels = clock(50, 10).map((t) => {
+    const [x, z] = onRing(RADIUS + 3, (4 * t) / RADIUS);
+    const { lake } = flows.at({ x, z, heading: t }, t);
+    const power = totalOf(lake.map((heard) => (heard?.level ?? 0) ** 2));
+    return 10 * Math.log10(power);
+  });
+  expect(Math.max(...levels) - Math.min(...levels)).toBeLessThan(2);
+});
+
 type Told = Beginning & { readonly t: number; readonly side: number };
 /** All tunes that somebody hears on a way, in seconds of it. */
 function tunes(
