@@ -10,7 +10,7 @@
 import type { Camera } from "@gaia/draw";
 import type { WorldRecord } from "../../../builder/records.ts";
 import { nameOfRecord } from "./names.ts";
-import { type Place, type Reach, isInSight } from "./sight.ts";
+import { type Place, type Spot, isInSight, offFrom } from "./sight.ts";
 
 export interface Item {
   /** The name of its record (`names.ts`). */
@@ -19,13 +19,11 @@ export interface Item {
   readonly file: string;
   readonly bytes: number;
   /** Where it stands. One without any place is only there for those that need it. */
-  readonly places: readonly Place[];
+  readonly places: readonly Spot[];
   /** Meters that it reaches round each place. */
   readonly wide: number;
-  /** Between which distances it makes a difference. */
-  readonly shows: Reach;
-  /** Meters from which it is asked for. */
-  readonly from: number;
+  /** Meters up to which it makes a difference. */
+  readonly until: number;
   /** The names of others that have to be held before it, and until it has gone. */
   readonly needs: readonly string[];
 }
@@ -59,17 +57,16 @@ interface Entry {
   users: number;
 }
 
-/** Meters beyond which something stays after it was asked for, so that nobody who walks to and fro has it read again and again. */
-const KEPT = 45;
+/** Meters beyond where something makes a difference from which it is asked for. A person runs 9 meters in a second, so it has some seconds to come. */
+export const AHEAD = 30;
+/** Meters beyond that up to which it stays, so that nobody who walks to and fro has it read again and again. */
+const KEPT = 30;
 /** Files that are read at once. Each is unpacked whole, whatever is asked of it. */
 const AT_ONCE = 4;
 
 /** Meters from a place to the nearest of an item's. */
-const offFrom = ({ places }: Item, { x, z }: Place): number =>
-  places.reduce(
-    (least, at) => Math.min(least, Math.hypot(at.x - x, at.z - z)),
-    Infinity,
-  );
+export const nearestOf = ({ places }: Item, place: Place): number =>
+  places.reduce((least, at) => Math.min(least, offFrom(at, place)), Infinity);
 
 const byDistance = (a: Entry, b: Entry): number => a.off - b.off;
 
@@ -127,9 +124,10 @@ export class Near {
       entry.isWanted = false;
       entry.off = Infinity;
       for (const place of places) {
-        entry.off = Math.min(entry.off, offFrom(item, place));
+        entry.off = Math.min(entry.off, nearestOf(item, place));
       }
-      const to = is === "away" ? item.from : item.from + KEPT;
+      const from = item.until + AHEAD;
+      const to = is === "away" ? from : from + KEPT;
       if (entry.off < to && is !== "lost") near.push(entry);
     }
     let room = this.#options.most;
@@ -145,8 +143,8 @@ export class Near {
   }
 
   #isSeen({ item }: Entry, camera: Camera | undefined): boolean {
-    const { places, shows, wide } = item;
-    return camera !== undefined && isInSight(camera, places, shows, wide);
+    const { places, until, wide } = item;
+    return camera !== undefined && isInSight(camera, places, until, wide);
   }
 
   #letGo(entry: Entry, camera: Camera | undefined): void {
@@ -178,7 +176,7 @@ export class Near {
       ({ is, isWanted, item, off }) =>
         item.file === file &&
         is === "away" &&
-        (isWanted || off < item.from + KEPT),
+        (isWanted || off < item.until + AHEAD + KEPT),
     );
   }
 
@@ -255,7 +253,7 @@ export class Near {
         entry.is !== "held" &&
         entry.is !== "lost" &&
         !entry.needs.some(({ is }) => is === "lost") &&
-        offFrom(entry.item, place) <= entry.item.shows[1] &&
+        nearestOf(entry.item, place) <= entry.item.until &&
         !this.#isSeen(entry, camera),
     );
   }
