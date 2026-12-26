@@ -35,6 +35,7 @@ export {
   lastKept,
   leeway,
   rastersFor,
+  shoresOf,
   softly,
   wonBy,
 } from "./land/index.ts";
