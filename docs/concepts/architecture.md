@@ -227,6 +227,14 @@ other little by little, so nothing jumps. Limbs of many trees are drawn in one
 go. The order of the waters never depends on the eye, because a brook and the
 lake it runs into lie on each other.
 
+That list comes from a `Lookout`, one for each eye
+([`lookout.ts`](../../packages/draw/src/seen/lookout.ts)). It knows of every
+thing only where it stands and how far it reaches, so it needs nothing that has
+to be loaded first, and the same look always finds the same. Past 110 meters a
+cell of the land stands for all that is in it. What hills and houses hide is
+left out: for each column of the picture the lookout keeps how steep one has to
+look up to see over them.
+
 The world, terrain, kinds, primitives, realize, numbers, palettes, plan, forms,
 land, pieces and sky packages stay pure: no DOM, clock, filesystem,
 `Math.random` or Three.js. Only `forms` borrows Three.js's vectors, matrices,
