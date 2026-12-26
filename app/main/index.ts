@@ -74,7 +74,11 @@ void app.whenReady().then(() => {
   // The engine stores each project's Jev answers and the app settings, such as the spend limit, in Electron's userData
   // directory.
   const dataDir = (process.env.GAIA_DATA_DIR ??= app.getPath("userData"));
-  const keyStore = createJevKeyStore({ dataDir, crypto: safeStorage });
+  const keyStore = createJevKeyStore({
+    dataDir,
+    crypto: safeStorage,
+    platform: process.platform,
+  });
   const service = utilityProcess.fork(join(here, "world-service.js"), [], {
     serviceName: "Gaia world service",
     stdio: "inherit",
