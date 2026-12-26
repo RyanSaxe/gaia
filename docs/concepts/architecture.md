@@ -230,8 +230,10 @@ are, and what is answered later waits for the next build.
   folders above and the files around, and all of that changes with nearly every
   commit. So the store's `judged` table keeps what a file or folder held when it
   was judged and which questions it was asked, and only a question that is new
-  for that content goes out ([`runner.rs`](../../engine/src/jev/runner.rs)). The
-  price is that a judgment can rest on an older view of its surroundings.
+  for that content goes out ([`runner.rs`](../../engine/src/jev/runner.rs)).
+  When a file is once more what it was, as after a change of branch, its answers
+  are found again. The price is that a judgment can rest on an older view of its
+  surroundings.
 - **Nothing is asked in vain forever.** A try is written down before the request
   goes out and forgotten when a usable answer is there, so broken answers, lost
   connections and a Gaia that ends in the middle all come to an end

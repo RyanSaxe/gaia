@@ -209,7 +209,7 @@ export type Cloned =
  * lineage map and definition fingerprints. `choices` keeps what Jev chose for
  * the painted world by the key of each question (`packages/plan/src/said.ts`).
  * `judged` keeps, by the lineage of a file or folder, what its own content was
- * when it was judged last.
+ * when it was judged last and which questions it was asked.
  */
 export type StoreTable =
   | "answers"

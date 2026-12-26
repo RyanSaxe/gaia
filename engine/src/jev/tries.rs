@@ -37,6 +37,9 @@ pub struct Asked {
 
 /// Whether an answer is one of those that its question offers.
 pub fn is_usable(question: &Value, answer: &Value) -> bool {
+    if answer["type"] != question["type"] {
+        return false;
+    }
     match question["type"].as_str() {
         Some("choice") => {
             let offered = question["criteria"].as_object();
@@ -178,8 +181,9 @@ mod tests {
             ),
         };
         let answer = json!({ "answers": {
-            "q1": { "probabilities": { "x": 1.0 } },
-            "q2": { "probabilities": { "castle": 1.0 } },
+            "q1": { "type": "choice", "probabilities": { "x": 1.0 } },
+            "q2": { "type": "choice", "probabilities": { "castle": 1.0 } },
+            "q3": { "probabilities": { "x": 1.0 } },
         } });
         for now in [0, 1] {
             let request = tries.allowed(&asked, now).unwrap();

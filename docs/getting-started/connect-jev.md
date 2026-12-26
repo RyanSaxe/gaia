@@ -69,8 +69,7 @@ to ask. The first visit costs about 20 cents for a project of 100 files and
 about a dollar for one of 500. Choose **File > OpenRouter Key…** while a project
 is open to read what it has cost and to set a limit for it. With a limit, Gaia
 spends no more than that on the project in a calendar month and builds the world
-with what is answered by then. A limit holds from the next time you open the
-project.
+with what is answered by then. A new limit holds at once.
 
 After the first visit, Jev is asked about a file again only when that file
 changes, and about a folder only when what it holds changes. A new README or an

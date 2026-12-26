@@ -118,6 +118,8 @@ export class PaintedPage {
   /** The last build that was ordered. One that comes later stops it. */
   #builds = 0;
   #stopFollowing = (): void => {};
+  /** What came of judging the code last. */
+  #judging: JudgedGraph["judging"] | undefined;
   /** How often Jev is asked for the worlds that are built in the background. */
   readonly #pace = new Pace();
   /** What builds the world once more when enough time has passed to ask what is open. */
@@ -395,6 +397,10 @@ export class PaintedPage {
     if (this.#projectHere === "") return;
     try {
       await setLimit(this.#options.engine, this.#projectHere, usd);
+      if (this.#judging?.why !== "cost") return;
+      // The old limit kept something back.
+      await this.#tellJev(dialogSays({ ...this.#judging, why: null }));
+      this.#fallBehind();
     } catch (error) {
       console.error(
         `gaia: could not keep the limit: ${(error as Error).message}`,
@@ -488,12 +494,16 @@ export class PaintedPage {
         memory,
         mayAsk: wait === 0,
         check,
+        // Another commit may break off what is asked here, and it counts all the same.
+        asked: (requests): void => {
+          if (inBackground) this.#pace.asked(requests, Date.now());
+        },
         progress: inBackground ? (): void => {} : progress,
       },
       graph,
     );
-    if (inBackground) this.#pace.asked(judged.sent, Date.now());
     check();
+    this.#judging = judged.judging;
     await this.#tellJev(dialogSays(judged.judging));
     if (judged.judging.why === "later") {
       this.#later = setTimeout(() => this.#fallBehind(), wait);

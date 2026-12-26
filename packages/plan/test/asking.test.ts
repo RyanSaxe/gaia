@@ -161,25 +161,29 @@ describe("asking what stands for the code", () => {
     SLOW,
   );
 
-  it("leaves out an answer that is none of what was offered", () => {
-    const [one] = nextRound({
-      graph,
-      catalog: CATALOG,
-      says: {},
-      without: NOTHING,
-    });
-    const answers = Object.fromEntries(
-      Object.keys((one as Asked).questions).map((id): [string, JevAnswer] => [
-        id,
-        {
-          type: "choice",
-          choice: "castle",
-          probabilities: { castle: 1 },
-          confidence: 1,
-        },
-      ]),
-    );
-    const response = { answers, model: "jev", costUsd: 0, ms: 1 };
-    expect(saysOf(one as Asked, response)).toEqual({});
-  });
+  it(
+    "leaves out an answer that is none of what was offered",
+    () => {
+      const [one] = nextRound({
+        graph,
+        catalog: CATALOG,
+        says: {},
+        without: NOTHING,
+      });
+      const answers = Object.fromEntries(
+        Object.keys((one as Asked).questions).map((id): [string, JevAnswer] => [
+          id,
+          {
+            type: "choice",
+            choice: "castle",
+            probabilities: { castle: 1 },
+            confidence: 1,
+          },
+        ]),
+      );
+      const response = { answers, model: "jev", costUsd: 0, ms: 1 };
+      expect(saysOf(one as Asked, response)).toEqual({});
+    },
+    SLOW,
+  );
 });

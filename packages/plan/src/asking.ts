@@ -22,8 +22,9 @@ const MODEL = "typesafe/jev-1.13";
  * full what it means.
  */
 const MOST = 24;
-/** All regions share one request however many they are, because they have to differ from each other. */
+/** All regions share a request, because they have to differ from each other. A project with so many that they would not fit has several, and each tells of all. */
 const REGIONS = "regions";
+const MOST_OF_REGIONS = 126;
 const WORLD =
   "Every piece of code in a project stands as one thing in a painted country, and shows by what it is what the code is like.";
 
@@ -46,19 +47,24 @@ interface AskedQuestion {
 const placeOf = ({ about }: Question): string =>
   about.startsWith("region:") ? REGIONS : familyOf(about);
 
-function requestFor(questions: readonly Open[], place: string): Asked {
+function requestFor(
+  questions: readonly Open[],
+  { place, all }: { readonly place: string; readonly all: readonly Open[] },
+): Asked {
   const names = new Map<string, string>();
   const things: Record<string, unknown> = {};
   const asks: Record<string, JevQuestion> = {};
   const asked: Record<string, AskedQuestion> = {};
   const sort = place === REGIONS ? "region" : "thing";
-  for (const [i, { key, given, ask, options, told }] of questions.entries()) {
-    const name = heldIn(
-      names,
-      JSON.stringify(told),
-      () => `${sort} ${names.size + 1}`,
-    );
+  const nameOf = (told: Question["told"]): string => {
+    const own = `${sort} ${names.size + 1}`;
+    const name = heldIn(names, JSON.stringify(told), () => own);
     things[name] = told;
+    return name;
+  };
+  if (place === REGIONS) for (const { told } of all) nameOf(told);
+  for (const [i, { key, given, ask, options, told }] of questions.entries()) {
+    const name = nameOf(told);
     const id = `q${i + 1}`;
     const words = given === undefined ? ask : `${given} ${ask}`;
     asks[id] = {
@@ -79,9 +85,9 @@ function requestsFor(questions: readonly Open[]): Asked[] {
   const places = new Map<string, Open[]>();
   for (const q of questions) heldIn(places, placeOf(q), () => []).push(q);
   return [...places].flatMap(([place, all]) => {
-    const most = place === REGIONS ? all.length : MOST;
+    const most = place === REGIONS ? MOST_OF_REGIONS : MOST;
     return Array.from({ length: Math.ceil(all.length / most) }, (_, i) =>
-      requestFor(all.slice(i * most, (i + 1) * most), place),
+      requestFor(all.slice(i * most, (i + 1) * most), { place, all }),
     );
   });
 }

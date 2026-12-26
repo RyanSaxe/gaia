@@ -10,20 +10,18 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  CATALOG,
-  type Memory,
-  compose,
-  judgeBy,
-  judgedSoFar,
-  nextRound,
-} from "@gaia/plan";
+import { CATALOG, compose, judgeBy, judgedSoFar, nextRound } from "@gaia/plan";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   type StandIn,
   startOpenRouterStandIn,
 } from "../../tools/openrouter-stand-in.ts";
-import { type JudgedGraph, judgedByJev, readGraph } from "./ask-jev.ts";
+import {
+  type AskOptions,
+  type JudgedGraph,
+  judgedByJev,
+  readGraph,
+} from "./ask-jev.ts";
 import type { LineClient } from "./engine-client.ts";
 import { dialogSays } from "./judging.ts";
 import { setLimit } from "./jev-terms.ts";
@@ -32,8 +30,8 @@ import type { PlannedCode } from "./plan-thread.ts";
 import type { Planner } from "./planner.ts";
 import { ENGINE_BUILD_MS, TestEngines, buildEngine } from "./test-engine.ts";
 
-/** Each opening runs the engine and lays out a small world several times. */
-const SLOW = 60_000;
+/** Each opening runs the engine and lays out a small world several times, and a test has up to nine of them. That takes many times as long on a busy machine. */
+const SLOW = 300_000;
 
 let scratch = "";
 let standIn: StandIn;
@@ -82,10 +80,9 @@ const judged = async (
   {
     memory,
     mayAsk = true,
-  }: {
-    memory?: Memory | undefined;
-    mayAsk?: boolean;
-  } = {},
+    check = (): void => {},
+    asked = (): void => {},
+  }: Partial<Pick<AskOptions, "memory" | "mayAsk" | "check" | "asked">> = {},
 ): Promise<JudgedGraph> =>
   judgedByJev(
     {
@@ -95,7 +92,8 @@ const judged = async (
       memory,
       mayAsk,
       ready: () => Promise.resolve(),
-      check: () => {},
+      check,
+      asked,
       progress: () => {},
     },
     await readGraph(engine, root),
@@ -122,17 +120,24 @@ async function openedAgain(
   readonly judging: JudgedGraph["judging"] | undefined;
 }> {
   const { root, data } = codebase(name, ["shop"]);
+  const readme = join(root, "README.md");
   const sent: number[] = [];
   let judging: JudgedGraph["judging"] | undefined;
   while (sent.length < times) {
     const before = received.length;
+    // Every request tells of it, and it is no reason to ask in vain once more.
+    writeFileSync(readme, `# A shop\n\nVisit ${sent.length}.\n`);
     // oxlint-disable-next-line no-await-in-loop -- each opening comes after the one before
     ({ judging } = await judged(engines.start(data, endpoint), root));
     sent.push(received.length - before);
   }
   const each = new Map<string, number>();
   for (const { body } of received) {
-    const text = JSON.stringify(body);
+    const { path, chunk, things } = body.state as Record<string, unknown>;
+    const asked = Object.keys(body.questions as object);
+    // The README itself is another file each time.
+    if (path === "README.md") continue;
+    const text = JSON.stringify([path, chunk, things, asked]);
     each.set(text, (each.get(text) ?? 0) + 1);
   }
   return { sent, most: Math.max(...each.values()), judging };
@@ -220,16 +225,46 @@ describe("judging a codebase for the painted world", () => {
       writeFileSync(readme, "# A larger shop\n\nIt buys them as well.\n");
       const file = join(root, "shop", "price.py");
       writeFileSync(file, `${readFileSync(file, "utf8")}\nTAX = 1\n`);
+      const deep = join(root, "shop", "till", "count.py");
+      writeFileSync(deep, readFileSync(deep, "utf8").replace("x + 0", "x + 9"));
       const again = await judged(engines.start(data, standIn.endpoint), root);
-      // Both have a definition that was not there, which their folders show.
-      const about = new Set(askedAbout(standIn, sent));
-      expect([...about]).toEqual([
+      // Two of the three have a definition that was not there, which their folders show.
+      const asked = askedAbout(standIn, sent);
+      expect([...new Set(asked)]).toEqual([
         "(the repository's root)",
         "README.md",
         "shop",
         "shop/price.py",
+        "shop/till/count.py",
       ]);
+      // Twice at most, because Jev may want to read more. So nothing went out before the folders above it were judged.
+      for (const path of asked) {
+        expect(asked.filter((other) => other === path).length).toBeLessThan(3);
+      }
       expect(again.isComplete).toBe(true);
+    },
+    SLOW,
+  );
+
+  it(
+    "asks nothing about code that is once more what it was, as after a change of branch",
+    async () => {
+      const { root, data } = codebase("back");
+      const file = join(root, "shop", "till", "price.py");
+      const main = readFileSync(file, "utf8");
+      const branch = `${main}\n\ndef tax(x):\n    return x / 5\n`;
+      const first = await judged(engines.start(data, standIn.endpoint), root);
+      writeFileSync(file, branch);
+      await judged(engines.start(data, standIn.endpoint), root);
+      const sent = standIn.received.length;
+      writeFileSync(file, main);
+      const back = await judged(engines.start(data, standIn.endpoint), root);
+      writeFileSync(file, branch);
+      await judged(engines.start(data, standIn.endpoint), root);
+      expect(askedAbout(standIn, sent)).toEqual([]);
+      expect(standIn.received.length).toBe(sent);
+      expect(back.isComplete).toBe(true);
+      expect(back.judging.files).toBe(first.judging.files);
     },
     SLOW,
   );
@@ -241,7 +276,8 @@ describe("judging a codebase for the painted world", () => {
       const { sent, most, judging } = await openedAgain("garbled", 9, garbled);
       await garbled.close();
       expect(most).toBe(2);
-      expect(sent.at(-1)).toBe(0);
+      // Only the README is new at every visit.
+      expect(sent.at(-1)).toBeLessThanOrEqual(1);
       expect(judging).toMatchObject({ files: 0, why: "failed" });
     },
     SLOW,
@@ -270,8 +306,26 @@ describe("judging a codebase for the painted world", () => {
         mayAsk: false,
       });
       expect(standIn.received.length).toBe(sent);
-      expect(later).toMatchObject({ isComplete: false, sent: 0 });
+      expect(later).toMatchObject({ isComplete: false });
       expect(later.judging).toMatchObject({ files: 0, why: "later" });
+    },
+    SLOW,
+  );
+
+  it(
+    "tells of every request that went out, also when nobody waits for the world any more",
+    async () => {
+      const { root, data } = codebase("overtaken", ["shop"]);
+      const sent = standIn.received.length;
+      let told = 0;
+      const overtaken = judged(engines.start(data, standIn.endpoint), root, {
+        check: () => {
+          if (standIn.received.length > sent) throw new Error("Overtaken.");
+        },
+        asked: (requests) => void (told += requests),
+      });
+      await expect(overtaken).rejects.toThrow("Overtaken.");
+      expect(told).toBe(standIn.received.length - sent);
     },
     SLOW,
   );

@@ -186,7 +186,8 @@ export function startOpenRouterStandIn(
         req.socket.destroy();
         return;
       }
-      const inputTokens = Math.ceil(text.length / 1.8);
+      // About three letters to a token, as Jev bills code.
+      const inputTokens = Math.ceil(text.length / 3);
       reply(200, {
         answers: Object.fromEntries(
           Object.entries(parsed.questions).map(([id, q]) => [

@@ -483,10 +483,13 @@ fn add_readings(out: &mut Map<String, Value>, ctx: &Ctx, unit: Unit, budget: usi
     out.insert("readings".into(), Value::Object(got));
 }
 
+/// So many files that a document names and that aren't there are told at most.
+const MOST_MISSING: usize = 40;
+
 /// What a document mentions of the repository, the nearest first and within
 /// `budget` tokens: files with their source, or their definitions where that is
-/// too long, and definitions by their names. Then the files it names that
-/// aren't there.
+/// too long, and definitions by their names. Then some of the files it names
+/// that aren't there.
 fn mentions(ctx: &Ctx, document: &FileNode, budget: usize) -> (Vec<Value>, Vec<String>) {
     let Some(text) = ctx.text(&document.path) else {
         return (Vec::new(), Vec::new());
@@ -529,7 +532,9 @@ fn mentions(ctx: &Ctx, document: &FileNode, budget: usize) -> (Vec<Value>, Vec<S
         let mut all = files.iter().copied();
         match all.clone().find(is_it).or_else(|| all.find(is_beside)) {
             Some(f) if f.id != document.id && !found.iter().any(|g| g.id == f.id) => found.push(f),
-            None if extension(word).is_some_and(|e| known.contains(&e)) => {
+            None if missing.len() < MOST_MISSING
+                && extension(word).is_some_and(|e| known.contains(&e)) =>
+            {
                 missing.push((*word).to_string());
             }
             _ => {}
@@ -759,7 +764,7 @@ impl Call for FileAxes {
         }
         out.insert("rubric".into(), rubric(&concepts));
         if kind == "document" {
-            let (mentioned, missing) = mentions(ctx, file, budget * 2);
+            let (mentioned, missing) = mentions(ctx, file, budget);
             out.insert("mentions".into(), json!(mentioned));
             out.insert("mentionsNotInTheRepository".into(), json!(missing));
         }

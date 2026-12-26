@@ -18,7 +18,7 @@ function statusCopy(status: JevKeyStatus): string {
   if (status.source === "saved") {
     return "An OpenRouter key is saved on this computer. Paste a new key to replace it, or clear the saved key.";
   }
-  return "Paste your OpenRouter API key so Jev can judge your code. Keys stay encrypted on this computer.";
+  return "Paste your OpenRouter API key to have your code judged for quality and importance. Your code is sent to OpenRouter. The key stays encrypted on this computer.";
 }
 
 /** What Jev costs, as far as it can be said of any project. */
@@ -53,7 +53,7 @@ function limitPart({ says, usd }: ProjectLimit): {
   input.className = "wait-key-input";
   input.value = usd === null ? "" : String(usd);
   label.append(
-    "At most this many dollars a month for this project, from the next time you open it. Leave it empty for no limit.",
+    "At most this many dollars a month for this project. Leave it empty for no limit.",
     input,
   );
   return {

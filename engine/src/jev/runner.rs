@@ -835,6 +835,42 @@ struct Itself {
     known: BTreeSet<String>,
 }
 
+/// Names what a request asks: the content and the questions, and not what it
+/// tells of the surroundings. By this name an answer is found again when a file
+/// is once more what it was, as after a change of branch, and tries in vain are
+/// counted by it, or each new README would allow a new one.
+fn content_of(p: &Planned, selves: &HashMap<String, Itself>) -> String {
+    let Some(now) = selves.get(&p.unit).filter(|_| p.pass != LINK) else {
+        return p.hash.clone();
+    };
+    let asked: Vec<&str> = p
+        .questions
+        .iter()
+        .filter(|q| !q.field.starts_with("more."))
+        .flat_map(|q| [q.id.as_str(), q.words.as_str()])
+        .collect();
+    hash(&json!([
+        now.key,
+        now.own,
+        asked,
+        p.request["state"]["chunk"]
+    ]))
+}
+
+/// Lets requests stand for those that were answered about the same content before.
+fn found_again(
+    mut planned: Vec<Planned>,
+    selves: &HashMap<String, Itself>,
+    calls: &Value,
+) -> Vec<Planned> {
+    for p in planned.iter_mut().filter(|p| calls.get(&p.hash).is_none()) {
+        if let Some(last) = calls[content_of(p, selves)]["as"].as_str() {
+            p.hash = last.to_string();
+        }
+    }
+    planned
+}
+
 fn selves(ctx: &Ctx, graph: &CodeGraph, judged: &Value) -> HashMap<String, Itself> {
     let mut out = HashMap::new();
     for n in &graph.nodes {
@@ -889,7 +925,8 @@ fn wanted(root: &Path) -> Result<Wanted, String> {
     let project = crate::graph::project_id(root);
     let held = store::read(&project, "held")?;
     let graph = crate::graph::build_linked(root, &links(&held))?;
-    let answered: HashSet<String> = store::read(&project, "calls")?
+    let calls = store::read(&project, "calls")?;
+    let answered: HashSet<String> = calls
         .as_object()
         .into_iter()
         .flatten()
@@ -913,14 +950,15 @@ fn wanted(root: &Path) -> Result<Wanted, String> {
             .iter()
             .flat_map(|f| file_requests(&ctx, &graph.name, f, &link, &BTreeSet::new()))
             .collect();
-        let is_done = |p: &Planned| answered.contains(&p.hash) || !tries.may(&p.hash, at);
+        let is_resting = |p: &Planned| !tries.may(&content_of(p, &selves), at);
+        let is_done = |p: &Planned| answered.contains(&p.hash) || is_resting(p);
         let links_done = planned.iter().all(is_done);
         planned.extend(understanding(
-            &ctx, &graph, &files, links_done, &is_done, &selves,
+            &ctx, &graph, &files, links_done, &is_done, &selves, &calls,
         ));
         let resting = planned
             .iter()
-            .filter(|p| !tries.may(&p.hash, at))
+            .filter(|p| is_resting(p))
             .map(|p| p.hash.clone())
             .collect();
         (planned, selves, resting)
@@ -947,6 +985,7 @@ fn understanding(
     links_done: bool,
     is_done: &dyn Fn(&Planned) -> bool,
     selves: &HashMap<String, Itself>,
+    stored: &Value,
 ) -> Vec<Planned> {
     let calls = calls::registry();
     let of = |pass: &str| -> Vec<&dyn Call> {
@@ -969,15 +1008,12 @@ fn understanding(
     let mut dir_done: HashSet<String> = HashSet::new();
     for d in dirs {
         let known = &selves[&d.id].known;
-        let mut reqs = dir_requests(ctx, &graph.name, d, &of("folders"), known);
-        if reqs.is_empty() {
-            dir_done.insert(d.path.clone());
-            continue;
-        }
+        let reqs = dir_requests(ctx, &graph.name, d, &of("folders"), known);
+        let mut reqs = found_again(reqs, selves, stored);
         let ready = links_done && (d.path.is_empty() || dir_done.contains(&parent(&d.path)));
         if !ready {
             for p in &mut reqs {
-                p.waiting = true;
+                p.waiting = !is_done(p);
             }
         } else if reqs.iter().all(is_done) {
             dir_done.insert(d.path.clone());
@@ -986,10 +1022,11 @@ fn understanding(
     }
     for f in files {
         let known = &selves[&f.id].known;
-        let mut reqs = file_requests(ctx, &graph.name, f, &of("files"), known);
+        let reqs = file_requests(ctx, &graph.name, f, &of("files"), known);
+        let mut reqs = found_again(reqs, selves, stored);
         if !(links_done && dir_done.contains(&parent(&f.path))) {
             for p in &mut reqs {
-                p.waiting = true;
+                p.waiting = !is_done(p);
             }
         }
         out.extend(reqs);
@@ -1035,7 +1072,13 @@ struct BatchRecord<'a> {
     touched: BTreeSet<(&'a str, &'static str)>,
 }
 
-fn record_answers<'a>(w: &'a Wanted, ready: &[usize], answers: &[Value]) -> BatchRecord<'a> {
+/// Without `is_tried` nobody writes down what was asked in vain, so an answer of no use is kept, or it would be asked for again at every opening.
+fn record_answers<'a>(
+    w: &'a Wanted,
+    ready: &[usize],
+    answers: &[Value],
+    is_tried: bool,
+) -> BatchRecord<'a> {
     let mut writes: Vec<Value> = Vec::new();
     let mut fresh: HashMap<String, Value> = HashMap::new();
     let (mut failed, mut estimated, mut billed) = (0usize, 0usize, 0u64);
@@ -1046,10 +1089,11 @@ fn record_answers<'a>(w: &'a Wanted, ready: &[usize], answers: &[Value]) -> Batc
         if answer.get("unsent").is_some() {
             continue;
         }
-        let is_useless = !p
-            .questions
-            .iter()
-            .any(|q| tries::is_usable(&q.json, &answer["answers"][&q.id]));
+        let is_useless = is_tried
+            && !p
+                .questions
+                .iter()
+                .any(|q| tries::is_usable(&q.json, &answer["answers"][&q.id]));
         let error = answer.get("error").map(|e| e.as_str().unwrap_or(""));
         if let Some(e) = error.or(is_useless.then_some("Jev gave no answer that was offered.")) {
             let error: String = e.chars().take(300).collect();
@@ -1172,42 +1216,53 @@ fn settle_units(
     settled
 }
 
-fn settled_file_quality(
+/// The files and folders among `settled` that have nothing left to ask, by ID, and the quality of each file by path.
+fn finished(
     root: &Path,
-    mut graph: CodeGraph,
-    project: &str,
+    w: Wanted,
     settled: &BTreeSet<String>,
-    selves: &HashMap<String, Itself>,
+    calls: &Value,
     answered: &dyn Fn(&str) -> bool,
-) -> Result<Map<String, Value>, String> {
-    let mut quality = Map::new();
-    if !settled.iter().any(|s| s.starts_with("file:")) {
-        return Ok(quality);
-    }
-    let held = store::read(project, "held")?;
-    let final_files: HashSet<String> = {
+) -> Result<(HashSet<String>, Map<String, Value>), String> {
+    let Wanted {
+        project,
+        mut graph,
+        selves,
+        ..
+    } = w;
+    let held = store::read(&project, "held")?;
+    let is_done = |planned: Vec<Planned>| {
+        let mut planned = found_again(planned, &selves, calls).into_iter();
+        planned.all(|p| answered(&p.hash))
+    };
+    let done: HashSet<String> = {
         let ctx = Ctx::new(&graph, root, &held);
-        let files: Vec<&dyn Call> = calls::registry()
-            .into_iter()
-            .filter(|c| c.pass() == "files")
-            .collect();
-        graph
-            .nodes
-            .iter()
-            .filter_map(|n| if let Node::File(f) = n { Some(f) } else { None })
-            .filter(|f| settled.contains(&f.id))
-            .filter(|f| {
-                file_requests(&ctx, &graph.name, f, &files, &selves[&f.id].known)
-                    .iter()
-                    .all(|p| answered(&p.hash))
-            })
-            .map(|f| f.id.clone())
-            .collect()
+        let of = |pass: &str| -> Vec<&dyn Call> {
+            let calls = calls::registry().into_iter();
+            calls.filter(|c| c.pass() == pass).collect()
+        };
+        let (files, folders) = (of("files"), of("folders"));
+        let nodes = graph.nodes.iter().filter_map(|n| {
+            let (id, planned) = match n {
+                Node::File(f) if settled.contains(&f.id) => {
+                    let known = &selves[&f.id].known;
+                    (&f.id, file_requests(&ctx, &graph.name, f, &files, known))
+                }
+                Node::Dir(d) if settled.contains(&d.id) => {
+                    let known = &selves[&d.id].known;
+                    (&d.id, dir_requests(&ctx, &graph.name, d, &folders, known))
+                }
+                _ => return None,
+            };
+            is_done(planned).then(|| id.clone())
+        });
+        nodes.collect()
     };
     judge(&mut graph, &held);
+    let mut quality = Map::new();
     for n in &graph.nodes {
         if let Node::File(f) = n
-            && final_files.contains(&f.id)
+            && done.contains(&f.id)
             && let Some(q) = f
                 .judged
                 .as_ref()
@@ -1216,7 +1271,7 @@ fn settled_file_quality(
             quality.insert(f.path.clone(), json!(q));
         }
     }
-    Ok(quality)
+    Ok((done, quality))
 }
 
 /// Puts the requests in the order in which they are worth sending when not all
@@ -1259,6 +1314,7 @@ fn by_worth(w: &Wanted, held: &Value, ready: &mut [usize]) {
 /// sends what is worth the most, within them.
 pub fn next(root: &Path, max: Option<usize>, terms: Option<Terms>) -> Result<Value, String> {
     let concurrency = concurrency_of(root)?;
+    let is_tried = terms.is_some();
     let w = wanted(root)?;
     let stored = store::read(&w.project, "calls")?;
     let held = store::read(&w.project, "held")?;
@@ -1273,11 +1329,7 @@ pub fn next(root: &Path, max: Option<usize>, terms: Option<Terms>) -> Result<Val
     }
     ready.truncate(max.unwrap_or(DEFAULT_SLICE));
     let unsettled = unsettled(&w, &held, &stored);
-    let ended = ended(&w, &unsettled);
     if ready.is_empty() && unsettled.is_empty() {
-        if !ended.is_empty() {
-            store::put(&w.project, &ended)?;
-        }
         let open = w.planned.iter().filter(|p| !w.answered.contains(&p.hash));
         return Ok(
             json!({ "sent": 0, "failed": 0, "failures": [], "left": open.count(), "settled": [], "quality": {} }),
@@ -1297,7 +1349,7 @@ pub fn next(root: &Path, max: Option<usize>, terms: Option<Terms>) -> Result<Val
         let asked: Vec<tries::Asked> = requests
             .map(|p| tries::Asked {
                 request: p.request.clone(),
-                asks: Asks::Whole(p.hash.clone()),
+                asks: Asks::Whole(content_of(p, &w.selves)),
             })
             .collect();
         let (lot, spent) = send_within(&w.project, &asked, concurrency, terms)?;
@@ -1325,19 +1377,29 @@ pub fn next(root: &Path, max: Option<usize>, terms: Option<Terms>) -> Result<Val
         failed,
         failures,
         mut touched,
-    } = record_answers(&w, &ready, &lot.answers);
+    } = record_answers(&w, &ready, &lot.answers, is_tried);
     touched.extend(unsettled);
-    writes.extend(ended);
     let settled = settle_units(&w, touched, &fresh, &stored, &held, &mut writes);
     let held_anew = writes.iter().any(|w| w["table"] == "held");
     store::put(&w.project, &writes)?;
     let unsent = lot.answers.iter().filter(|a| a.get("unsent").is_some());
     let sent = ready.len() - failed - unsent.count();
-    let answered_before = &w.answered;
+    let answered_before = w.answered.clone();
     let answered = |h: &str| answered_before.contains(h) || fresh.contains_key(h);
     let left = w.planned.iter().filter(|p| !answered(&p.hash)).count()
         + usize::from(sent > 0 || held_anew);
-    let quality = settled_file_quality(root, w.graph, &w.project, &settled, &w.selves, &answered)?;
+    let judged = judged_now(&w.planned, &w.selves);
+    let project = w.project.clone();
+    let (done, quality) = finished(root, w, &settled, &stored, &answered)?;
+    // The call may be the last one for now, and what surrounds these may be another by the next.
+    let judged: Vec<Value> = judged
+        .into_iter()
+        .filter(|(unit, _)| done.contains(unit))
+        .flat_map(|(_, writes)| writes)
+        .collect();
+    if !judged.is_empty() {
+        store::put(&project, &judged)?;
+    }
     Ok(json!({
         "sent": sent,
         "failed": failed,
@@ -1350,47 +1412,38 @@ pub fn next(root: &Path, max: Option<usize>, terms: Option<Terms>) -> Result<Val
     }))
 }
 
-/// Writes down what each file and folder is by itself and what it was asked, once all of it is answered and held.
-fn ended(w: &Wanted, unsettled: &BTreeSet<(&str, &str)>) -> Vec<Value> {
+/// What has to be written down of each file and folder once it is judged: what
+/// it is by itself, what it was asked, and which answers belong to that.
+fn judged_now(
+    planned: &[Planned],
+    selves: &HashMap<String, Itself>,
+) -> BTreeMap<String, Vec<Value>> {
     let mut asked: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
-    let mut open: HashSet<&str> = HashSet::new();
-    for p in w.planned.iter().filter(|p| p.pass != LINK) {
+    let mut out: BTreeMap<String, Vec<Value>> = BTreeMap::new();
+    for p in planned.iter().filter(|p| p.pass != LINK) {
         let words = p.questions.iter().map(|q| q.words.as_str());
         asked.entry(&p.unit).or_default().extend(words);
-        if p.waiting
-            || !w.answered.contains(&p.hash)
-            || unsettled.contains(&(p.unit.as_str(), p.pass))
-        {
-            open.insert(&p.unit);
-        }
+        let last =
+            json!({ "table": "calls", "key": content_of(p, selves), "value": { "as": p.hash } });
+        out.entry(p.unit.clone()).or_default().push(last);
     }
-    asked
-        .into_iter()
-        .filter(|(unit, _)| !open.contains(unit))
-        .filter_map(|(unit, mut words)| {
-            let now = w.selves.get(unit)?;
-            words.extend(now.known.iter().map(String::as_str));
-            let value = json!({ "own": now.own, "asked": words });
-            Some(json!({ "table": "judged", "key": now.key, "value": value }))
-        })
-        .collect()
+    for (unit, mut words) in asked {
+        let Some(now) = selves.get(unit) else {
+            continue;
+        };
+        words.extend(now.known.iter().map(String::as_str));
+        let value = json!({ "own": now.own, "asked": words });
+        let itself = json!({ "table": "judged", "key": now.key, "value": value });
+        out.entry(unit.to_string()).or_default().push(itself);
+    }
+    out
 }
 
 /// Units whose requests are all answered but whose answers aren't held in
 /// their current form: a link answer held under other candidates or an older
-/// call, or a node's answer never held. They settle without sending anything.
+/// call, or a file or folder that isn't written down as judged, although it is
+/// planned. They settle without sending anything.
 fn unsettled<'a>(w: &'a Wanted, held: &Value, calls: &Value) -> BTreeSet<(&'a str, &'static str)> {
-    let lineage: HashMap<&str, &str> = w
-        .graph
-        .nodes
-        .iter()
-        .map(|n| match n {
-            Node::Dir(d) => (d.id.as_str(), d.lineage.as_str()),
-            Node::File(f) => (f.id.as_str(), f.lineage.as_str()),
-            Node::Def(d) => (d.id.as_str(), d.lineage.as_str()),
-            Node::Block(b) => (b.id.as_str(), b.lineage.as_str()),
-        })
-        .collect();
     let by_ref = candidates_by_ref(&w.graph);
     let mut out = BTreeSet::new();
     for p in w
@@ -1399,20 +1452,15 @@ fn unsettled<'a>(w: &'a Wanted, held: &Value, calls: &Value) -> BTreeSet<(&'a st
         .filter(|p| !p.waiting && w.answered.contains(&p.hash))
     {
         let stale = p.questions.iter().any(|q| {
+            if q.field != "link" {
+                return true;
+            }
             // Only an answer that can be held counts, so a bad one never blocks sending.
             let holdable = hold::normalize(&q.json, &calls[&p.hash]["answers"][&q.id]).is_some();
-            if q.field == "link" {
-                let offered = held_candidates(&by_ref, q);
-                let h = &held[link_key(&q.about, &offered)];
-                holdable
-                    && (h.is_null()
-                        || h["call"] != json!(q.call)
-                        || h["candidates"] != json!(offered))
-            } else {
-                let call_id = q.call.split('@').next().unwrap_or(&q.call);
-                let of = lineage.get(q.about.as_str()).filter(|_| holdable);
-                of.is_some_and(|l| held[format!("{l}|{call_id}|{}", q.field)].is_null())
-            }
+            let offered = held_candidates(&by_ref, q);
+            let h = &held[link_key(&q.about, &offered)];
+            holdable
+                && (h.is_null() || h["call"] != json!(q.call) || h["candidates"] != json!(offered))
         });
         if stale {
             out.insert((p.unit.as_str(), p.pass));
