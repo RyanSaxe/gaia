@@ -149,16 +149,14 @@ async function letGo(worlds: readonly Kept[], bytes: number): Promise<void> {
   }
 }
 
-/** Frees so many bytes of the disk, if the worlds of other projects than that of `worlds` have them. Says whether they had. */
+/** Frees so many bytes of the disk, if the worlds of other projects than that of `worlds` have them. */
 export async function freeBytes(
   dataDir: string,
   worlds: string,
   bytes: number,
-): Promise<boolean> {
+): Promise<void> {
   const all = await others(dataDir, worlds);
-  const isEnough = bytesOf(all) >= bytes;
-  if (isEnough) await letGo(all, bytes);
-  return isEnough;
+  if (bytesOf(all) >= bytes) await letGo(all, bytes);
 }
 
 /** Keeps the one world in `needed` for its project, and lets those of others go until all have at most so many bytes together. A world that a page shows stays either way. */

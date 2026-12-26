@@ -121,8 +121,10 @@ depends on reaches far. A world put together from kept pieces has the same
 files, byte for byte, as one built from nothing.
 
 A project keeps one finished world. When all of them take too much of the disk,
-or a new one finds no room, those that were opened longest ago go. Of the kept
-pieces, those that were used longest ago go
+those that were opened longest ago go. The kept pieces have a limit of their own
+and never take more than a tenth of what is free, even while more are made.
+Those that were used longest ago go first. When a new world finds no room, the
+pieces go before any world, since they only save time
 ([`limits.ts`](../../app/builder/limits.ts)).
 
 While a page shows a world, the world service looks for new commits. The world

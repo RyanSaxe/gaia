@@ -7,8 +7,8 @@ import { promisify } from "node:util";
 import { gzip } from "node:zlib";
 import type { Plan } from "@gaia/plan";
 import { type StoredBody, bodiesOf, skyFrom, writeSky } from "@gaia/sky";
-import { trim } from "./keep.ts";
-import { PIECES, WORLDS, needRoom, threadsFor } from "./limits.ts";
+import { freePieces, trim } from "./keep.ts";
+import { WORLDS, needRoom, roomForPieces, threadsFor } from "./limits.ts";
 import { nameOf } from "./names.ts";
 import { type Job, type PoolOptions, effortOf, job, runJobs } from "./pool.ts";
 import type { BuiltWorld, WorldOrder } from "./protocol.ts";
@@ -56,6 +56,28 @@ type Telling = Pick<BuildOptions, "progress" | "laid" | "watched">;
 const SKY_FILE = "sky.bin.gz";
 /** The folder of the kept pieces. */
 const piecesIn = (dataDir: string): string => join(dataDir, "pieces");
+/** Milliseconds after which the threads may have made more pieces than there is room for. */
+const TRIM_EVERY = 20_000;
+
+const trimPieces = async (dataDir: string): Promise<void> =>
+  trim(piecesIn(dataDir), await roomForPieces(dataDir));
+
+/** Holds the pieces within their room while more of them are made. */
+async function trimming<Made>(
+  dataDir: string,
+  make: () => Promise<Made>,
+): Promise<Made> {
+  const timer = setInterval(() => {
+    trimPieces(dataDir).catch((error: unknown) =>
+      console.error("gaia: could not let go of older pieces:", error),
+    );
+  }, TRIM_EVERY);
+  try {
+    return await make();
+  } finally {
+    clearInterval(timer);
+  }
+}
 
 const zipped = promisify(gzip);
 
@@ -190,31 +212,29 @@ export async function buildWorld(
   }
   const { sky, graph } = ordered;
   const pieces = piecesIn(dataDir);
-  const poolFor = (takesNew: boolean): Threads => ({
+  const pool: Threads = {
     ...offered,
-    data: { keep: { folder: pieces, version, takesNew } },
-  });
+    data: { keep: { folder: pieces, version } },
+  };
   const planned: Planned = {
     sky,
-    plan: await answered<Plan>({ type: "plan", graph }, poolFor(false)),
+    plan: await answered<Plan>({ type: "plan", graph }, pool),
   };
   const name = nameOf([version, planned]);
   const folder = join(worlds, name);
   // Much of a graph, such as its commit, changes nothing in the world.
   const same = await finishedIn(folder);
   if (same !== undefined) return reopen(folder, same, order);
-  /** Other worlds go before the pieces, which this one may be made of. */
+  /** A piece only saves time, so all of them go before any world. */
   const letGo = async (bytes: number): Promise<void> => {
-    if (!(await freeBytes(dataDir, worlds, bytes))) await trim(pieces, 0);
+    const gone = await freePieces(pieces, bytes);
+    if (gone < bytes) await freeBytes(dataDir, worlds, bytes - gone);
   };
   const make = async (fresh: string): Promise<BuiltWorld> => {
-    const left = await needRoom(fresh, planned.plan.size, letGo);
-    const files = await buildInto(fresh, planned, {
-      ...poolFor(left > PIECES),
-      progress,
-      laid,
-      watched,
-    });
+    await needRoom(fresh, planned.plan.size, letGo);
+    const files = await trimming(dataDir, () =>
+      buildInto(fresh, planned, { ...pool, progress, laid, watched }),
+    );
     offered.signal.throwIfAborted();
     const world = { name, ...files };
     await noteFinished(fresh, order, world);
@@ -232,7 +252,7 @@ export async function buildWorld(
 export async function tidy(dataDir: string, world: string): Promise<void> {
   try {
     await keepWithin(dataDir, world, WORLDS);
-    await trim(piecesIn(dataDir), PIECES);
+    await trimPieces(dataDir);
   } catch (error) {
     // The world is in its place, so nothing that goes wrong with others may fail it.
     console.error("gaia: could not let go of older worlds or pieces:", error);

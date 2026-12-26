@@ -30,8 +30,6 @@ export interface KeepOptions {
   readonly folder: string;
   /** Names the code that makes the pieces (`codeVersion`). */
   readonly version: string;
-  /** Whether there is room for more. */
-  readonly takesNew: boolean;
 }
 
 const PACKING = {
@@ -50,10 +48,7 @@ export class Keep {
   readonly #folder: string;
   readonly #version: string;
 
-  readonly #takesNew: boolean;
-
-  constructor({ folder, version, takesNew }: KeepOptions) {
-    this.#takesNew = takesNew;
+  constructor({ folder, version }: KeepOptions) {
     this.#folder = folder;
     this.#version = version;
     mkdirSync(folder, { recursive: true });
@@ -78,9 +73,7 @@ export class Keep {
       asked.push(u, v, answer);
       return answer;
     });
-    if (this.#takesNew) {
-      this.#write(path, { asked: Float64Array.from(asked), made });
-    }
+    this.#write(path, { asked: Float64Array.from(asked), made });
     return made;
   }
 
@@ -116,20 +109,48 @@ function isAnswered(asked: Float64Array, ask: Ask): boolean {
   return true;
 }
 
-/** Removes the pieces that nobody has used for the longest time, until all of them together have at most so many bytes. */
-export async function trim(folder: string, most: number): Promise<void> {
-  if (!existsSync(folder)) return;
+interface File {
+  readonly path: string;
+  readonly size: number;
+  readonly used: number;
+}
+
+/** All pieces in a folder, those first that nobody has used for the longest time. */
+async function filesIn(folder: string): Promise<readonly File[]> {
+  if (!existsSync(folder)) return [];
   const files = await Promise.all(
-    (await readdir(folder)).map(async (name) => {
+    (await readdir(folder)).map(async (name): Promise<File[]> => {
       const path = join(folder, name);
-      const { size, mtimeMs } = await stat(path);
-      return { path, size, used: mtimeMs };
+      // A thread may just have finished and renamed it.
+      const now = await stat(path).catch(() => undefined);
+      return now ? [{ path, size: now.size, used: now.mtimeMs }] : [];
     }),
   );
-  let left = files.reduce((sum, { size }) => sum + size, 0);
-  for (const { path, size } of files.toSorted((a, b) => a.used - b.used)) {
-    if (left <= most) return;
+  return files.flat().toSorted((a, b) => a.used - b.used);
+}
+
+const sizeOf = (files: readonly File[]): number =>
+  files.reduce((sum, { size }) => sum + size, 0);
+
+/** Removes files from the first one on, until so many bytes are free. Gives how many were. */
+async function remove(files: readonly File[], bytes: number): Promise<number> {
+  let gone = 0;
+  for (const { path, size } of files) {
+    if (gone >= bytes) break;
     await rm(path, { force: true });
-    left -= size;
+    gone += size;
   }
+  return gone;
+}
+
+/** Removes the pieces that nobody has used for the longest time, until so many bytes are free or none is left. Gives how many were freed. */
+export const freePieces = async (
+  folder: string,
+  bytes: number,
+): Promise<number> => remove(await filesIn(folder), bytes);
+
+/** Removes the pieces that nobody has used for the longest time, until all of them together have at most so many bytes. */
+export async function trim(folder: string, most: number): Promise<void> {
+  const files = await filesIn(folder);
+  await remove(files, sizeOf(files) - most);
 }
