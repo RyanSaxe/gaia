@@ -1,9 +1,16 @@
 // The rows of plain marks: for every bag of a thing, and each place it stands at, one
-// row for up to 2,048 marks. They are written anew for every picture.
+// row for up to 2,048 marks. All of a row but its stand is kept from picture to picture.
 
 import { STILL, PER_STAND } from "../../view/stand.ts";
 import type { Look } from "../bags.ts";
-import { type Alike, Calls, LEAST, MOST, type Order } from "../chip/calls.ts";
+import {
+  type Alike,
+  type Call,
+  Calls,
+  LEAST,
+  MOST,
+  type Order,
+} from "../chip/calls.ts";
 import type { Country } from "../patch.ts";
 import type { Fade } from "./fades.ts";
 import type { Level } from "./level.ts";
@@ -18,6 +25,8 @@ import type { Level } from "./level.ts";
  *  28  its first mark on the chip, its number in the bag, how many, two palettes or -1
  *  32  rectangle of the palettes, and their shares at its corners */
 const ROW = 40;
+/** Those that its stand doesn't say. */
+const REST = ROW - PER_STAND;
 
 /** Soft marks lie on each other in the order in which they are drawn, so theirs are in few sizes. */
 const SOFT = { least: 64, step: 8 } as const;
@@ -38,34 +47,73 @@ function roomFor(count: number, isSoft: boolean): number {
   return Math.min(room, MOST);
 }
 
-/** Things that are drawn alike. */
+/** Where things stand that are drawn alike. */
 export interface Lot {
   readonly stands: Float32Array;
   readonly first: number;
   readonly count: number;
-  readonly drape: number;
 }
 
 /** What lies in the world's own meters. */
-export const HERE: Lot = { stands: STILL, first: 0, count: 1, drape: 1000 };
+export const HERE: Lot = { stands: STILL, first: 0, count: 1 };
 
-export interface Shown {
+/** What stays the same of a level while the sizes of the picture do. */
+export interface Lasting {
   readonly look: Look;
   readonly fade: Fade;
-  /** How many of its marks. */
-  readonly count: number;
-  readonly country?: Country;
-  readonly isShaded: boolean;
-  readonly isSmall: boolean;
+  readonly drape: number;
+  readonly country?: Country | undefined;
   /** Pixels at which marks leave, and the least that one has. */
   readonly leave: number;
   readonly least: number;
 }
 
+/**
+ * The rows of a level, but for where they stand. They are kept from picture to picture
+ * and written anew only when the level is shown in another way. Their numbers are read
+ * when the picture is drawn, so nobody may show the same ones in two ways in a picture.
+ */
+export class LevelRows {
+  #sizes: object | undefined;
+  #largest = 0;
+  lasting!: Lasting;
+  /** How many of its marks. */
+  #count = 0;
+  #isShaded = false;
+  #isSmall = false;
+  readonly calls: Call[] = [];
+  numbers = new Float32Array(0);
+
+  /** Whether `lasting` holds for these sizes, of a picture or of a map of shadows, and for things of which the largest has this scale. */
+  isFor(sizes: object, largest: number): boolean {
+    return this.#sizes === sizes && this.#largest === largest;
+  }
+
+  start(sizes: object, largest: number, lasting: Lasting): void {
+    this.#sizes = sizes;
+    this.#largest = largest;
+    this.lasting = lasting;
+    this.#count = 0;
+  }
+
+  /** Whether it has to be written anew to be shown like this. */
+  changes(count: number, isShaded: boolean, isSmall: boolean): boolean {
+    if (
+      this.#count === count &&
+      this.#isShaded === isShaded &&
+      this.#isSmall === isSmall
+    ) {
+      return false;
+    }
+    this.#count = count;
+    this.#isShaded = isShaded;
+    this.#isSmall = isSmall;
+    return true;
+  }
+}
+
 export class MarkRows {
   readonly #calls: Calls;
-  #rows = new Float32Array(ROW * 1024);
-  #used = 0;
 
   constructor(gl: WebGL2RenderingContext, squares: WebGLBuffer) {
     this.#calls = new Calls(gl, ROW, squares);
@@ -73,23 +121,35 @@ export class MarkRows {
 
   begin(): void {
     this.#calls.begin();
-    this.#used = 0;
   }
 
-  /** Finds room for one more row. Rows that are gathered already stay in the list they were written to. */
-  #next(): number {
-    const o = this.#used * ROW;
-    if (o + ROW > this.#rows.length) {
-      const more = new Float32Array(this.#rows.length * 2);
-      more.set(this.#rows);
-      this.#rows = more;
+  /** Shows so many marks of a level at all places of a lot. `rows` has to be started. */
+  add(
+    level: Level,
+    rows: LevelRows,
+    { stands, first, count: places }: Lot,
+    count: number,
+    isShaded: boolean,
+    isSmall: boolean,
+  ): void {
+    if (count === 0) return;
+    if (rows.changes(count, isShaded, isSmall)) {
+      this.#write(level, rows, count, isShaded, isSmall);
     }
-    this.#used++;
-    return o;
+    const { calls, numbers } = rows;
+    for (let i = 0; i < calls.length; i++) {
+      (calls[i] as Call).showAt(numbers, i, stands, first, places);
+    }
   }
 
-  add(level: Level, lot: Lot, shown: Shown): void {
-    const { look, isShaded, isSmall, count } = shown;
+  #write(
+    level: Level,
+    rows: LevelRows,
+    count: number,
+    isShaded: boolean,
+    isSmall: boolean,
+  ): void {
+    const { look } = rows.lasting;
     const { page, strip } = level.spot;
     const alike: Omit<Alike, "room"> = {
       look,
@@ -99,59 +159,17 @@ export class MarkRows {
       isShaded,
       isSmall: isSmall && !look.isSoft,
     };
-    for (let first = 0; first < count; first += MOST) {
+    const parts = Math.ceil(count / MOST);
+    if (rows.numbers.length < parts * REST) {
+      rows.numbers = new Float32Array(parts * REST);
+    }
+    rows.calls.length = parts;
+    for (let i = 0; i < parts; i++) {
+      const first = i * MOST;
       const marks = Math.min(MOST, count - first);
       const room = roomFor(marks, look.isSoft);
-      const call = this.#calls.of({ ...alike, room });
-      const start = this.#used;
-      for (let i = 0; i < lot.count; i++) {
-        this.#write(level, lot, shown, { stand: lot.first + i, first, marks });
-      }
-      call.show(this.#rows, start, lot.count);
-    }
-  }
-
-  #write(
-    level: Level,
-    { stands, drape }: Lot,
-    { fade, country, leave, least }: Shown,
-    {
-      stand,
-      first,
-      marks,
-    }: {
-      readonly stand: number;
-      readonly first: number;
-      readonly marks: number;
-    },
-  ): void {
-    const o = this.#next();
-    const rows = this.#rows;
-    const s = stand * PER_STAND;
-    for (let k = 0; k < PER_STAND; k++) rows[o + k] = stands[s + k] as number;
-    const { low, size, most, tone, count, reach, spot } = level;
-    rows.set(low, o + 8);
-    rows[o + 11] = drape;
-    rows.set(size, o + 12);
-    rows[o + 15] = reach === undefined ? 1 / count : -1;
-    rows[o + 16] = most.radius;
-    rows[o + 17] = most.lift;
-    rows[o + 18] = most.flex;
-    rows[o + 19] = most.stem;
-    rows[o + 20] = tone.low;
-    rows[o + 21] = tone.span;
-    rows[o + 22] = leave;
-    rows[o + 23] = least;
-    rows.set(fade, o + 24);
-    rows[o + 28] = spot.at + first;
-    rows[o + 29] = first;
-    rows[o + 30] = marks;
-    rows[o + 31] = country ? country.first + country.second * 256 : -1;
-    if (country) {
-      rows.set(country.box, o + 32);
-      rows.set(country.shares, o + 36);
-    } else {
-      rows.fill(0, o + 32, o + ROW);
+      rows.calls[i] = this.#calls.of({ ...alike, room });
+      writeRow(rows.numbers, i * REST, level, rows.lasting, first, marks);
     }
   }
 
@@ -161,5 +179,39 @@ export class MarkRows {
 
   drop(): void {
     this.#calls.drop();
+  }
+}
+
+/** Writes a row but for its stand, from number `o` on. */
+function writeRow(
+  into: Float32Array,
+  o: number,
+  { low, size, most, tone, count, reach, spot }: Level,
+  { fade, drape, country, leave, least }: Lasting,
+  first: number,
+  marks: number,
+): void {
+  into.set(low, o);
+  into[o + 3] = drape;
+  into.set(size, o + 4);
+  into[o + 7] = reach === undefined ? 1 / count : -1;
+  into[o + 8] = most.radius;
+  into[o + 9] = most.lift;
+  into[o + 10] = most.flex;
+  into[o + 11] = most.stem;
+  into[o + 12] = tone.low;
+  into[o + 13] = tone.span;
+  into[o + 14] = leave;
+  into[o + 15] = least;
+  into.set(fade, o + 16);
+  into[o + 20] = spot.at + first;
+  into[o + 21] = first;
+  into[o + 22] = marks;
+  into[o + 23] = country ? country.first + country.second * 256 : -1;
+  if (country) {
+    into.set(country.box, o + 24);
+    into.set(country.shares, o + 28);
+  } else {
+    into.fill(0, o + 24, o + REST);
   }
 }
