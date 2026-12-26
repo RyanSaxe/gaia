@@ -11,6 +11,7 @@ type Answers = {
 export function exampleEngine({ graph, texts, says }: Example): EngineClient {
   const answers: Answers = {
     "project.graph": () => graph,
+    "project.commit": () => ({ commit: null }),
     "project.texts": () => ({ texts }),
     "store.get": () => null,
     "store.read": () => ({ records: says }),

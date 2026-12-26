@@ -202,6 +202,8 @@ async function entered(
   const gl = contextOf(canvas);
   const broken = (error: BrokenWorld): void =>
     service.send({ type: "world.broken", file: error.file, isShown: true });
+  const shown = (world: string): void =>
+    service.send({ type: "world.shown", world });
   const given = await openGiven(service, {
     load: (world) =>
       load(gl, world, {
@@ -262,7 +264,7 @@ async function entered(
     broken,
     here: (): Place => person.place,
     isHidden: (): boolean => document.hidden,
-    shown: (name): void => service.send({ type: "world.shown", world: name }),
+    shown,
     clock: pace.clock,
     rest,
   });
@@ -314,6 +316,8 @@ async function entered(
     },
   });
   stroll.open(owner);
+  // From now on nobody waits, and the service may read the code.
+  shown(given.world.world);
   listen({ canvas, owner, person, keys });
   land.hold(false, held);
   const maps = new HungMaps(

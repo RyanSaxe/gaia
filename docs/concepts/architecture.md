@@ -148,6 +148,13 @@ as the one before therefore stays that one, to the last digit
 is built all the same, and all of its houses are painted again when its land has
 become wider.
 
+A project that was opened before opens with its last world at once, and with the
+code that is packed beside it, because reading the code takes many times as long
+as opening a world. The service reads it once somebody is there, and has Jev
+judge then what is still open. If the folder has another commit by now, its
+world comes like that of any later one. A folder without a commit is read first,
+since only that tells whether there still is code in it.
+
 While a page shows a world, the world service looks for new commits. The world
 of a new commit is built in the background, with fewer threads, and the page
 gets it if it looks different. Both lie side by side until the page says that it
@@ -271,9 +278,11 @@ a painting, which the page makes from the finished map. It lies beside the
 project's worlds and not in one of them
 ([`lasting-pictures.ts`](../../app/world-service/lasting-pictures.ts)), so it
 still hangs there when a new commit has another world or the old ones had to
-make room. With the world is kept where the person stood last, so they begin
-there the next time. The app waits with its end until that is written, for a
-second at the most.
+make room. Where the person stood last lies there too
+([`standing.ts`](../../app/world-service/standing.ts)), so they begin there the
+next time. It is not in the engine's store, so that whoever quits doesn't wait
+for an engine that reads code. The app waits with its end until it is written,
+for a second at the most.
 
 The example comes with the app and has no folder of code. A folder of the app
 ([`app/example`](../../app/example/read.ts)) holds its graph, its files, Jev's

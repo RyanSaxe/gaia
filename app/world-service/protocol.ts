@@ -283,7 +283,7 @@ export type ToRenderer =
   | { readonly type: "world.thing"; readonly thing: FinishedThing }
   /** The page has seen a world of this project before. `view` is the address of what it kept as the `world.picture` named `lastview`, to paint from while the world is still read, built or loaded. It comes before everything else about the world. */
   | { readonly type: "world.remembered"; readonly view: string }
-  /** The painted world is whole. If none can be built of the code as it is, this is the last one of the project, and `world.code` has the code that belongs to it. It comes again when the code has a new commit whose world looks different: that one was built in the background, and lies beside the first until the page has taken it over (`world.shown`). */
+  /** The painted world is whole. A project that was opened before gets its last one at once, and `world.code` has the code that belongs to it. So it does if none can be built of the code as it is. It comes again when the code has a commit whose world looks different: that one was built in the background, and lies beside the first until the page has taken it over (`world.shown`). */
   | { readonly type: "world.built"; readonly world: PaintedWorld }
   /** The code of the painted world as `packCode` packs it, for the board and the search. It comes as soon as it is read, and again after a new commit. A world that follows one is told of before its code. */
   | { readonly type: "world.code"; readonly code: Uint8Array }
@@ -340,7 +340,7 @@ export type FromRenderer =
     }
   /** Asks for things of the painted world that is being built, by the ids of their code in the plan of `world.laid`. Each comes as `world.thing` when it is finished, or at once if it is. More may be asked for later. */
   | { readonly type: "world.watch"; readonly things: readonly string[] }
-  /** The page shows the painted world with this name now, and reads no file of any other, so those can go. Only needed after another `world.built`. */
+  /** The page shows the painted world with this name now, and reads no file of any other, so those can go. After the first one the service reads the code, if that has still to be done. */
   | { readonly type: "world.shown"; readonly world: string }
   /** Keeps a picture that the page has made of a painted world, which comes back in `PaintedWorld.pictures` as long as that world is there. The one named `wallwide` or `walltall`, a small copy of the map of that form, belongs to the project: it is what `RecentWorld.picture` shows, and it stays until the next one comes, whatever world is there. So do `sidewide` and `sidetall`, which hold as JSON from where the map of that form looks at the land, and `lastview`, what the person saw last (`world.remembered`). A name has small letters and digits only. */
   | {
