@@ -19,7 +19,7 @@ import { layRoof } from "./roof.ts";
 import type { Roofing } from "./roofing.ts";
 import type { RoofSheet } from "./roofsheet.ts";
 import { placeIn, steps } from "./space.ts";
-import { strayEave } from "./strays.ts";
+import { strays } from "./strays.ts";
 import { SIDES, type Side, type Slope, type Span } from "./volumes.ts";
 
 interface SlopesAsked {
@@ -71,7 +71,7 @@ class Slopes {
     const isOpen = gone > 0.05;
     for (const s of v.sides) {
       const { reach, eave } = this.#slope(s);
-      const leftOut = isSmall ? undefined : strayEave(this.#roofing.site, v, s);
+      const leftOut = isSmall ? undefined : strays(this.#roofing.site, v, s);
       const sheet = layRoof(this.#roofing, {
         ...(leftOut && { leftOut }),
         at: (t, k) =>
