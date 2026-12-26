@@ -1,6 +1,8 @@
-// All that a click can lead to: what is made of code, and the posts where ways part.
+// All that a click can lead to: what is made of code, the boards with its name, and the
+// posts where ways part.
 
 import type { YardShape } from "@gaia/land";
+import { lerp } from "@gaia/numbers";
 import type {
   LandRecord,
   ThingRecord,
@@ -8,6 +10,34 @@ import type {
 } from "../../../builder/records.ts";
 import type { Flat } from "../walk/ground.ts";
 import type { Target } from "./pick.ts";
+
+/** How high the middle of the plank with a name hangs, from the smallest to the greatest, and how far the board reaches above it, in meters. */
+const BOARD = { low: 1.38, high: 1.95, over: 0.3 } as const;
+
+/** The board with the name of a house. */
+function boardOf(house: Target, { signs }: YardShape): Target[] {
+  if (!signs) return [];
+  const { x, z, turn, half, big } = signs.board;
+  const middle = lerp(BOARD.low, BOARD.high, big);
+  const plank = {
+    at: [0, middle / 2, 0],
+    half: [half, middle / 2, 0.1],
+  } as const;
+  return [
+    {
+      names: house,
+      kind: "board",
+      stature: "walls",
+      x,
+      z,
+      turn,
+      scale: 1,
+      radius: half,
+      height: middle + BOARD.over,
+      solids: [{ ...plank, turn: 0 }],
+    },
+  ];
+}
 
 type Size = Pick<Target, "height" | "radius" | "solids">;
 
@@ -51,7 +81,12 @@ export class Targets {
       if (size === undefined) throw new Error(`Nothing is built for ${build}.`);
       return { id: entity.id, kind, stature, x, z, turn, scale, ...size };
     });
-    return [...placed, ...yards.flatMap(postOf)];
+    const houses = new Map(placed.map((house) => [house.id, house]));
+    const boards = yards.flatMap((yard) => {
+      const house = houses.get(yard.id);
+      return house ? boardOf(house, yard) : [];
+    });
+    return [...placed, ...boards, ...yards.flatMap(postOf)];
   }
 }
 

@@ -7,8 +7,10 @@ import { type Ray, toGround } from "./ray.ts";
 
 /** Something that stands in the world and can be pointed at. */
 export interface Target {
-  /** The entity it stands for. The post at a fork stands for none. */
+  /** The entity it stands for. The post at a fork and the board at a gate stand for none. */
   readonly id?: string;
+  /** The house whose name is on it. */
+  readonly names?: Target;
   readonly kind: string;
   readonly stature: Placed["stature"];
   readonly x: number;
