@@ -22,7 +22,7 @@ import {
   noteFinished,
 } from "./worlds.ts";
 
-const ORDER = "a graph";
+const ORDERED = { order: "an order", code: "a graph" };
 const WORLD = { name: "plan", sky: "sky", land: ["land"] };
 
 let dataDir = "";
@@ -42,7 +42,7 @@ async function worldAt(
   for (const name of [WORLD.sky, ...WORLD.land]) {
     await writeFile(join(folder, name), Buffer.alloc(1000));
   }
-  await noteFinished(folder, ORDER, WORLD);
+  await noteFinished(folder, ORDERED, WORLD);
   await utimes(join(folder, "world.json"), second, second);
   return folder;
 }
@@ -53,7 +53,7 @@ describe("a finished world", () => {
     // Whatever else lies beside its files is no concern of its note.
     await writeFile(join(folder, "map"), "");
     expect(await finishedIn(folder)).toMatchObject({
-      order: ORDER,
+      ...ORDERED,
       world: WORLD,
     });
   });
@@ -71,11 +71,16 @@ describe("a finished world", () => {
 it("a world is found by what was ordered, unless the page found it broken", async () => {
   const folder = await worldAt("a", 1);
   const worlds = worldsOf(dataDir, "a");
-  expect(await finishedFor(ORDER, worlds)).toMatchObject({ world: WORLD });
-  expect(await finishedFor("another graph", worlds)).toBeUndefined();
-  expect(await finishedFor(ORDER, worldsOf(dataDir, "b"))).toBeUndefined();
+  expect(await finishedFor(worlds, "order", "an order")).toMatchObject({
+    world: WORLD,
+  });
+  expect(await finishedFor(worlds, "order", "another")).toBeUndefined();
+  expect(
+    await finishedFor(worldsOf(dataDir, "b"), "code", "a graph"),
+  ).toBeUndefined();
+  expect(await finishedFor(worlds, "code", "a graph")).toBeDefined();
   await forget(folder);
-  expect(await finishedFor(ORDER, worlds)).toBeUndefined();
+  expect(await finishedFor(worlds, "order", "an order")).toBeUndefined();
 });
 
 it("a project keeps one world", async () => {

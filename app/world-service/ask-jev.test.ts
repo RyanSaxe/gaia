@@ -11,7 +11,12 @@ import {
   type StandIn,
   startOpenRouterStandIn,
 } from "../../tools/openrouter-stand-in.ts";
-import { type JudgedGraph, judgedByJev } from "./ask-jev.ts";
+import {
+  type JudgedGraph,
+  judgedByJev,
+  readGraph,
+  tellJudged,
+} from "./ask-jev.ts";
 import type { LineClient } from "./engine-client.ts";
 import { sentenceOf } from "./judging.ts";
 import { setLimit } from "./jev-terms.ts";
@@ -59,16 +64,19 @@ const planner = (graph: CodeGraph): Planner => ({
   close: (): void => {},
 });
 
-const judged = (engine: LineClient, root: string): Promise<JudgedGraph> =>
-  judgedByJev({
-    engine,
-    root,
-    planner,
-    ready: () => Promise.resolve(),
-    check: () => {},
-    progress: () => {},
-    tell: () => {},
-  });
+const judged = async (engine: LineClient, root: string): Promise<JudgedGraph> =>
+  judgedByJev(
+    {
+      engine,
+      root,
+      planner,
+      ready: () => Promise.resolve(),
+      check: () => {},
+      progress: () => {},
+      tell: () => {},
+    },
+    await readGraph(engine, root),
+  );
 
 describe("judging a codebase for the painted world", () => {
   it(
@@ -86,6 +94,18 @@ describe("judging a codebase for the painted world", () => {
       expect(standIn.received.length).toBe(sent);
       expect(again.says).toEqual(first.says);
       expect(again.judging).toEqual(first.judging);
+
+      // The dialog says the same when nobody looks for open questions any more.
+      expect(first.isComplete).toBe(true);
+      const says: (string | null)[] = [];
+      await tellJudged(
+        {
+          engine: engines.start(data),
+          tell: (about) => void says.push(about.says),
+        },
+        first.graph,
+      );
+      expect(says).toEqual([sentenceOf(first.judging)]);
     },
     SLOW,
   );
@@ -98,13 +118,13 @@ describe("judging a codebase for the painted world", () => {
       const quiet = engines.start(data);
       const { projectId } = await quiet.call("project.graph", { root });
       await setLimit(quiet, projectId, usd);
-      const { judging, graph } = await judged(
+      const { judging, graph, isComplete } = await judged(
         engines.start(data, standIn.endpoint),
         root,
       );
       expect(judging.spentUsd).toBeGreaterThan(0);
       expect(judging.spentUsd).toBeLessThanOrEqual(usd);
-      expect(judging.why).toBe("cost");
+      expect([judging.why, isComplete]).toEqual(["cost", false]);
       expect(judging.files < judging.of || judging.isGuessed).toBe(true);
       expect(sentenceOf(judging)).toContain(
         "has reached its limit for this month",
