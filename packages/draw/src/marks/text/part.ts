@@ -132,12 +132,17 @@ const SEEN = /* glsl */ `
   float occPad = (max(plSize, plMark)*1.15 + plSag*plSize*plSize + 0.25)*scInst + (abs(slopeX) + abs(slopeZ))*plSize*scInst;
   if (occHidden(occCentre, occPad)) ${GONE}`;
 
+/** A row shows the level that the largest of its uses needs. Each use goes by its own size, or a small one would skip a level when they change together, and a flower would vanish from one picture to the next. */
+const LEVEL = /* glsl */ `
+  float away = max(length(uEye - plCentre), 1e-5);
+  float seenSize = typicalR*plMark*scInst*uPx/(crown > 0. ? counted(away)*crown : away)/max(uPartThreshPx, 1e-5);
+  int own = finest - 1 + int(ceil(log2(max(seenSize, 1e-5))));
+  int effL = clamp(own, 0, min(int(aRun.w)&7, finest));`;
+
 /** Between two levels a mark comes out of the one above it. */
 const JOINED = /* glsl */ `
   if (effL > 0) {
-    float away = max(length(uEye - plCentre), 1e-5), m0 = typicalR*plMark*scInst*uPx/(crown > 0. ? counted(away) : away);
-    float thresh = uPartThreshPx*(crown > 0. ? crown : 1.)*exp2(float(effL - finest));
-    float t = smoothstep(1.0, 1.3, m0/max(thresh, 1e-5));
+    float t = smoothstep(1.0, 1.3, seenSize*exp2(float(finest - effL)));
     if (t < 1.0) {
       int pBase = (effL - 1) > 0 ? (((1<<(2*(effL - 1))) - 1)/3) : 0;
       int pSlot = isLeaf ? int(mw.x>>28u) : (k>>2);
@@ -152,8 +157,8 @@ const JOINED = /* glsl */ `
       ao = mix(PART_OPEN[(pmw.w>>30u)&3u], ao, t);
       // It parts from its parent as its likeness, or a whole bunch of flowers comes forward in one picture.
       po.tone += (fract(float((pmw.w>>17u)&63u)*0.6180339887 + ofPlace) - seed)*(1.0 - t)*uJit;
-      // Color and brush can't be mixed, so each mark changes them at a time of its own.
-      if (t <= fract(float(markIdx + plIdx)*0.6180339887)) look = pmw;
+      // Color and brush can't be mixed, so each mark changes them at a time of its own. It goes by its number within the part, since the list of all parts changes with every commit.
+      if (t <= fract(float(markIdx - firstMark + plIdx)*0.6180339887)) look = pmw;
       // Four in one place would fight for the front.
       tieLift = float(k&3)*0.06*t*(1.0 - t);
       eased = t;
@@ -236,8 +241,7 @@ void main() {${cornersOf(touch)}
   marksFrom = (told>>${Math.log2(LEVELS)})*${FAR_STEP};
   float typicalR = hdr2.x;
   int leafSlots = int(hdr2.y + 0.5);
-  float partHash = hdr2.z;
-  int effL = min(int(aRun.w)&7, finest);
+  float partHash = hdr2.z;${isCast ? "\n  int effL = min(int(aRun.w)&7, finest);" : LEVEL}
   int maxSlotsL = (effL == finest) ? leafSlots : (1<<(2*effL));
   if (k >= maxSlotsL) ${GONE}
   int levelBase = effL > 0 ? (((1<<(2*effL)) - 1)/3) : 0;
