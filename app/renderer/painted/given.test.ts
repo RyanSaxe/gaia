@@ -70,6 +70,20 @@ it("the page gives up when the service does", async () => {
   await expect(opening).rejects.toThrow("No.");
 });
 
+it("a world that comes while another one loads is handed on", async () => {
+  const offered: string[] = [];
+  const service = serviceWith(built("a"), built("b"));
+  const { painted, follow } = await openGiven(service, {
+    load: async ({ world }) => {
+      service.send({ type: "world.watch", things: [] });
+      return world;
+    },
+  });
+  follow(({ world }) => void offered.push(world));
+  expect(painted).toBe("a");
+  expect(offered).toEqual(["b"]);
+});
+
 it("every world that comes later is handed on, also one that was early", async () => {
   const offered: string[] = [];
   const service = serviceWith(built("a"), built("b"), built("c"));
