@@ -60,6 +60,16 @@ export async function finishedFor(
   return all.find((world) => world?.[by] === asked);
 }
 
+/** The folder of the project's world that was opened last, if one is there. */
+export async function lastOpened(worlds: string): Promise<string | undefined> {
+  if (!existsSync(worlds)) return undefined;
+  const all = await Promise.all(
+    (await readdir(worlds)).map((name) => keptIn(join(worlds, name))),
+  );
+  const newest = all.toSorted((a, b) => b.opened - a.opened)[0];
+  return newest && newest.opened > 0 ? newest.folder : undefined;
+}
+
 /** The finished world in a folder, unless there is none, or one of its files is missing or was cut short. */
 export async function finishedIn(
   folder: string,

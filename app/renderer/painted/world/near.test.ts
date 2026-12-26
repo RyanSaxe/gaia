@@ -6,10 +6,10 @@ import type { Place } from "./sight.ts";
 
 const MB = 2 ** 20;
 
-/** The marks of a tree that stands so many meters toward -z, and is in a file of its own. */
+/** The marks of a tree that stands so many meters toward -z. */
 const tree = (build: string, ...ahead: readonly number[]): Item => ({
   name: `near ${build}`,
-  file: build,
+  stretch: { file: 0, from: 0, length: 1 },
   bytes: MB,
   places: ahead.map((z) => ({ x: 0, z: -z })),
   wide: 10,
@@ -34,7 +34,7 @@ interface Stage {
   /** The names of all that is on the chip, in the order in which it came. */
   readonly held: readonly string[];
   readonly lost: readonly string[];
-  /** Files that can't be read. */
+  /** Those that can't be read, by their names. */
   readonly broken: Set<string>;
   /** Lets some pictures go by, with somebody who looks or with nobody. */
   readonly pass: (camera: Camera, isSeen?: boolean) => Promise<void>;
@@ -46,16 +46,17 @@ function stage(items: readonly Item[], most = 100 * MB): Stage {
   const broken = new Set<string>();
   const near = new Near(items, {
     most,
-    read: async (file, names): Promise<readonly WorldRecord[]> => {
-      if (broken.has(file)) throw new Error("cut short");
-      return [...names].map(recordOf);
+    read: async (stretch): Promise<WorldRecord> => {
+      const { name } = items.find((item) => item.stretch === stretch) as Item;
+      if (broken.has(name)) throw new Error("cut short");
+      return recordOf(name);
     },
     hold: (record): number => {
       held.push(record.type === "near" ? `near ${record.build}` : "");
       return MB;
     },
     release: (name): void => void held.splice(held.indexOf(name), 1),
-    lost: (names): void => void lost.push(...names),
+    lost: (name): void => void lost.push(name),
     clock: (): number => 0,
   });
   const pass = async (camera: Camera, isSeen = true): Promise<void> => {
@@ -124,12 +125,12 @@ describe("what is near", () => {
     expect(held).toEqual([]);
   });
 
-  it("goes on without a file that can't be read, and says so once", async () => {
+  it("goes on without one that can't be read, and says so once", async () => {
     const { near, held, lost, broken, pass } = stage([
       tree("oak", 50),
       tree("ash", 90),
     ]);
-    broken.add("oak");
+    broken.add("near oak");
     await pass(looking(0), false);
     expect(held).toEqual(["near ash"]);
     expect(lost).toEqual(["near oak"]);

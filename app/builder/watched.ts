@@ -4,7 +4,7 @@
 import { Growing, type Stand, numbered } from "@gaia/pieces";
 import { buildOf } from "@gaia/plan";
 import { type LaidRecord, laid, withPlacements } from "./laid.ts";
-import { Filling } from "./shelf.ts";
+import { Filling } from "./filling.ts";
 import type { NewPart } from "./work/site.ts";
 import type { Stood } from "./world.ts";
 

@@ -39,7 +39,7 @@ export interface OpeningOptions {
 
 export interface Opened {
   readonly land: LandRecord;
-  readonly cells: readonly Pick<CellRecord, "i" | "j" | "fine" | "clumps">[];
+  readonly cells: readonly Pick<CellRecord, "i" | "j" | "clumps">[];
   readonly facts: Facts;
   readonly heights: Heights;
   readonly drawers: Drawers;
@@ -121,8 +121,8 @@ class Filling {
     this.facts.take(record);
     if (record.type === "square") this.heights.take(record);
     if (record.type !== "cell") return;
-    const { i, j, fine, clumps } = record;
-    this.cells.push({ i, j, ...(fine && { fine }), ...(clumps && { clumps }) });
+    const { i, j, clumps } = record;
+    this.cells.push({ i, j, ...(clumps && { clumps }) });
   }
 }
 

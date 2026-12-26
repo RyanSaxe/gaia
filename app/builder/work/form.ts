@@ -8,10 +8,11 @@ import {
   hashOf,
 } from "@gaia/forms";
 import type { Footing } from "@gaia/land";
-import type { Ask } from "../keep.ts";
+import type { Ask, WithClose } from "../keep.ts";
 import { streamOf } from "@gaia/numbers";
 import type { Look, Packing } from "@gaia/pieces";
 import type { Build, Placed } from "@gaia/plan";
+import type { ClosePiece } from "../close.ts";
 import type { LaidRecord } from "../laid.ts";
 import type { ThingRecord } from "../records.ts";
 import { type Afar, farUses } from "./afar.ts";
@@ -28,9 +29,13 @@ export interface ThingOrder {
 
 export interface ThingMade {
   readonly records: readonly LaidRecord[];
+  readonly close?: ClosePiece;
   readonly afar: Afar;
   readonly parts: readonly NewPart[];
 }
+
+/** The same while it is made, before it is kept. */
+export type Grown = WithClose<Omit<ThingMade, "close">>;
 
 /** One build as it was painted. */
 export class Painted {

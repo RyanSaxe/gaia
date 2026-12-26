@@ -1,4 +1,5 @@
 import {
+  mkdir,
   mkdtemp,
   readFile,
   readdir,
@@ -11,7 +12,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { type Ask, Keep, freePieces, trim } from "./keep.ts";
+import { type Ask, Keep, freePieces, handOver, trim } from "./keep.ts";
+import { type ClosePiece, CloseShelf, closeRecord, piecesOf } from "./close.ts";
 import { memoryOf } from "./work/memory.ts";
 
 let folder = "";
@@ -83,6 +85,37 @@ describe("a piece", () => {
     expect(isMade(["stone"])).toBe(true);
     expect(isMade(["stone"])).toBe(false);
   });
+});
+
+it("what is only read from close by lies beside its piece until a finished world has it", async () => {
+  const world = join(folder, "world");
+  const pieces = join(folder, "pieces");
+  await mkdir(world);
+  let made = 0;
+  const tree = (
+    last?: string,
+  ): { readonly height: number; readonly close: ClosePiece } =>
+    new Keep({ folder: pieces, version: "1", last }).withClose(["tree"], () => {
+      made++;
+      return {
+        made: { height: 7 },
+        close: [closeRecord("near a", { type: "near", build: "a", bags: {} })],
+      };
+    });
+  const first = tree();
+  expect(first).toMatchObject({ height: 7, close: { records: [{}] } });
+  // A build that was stopped leaves it for the next one.
+  expect(tree()).toEqual(first);
+  const shelf = new CloseShelf(world);
+  await shelf.put(first.close);
+  await shelf.done();
+  await handOver(pieces, piecesOf(world));
+  expect(await readdir(pieces)).toHaveLength(1);
+  expect(tree(world)).toEqual(first);
+  expect(made).toBe(1);
+  // Without that world it is made anew.
+  expect(tree(join(folder, "gone"))).toEqual(first);
+  expect(made).toBe(2);
 });
 
 it("the pieces that were used longest ago go when there are too many", async () => {

@@ -6,19 +6,19 @@ import { type Build, type Placed, buildOf } from "@gaia/plan";
 import type { Ask } from "../keep.ts";
 import { laid } from "../laid.ts";
 import { inShared, ownClumps } from "./afar.ts";
-import { Painted, type ThingMade, type ThingOrder } from "./form.ts";
+import {
+  type Grown,
+  Painted,
+  type ThingMade,
+  type ThingOrder,
+} from "./form.ts";
 import { lookOf } from "./looks.ts";
 import { DAYLIGHT, type Site } from "./site.ts";
 import { makeTree } from "./tree.ts";
 
 const LEVELS = [DOORSTEP, MIDDLE, ...FAR];
 
-function grown(
-  thing: Placed,
-  build: Build,
-  site: Site,
-  height?: Ask,
-): ThingMade {
+function grown(thing: Placed, build: Build, site: Site, height?: Ask): Grown {
   const { kind, stature } = thing;
   const painted = new Painted(thing, build, site, height);
   if (kind === "tree") return makeTree(painted, site);
@@ -34,16 +34,19 @@ function grown(
   const bed =
     kind === "flowers" ? ownClumps(name, uses, site, "bed") : undefined;
   return {
-    records: [laid(painted.record(look)), ...(bed?.records ?? [])],
-    afar: {
-      ...painted.afar(strokes),
-      ...(bed ? bed.own : { uses }),
+    made: {
+      records: [laid(painted.record(look)), ...(bed?.records ?? [])],
+      afar: {
+        ...painted.afar(strokes),
+        ...(bed ? bed.own : { uses }),
+      },
+      parts: site.justUsed(),
     },
-    parts: site.justUsed(),
+    close: bed?.close ?? [],
   };
 }
 
-/** A build that was made before is taken from the kept pieces. A house stands only once, so it can know the ground under it, and is kept only where that is the same. */
+/** A build that was made before is taken from the kept pieces. A house stands only once, so it can know the ground under it, and is kept only where that is the same. It is drawn whole from everywhere and has no close records. */
 export function makeThing(order: ThingOrder, site: Site): ThingMade {
   const { thing, footing } = order;
   const { kind, chosen, stature } = thing;
@@ -53,9 +56,9 @@ export function makeThing(order: ThingOrder, site: Site): ThingMade {
     stature === "walls"
       ? site.keep.piece(
           from,
-          (height) => grown(thing, build, site, height),
+          (height) => grown(thing, build, site, height).made,
           groundUnder(site.land, thing, footing).height,
         )
-      : site.keep.piece(from, () => grown(thing, build, site));
+      : site.keep.withClose(from, () => grown(thing, build, site));
   return { ...made, afar: inShared(afar), parts: site.untold(parts) };
 }

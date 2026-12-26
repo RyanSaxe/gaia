@@ -12,7 +12,8 @@ import type { CodeGraph, GraphNode } from "@gaia/schema";
 import { type Sky, readSky, skySeedOf } from "@gaia/sky";
 import { buildWorld } from "../app/builder/build.ts";
 import type { BuiltWorld } from "../app/builder/protocol.ts";
-import type { WorldRecord } from "../app/builder/records.ts";
+import { closeRecordsIn } from "../app/builder/close.ts";
+import type { LandRecord, WorldRecord } from "../app/builder/records.ts";
 import { recordsIn } from "../app/builder/shelved.ts";
 import { Watched } from "../app/builder/watched.ts";
 import { worldsOf } from "../app/world-service/world-files.ts";
@@ -124,10 +125,14 @@ for (const same of [part, { ...part, commit: "another" }]) {
   });
 }
 const built = join(worlds, world.name);
-const land = world.land.flatMap((name) =>
-  recordsIn(gunzipSync(readFileSync(join(built, name)))).map(
-    (record) => `${record.type} ${nameOf(record)} ${checksumOf(record)}`,
-  ),
+const records = world.land
+  .filter((name) => name.endsWith(".gz"))
+  .flatMap((name) => recordsIn(gunzipSync(readFileSync(join(built, name)))));
+const { close } = records.find(
+  (record) => record.type === "land",
+) as LandRecord;
+const land = [...records, ...closeRecordsIn(built, close)].map(
+  (record) => `${record.type} ${nameOf(record)} ${checksumOf(record)}`,
 );
 const file = gunzipSync(readFileSync(join(built, world.sky)));
 const sky = readSky(file);
