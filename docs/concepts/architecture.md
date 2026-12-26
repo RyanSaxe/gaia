@@ -249,7 +249,9 @@ whatever was loaded. A worker
 side from which the world is seen best, turns the picture into a painting and
 writes the names of the villages into it. Each world has one map for wide and
 one for upright windows. The page makes the one it needs once the world is open,
-and the world service keeps it beside the world's files for the next time.
+and the world service keeps it beside the world's files for the next time. When
+the page goes over to a newer world, the old map stays until the new one is done
+and nothing is open on the easel.
 
 A person can open the code that stands in the world, and search in it. The world
 service reads all texts from the engine, at the commit the world is built from,

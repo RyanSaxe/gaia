@@ -227,6 +227,8 @@ export class Owner implements Hand {
   #stepping: Stepping | undefined;
   /** Whether somebody asked for the map before it was there. It opens as soon as it comes, unless they went on to something else or asked once more. */
   #wantsMap = false;
+  /** The map of a newer world, until nothing is open any more. */
+  #newer: MapPiece | undefined;
   /** The map that leans beside a board. */
   #small: Small | undefined;
   /** The board one read or searched on last. It leans beside the map until one opens it again. */
@@ -279,9 +281,21 @@ export class Owner implements Hand {
   /** Brings a piece, or another one in its place. */
   plug<P extends PieceName>(name: P, piece: Required<Pieces>[P]): void {
     this.#pieces[name] = piece;
+    if (name === "map") this.#newer = undefined;
     if (name === "map" && this.#wantsMap && this.#stepping === undefined) {
       this.turn();
     }
+  }
+
+  /** Brings the map of a newer world. Nobody sees it change: as long as something is open, the old one stays. */
+  renew(map: MapPiece): void {
+    if (this.#way.length === 0) this.plug("map", map);
+    else this.#newer = map;
+  }
+  /** Nothing is open any more. */
+  #leaveEasel(): void {
+    this.easel.rest();
+    if (this.#newer !== undefined) this.plug("map", this.#newer);
   }
 
   show<P extends PieceName>(is: P, view: Views[P]): void {
@@ -502,7 +516,7 @@ export class Owner implements Hand {
     this.#risen = 0;
     this.easel.lift(0);
     if (front === undefined || piece === undefined) {
-      this.easel.rest();
+      this.#leaveEasel();
       this.#land.hold(false);
       return;
     }
@@ -734,7 +748,7 @@ export class Owner implements Hand {
     from.close();
     this.#way = [];
     this.#stepping = undefined;
-    this.easel.rest();
+    this.#leaveEasel();
     this.#land.hold(false, held.all);
   }
 }
