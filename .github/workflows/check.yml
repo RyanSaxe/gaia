@@ -104,7 +104,7 @@ jobs:
           pieces=$(touches \
             packages/numbers packages/plan packages/sky \
             packages/forms packages/land packages/palettes packages/pieces \
-            packages/schema/src packages/terrain/src packages/world/src/land.ts \
+            packages/schema/src \
             app/builder app/renderer/terrain/fixtures/showcase-graph.json \
             app/renderer/terrain/snapshot-facts.ts \
             "tools/painted-checksum*" pnpm-lock.yaml .github/workflows/check.yml)

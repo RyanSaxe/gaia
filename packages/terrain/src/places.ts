@@ -5,7 +5,7 @@
 // (`siteAt`), so a point's area, landform and cover agree.
 
 import type { CellPlace, PatchPlace, WorldPlaces } from "@gaia/schema";
-import { siteAt } from "./land.ts";
+import { siteAt } from "@gaia/plan/ground";
 import { type LandOutline, pastTheEdge } from "./edge.ts";
 
 export type {

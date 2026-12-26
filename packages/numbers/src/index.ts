@@ -1,3 +1,4 @@
+export * from "./gradient.ts";
 export * from "./math.ts";
 export * from "./noise.ts";
 export { power } from "./power.ts";

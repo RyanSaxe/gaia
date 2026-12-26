@@ -36,7 +36,7 @@ import {
   dividePlots,
   nearestRung,
   rung,
-} from "./land.ts";
+} from "@gaia/plan/ground";
 import { MODEL, planStructure } from "./planner.ts";
 import {
   type Composed,

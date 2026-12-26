@@ -1,9 +1,8 @@
 // Divides land into cells. A point belongs to the site with the least
 // distance minus `reach`, measured from the point after a domain warp, so cell
-// borders curve. Terrain regions, `placeAt` and the code world's layout all use
-// this rule, so an area's land, its cover and its name agree.
+// borders curve. Whoever asks whose ground a point is uses this rule.
 
-import { fbm } from "@gaia/primitives";
+import { seededFbm as fbm } from "@gaia/numbers";
 
 /** One site of a land division. A larger `reach` claims more ground from its neighbors. */
 export interface LandSite {
