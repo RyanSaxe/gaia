@@ -22,6 +22,48 @@ const PATHS = Array.from({ length: 60 }, (_, i) => {
 });
 const NEW = "guide/new.py";
 const MARKET = Array.from({ length: 50 }, (_, i) => `market/m${i}.py`);
+/** Meters between the places that a walk is tried on. */
+const STRIDE = 1;
+
+/** The houses whose door nobody comes to who sets out from the first one. One may wade through a brook, but not cross still water, a wall, anything tall or the land's edge. */
+function outOfReach({ placed, ground, size }: Plan): string[] {
+  const { min, step, n, region } = ground.grid;
+  const across = Math.ceil(size / STRIDE);
+  const at = (x: number, z: number): number =>
+    Math.floor((z + size / 2) / STRIDE) * across +
+    Math.floor((x + size / 2) / STRIDE);
+  const isLand = (x: number, z: number): boolean => {
+    const cell =
+      Math.floor((z - min) / step) * n + Math.floor((x - min) / step);
+    return (region[cell] ?? -1) >= 0;
+  };
+  const shut = Uint8Array.from({ length: across ** 2 }, (_, q) => {
+    const x = ((q % across) + 0.5) * STRIDE - size / 2;
+    const z = (Math.floor(q / across) + 0.5) * STRIDE - size / 2;
+    const isWet = ground.waters.some((w) => isIn(w.shore, x, z));
+    const isTaken = placed.some(
+      (p) => p.stature !== "low" && Math.hypot(p.x - x, p.z - z) < p.foot + 0.3,
+    );
+    return isLand(x, z) && !isWet && !isTaken ? 0 : 1;
+  });
+  const doorOf = ({ x, z, foot, turn }: Placed): number[] =>
+    [1, 2, 3].map((far) =>
+      at(x + Math.sin(turn) * (foot + far), z + Math.cos(turn) * (foot + far)),
+    );
+  const houses = placed.filter(isHouse);
+  const reached = new Set(
+    doorOf(houses[0] as Placed).filter((q) => shut[q] === 0),
+  );
+  for (const q of reached) {
+    for (const next of [q - 1, q + 1, q - across, q + across]) {
+      if (shut[next] === 0) reached.add(next);
+    }
+  }
+  return houses
+    .filter((house) => !doorOf(house).some((q) => reached.has(q)))
+    .map((house) => house.entity.id);
+}
+
 /** Two projects side by side in one, neither of which imports the other. */
 const withMarket = (one: CodeGraph, other: CodeGraph): CodeGraph => ({
   ...one,
@@ -193,6 +235,25 @@ describe("a world that is remembered", () => {
         0.03 * first.plan.placed.length,
       );
       expect(faultsOf(plan)).toEqual([]);
+    },
+    SLOW,
+  );
+
+  it(
+    "lets a person walk to every house, old and new, change after change",
+    () => {
+      const steps = [
+        graph,
+        holding((p) => isFirst(p) || p === NEW),
+        holding((p) => p !== "shop/f3.py"),
+        holding((p) => !p.startsWith("guide/start/")),
+      ];
+      let memory: Memory | undefined;
+      for (const step of steps) {
+        const next = compose(step, CATALOG, undefined, memory);
+        expect(outOfReach(next.plan)).toEqual([]);
+        memory = read(next.memory);
+      }
     },
     SLOW,
   );

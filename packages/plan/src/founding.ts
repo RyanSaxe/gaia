@@ -1,6 +1,7 @@
 // Finds land for a folder that is new and large enough to be a country of its own:
 // wide open ground inside, or the new coast where the land has become wider.
 
+import { clamp } from "@gaia/numbers";
 import { pastTheEdge, warpPoint } from "@gaia/terrain";
 import { type LandNode, divideWithin } from "@gaia/world";
 import {
@@ -24,9 +25,11 @@ import type { Point } from "./world.ts";
 /** Meters that a new country keeps from all that stands. */
 const APART = 9;
 /** Ground this far from every site belongs to nobody, since no plot reaches that far. So old land keeps its borders. */
-const NOBODYS = 20;
-/** Open ground counts only where it is this wide to each side, and not as a gap that leads from one clearing to the next. */
-const WIDE = 14;
+const NOBODYS = 16;
+/** Open ground counts only where a country can lie in it that is so many times as long as it is wide, and at least and at most this wide to each side. It is no gap that leads from one clearing to the next. */
+const LONG = 8;
+const NARROWEST = 10;
+const WIDEST = 20;
 /** A little more than is needed, since not all of a stretch of land can be used. */
 const SPARE = 1.08;
 
@@ -84,21 +87,28 @@ export interface Elbows {
 interface Open extends Elbows {
   /** The sites of all plots that something stands on. */
   readonly sites: readonly Point[];
+  /** How wide the land was before. All that lies outside is new. */
+  readonly before: number;
 }
 
-/** How deep each free cell lies in open ground. */
-function openIn(open: Open, taken: ReadonlySet<number>): Float64Array {
+/** How deep each free cell lies in ground that is open for `wide` meters to each side. */
+function openIn(
+  open: Open,
+  taken: ReadonlySet<number>,
+  wide: number,
+): Float64Array {
   const { n, step, room } = open;
   const isFree = (q: number): boolean => {
     if ((room[q] as number) < APART || taken.has(q)) return false;
     const at = pointOf(open, q);
     if (pastTheEdge(open, ...at) > 0) return false;
+    if (pastTheEdge({ size: open.before }, ...at) > 0) return true;
     const [x, z] = warpPoint(...at);
     return open.sites.every(([a, b]) => Math.hypot(a - x, b - z) > NOBODYS);
   };
   const deep = distances(n, step, (q) => !isFree(q));
-  const toWide = distances(n, step, (q) => (deep[q] as number) >= WIDE);
-  return distances(n, step, (q) => (toWide[q] as number) >= WIDE);
+  const toWide = distances(n, step, (q) => (deep[q] as number) >= wide);
+  return distances(n, step, (q) => (toWide[q] as number) >= wide);
 }
 
 /** So many cells in one piece, as round as open ground allows and close to a point, or nothing where there is no room. */
@@ -109,13 +119,18 @@ function stretchOf(
   [nx, nz]: Point,
 ): readonly number[] | undefined {
   const { n, step } = open;
-  const deep = openIn(open, taken);
+  const wide = clamp(
+    Math.sqrt((need * step ** 2) / LONG) / 2,
+    NARROWEST,
+    WIDEST,
+  );
+  const deep = openIn(open, taken, wide);
   const worthOf = (q: number): number => {
     const [x, z] = pointOf(open, q);
     return Math.min(deep[q] as number, 60) - Math.hypot(x - nx, z - nz) / 6;
   };
   const starts = Array.from(deep.keys())
-    .filter((q) => (deep[q] as number) >= WIDE)
+    .filter((q) => (deep[q] as number) >= wide)
     .map((q) => ({ q, worth: worthOf(q) }))
     .toSorted((a, b) => b.worth - a.worth || a.q - b.q);
   const seen = new Set<number>();
