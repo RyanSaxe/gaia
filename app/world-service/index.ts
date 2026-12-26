@@ -4,13 +4,14 @@
 // page's MessagePort. While a world is open, it polls the folder for new commits
 // and sends each thing's new vitality from `refreshWorld`.
 
-import type { Unreachable } from "@gaia/schema";
+import type { CodeGraph, Unreachable } from "@gaia/schema";
 import type { MessagePortMain } from "electron";
 import type { FromBuilder } from "../builder/protocol.ts";
 import { type BuilderClient, createBuilderClient } from "./builder-client.ts";
 import { createEngineClient } from "./engine-client.ts";
 import { refreshWorld, openWorld } from "./open-world.ts";
 import { openPainted } from "./painted-world.ts";
+import { packCode, projectCode, textsOf } from "./project-code.ts";
 import type {
   EngineStatus,
   FromMain,
@@ -226,6 +227,24 @@ function watchCommits(port: MessagePortMain, document: WorldDocument): void {
   watching = { port, timer };
 }
 
+/** Sends the page the code of its painted world, as it is in the commit the world is built from. */
+async function sendCode(
+  port: MessagePortMain,
+  folder: string,
+  graph: CodeGraph,
+): Promise<void> {
+  try {
+    const texts = await textsOf(engine, folder, graph);
+    if (port !== renderer) return;
+    const code = packCode(projectCode(graph, texts));
+    send(port, { type: "world.code", code });
+  } catch (error) {
+    const message = (error as Error).message;
+    console.error(`gaia: could not read the code of ${folder}: ${message}`);
+    send(port, { type: "world.codeless", message });
+  }
+}
+
 /** Builds the painted world for one page. */
 async function paint(
   port: MessagePortMain,
@@ -241,6 +260,7 @@ async function paint(
       isWanted: () => port === renderer,
       progress: (done, total) =>
         send(port, { type: "world.building", done, total }),
+      read: (graph) => void sendCode(port, folder, graph),
     });
     if (port !== renderer) return;
     send(port, { type: "world.built", world });
