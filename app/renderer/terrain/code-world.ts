@@ -31,10 +31,10 @@ import SHOWCASE_PAINTING from "../start/showcase-painting.webp";
 import { CHOSEN_MS } from "../start/start.ts";
 import showcaseJudged from "./fixtures/showcase-judged.json";
 import showcaseFixedJudged from "./fixtures/showcase-fixed-judged.json";
-import showcaseCode from "./fixtures/showcase-code.txt?raw";
+import showcaseCode from "../../example/code.txt?raw";
 import showcaseFixedCode from "./fixtures/showcase-code-v1-fixed.txt?raw";
 import { type Snapshot, snapshotFacts } from "./snapshot-facts.ts";
-import { showcaseFiles } from "./showcase-code.ts";
+import { showcaseFiles } from "../../example/files.ts";
 import type { LayoutReply, LayoutRequest } from "./layout-worker.ts";
 import LayoutWorker from "./layout-worker.ts?worker";
 import {

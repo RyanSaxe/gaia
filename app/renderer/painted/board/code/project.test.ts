@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { CodeGraph } from "@gaia/schema";
 import { projectCode } from "../../../../world-service/project-code.ts";
-import { showcaseFiles } from "../../../terrain/showcase-code.ts";
+import { showcaseFiles } from "../../../../example/files.ts";
 import { Leads } from "./links.ts";
 import { Project } from "./project.ts";
 import { type Judged, type Sample, codeOf } from "./sample.ts";
@@ -26,13 +26,10 @@ function leadOf(
 }
 
 const fixture = (name: string): string =>
-  readFileSync(
-    new URL(`../../../terrain/fixtures/${name}`, import.meta.url),
-    "utf8",
-  );
+  readFileSync(new URL(`../../../../example/${name}`, import.meta.url), "utf8");
 function showcase(): { graph: CodeGraph; project: Project } {
-  const graph = JSON.parse(fixture("showcase-graph.json")) as CodeGraph;
-  const texts = Object.fromEntries(showcaseFiles(fixture("showcase-code.txt")));
+  const graph = JSON.parse(fixture("graph.json")) as CodeGraph;
+  const texts = Object.fromEntries(showcaseFiles(fixture("code.txt")));
   return { graph, project: new Project(projectCode(graph, texts)) };
 }
 

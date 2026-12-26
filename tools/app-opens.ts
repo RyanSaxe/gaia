@@ -35,7 +35,7 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { build } from "esbuild";
 import { webglErrors } from "../app/main/webgl-errors.ts";
-import { showcaseFiles } from "../app/renderer/terrain/showcase-code.ts";
+import { showcaseFiles } from "../app/example/files.ts";
 import { cargoEnv } from "./cargo-env.ts";
 
 /** How long the world may take to open. CI's macOS runners draw on a paravirtual GPU, where the first open takes minutes. */
@@ -191,7 +191,7 @@ const electron = createRequire(resolve(appDir, "package.json"))(
 /** A folder with the part of the showcase's code that is opened as the painted world. The other world opens from fixtures in the page instead. */
 function showcaseFolder(): string {
   const folder = join(scratch, "showcase");
-  const bundle = resolve(appDir, "renderer/terrain/fixtures/showcase-code.txt");
+  const bundle = resolve(appDir, "example/code.txt");
   for (const [path, text] of showcaseFiles(readFileSync(bundle, "utf8"))) {
     if (!path.startsWith("v1/")) continue;
     mkdirSync(dirname(join(folder, path)), { recursive: true });

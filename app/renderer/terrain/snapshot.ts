@@ -1,6 +1,6 @@
 // Lays out the showcase world from its bundled snapshot, with or without an
 // engine. The snapshot is the engine's judged graph of a codebase
-// (`fixtures/showcase-graph.json`, written by `pnpm showcase`), and Jev's
+// (`app/example/graph.json`, written by `pnpm showcase`), and Jev's
 // saved answers judge it (`fixtures/showcase-jev.json`) as the app's store
 // would. A request with no saved answer, such as one whose questions changed
 // since Jev was asked, fails the page and names the request rather than
