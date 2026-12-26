@@ -1,0 +1,251 @@
+// Arriving in a world: a canvas stands in the painter's room, and while the world
+// loads he paints there what one will see. When the world is there and his brush is
+// empty, the canvas is carried aside, and there is the view itself.
+
+import { type HeldKey, HeldKeys } from "../easel/held.ts";
+import type { Leaving } from "../easel/owner.ts";
+import type { Opening } from "../easel/piece.ts";
+import { Ending } from "./ending.ts";
+import type { MapOrder, PlaceOrder } from "./brush/serve.ts";
+import type { Painter, Picture } from "./painter.ts";
+import { type Hanging, Room } from "./room/room.ts";
+import type { Seen } from "./seen.ts";
+import type { Laid } from "../easel/first/laid.ts";
+import { canvasOf } from "./wait/plan.ts";
+import type { Posed, Setting } from "./wait/portrait.ts";
+import type { ReadyMap } from "./wait/ready.ts";
+import type { FromMapper, ToMapper } from "./wait/worker.ts";
+import MapWorker from "./wait/worker.ts?worker";
+
+/** The painter's own pixels for one spot he looked at. */
+const FINE = { view: 4, over: 8 } as const;
+/** Spots of a map that is painted, about, for a wide canvas and for an upright one. */
+const MAP = { wide: 672_000, tall: 389_000 } as const;
+/** Seconds after which a painter who should long be finished is taken for lost. */
+const SILENT = 9;
+
+/** From where the map is seen, and how many spots it has. */
+export interface MapView extends Setting {
+  readonly eye: ReadyMap["eye"];
+}
+/** Asks for pictures of things by their ID, and says of each once how it looks, or that nobody can say. */
+export type PortraitsFor = (
+  things: readonly string[],
+  view: MapView,
+  show: (thing: string, portrait?: Posed) => void,
+) => void;
+
+export interface ArrivalOrder {
+  /** Covers the world until one is there. It has to have a place of its own on the page, and is taken away in the end. */
+  readonly into: HTMLElement;
+  /** The time of day, 0 to 24. */
+  readonly hour: number;
+  readonly painter: Painter;
+  /** Whether somebody asked for less motion. */
+  readonly isCalm: () => boolean;
+}
+
+export class Arrival {
+  readonly #order: ArrivalOrder;
+  readonly #room: Room;
+  readonly #frame = document.createElement("div");
+  readonly #keys = new HeldKeys();
+  readonly #listening = new AbortController();
+  #picture: Picture | undefined;
+  #isMap = false;
+  #ending: Ending | undefined;
+  #isEager = false;
+
+  constructor(order: ArrivalOrder) {
+    const { into, hour } = order;
+    this.#order = order;
+    this.#room = new Room({ into, hour });
+    this.#frame.style.position = "absolute";
+    into.append(this.#frame);
+    this.#listen();
+  }
+
+  /** The part of the window that the canvas takes. A picture for it has this form. */
+  get opening(): Opening {
+    const { x, y, width, height } = this.#room.hanging;
+    const { clientWidth, clientHeight } = this.#room.layer;
+    return {
+      left: x / clientWidth,
+      right: (x + width) / clientWidth,
+      top: y / clientHeight,
+      bottom: (y + height) / clientHeight,
+    };
+  }
+  /** Begins to paint the first view. Resolves with the first strokes. */
+  async paint(seen: Seen): Promise<void> {
+    const canvas = scaledUp(seen, FINE.view);
+    await this.#begin({ is: "place", seen, canvas });
+  }
+  /** Primes the canvas, for a world that is built for the first time. `map` tells him what to paint. Resolves with the first strokes. */
+  async prime(): Promise<void> {
+    const { width, height } = this.#room.hanging;
+    const area = width / height > 1 ? MAP.wide : MAP.tall;
+    const canvas = canvasOf({
+      width: Math.round(Math.sqrt((area * width) / height)),
+      height: Math.round(Math.sqrt((area * height) / width)),
+    });
+    await this.#begin({ is: "map", canvas });
+  }
+  /** Lets him paint the map of a world that is measured, but not built yet: `tell` says how far it is. `portraits` begins to look after pictures of what is large on it. */
+  async map(laid: Laid, portraits?: PortraitsFor): Promise<void> {
+    const { width, height } = this.#room.hanging;
+    const map = await mapOf({ laid, form: width / height });
+    if (map === null) return;
+    const { painter } = this.#order;
+    const { eye, large } = map;
+    const { width: wide, height: high } = map;
+    const view = { eye, width: wide, height: high, away: -map.light.right };
+    painter.bring(map, portraits === undefined ? [] : large);
+    portraits?.(large, view, (id, portrait) => painter.portray(id, portrait));
+  }
+  async #begin(order: Begun): Promise<void> {
+    const glow = await this.#room.glow();
+    const { painter } = this.#order;
+    const tint = this.#room.light;
+    this.#hang();
+    this.#isMap = order.is === "map";
+    this.#picture = painter.paint({ ...order, onto: "linen", tint, glow });
+    painter.tell({ isEager: this.#isEager });
+    await this.#picture.begun;
+  }
+  /** One sentence for whoever waits, or none. */
+  say(line: string | undefined): void {
+    this.#room.say(line);
+  }
+  /** How much of the world is there, 0 to 1. */
+  tell(share: number): void {
+    this.#order.painter.tell({ share });
+  }
+  /** The world can be drawn. Over a map he first paints the place where one will stand, like on every way from the map. Resolves once the canvas is on its way: from then on the world is drawn beneath. */
+  async leave(look: (opening: Opening) => Promise<Seen>): Promise<Leaving> {
+    if (this.#isMap) this.#paintOver(await look(this.opening));
+    this.#order.painter.tell({ isReady: true, isEager: this.#isEager });
+    if (this.#picture !== undefined) {
+      // A painter who can't go on lets one through all the same.
+      await Promise.race([this.#picture.dry, silence()]).catch(
+        (error: Error) => {
+          console.error(
+            `gaia: the painting stays unfinished: ${error.message}`,
+          );
+        },
+      );
+    }
+    const { into, isCalm } = this.#order;
+    into.style.background = "none";
+    this.#room.open();
+    this.#ending = new Ending({
+      around: [this.#room.layer],
+      canvas: this.#frame,
+      isCalm: isCalm() || this.#picture === undefined,
+      isHurried: this.#isEager,
+      ended: (): void => this.#clear(),
+    });
+    return this.#ending;
+  }
+  /** Nothing opens here any more: the room and the painting are gone at once. */
+  drop(): void {
+    this.#listening.abort();
+    this.#clear();
+  }
+  /** The keys that somebody holds down, to walk on with them. From now on he hears no key any more. */
+  handOver(): HeldKey[] {
+    this.#listening.abort();
+    return this.#keys.all;
+  }
+
+  #paintOver(seen: Seen): void {
+    const canvas = scaledUp(seen, FINE.over);
+    const tint = this.#room.light;
+    this.#picture = this.#order.painter.paint({
+      is: "place",
+      seen,
+      canvas,
+      onto: "painting",
+      tint,
+    });
+  }
+  #hang(): void {
+    const { painter } = this.#order;
+    this.#frame.append(painter.canvas);
+    this.#room.hang(({ x, y, width, height, density }: Hanging): void => {
+      const { style } = this.#frame;
+      style.left = `${x}px`;
+      style.top = `${y}px`;
+      style.width = `${width}px`;
+      style.height = `${height}px`;
+      painter.size({ width, height, density });
+    });
+  }
+  #clear(): void {
+    this.#room.leave();
+    this.#order.into.remove();
+    this.#order.painter.rest();
+  }
+  /** Any key, click or touch says: I want to go in. Until then nobody else hears them, or a map would open behind the painting. */
+  #listen(): void {
+    const { signal } = this.#listening;
+    const hear = { signal, capture: true };
+    const { into } = this.#order;
+    /** Something may lie over the room, like the dialog for a key. */
+    const isElsewhere = ({ target }: Event): boolean =>
+      target instanceof Element &&
+      target !== document.body &&
+      !into.contains(target);
+    const want = (event: Event): void => {
+      if (isElsewhere(event)) return;
+      event.stopImmediatePropagation();
+      if (this.#isEager) return;
+      this.#isEager = true;
+      this.#order.painter.tell({ isEager: true });
+      this.#ending?.hurry();
+    };
+    const press = (event: KeyboardEvent): void => {
+      if (this.#keys.press(event)) want(event);
+    };
+    addEventListener("keydown", press, hear);
+    addEventListener("keyup", (event) => this.#keys.release(event), hear);
+    addEventListener("blur", () => this.#keys.forget(), { signal });
+    addEventListener("pointerdown", want, hear);
+  }
+}
+
+type Begun =
+  | Pick<PlaceOrder, "is" | "seen" | "canvas">
+  | Pick<MapOrder, "is" | "canvas">;
+
+function mapOf(order: ToMapper): Promise<FromMapper> {
+  const worker = new MapWorker();
+  return new Promise<FromMapper>((resolve, reject) => {
+    worker.addEventListener("message", ({ data }: MessageEvent<FromMapper>) =>
+      resolve(data),
+    );
+    worker.addEventListener("error", ({ message }) =>
+      reject(new Error(message)),
+    );
+    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- A worker's postMessage takes no target origin.
+    worker.postMessage(order);
+  }).finally(() => worker.terminate());
+}
+
+const scaledUp = (
+  { width, height }: Seen,
+  by: number,
+): { width: number; height: number } => ({
+  width: width * by,
+  height: height * by,
+});
+/** Fails after a while. A page that nobody looks at gets no frames, and neither does its painter. */
+async function silence(): Promise<never> {
+  for (let seconds = 0; seconds < SILENT;) {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 1000);
+    });
+    if (!document.hidden) seconds++;
+  }
+  throw new Error("The painter is silent.");
+}
