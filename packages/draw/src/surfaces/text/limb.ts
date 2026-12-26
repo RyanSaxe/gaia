@@ -14,6 +14,7 @@ import { WORDS } from "./words.ts";
 
 const HEAD = /* glsl */ `${VERSION}
 uniform mat4 uViewProj;
+uniform vec2 uReach;
 uniform vec3 uEye;
 layout(location = 9) in float aDrape;
 // Quads in a block.
@@ -168,7 +169,8 @@ bool sweep(vec3 eye, float sc, float cy, float sy, float slopeX, float slopeZ, o
   float wRad = (length(S.size)*0.5 + S.radius + 0.35)*sc*(1.0 + abs(slopeX) + abs(slopeZ));
   vec3 wPos = wRot + aInstPosScale.xyz;
   vec4 wClip = uViewProj*vec4(wPos, 1.);
-  if (wClip.w < -wRad || abs(wClip.x) > 1.05*wClip.w + wRad || abs(wClip.y) > 1.05*wClip.w + wRad || occHidden(wPos, wRad)) return false;${HEAD_OF_PIECE}
+  vec2 wPast = 1.05*wClip.w + wRad*uReach;
+  if (wClip.w < -wRad || abs(wClip.x) > wPast.x || abs(wClip.y) > wPast.y || occHidden(wPos, wRad)) return false;${HEAD_OF_PIECE}
   // How far it may stray here, and so how much of the grid it may give up.
   vec3 low = S.origin - eye, off = max(max(low, -low - S.size), 0.);
   float stray = uStray*max(length(off) - S.radius, 0.), half_ = stray*${(0.5 / STRAY.pixels).toFixed(6)};
