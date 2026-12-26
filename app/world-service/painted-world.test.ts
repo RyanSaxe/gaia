@@ -139,17 +139,17 @@ it("the painting for the wall outlives its world, and the next one takes its pla
     page.hear({
       type: "world.picture",
       world,
-      name: "wall",
+      name: "wallwide",
       bytes: Uint8Array.of(byte),
     });
   await hang("w1", 1);
   await commit("w2");
-  const first = builtIn(told).at(-1)?.pictures.wall ?? "";
+  const first = builtIn(told).at(-1)?.pictures.wallwide ?? "";
   const path = worldFileAt(dataDir, first) ?? "";
   expect([...(await readFile(path))]).toEqual([1]);
   await hang("w2", 2);
   await page.open();
-  const second = builtIn(told).at(-1)?.pictures.wall ?? "";
+  const second = builtIn(told).at(-1)?.pictures.wallwide ?? "";
   expect(second).not.toBe(first);
   expect([...(await readFile(worldFileAt(dataDir, second) ?? ""))]).toEqual([
     2,
