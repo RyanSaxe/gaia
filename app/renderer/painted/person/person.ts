@@ -107,8 +107,9 @@ export class Person implements Traveller {
     else this.standAt(start);
   }
 
-  /** Stops, for something else to be looked at. */
+  /** Stops, for something else to be looked at. Nobody goes on by the pace they had before. */
   halt(): void {
+    this.#walker = { ...this.#walker, pace: [0, 0] };
     this.#trip = undefined;
     this.#aside = AT_REST;
     this.#upward = AT_REST;
