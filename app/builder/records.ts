@@ -2,7 +2,13 @@
 // with typed arrays in it. The builder writes them and the page reads them.
 
 import type { Bag, Block, Lamp, Post } from "@gaia/forms";
-import type { LandMaps, LandPlan, LandTables, Start } from "@gaia/land";
+import type {
+  LandMaps,
+  LandPlan,
+  LandTables,
+  Start,
+  YardShape,
+} from "@gaia/land";
 import type { Vec3 } from "@gaia/numbers";
 import type {
   CellClumps,
@@ -32,6 +38,7 @@ export interface LandRecord extends LandMaps {
     readonly stand: Stand;
   }[];
   readonly close: CloseIndex;
+  readonly yards: readonly YardShape[];
   /** Where a person first stands. */
   readonly start: Start;
 }

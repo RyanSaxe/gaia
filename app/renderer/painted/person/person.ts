@@ -3,6 +3,7 @@
 
 import type { Eye } from "@gaia/draw";
 import { clamp } from "@gaia/numbers";
+import type { Traveller, Trip } from "../go/trip.ts";
 import { NATURAL, STILL } from "../walk/feel.ts";
 import type { Ground } from "../walk/ground.ts";
 import type { Wish } from "../walk/pace.ts";
@@ -20,6 +21,8 @@ const PITCH = [-1.2, 1.1] as const;
 const IS_LEVEL = 0.002;
 /** Whoever drags the view up or down by more than this keeps it so. */
 const MEANT = 0.05;
+/** Seconds in which a head comes most of the way to what it nods to. */
+const NODS = 0.9;
 /** Meters a second from which on somebody walks. */
 const WALKS = 0.5;
 
@@ -51,11 +54,12 @@ interface Tilt {
   readonly walked: number;
 }
 
-export class Person {
+export class Person implements Traveller {
   readonly #ground: PersonGround;
   readonly #keys: HeldKeys;
   /** Asks whether the person wants an eye that never sways. */
   readonly #isCalm: () => boolean;
+  #trip: Trip | undefined;
   #walker: Walker;
   #yaw: number;
   #pitch: number;
@@ -63,6 +67,8 @@ export class Person {
   #upward: Turning = AT_REST;
   #tilt: Tilt | undefined;
   #isDragging = false;
+  /** Pixels from where one took hold of the view. */
+  #dragged: readonly [x: number, y: number] = [0, 0];
 
   constructor(
     ground: PersonGround,
@@ -88,6 +94,7 @@ export class Person {
     this.#yaw = yaw;
     this.#pitch = pitch;
     this.#tilt = undefined;
+    this.#trip = undefined;
   }
 
   /** Where the eye would be of somebody who was set down at a place. */
@@ -101,6 +108,33 @@ export class Person {
     return this.#walker;
   }
 
+  get yaw(): number {
+    return this.#yaw;
+  }
+
+  get isDragging(): boolean {
+    return this.#isDragging;
+  }
+
+  turnBy(angle: number): void {
+    this.#yaw += angle;
+  }
+
+  nodTo(pitch: number, dt: number): void {
+    this.#pitch += (pitch - this.#pitch) * (1 - Math.exp(-dt / NODS));
+    this.#tilt = undefined;
+  }
+
+  /** The trip that somebody is on. Whoever takes a key leaves it and goes on their own. */
+  get trip(): Trip | undefined {
+    return this.#trip;
+  }
+
+  set trip(trip: Trip | undefined) {
+    this.#trip = trip;
+    if (trip) this.#tilt = { pitch: this.#pitch, walked: 0 };
+  }
+
   get eye(): Eye {
     const { x, y, z, roll, nod } = this.#walker.eye;
     const pitch = this.#pitch + nod;
@@ -110,12 +144,15 @@ export class Person {
   /** Takes hold of the view, or lets it go. */
   hold(isDragging: boolean): void {
     this.#isDragging = isDragging;
+    this.#dragged = [0, 0];
   }
 
   /** Drags the view by so many pixels. */
   drag(dx: number, dy: number): void {
     this.#yaw -= dx * DRAG[0];
     this.#pitch = clamp(this.#pitch - dy * DRAG[1], ...PITCH);
+    this.#dragged = [this.#dragged[0] + dx, this.#dragged[1] + dy];
+    this.#trip?.pull(Math.hypot(...this.#dragged));
     if (this.#tilt && Math.abs(this.#pitch - this.#tilt.pitch) > MEANT) {
       this.#tilt = undefined;
     }
@@ -123,9 +160,12 @@ export class Person {
 
   /** The next `dt` seconds, and the ring that the body has made in the water. */
   goOn(dt: number): Ring | undefined {
-    this.#turn(dt);
+    const turnsHead = this.#turn(dt);
     const was = this.#walker;
-    const wish = this.#wish();
+    const own = this.#wish();
+    if (turnsHead || own.ahead !== 0 || own.aside !== 0) this.#trip = undefined;
+    const wish = this.#trip?.lead(dt) ?? own;
+    if (this.#trip?.isOver) this.#trip = undefined;
     const feel = this.#isCalm() ? STILL : NATURAL;
     this.#walker = step(was, wish, dt, this.#ground, feel);
     this.#comeLevel(dt);
@@ -161,8 +201,8 @@ export class Person {
     };
   }
 
-  /** Turns the head with the keys. With Alt the arrows that walk look up and down, for a hand that has no page keys beside them. */
-  #turn(dt: number): void {
+  /** Turns the head with the keys, and says whether one of them is held or was struck. With Alt the arrows that walk look up and down, for a hand that has no page keys beside them. */
+  #turn(dt: number): boolean {
     const isSoft = !this.#isCalm();
     const ask = (
       more: readonly string[],
@@ -172,7 +212,8 @@ export class Person {
       struck: this.#tapped(more, less),
     });
     const top = this.#keys.has(RUN) ? TURN.run : TURN.walk;
-    const aside = turn(this.#aside, ask(LEFT, RIGHT), top, dt, isSoft);
+    const wide = ask(LEFT, RIGHT);
+    const aside = turn(this.#aside, wide, top, dt, isSoft);
     this.#aside = aside.now;
     this.#yaw += aside.by;
     const isLook = this.#keys.has("alt");
@@ -183,9 +224,12 @@ export class Person {
     this.#tapped(["arrowup"], ["arrowdown"]);
     const upward = turn(this.#upward, own, TURN.look, dt, isSoft);
     this.#upward = upward.now;
-    if (upward.by === 0) return;
-    this.#pitch = clamp(this.#pitch + upward.by, ...PITCH);
-    this.#tilt = { pitch: this.#pitch, walked: 0 };
+    if (upward.by !== 0) {
+      this.#pitch = clamp(this.#pitch + upward.by, ...PITCH);
+      this.#tilt = { pitch: this.#pitch, walked: 0 };
+    }
+    // A head turns on for a moment after its key is let go, and that asks for nothing.
+    return [wide, own].some(({ wish, struck }) => wish !== 0 || struck !== 0);
   }
 
   #comeLevel(dt: number): void {

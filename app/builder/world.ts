@@ -10,6 +10,7 @@ import {
   type Measured,
   type YardPlace,
   landOf,
+  shapesOf,
 } from "@gaia/land";
 import { Box, Growing, type Stand, type Use, numbered } from "@gaia/pieces";
 import { type Placed, buildOf } from "@gaia/plan";
@@ -496,6 +497,7 @@ export function worldJobs(
         ...maps,
         things,
         close: files.index(),
+        yards: shapesOf(held.yards),
       });
       await files.put(heard as LaidRecord, EARSHOT);
       await files.put(land, FIRST);

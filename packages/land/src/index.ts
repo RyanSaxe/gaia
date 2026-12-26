@@ -25,4 +25,5 @@ export {
   footfallOn,
 } from "./underfoot.ts";
 export { type Footing, footingOf, groundUnder } from "./stands.ts";
+export { type YardShape, isInYard, shapesOf } from "./yards/shape.ts";
 export { type YardPlace, gatesOf } from "./yards/packed.ts";
