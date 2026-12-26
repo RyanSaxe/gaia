@@ -242,7 +242,7 @@ export type ToRenderer =
     }
   /** The land of the painted world that is being built, as it looks from high above. The page can paint a first view of it. It doesn't come for a world that is there already. */
   | { readonly type: "world.laid"; readonly land: Overview }
-  /** A thing of the painted world that is being built is finished, and the page had asked for it (`world.watch`). */
+  /** A thing of the painted world that is being built is finished, with its yard if it has one, and the page had asked for it (`world.watch`). */
   | { readonly type: "world.thing"; readonly thing: FinishedThing }
   /** The painted world is whole. It comes again when the code has a new commit whose world looks different: that one was built in the background, and lies beside the first until the page has taken it over (`world.shown`). */
   | { readonly type: "world.built"; readonly world: PaintedWorld }

@@ -11,80 +11,129 @@ import type { Stood } from "./world.ts";
 export interface FinishedThing {
   /** Every place where it stands, with the id of the code it stands for there. */
   readonly stands: readonly (Stand & { readonly id: string })[];
-  /** Its record and one with only the shared parts it uses, as `recordsIn` reads them. */
+  /** Its record, that of the yard at each place that has one, and one with only the shared parts all of them use, as `recordsIn` reads them. */
   readonly file: Uint8Array;
 }
 
-/** The record of a thing with a library of its own, so nobody has to know the parts of the whole world. */
-function fileOf(record: LaidRecord, parts: readonly NewPart[]): Uint8Array {
+/** Gives the shared parts with these names. */
+type PartsOf = (names: readonly string[]) => readonly NewPart[];
+
+/** The records with a library of their own, so nobody has to know the parts of the whole world. */
+function fileOf(records: readonly LaidRecord[], partsOf: PartsOf): Uint8Array {
   const library = new Growing();
-  for (const [id, numbers] of parts) library.add(id, numbers);
+  const names = records.flatMap(({ placements }) => placements?.parts ?? []);
+  for (const [id, numbers] of partsOf([...new Set(names)])) {
+    library.add(id, numbers);
+  }
   const { marks, heads } = library.library;
   const filling = new Filling();
-  const { placements } = record;
-  filling.add(
-    placements === undefined
-      ? record
-      : withPlacements(record, numbered(placements, library)),
-  );
+  for (const record of records) {
+    const { placements } = record;
+    filling.add(
+      placements === undefined
+        ? record
+        : withPlacements(record, numbered(placements, library)),
+    );
+  }
   filling.add(laid({ type: "parts", marks, heads }));
   return filling.whole();
 }
 
-/** What the page wants of one build. */
+/** One build with all that belongs to it. */
+interface Whole {
+  readonly stood: Stood[];
+  /** The ids of the code whose yards belong to it. */
+  readonly yards: Set<string>;
+  thing?: LaidRecord | undefined;
+  /** What is finished of its yards. Nothing is drawn of some. */
+  readonly made: Map<string, LaidRecord | undefined>;
+  isWanted: boolean;
+  isFinished: boolean;
+  isTold: boolean;
+}
+
+/** What the page wants of the builds, each with its yards. */
 export class Watched {
   readonly #tell: (thing: FinishedThing) => void;
-  readonly #stood = new Map<string, Stood[]>();
-  readonly #builds = new Map<string, string>();
-  readonly #wanted = new Set<string>();
-  readonly #finished = new Set<string>();
-  readonly #told = new Set<string>();
-  #makeAgain: (first: Stood) => void = () => {};
+  readonly #wholes = new Map<string, Whole>();
+  /** Which build stands for some code. */
+  readonly #builds = new Map<string, Whole>();
+  #makeAgain: (stood: readonly Stood[]) => void = () => {};
 
   constructor(tell: (thing: FinishedThing) => void) {
     this.#tell = tell;
   }
 
-  /** Learns what stands where. `makeAgain` makes a thing once more, which is quick, since it was kept. */
-  begin(stood: readonly Stood[], makeAgain: (first: Stood) => void): void {
+  /** Learns what stands where, and by the ids of their code which places have a yard. `makeAgain` makes a thing and its yards once more, which is quick, since they were kept. */
+  begin(
+    stood: readonly Stood[],
+    yards: ReadonlySet<string>,
+    makeAgain: (stood: readonly Stood[]) => void,
+  ): void {
     this.#makeAgain = makeAgain;
     for (const one of stood) {
       const { name } = buildOf(one.thing);
-      this.#builds.set(one.thing.entity.id, name);
-      const others = this.#stood.get(name) ?? [];
-      this.#stood.set(name, others);
-      others.push(one);
+      const { id } = one.thing.entity;
+      const whole: Whole = this.#wholes.get(name) ?? {
+        stood: [],
+        yards: new Set(),
+        made: new Map(),
+        isWanted: false,
+        isFinished: false,
+        isTold: false,
+      };
+      this.#wholes.set(name, whole);
+      this.#builds.set(id, whole);
+      whole.stood.push(one);
+      if (yards.has(id)) whole.yards.add(id);
     }
   }
 
   /** Takes the ids of the things that the page wants. It may ask again for more. */
   want(ids: readonly string[]): void {
     for (const id of ids) {
-      const name = this.#builds.get(id);
-      if (name === undefined || this.#wanted.has(name)) continue;
-      this.#wanted.add(name);
-      if (this.#finished.has(name)) {
-        this.#makeAgain((this.#stood.get(name) as Stood[])[0] as Stood);
-      }
+      const whole = this.#builds.get(id);
+      if (whole === undefined || whole.isWanted) continue;
+      whole.isWanted = true;
+      if (whole.isFinished) this.#makeAgain(whole.stood);
     }
   }
 
-  /** A thing is finished. `partsOf` gives the shared parts with these names. */
-  finish(
-    name: string,
-    record: LaidRecord,
-    partsOf: (names: readonly string[]) => readonly NewPart[],
+  /** A thing is finished. */
+  finish(name: string, record: LaidRecord, partsOf: PartsOf): void {
+    const whole = this.#wholes.get(name) as Whole;
+    whole.thing = record;
+    this.#check(whole, partsOf);
+  }
+
+  /** The yard of some code is finished. */
+  finishYard(
+    id: string,
+    record: LaidRecord | undefined,
+    partsOf: PartsOf,
   ): void {
-    this.#finished.add(name);
-    if (!this.#wanted.has(name) || this.#told.has(name)) return;
-    this.#told.add(name);
-    const stood = this.#stood.get(name) ?? [];
-    this.#tell({
-      stands: stood.map(({ thing, stand }) => ({
-        id: thing.entity.id,
-        ...stand,
-      })),
-      file: fileOf(record, partsOf(record.placements?.parts ?? [])),
-    });
+    const whole = this.#builds.get(id) as Whole;
+    whole.made.set(id, record);
+    this.#check(whole, partsOf);
+  }
+
+  /** Tells of a build once all of it is there, if it is wanted. Else it is let go, since it can be made again. */
+  #check(whole: Whole, partsOf: PartsOf): void {
+    const { stood, yards, made, thing } = whole;
+    if (thing === undefined || made.size < yards.size) return;
+    whole.isFinished = true;
+    if (whole.isWanted && !whole.isTold) {
+      whole.isTold = true;
+      const drawn = [...made.values()].filter((record) => record !== undefined);
+      this.#tell({
+        stands: stood.map(({ thing: { entity }, stand }) => ({
+          id: entity.id,
+          ...stand,
+        })),
+        file: fileOf([thing, ...drawn], partsOf),
+      });
+    }
+    whole.thing = undefined;
+    made.clear();
   }
 }

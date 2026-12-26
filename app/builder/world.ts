@@ -204,6 +204,9 @@ class Cell {
     }
   }
 
+  readonly #partsOf = (names: readonly string[]): readonly NewPart[] =>
+    this.#parts.of(names);
+
   /** The build of a thing, which is made in this cell. */
   make(name: string, first: Stood): Build {
     const build = new Build(name, first, ({ parts, records }) => {
@@ -216,9 +219,7 @@ class Cell {
           ...sizes(records),
         });
       }
-      this.#watched.finish(name, records[0] as LaidRecord, (names) =>
-        this.#parts.of(names),
-      );
+      this.#watched.finish(name, records[0] as LaidRecord, this.#partsOf);
       return this.#put(records);
     });
     this.#jobs.push(build.job);
@@ -239,6 +240,7 @@ class Cell {
         take: ({ records, parts, uses }) => {
           this.#parts.take(parts);
           this.#ground.push(...uses);
+          this.#watched.finishYard(place.id, records[0], this.#partsOf);
           return this.#put(records);
         },
       }),
@@ -423,11 +425,41 @@ function waterJobs(
   );
 }
 
+function again(
+  places: readonly Stood[],
+  {
+    yards,
+    parts,
+    watched,
+  }: Pick<Surveyed, "yards"> & Pick<Taking, "parts" | "watched">,
+): readonly Job[] {
+  const partsOf = (names: readonly string[]): readonly NewPart[] =>
+    parts.of(names);
+  const { thing, footing } = places[0] as Stood;
+  const ids = new Set(places.map((place) => place.thing.entity.id));
+  return [
+    job<ThingMade>({
+      order: (): ThingOrder => ({ type: "thing", thing, footing }),
+      take: ({ records }) =>
+        watched.finish(buildOf(thing).name, records[0] as LaidRecord, partsOf),
+    }),
+    ...yards
+      .filter(({ id }) => ids.has(id))
+      .map((place) =>
+        job<YardMade>({
+          order: (): YardOrder => ({ type: "yard", place }),
+          take: ({ records }) =>
+            watched.finishYard(place.id, records[0], partsOf),
+        }),
+      ),
+  ];
+}
+
 export interface WorldJobs {
   readonly jobs: readonly Job[];
   readonly cells: readonly Joining[];
-  /** Makes a thing once more for whoever watches, after it was finished. */
-  readonly again: (first: Stood) => Job;
+  /** Makes a build and the yards at all its places once more for whoever watches, after they were finished. */
+  readonly again: (places: readonly Stood[]) => readonly Job[];
   /** Writes what is only known after all jobs. */
   readonly finish: () => Promise<void>;
 }
@@ -462,16 +494,7 @@ export function worldJobs(
   return {
     jobs: [woods, hills, ...water, ...all],
     cells: last,
-    again: ({ thing, footing }) =>
-      job<ThingMade>({
-        order: (): ThingOrder => ({ type: "thing", thing, footing }),
-        take: ({ records }) =>
-          watched.finish(
-            buildOf(thing).name,
-            records[0] as LaidRecord,
-            (names) => parts.of(names),
-          ),
-      }),
+    again: (places) => again(places, { yards, parts, watched }),
     finish: async (): Promise<void> => {
       const things = stood.map(({ thing, stand }) => ({
         id: thing.entity.id,
