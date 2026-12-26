@@ -5,6 +5,8 @@
 import type { Plan } from "@gaia/plan";
 import { type Eye, type HeightAt, groundUnder, projection } from "./eye.ts";
 
+/** The clock at which every map is painted. */
+export const HOUR = 10;
 const LENS = (40 * Math.PI) / 180;
 const TILTS = [-0.44, -0.52, -0.68];
 /** In a slim picture the land takes little of the height, unless one looks at it from higher up. */
