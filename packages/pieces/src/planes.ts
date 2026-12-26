@@ -5,8 +5,23 @@
 // arrays of a kind: as it is, or as its difference from the last record, whichever
 // says less. Nothing here knows what the fields mean, so a layout can change freely.
 
-type Numbers = Uint8Array | Uint16Array | Uint32Array | Float32Array;
-const TYPES = { Uint8Array, Uint16Array, Uint32Array, Float32Array } as const;
+const TYPES = {
+  Uint8Array,
+  Uint16Array,
+  Uint32Array,
+  Int16Array,
+  Int32Array,
+  Float32Array,
+  Float64Array,
+} as const;
+type Numbers =
+  | Uint8Array
+  | Uint16Array
+  | Uint32Array
+  | Int16Array
+  | Int32Array
+  | Float32Array
+  | Float64Array;
 type Type = keyof typeof TYPES;
 
 /** An array that lies in streams: its bytes, its type, the bytes of a record, and how each pair of them was told. */

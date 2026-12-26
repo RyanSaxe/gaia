@@ -26,6 +26,7 @@ import {
   type Between,
   type PaletteMix,
   type PaletteRasters,
+  type PaletteShares,
   paletteRastersOf,
   regionsOf,
 } from "./regions.ts";
@@ -48,6 +49,9 @@ export interface GroundTables {
   readonly treads: Treads;
   readonly squares: SquareMemory;
 }
+
+/** What was measured of a land, for a page that only shows it. */
+export type LandTables = Omit<GroundTables, "squares">;
 
 export interface WaterAt {
   readonly level: number;
@@ -81,8 +85,8 @@ export interface Land {
   readonly shore: (x: number, z: number) => number;
   /** 1 at a waterline, falling to 0 three meters up the bank and rising to 2 under the water. By the sea it fades over 13 meters, and a spur is all wet. */
   readonly damp: (x: number, z: number) => number;
-  /** The water over a point, if any. */
-  readonly water: (x: number, z: number) => WaterAt | undefined;
+  /** The water over a point, if any. Whoever knows already how high the ground lies there can tell. */
+  readonly water: (x: number, z: number, floor?: number) => WaterAt | undefined;
   /** How much a place is part of a cliff and not of a bank, 0 to 1. */
   readonly cliff: (x: number, z: number) => number;
   /** How much of a place is a face of rock, 0 to 1. The rock is drawn where this is above nothing. */
@@ -95,6 +99,7 @@ export interface Land {
   readonly sand: (x: number, z: number) => number;
   readonly regions: (x: number, z: number) => Between;
   readonly paletteMixAt: (x: number, z: number) => PaletteMix;
+  readonly paletteSharesAt: (x: number, z: number) => PaletteShares;
 }
 
 const plannedOf = ({ seed, size, ground }: LandPlan): Planned => ({
@@ -269,8 +274,7 @@ export function landFrom(plan: LandPlan, held: GroundTables): Land {
       const d = Math.min(run(x, z).d, shore(x, z));
       return d > 0 ? 1 - smooth(0, 3, d) : 1 + Math.min(1, -d / 1.5);
     },
-    water: (x, z): WaterAt | undefined => {
-      const h = height(x, z);
+    water: (x, z, h = height(x, z)): WaterAt | undefined => {
       const over = (level: number): WaterAt | undefined =>
         level > h ? { level, depth: level - h } : undefined;
       const { water, d } = still(x, z);
@@ -298,5 +302,13 @@ export function landFrom(plan: LandPlan, held: GroundTables): Land {
         : 0,
     regions: (x, z) => regions.at(x, z),
     paletteMixAt: (x, z) => regions.palettes(x, z),
+    paletteSharesAt: (x, z) => regions.shares(x, z),
   };
 }
+
+/** The land of a plan for a single thread, which works out for itself the squares it asks for. */
+export const landWith = (plan: LandPlan, tables: LandTables): Land =>
+  landFrom(plan, {
+    ...tables,
+    squares: squareMemoryFor(plan.size, ArrayBuffer),
+  });

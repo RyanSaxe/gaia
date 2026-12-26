@@ -18,14 +18,12 @@ export interface Look extends Pick<Packed, "sweeps">, Shapes {
 /** The surface of a water. Every list has its numbers for one corner after another. */
 export interface WaterSheet {
   readonly positions: Float32Array;
-  readonly normals: Float32Array;
   readonly index: Index;
   readonly depth: Float32Array;
-  readonly openness: Float32Array;
   readonly bank: Float32Array;
   readonly falling: Float32Array;
   readonly flow: Float32Array;
-  /** The palette of the land under its middle: water runs into water and is one paint. */
+  /** All waters of a land run into one another and are one paint, so all have the same. */
   readonly palette: number;
   readonly low: Vec3;
   readonly high: Vec3;
