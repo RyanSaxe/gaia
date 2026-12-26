@@ -12,6 +12,7 @@ import { MATERIAL_DYES } from "./arrive/materials.ts";
 import type { Seen } from "./arrive/seen.ts";
 import { seenIn } from "./arrive/spots.ts";
 import { viewOf } from "./board/code-board.ts";
+import type { Change } from "./change.ts";
 import type { Ground as Furnished } from "./easel/furniture.ts";
 import type { HeldKey, HeldKeys } from "./easel/held.ts";
 import type { HourLight, Land, Place } from "./easel/owner.ts";
@@ -36,17 +37,25 @@ const SPOTS = 42_000;
 const IN_VIEW = 150;
 const isLarge = ({ kind, stature, names }: Target): boolean =>
   kind === "tree" || (stature === "walls" && names === undefined);
+/** Milliseconds of a picture in which the land may change: at the start of a jump, and behind an open page. */
+const CHANGING = { covered: 12, behind: 4 } as const;
 /** Milliseconds between two looks at what the pointer rests on, and the longest that one waits for the page to have time. */
 const HOVER = { every: 120, most: 300 } as const;
 
-export interface OpenedLandOptions {
-  readonly canvas: HTMLCanvasElement;
+/** What is made of one world, and anew for the next. */
+export interface Charted {
   readonly record: LandRecord;
-  readonly stroll: Stroll;
   readonly guide: Guide;
-  readonly ground: Underfoot;
   /** Everything one can point at. */
   readonly targets: readonly Target[];
+}
+
+export interface OpenedLandOptions extends Charted {
+  readonly canvas: HTMLCanvasElement;
+  readonly stroll: Stroll;
+  readonly ground: Underfoot;
+  /** The change to the next world. */
+  readonly change: () => Pick<Change, "finish" | "goOn" | "isSeenBy">;
   readonly keys: HeldKeys;
   readonly isCalm: () => boolean;
   /** Turns the sound off, and on again. */
@@ -83,11 +92,29 @@ const eyeOf = ({ x, y, z, yaw, pitch }: Place): Eye => ({
   pitch,
 });
 
+/** What is looked up in one world. */
+interface Known extends Charted {
+  readonly country: Country;
+  readonly byId: ReadonlyMap<string, Target>;
+  readonly files: ReadonlyMap<string, string | undefined>;
+}
+
+const knownOf = (own: Charted, height: Country["height"]): Known => ({
+  ...own,
+  country: countryOf(own.record, height),
+  byId: new Map(
+    own.targets.flatMap((target) =>
+      target.id === undefined ? [] : [[target.id, target] as const],
+    ),
+  ),
+  files: new Map(
+    own.record.plan.placed.map(({ entity }) => [entity.id, entity.file]),
+  ),
+});
+
 export class OpenedLand implements Land {
   readonly #options: OpenedLandOptions;
-  readonly #country: Country;
-  readonly #byId: ReadonlyMap<string, Target>;
-  readonly #files: ReadonlyMap<string, string | undefined>;
+  #known: Known;
   /** The place that is made ready, for as long as it isn't. */
   #coming: { readonly place: Place; readonly arrival: Arrival } | undefined;
   /** Where the pointer rests, while somebody is going to look what is there. */
@@ -95,17 +122,15 @@ export class OpenedLand implements Land {
   #isLooking = false;
 
   constructor(options: OpenedLandOptions) {
-    const { record, targets, ground } = options;
     this.#options = options;
-    this.#country = countryOf(record, ground.floor);
-    this.#byId = new Map(
-      targets.flatMap((target) =>
-        target.id === undefined ? [] : [[target.id, target] as const],
-      ),
-    );
-    this.#files = new Map(
-      record.plan.placed.map(({ entity }) => [entity.id, entity.file]),
-    );
+    this.#known = knownOf(options, options.ground.floor);
+  }
+
+  /** The land has become another. */
+  turnTo(own: Charted): void {
+    own.guide.takeOver(this.#known.guide);
+    this.#known = knownOf(own, this.#options.ground.floor);
+    this.#coming = undefined;
   }
 
   hold(isStill: boolean, held: readonly HeldKey[] = []): void {
@@ -117,6 +142,7 @@ export class OpenedLand implements Land {
     }
     canvas.style.cursor = isStill ? "default" : "";
     if (isStill) return;
+    this.#options.change().finish();
     this.#coming = undefined;
     stroll.stay();
   }
@@ -124,7 +150,7 @@ export class OpenedLand implements Land {
   /** The post where ways part shows the way as the map does. */
   #opens({ id }: Target): Entry {
     if (id === undefined) return { is: "map", view: { lights: [] } };
-    const file = this.#files.get(id);
+    const file = this.#known.files.get(id);
     return {
       is: "code",
       view: viewOf({ id, ...(file !== undefined && { file }) }),
@@ -132,19 +158,19 @@ export class OpenedLand implements Land {
   }
 
   pick(x: number, y: number): Entry | undefined {
-    const { guide, stroll } = this.#options;
-    const target = guide.meets(stroll.camera, { x, y });
+    const { camera } = this.#options.stroll;
+    const target = this.#known.guide.meets(camera, { x, y });
     return target && this.#opens(target);
   }
 
   touch(x: number, y: number): Entry | undefined {
-    const { guide, stroll } = this.#options;
-    const target = guide.touch(stroll.camera, { x, y });
+    const { camera } = this.#options.stroll;
+    const target = this.#known.guide.touch(camera, { x, y });
     return target && this.#opens(target);
   }
 
   hurry(): void {
-    this.#options.guide.hurry();
+    this.#known.guide.hurry();
   }
 
   /** The hand points where two clicks open something. It is looked up now and then, when the page has time. */
@@ -167,9 +193,11 @@ export class OpenedLand implements Land {
   }
 
   *find(to: Destination): Generator<void, Place | undefined> {
-    const { canvas, ground } = this.#options;
+    const { canvas, ground, change } = this.#options;
+    // From here until one stands there nobody sees the land.
+    while (!change().goOn(CHANGING.covered)) yield;
     const targetOf = ({ entity }: Thing): Target | undefined =>
-      this.#byId.get(entity.id);
+      this.#known.byId.get(entity.id);
     const sight: Sight = {
       lens: LENS.upright,
       form: canvas.width / canvas.height,
@@ -184,7 +212,7 @@ export class OpenedLand implements Land {
         return met && among.get(met);
       },
     };
-    return yield* findPlace(this.#country, to, sight);
+    return yield* findPlace(this.#known.country, to, sight);
   }
 
   prepare(place: Place): Place | undefined {
@@ -199,8 +227,13 @@ export class OpenedLand implements Land {
     return isReady ? placeOf(stroll.person.eyeAt(place)) : undefined;
   }
 
+  /** Behind an open page the picture of the land stands still. There it may change as far as nobody would see a difference. */
   tend(): boolean {
-    return this.#options.stroll.tend();
+    const { stroll, change } = this.#options;
+    const own = change();
+    const isSeen = own.isSeenBy(stroll.cameraFrom(this.#level));
+    if (!isSeen && !own.goOn(CHANGING.behind)) return false;
+    return stroll.tend();
   }
 
   /** Where one stands, looking at no more of the sky than an easel needs. */
@@ -210,12 +243,14 @@ export class OpenedLand implements Land {
   }
 
   draw(place?: Place): void {
+    this.#options.change().finish();
     const eye = place === undefined ? this.#level : eyeOf(place);
     this.#options.stroll.paintFrom(eye);
   }
 
   look(place: Place, opening: Opening): Seen {
-    const { stroll, ground, targets } = this.#options;
+    const { stroll, ground } = this.#options;
+    const { targets } = this.#known;
     const eye = eyeOf(place);
     const { glimpse, form } = stroll.glimpseFrom(
       eye,

@@ -22,6 +22,8 @@ export class Guide {
   readonly #land: Surroundings;
   /** The trip that began with the last touch. */
   #led: Trip | undefined;
+  /** Where the last trip leads, whoever began it. */
+  #goal: { readonly trip: Trip; readonly to: Flat | Target } | undefined;
 
   constructor(
     person: Person,
@@ -83,7 +85,23 @@ export class Guide {
       ...(was && { was }),
     });
     person.trip = trip;
+    this.#goal = { trip, to };
     return trip;
+  }
+
+  /** Goes on to where another guide was leading somebody, by the land as it is now. What is gone leads nowhere any more. */
+  takeOver(other: Guide): void {
+    const goal = other.#goal;
+    const person = this.#person;
+    if (goal === undefined || goal.trip !== person.trip) return;
+    const { to } = goal;
+    person.trip = undefined;
+    const id = "id" in to ? to.id : undefined;
+    const now =
+      id === undefined
+        ? { x: to.x, z: to.z }
+        : this.#land.targets.find((own) => own.id === id);
+    if (now) this.goTo(now);
   }
 
   /** One wants to be sooner where the last touch led to, if it led anywhere. */

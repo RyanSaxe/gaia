@@ -65,6 +65,7 @@ export class Near {
   readonly #options: NearOptions;
   /** Those that need others come before them. */
   readonly #entries: readonly Entry[];
+  readonly #byName: ReadonlyMap<string, Entry>;
   /** How many are coming. */
   #coming = 0;
   /** Those that are here, with their records. */
@@ -83,10 +84,10 @@ export class Near {
       bytes: 0,
       users: 0,
     }));
-    const byName = new Map(this.#entries.map((own) => [own.item.name, own]));
+    this.#byName = new Map(this.#entries.map((own) => [own.item.name, own]));
     for (const { item, needs } of this.#entries) {
       for (const name of item.needs) {
-        const needed = byName.get(name);
+        const needed = this.#byName.get(name);
         if (!needed) throw new Error(`${item.name} needs ${name}.`);
         needs.push(needed);
       }
@@ -96,6 +97,26 @@ export class Near {
   /** Bytes on the chip. */
   get bytes(): number {
     return this.#bytes;
+  }
+
+  /** Hands over what lies on the chip to those of the next world, as far as it is the same there, and gives back the rest. From then on nothing here belongs to these any more. */
+  handOver(next: Near, isSame: (name: string) => boolean): void {
+    this.#here.clear();
+    for (const entry of this.#entries) {
+      const { item, is, bytes } = entry;
+      entry.is = "lost";
+      if (is !== "held") continue;
+      const own = next.#byName.get(item.name);
+      if (own && [item.name, ...own.item.needs].every(isSame)) {
+        own.is = "held";
+        own.bytes = bytes;
+        next.#bytes += bytes;
+        for (const needed of own.needs) needed.users++;
+      } else {
+        this.#options.release(item.name);
+      }
+    }
+    this.#bytes = 0;
   }
 
   /** Asks again for what was lost, as soon as it is needed. */

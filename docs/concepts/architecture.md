@@ -272,6 +272,17 @@ it everything is still drawn, only coarser, so nobody ever waits for it.
 Whatever comes late or has to go waits until nobody looks at it
 ([`near.ts`](../../app/renderer/painted/world/near.ts)).
 
+After a commit the page gets a second world. It reads what differs from the one
+that is there, by the prints in the index of its records, and nobody notices:
+the land only changes while it isn't drawn. That is at the start of a jump,
+behind an open page as long as nothing that differs is in view there, or while
+the window is hidden. Until one of these comes, the person walks on in the old
+world ([`change.ts`](../../app/renderer/painted/change.ts)). What both worlds
+share stays on the graphics chip, so it never holds two whole ones
+([`next.ts`](../../app/renderer/painted/world/next.ts)). The person keeps their
+place, or steps to the nearest free ground if something new stands there
+([`free.ts`](../../app/renderer/painted/walk/free.ts)).
+
 The map is a finished picture of the world, taken while somebody may be walking
 in it ([`Painter.picture`](../../app/renderer/painted/painter.ts)). It is drawn
 in parts over several frames and read back as a whole. It leaves out everything

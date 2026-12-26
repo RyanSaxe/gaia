@@ -12,6 +12,7 @@ import { AT_REST, TURN, type Turning, turn } from "../walk/turn.ts";
 import type { Underfoot } from "../walk/underfoot.ts";
 import { LEVEL, type Walker, levelled, stand, step } from "../walk/walker.ts";
 import type { HeldKeys } from "../easel/held.ts";
+import { freeNear } from "../walk/free.ts";
 
 /** Radians to the side and up for each pixel that the view is dragged. */
 const DRAG = [0.0042, 0.0036] as const;
@@ -97,6 +98,15 @@ export class Person implements Traveller {
     this.#trip = undefined;
   }
 
+  /** The land has become another. One stays where one is, or steps to the nearest free ground if something stands there now, and looks the same way. Where there is none one stands at the `start`. */
+  settle(start: Place): void {
+    const { x, z } = this.#walker.eye;
+    this.#ground.ready(x, z);
+    const free = freeNear(this.#ground, { x, z }, this.#yaw);
+    if (free) this.#walker = stand(this.#ground, free.x, free.z);
+    else this.standAt(start);
+  }
+
   /** Stops, for something else to be looked at. */
   halt(): void {
     this.#trip = undefined;
@@ -110,6 +120,12 @@ export class Person implements Traveller {
     this.#ground.ready(x, z);
     const { eye } = stand(this.#ground, x, z);
     return { at: [eye.x, eye.y, eye.z], yaw, pitch };
+  }
+
+  /** Where one stands, looking as one does. */
+  get place(): Place {
+    const { x, z } = this.#walker;
+    return { x, z, yaw: this.#yaw, pitch: this.#pitch };
   }
 
   get walker(): Walker {
