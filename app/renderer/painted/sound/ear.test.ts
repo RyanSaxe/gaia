@@ -83,6 +83,17 @@ interface Walk {
 
 const nothing = (): void => undefined;
 
+const SILENT: Instrument = {
+  step: nothing,
+  swim: nothing,
+  air: nothing,
+  leaves: nothing,
+  birds: nothing,
+  gate: nothing,
+  waters: nothing,
+  tune: nothing,
+};
+
 /** All that one hears of oneself in ten seconds. */
 function heardOn({ from, pace, deep = 0, swims = false, water }: Walk): {
   readonly steps: readonly Footfall[];
@@ -92,14 +103,9 @@ function heardOn({ from, pace, deep = 0, swims = false, water }: Walk): {
   const steps: Footfall[] = [];
   const dips: Dip[] = [];
   const play: Instrument = {
+    ...SILENT,
     step: (footfall) => steps.push(footfall),
     swim: ({ begins }) => dips.push(...begins),
-    air: nothing,
-    leaves: nothing,
-    birds: nothing,
-    gate: nothing,
-    waters: nothing,
-    tune: nothing,
   };
   const recorded = { ...RECORDED, water: water ?? RECORDED.water };
   const random = drawsFrom(1);
@@ -414,6 +420,41 @@ describe("the tune", () => {
       if (k > 0) expect(t - (often[k - 1] as Told).t).toBeGreaterThan(239);
     }
   });
+});
+
+it("lets a creaking gate give way to the tune", () => {
+  // Every creak is so long that the tune begins in the middle of one.
+  const recorded = { ...RECORDED, gate: [60] };
+  const ear = new Ear({
+    places: PLACES,
+    gusts,
+    recorded,
+    random: drawsFrom(2),
+  });
+  let creaks = false;
+  let plays = false;
+  const both: boolean[] = [];
+  const play: Instrument = {
+    ...SILENT,
+    gate: ({ slot }) => (creaks = slot !== undefined),
+    tune: ({ parts }) => {
+      // By now the gate has been told of the moment before.
+      if (plays) both.push(creaks);
+      plays = parts !== undefined;
+    },
+  };
+  const now = { ...STANDS, x: 16, z: -24 };
+  let before = false;
+  for (const time of clock(120, 30)) {
+    ear.hear(
+      { was: now, now, yaw: 0, time, hour: 12, dt: 1 / 30, deep: () => 0 },
+      play,
+    );
+    if (!plays) before = creaks;
+  }
+  expect(before).toBe(true);
+  expect(both.length).toBeGreaterThan(100);
+  expect(both).not.toContain(true);
 });
 
 it("has recordings for every ground, one after another in their file", () => {

@@ -4,7 +4,7 @@
 import type { Underfoot } from "@gaia/land";
 import { smooth } from "@gaia/numbers";
 import { Birds, type Choir, type Singing } from "./birds.ts";
-import { type Creak, Gates } from "./gates.ts";
+import { type Creak, Gates, STILL } from "./gates.ts";
 import type { Gusts } from "./gust.ts";
 import { Crowns, type Leaves } from "./leaves.ts";
 import { type Moment, eased, isNext, paceOf } from "./moment.ts";
@@ -176,13 +176,14 @@ export class Ear {
     play.air({ levels, heading: at.heading, crowns });
   }
 
-  /** Birds, the tune, and gates. No old gate begins to creak while the tune plays. */
+  /** Birds, the tune, and gates. An old gate gives way to the tune, even in the middle of a creak. */
   #calls({ hour, time }: Moment, at: Listener, play: Instrument): void {
     const now = this.#clock;
     play.birds(this.#birds.at(at, hour, now));
     const tune = this.#tunes.at(at, { health: this.#health ?? 1, hour, now });
     play.tune(tune);
-    if (tune.parts === undefined) play.gate(this.#gates.at(at, time, now));
+    const isFree = tune.parts === undefined;
+    play.gate(isFree ? this.#gates.at(at, time, now) : STILL);
   }
 
   #waters(at: Listener, play: Instrument): void {

@@ -34,6 +34,8 @@ export interface Creak {
   readonly slot: Heard | undefined;
 }
 
+export const STILL: Creak = { begins: undefined, slot: undefined };
+
 /** One gate is heard at a time. `lengths` are the recorded creaks in seconds. */
 export class Gates {
   readonly #places: Places;
