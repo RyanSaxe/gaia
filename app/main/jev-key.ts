@@ -1,6 +1,10 @@
 // Encrypts and stores the user's OpenRouter API key in Electron's userData
 // directory via `safeStorage`. The plaintext key stays inside the main process
 // and the spawned engine's environment; it is never returned to the renderer.
+//
+// On macOS any question to `safeStorage` may make the system ask the person for the
+// password of their keychain, in a window. So it is only asked when a key lies there
+// or is about to be saved.
 
 import {
   existsSync,
@@ -35,6 +39,7 @@ export interface JevKeyStore {
 export interface JevKeyStoreOptions {
   readonly dataDir: string;
   readonly crypto: KeyCrypto;
+  readonly platform: NodeJS.Platform;
   readonly baseEnv?: () => NodeJS.ProcessEnv;
 }
 
@@ -60,7 +65,9 @@ export function createJevKeyStore(options: JevKeyStoreOptions): JevKeyStore {
 
   const status = (): KeyStatus => {
     const envKey = readBaseEnv().OPENROUTER_API_KEY?.trim();
-    const canSave = options.crypto.isEncryptionAvailable();
+    // Every Mac has a keychain. Whether Gaia may use it shows when a key is saved.
+    const canSave =
+      options.platform === "darwin" || options.crypto.isEncryptionAvailable();
     if (envKey !== undefined && envKey.length > 0) {
       return { configured: true, source: "env", canSave };
     }
