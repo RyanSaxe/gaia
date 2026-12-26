@@ -19,12 +19,16 @@ export type FromMain =
   | { readonly type: "builder.port" }
   /** The builder's process exited. */
   | { readonly type: "builder.down"; readonly reason: string }
+  /** The app is about to end, and its window is gone. The service answers with `service.settled`. */
+  | { readonly type: "app.closing" }
   /** A renderer page loaded. The message carries the page's MessagePort and the folder to open, or null for the start page. */
   | { readonly type: "renderer.port"; readonly root: string | null };
 
 /** World service → main process. */
 export type ToMain =
   | { readonly type: "engine.send"; readonly line: string }
+  /** What the last page said as it went away is kept. */
+  | { readonly type: "service.settled" }
   /** The world chosen on the start page opened. Main titles the window with its name and reopens it when the page reloads. */
   | {
       readonly type: "world.opened";
@@ -203,6 +207,14 @@ export interface Settled {
   readonly areas: readonly string[];
 }
 
+/** Where a person stands in a painted world, in meters, and which way they look, in radians. */
+export interface Standing {
+  readonly x: number;
+  readonly z: number;
+  readonly yaw: number;
+  readonly pitch: number;
+}
+
 /** A painted world as its page receives it. */
 export interface PaintedWorld {
   /** The name of the codebase. */
@@ -213,6 +225,8 @@ export interface PaintedWorld {
   readonly files: { readonly sky: string; readonly land: readonly string[] };
   /** The addresses of the pictures that the page has made of this world before, by their names (`world.picture`). */
   readonly pictures: Readonly<Record<string, string>>;
+  /** Where the person stood in the last world of this folder (`world.standing`). The land may have changed there since. */
+  readonly standing?: Standing;
 }
 
 /** World service → renderer. */
@@ -321,6 +335,8 @@ export type FromRenderer =
   | { readonly type: "world.limit"; readonly usd: number }
   /** The place chosen on the start page. */
   | { readonly type: "world.choose"; readonly place: StartChoice }
+  /** Where the person stands in the painted world, sent from time to time as they walk, and when the page goes away. It comes back in `PaintedWorld.standing`. */
+  | { readonly type: "world.standing"; readonly standing: Standing }
   /** Takes a recent world off the start page, with its `picture`. Its worlds and its code stay. No answer comes. */
   | { readonly type: "world.forget"; readonly root: string }
   /** A painting of the view where the person stopped in this page's world. The world service stores it as `RecentWorld.painting`. */

@@ -10,7 +10,7 @@ import { COMMIT_EVERY_MS } from "./commits.ts";
 import { PaintedPage } from "./painted-world.ts";
 import type { Planner } from "./planner.ts";
 import { unpackCode } from "./project-code.ts";
-import type { PaintedWorld, ToRenderer } from "./protocol.ts";
+import type { PaintedWorld, Standing, ToRenderer } from "./protocol.ts";
 import { worldFileAt, worldsOf } from "./world-files.ts";
 
 let dataDir = "";
@@ -29,6 +29,8 @@ const PLANNER: Planner = {
   judgedSoFar: () => Promise.resolve({ used: {}, open: [] }),
   close: (): void => {},
 };
+
+const STANDING = { x: 1, z: 2, yaw: 3, pitch: 0 };
 
 /** A page whose builder makes an empty world at once, and what both were told. A commit's first letter names the world that comes of it. */
 function pageOf({ isSlow = false, isThere = false } = {}): {
@@ -91,6 +93,7 @@ function pageOf({ isSlow = false, isThere = false } = {}): {
     root: "/code",
     dataDir,
     opened: ({ commit: at }): void => void opened.push(at),
+    standing: (): Promise<Standing> => Promise.resolve(STANDING),
     tell,
   });
   const commits = async (next: string): Promise<void> => {
@@ -119,7 +122,7 @@ it("a page gets its world, and later the pictures it has made of it", async () =
   await page.open();
   const sky = "gaia-world://files/p1/w1/sky.bin.gz";
   expect(builtIn(told)).toMatchObject([
-    { world: "w1", files: { sky }, pictures: {} },
+    { world: "w1", files: { sky }, pictures: {}, standing: STANDING },
   ]);
   const bytes = Uint8Array.of(1);
   await page.hear({ type: "world.picture", world: "w1", name: "map", bytes });

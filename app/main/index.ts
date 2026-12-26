@@ -27,6 +27,9 @@ import { registerWorldScheme, serveWorlds } from "./world-scheme.ts";
 
 const here = import.meta.dirname;
 
+/** The longest that the app waits with its end until the last things a page said are kept, in milliseconds. */
+const SETTLING_MS = 1000;
+
 type FixtureWorld = "proving" | "showcase" | "showcase-fixed";
 
 function fixtureWorld(named: string | undefined): FixtureWorld | null {
@@ -103,13 +106,24 @@ void app.whenReady().then(() => {
       if (!engine.send(message.line)) {
         console.error("gaia: no engine is running to take the request");
       }
+    } else if (message.type === "service.settled") {
+      app.quit();
     } else if (message.type === "world.opened") {
       // The start page opened a world. The window title shows its name, and `root` keeps it so a reload reopens it.
       root = message.root;
-      window.setTitle(`Gaia · ${message.name}`);
+      if (!window.isDestroyed()) window.setTitle(`Gaia · ${message.name}`);
     }
   });
-  app.on("before-quit", () => {
+  let isSettling = false;
+  app.on("will-quit", (event) => {
+    // The page said where the person stands as its window closed, and the engine has to keep that.
+    if (!isSettling) {
+      isSettling = true;
+      event.preventDefault();
+      toService({ type: "app.closing" });
+      setTimeout(() => app.quit(), SETTLING_MS);
+      return;
+    }
     engine.stop();
     service.kill();
     builder?.stop();

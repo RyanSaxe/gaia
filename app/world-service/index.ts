@@ -24,6 +24,7 @@ import type {
   FromRenderer,
   StartChoice,
   StartOffer,
+  Standing,
   ToMain,
   ToRenderer,
   WorldDocument,
@@ -33,9 +34,11 @@ import {
   keepPainting,
   keepRecent,
   keepLastSpot,
+  keepStanding,
   offeredWorlds,
   lastSpotIn,
   recentWorlds,
+  standingIn,
 } from "./recent.ts";
 import { paintingsOf, takeDown } from "./wall.ts";
 
@@ -53,6 +56,8 @@ let builder: BuilderClient | null = null;
 let painted: PaintedPage | null = null;
 let status: EngineStatus = { state: "starting" };
 let renderer: MessagePortMain | null = null;
+/** Resolves when the page is gone and all it sent has been heard. */
+let rendererGone: Promise<void> = Promise.resolve();
 let root: string | null = null;
 
 const noop = (): void => {};
@@ -257,6 +262,11 @@ async function paint(
     root: folder,
     dataDir: appData(),
     opened,
+    standing: async (): Promise<Standing | undefined> => {
+      // A page that is loaded again has just sent it.
+      await keeping;
+      return standingIn(engine, folder);
+    },
     tell,
   });
   painted = page;
@@ -371,9 +381,48 @@ function keepForPort(
   if (opened !== undefined) void keep(() => write(opened.folder));
 }
 
+type ForRecent = Extract<
+  FromRenderer,
+  {
+    type: "world.painting" | "world.standing" | "world.stood" | "world.forget";
+  }
+>;
+
+const FOR_RECENT: ReadonlySet<string> = new Set<ForRecent["type"]>([
+  "world.painting",
+  "world.standing",
+  "world.stood",
+  "world.forget",
+]);
+const isForRecent = (message: FromRenderer): message is ForRecent =>
+  FOR_RECENT.has(message.type);
+
+/** Keeps or drops what the recent worlds hold. */
+function changeRecent(port: MessagePortMain, m: ForRecent): void {
+  switch (m.type) {
+    case "world.painting":
+      keepForPort(port, (folder) => keepPainting(engine, folder, m.painting));
+      break;
+    case "world.standing":
+      keepForPort(port, (folder) => keepStanding(engine, folder, m.standing));
+      break;
+    case "world.stood":
+      keepForPort(port, (folder) => keepLastSpot(engine, folder, m.stood));
+      break;
+    case "world.forget":
+      void keep(async () => {
+        const gone = await forgetRecent(engine, m.root);
+        if (gone !== undefined) await takeDown(appData(), gone);
+      });
+      break;
+    default:
+      m satisfies never;
+  }
+}
+
 function handleRendererMessage(
   port: MessagePortMain,
-  m: Exclude<FromRenderer, FromPainted>,
+  m: Exclude<FromRenderer, FromPainted | ForRecent>,
 ): void {
   switch (m.type) {
     case "world.open":
@@ -382,20 +431,8 @@ function handleRendererMessage(
     case "world.choose":
       void choose(port, m.place);
       break;
-    case "world.forget":
-      void keep(async () => {
-        const gone = await forgetRecent(engine, m.root);
-        if (gone !== undefined) await takeDown(appData(), gone);
-      });
-      break;
     case "world.source":
       void sendSource(port, m.path);
-      break;
-    case "world.painting":
-      keepForPort(port, (folder) => keepPainting(engine, folder, m.painting));
-      break;
-    case "world.stood":
-      keepForPort(port, (folder) => keepLastSpot(engine, folder, m.stood));
       break;
     case "world.consent":
       consenting?.resolve(m.approve);
@@ -417,13 +454,25 @@ function attachRendererPort(
   consenting = null;
   root = nextRoot;
   renderer = port;
+  rendererGone = new Promise((resolve) => {
+    if (port === null) resolve();
+    else port.once("close", resolve);
+  });
   port?.on("message", (e) => {
     const message = e.data as FromRenderer;
     if (isFromPainted(message)) void painted?.hear(message);
+    else if (isForRecent(message)) changeRecent(port, message);
     else handleRendererMessage(port, message);
   });
   port?.start();
   report(status);
+}
+
+/** Keeps what the last page said as it went away. */
+async function settle(): Promise<void> {
+  await rendererGone;
+  await keeping;
+  toMain({ type: "service.settled" });
 }
 
 function attachBuilder(port: MessagePortMain | undefined): void {
@@ -434,8 +483,14 @@ function attachBuilder(port: MessagePortMain | undefined): void {
   builder = client;
 }
 
-parent.on("message", (event) => {
-  const message = event.data as FromMain;
+type OfEngine = Extract<
+  FromMain,
+  { type: "engine.up" | "engine.down" | "engine.line" }
+>;
+const isOfEngine = (message: FromMain): message is OfEngine =>
+  message.type.startsWith("engine.");
+
+function hearEngine(message: OfEngine): void {
   switch (message.type) {
     case "engine.up":
       void connect();
@@ -448,14 +503,33 @@ parent.on("message", (event) => {
     case "engine.line":
       engine.receive(message.line);
       break;
+    default:
+      message satisfies never;
+  }
+}
+
+function hearMain(
+  message: Exclude<FromMain, OfEngine>,
+  ports: readonly MessagePortMain[],
+): void {
+  switch (message.type) {
     case "builder.port":
-      attachBuilder(event.ports[0]);
+      attachBuilder(ports[0]);
       break;
     case "builder.down":
       builder?.disconnect(`The builder ${message.reason}.`);
       break;
+    case "app.closing":
+      void settle();
+      break;
     case "renderer.port":
-      attachRendererPort(message.root, event.ports[0] ?? null);
+      attachRendererPort(message.root, ports[0] ?? null);
       break;
   }
+}
+
+parent.on("message", (event) => {
+  const message = event.data as FromMain;
+  if (isOfEngine(message)) hearEngine(message);
+  else hearMain(message, event.ports);
 });
