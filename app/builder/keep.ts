@@ -2,7 +2,6 @@
 // so whoever is to make the same again takes it from there. All worlds share
 // them: the same bush may stand in two.
 
-import { createHash } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -17,6 +16,7 @@ import { deserialize, serialize } from "node:v8";
 import { threadId } from "node:worker_threads";
 import { constants, zstdCompressSync, zstdDecompressSync } from "node:zlib";
 import { type ClosePiece, type CloseRecord, Lent } from "./close.ts";
+import { digestOf } from "./digest.ts";
 
 /** Height of the ground at a point, or whatever else a piece asks of the place it is made for. */
 export type Ask = (u: number, v: number) => number;
@@ -115,10 +115,7 @@ export class Keep {
   }
 
   #nameOf(from: readonly unknown[]): string {
-    return createHash("sha256")
-      .update(this.#version)
-      .update(serialize(from))
-      .digest("hex");
+    return digestOf([this.#version, from]);
   }
 
   #zippedOf(piece: string): readonly Uint8Array[] | undefined {
