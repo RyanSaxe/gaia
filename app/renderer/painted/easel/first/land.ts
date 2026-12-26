@@ -27,7 +27,7 @@ const BEACH = 1.1;
 const SHORE = 7;
 /** Meters over which one country passes into the next, on the land and in the hills round it. */
 const BORDER = { land: 14, hills: 90 } as const;
-/** Meters over which the land passes into the hills, to each side of its edge. */
+/** The land passes into the hills from so many meters before its edge to twice as many past it. */
 const EDGE = 45;
 /** Meters past the edge at which the hills are lightest, and at which that is over. */
 const RIM = [40, 150] as const;
