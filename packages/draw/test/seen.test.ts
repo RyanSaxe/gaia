@@ -4,8 +4,10 @@ import {
   type BuildFacts,
   type Camera,
   type CellFacts,
+  Film,
   Lookout,
   PER_STAND,
+  Pyramid,
   Scene,
   type SceneFacts,
   type Sight,
@@ -13,6 +15,7 @@ import {
   cameraOf,
   planesOf,
 } from "@gaia/draw";
+import { PaperChip } from "./chip.ts";
 
 const build = (name: string, own: Partial<BuildFacts> = {}): BuildFacts => ({
   name,
@@ -259,4 +262,30 @@ it("what throws a shadow into a map goes by the map alone", () => {
   // It stands upright in the map.
   expect(Array.from(stands.slice(0, 3))).toEqual([20, 0, 10]);
   expect(stands[6]).toBe(0);
+});
+
+describe("what hides others", () => {
+  it("is drawn so finely that a gap of a few pixels in it stays open", () => {
+    const chip = new PaperChip();
+    // It draws depths as colors, which needs an extension.
+    const gl = new Proxy(chip.gl, {
+      get: (own, name): unknown =>
+        name === "getExtension"
+          ? (): object => ({})
+          : (own as never)[name as never],
+    });
+    const pyramid = new Pyramid(gl, new Film(gl));
+    for (const [width, height] of [
+      [3024, 1890],
+      [1470, 956],
+      [780, 1688],
+    ] as const) {
+      pyramid.fit(width, height);
+      let size = chip.size;
+      pyramid.make(() => void (size = chip.size));
+      // A gap of three pixels holds the middle of a texel wherever it lies.
+      expect(width / size[0]).toBeLessThan(3);
+      expect(height / size[1]).toBeLessThan(3);
+    }
+  });
 });
