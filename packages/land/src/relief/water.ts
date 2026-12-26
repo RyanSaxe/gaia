@@ -69,6 +69,9 @@ function skylineAt(
 /** Meters between places where the skyline over a lake is read. It changes slowly, and is spread between. */
 const SKY = 6;
 
+/** Meters that the rim of still water dips, by how far it is from the shore. Up a brook that runs in, two sheets at one height would show now one and now the other, so there the brook lies over the rim. Everywhere else the rim is under the bank. */
+const dipOf = (shore: number): number => 0.03 * smooth(1.2, 2.2, shore);
+
 /** A lake or a pond. Its sheet uses the same points as the finest earth under it, so the waterline is exactly where the two meet. */
 export function stillWater(
   land: Land,
@@ -109,7 +112,8 @@ export function stillWater(
     const v = (b * CELL) / SKY;
     const p = Math.floor(u);
     const q = Math.floor(v);
-    positions.push((i0 + a) * CELL, level, (j0 + b) * CELL);
+    const [x, z] = [(i0 + a) * CELL, (j0 + b) * CELL];
+    positions.push(x, level - dipOf(land.shore(x, z)), z);
     depth.push(Math.max(-0.3, deep[k] as number));
     const held = ([0, 1, 2] as const).map((c) =>
       lerp(
@@ -162,6 +166,8 @@ interface Row {
   readonly isTrimmed: boolean;
   /** The most depth it shows, where it goes over a brink. */
   readonly most?: number;
+  /** How far it has slowed down to still water, 0 to 1. */
+  readonly still?: number;
 }
 
 /** The sheet of one brook, laid row by row. */
@@ -213,7 +219,7 @@ class Ribbon implements Water {
   }
 
   #point(row: Row, u: number, held: Bank): void {
-    const { at: p, y, isTrimmed, most = Infinity } = row;
+    const { at: p, y, isTrimmed, most = Infinity, still = 0 } = row;
     const [dx, dz] = row.way;
     const e = isTrimmed ? clamp(u, -1.12, 1.12) : u;
     const far = e * p.half + Math.sign(u) * this.#rim(row, u);
@@ -229,11 +235,13 @@ class Ribbon implements Water {
     this.ao.push(openness(held[0]));
     this.bank.push(...held);
     // Quick water is broken and bright, and from afar that is the thread one sees.
-    const quick = isTrimmed ? 0 : 0.42 * smooth(0.02, 0.4, p.rush);
+    const quick = isTrimmed
+      ? 0
+      : 0.42 * smooth(0.02, 0.4, p.rush) * (1 - still);
     this.mix.push(
       quick * (1 - u * u * 0.4) * (0.6 + 0.8 * noise(x / 0.7, z / 0.7)),
     );
-    const speed = lerp(0.25, 0.6, p.rush);
+    const speed = lerp(0.25, 0.6, p.rush) * (1 - still);
     this.flow.push(dx * speed, dz * speed);
   }
 }
@@ -286,10 +294,12 @@ export function brookWater(land: Land, id: number, paint: Paint): Water[] {
     const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
     // It ends a finger's breadth below the still water.
     const y = p.level - 0.02 * smooth(1.5, -0.5, land.shore(p.x, p.z));
+    // Toward its mouth it comes to be as still water is, or one would see a line where it goes under.
+    const still = smooth(9, 1.5, land.shore(p.x, p.z));
     // A brook lies open to the sky between its banks. Were they mirrored whole, it would be as dark as they are and read as a track.
-    if (i % 6 === 0) {
+    if (i % 6 === 0 || still > 0) {
       ribbon.sky = skylineAt(land, tops, p.x, p.z, p.level).map(
-        (v) => v * 0.5,
+        (v) => v * lerp(0.5, 1, still),
       ) as unknown as Bank;
     }
     const f = brinks.get(i);
@@ -301,6 +311,7 @@ export function brookWater(land: Land, id: number, paint: Paint): Water[] {
       way: [(b.x - a.x) / l, (b.z - a.z) / l],
       isJoined: i > 0,
       isTrimmed: isBeside,
+      still,
       ...(isBeside && { most: 0.45 }),
     });
   }
