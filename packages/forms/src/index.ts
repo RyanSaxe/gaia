@@ -1,3 +1,4 @@
+export { wobble } from "./beds/chance.ts";
 export * as beds from "./beds/index.ts";
 export {
   boxOf,
@@ -126,6 +127,7 @@ export {
   Strokes,
   type Taker,
   lit,
+  nearest,
   plan,
   sheet,
   yawed,

@@ -78,6 +78,7 @@
         "packages/forms/src/**",
         "packages/pieces/src/**",
         "packages/palettes/src/**",
+        "packages/land/src/**",
         "packages/terrain/src/**"
       ],
       "rules": {
@@ -347,7 +348,9 @@
               },
               {
                 "group": [
+                  "@gaia/forms",
                   "@gaia/kinds",
+                  "@gaia/land",
                   "@gaia/primitives",
                   "@gaia/realize",
                   "@gaia/render",
@@ -379,6 +382,37 @@
               {
                 "group": ["@gaia/*", "!@gaia/numbers", "!@gaia/palettes"],
                 "message": "A form knows only what it is asked for, not the world it will stand in."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/land/src/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [],
+            "patterns": [
+              {
+                "group": ["three", "three/**"],
+                "message": "Only @gaia/render and the app draw. Everything else stays plain data so workers and tests run without a GPU."
+              },
+              {
+                "group": ["node:*", "fs", "path", "os", "child_process"],
+                "message": "This code runs in workers and the renderer. Files and processes belong to the builder and the Rust engine."
+              },
+              {
+                "group": [
+                  "@gaia/*",
+                  "!@gaia/forms",
+                  "!@gaia/numbers",
+                  "!@gaia/palettes",
+                  "!@gaia/plan"
+                ],
+                "message": "The land follows from the plan alone and is painted with the tools of forms."
               }
             ]
           }

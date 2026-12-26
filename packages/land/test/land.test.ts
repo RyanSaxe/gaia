@@ -1,0 +1,285 @@
+import { PER_MARK, Parts } from "@gaia/forms";
+import {
+  type Paints,
+  type Signs,
+  type Square,
+  landOf,
+  measured,
+  paintsOf,
+} from "@gaia/land";
+import { type OutputFile, build } from "esbuild";
+import { once } from "node:events";
+import { fileURLToPath } from "node:url";
+import { Worker } from "node:worker_threads";
+import { describe, expect, it } from "vitest";
+import { type Place, readOf } from "./reading.ts";
+import { planOf } from "./world.ts";
+
+/** Laying out a world and its ground takes some seconds, and many times that on a busy machine. */
+const SLOW = 120_000;
+
+const plan = planOf(60);
+const held = measured(plan);
+const land = landOf(plan, held);
+const homes = plan.placed.filter(
+  (p) => p.stature === "walls" && p.seat !== "heart",
+);
+
+const inside = (x: number, z: number): boolean => land.past(x, z) < 0;
+
+/** Places all over the land, some eleven meters apart. */
+const places = Array.from({ length: 60 * 60 }, (_, k): [number, number] => [
+  ((k % 60) - 30) * 11.3,
+  (Math.floor(k / 60) - 30) * 11.3,
+]).filter(([x, z]) => inside(x, z));
+
+/** Places inside the shore of still water that lie dry. Where a brook runs in, its own banks may. */
+const dryIn = ({
+  at,
+  radius,
+}: (typeof land.stills)[number]): (readonly [number, number])[] =>
+  places
+    .map(([x, z]) => {
+      const by = (2 * radius) / plan.size;
+      return [at[0] + x * by, at[1] + z * by] as const;
+    })
+    .filter(([x, z]) => land.shore(x, z) < -0.3 && land.brook(x, z) > 9)
+    .filter(([x, z]) => land.water(x, z) === undefined);
+
+/** What each of several threads reads of the same squares, when all of them ask at the same moment. */
+async function readTogether(
+  threads: number,
+  squares: readonly Place[],
+): Promise<number[][][]> {
+  // Node runs a thread only from plain JavaScript.
+  const { outputFiles } = await build({
+    entryPoints: [fileURLToPath(new URL("./walker.ts", import.meta.url))],
+    bundle: true,
+    platform: "node",
+    format: "cjs",
+    write: false,
+  });
+  const code = (outputFiles[0] as OutputFile).text;
+  const waiting = new Int32Array(new SharedArrayBuffer(4)).fill(threads);
+  const workerData = { plan, held: measured(plan), squares, waiting };
+  const all = Array.from({ length: threads }, async () => {
+    const thread = new Worker(code, { eval: true, workerData });
+    const [read] = (await once(thread, "message")) as [number[][]];
+    return read;
+  });
+  return Promise.all(all);
+}
+
+describe("the land as it is painted", () => {
+  const near = homes[0] ?? { x: 0, z: 0 };
+  const [i, j] = [Math.floor(near.x / 48), Math.floor(near.z / 48)];
+
+  it(
+    "gives a square the same paint whatever was painted before it",
+    () => {
+      const alone = paintsOf(land, new Parts()).square(i, j, 1);
+      const paints = paintsOf(land, new Parts());
+      paints.square(i + 1, j, 0);
+      paints.hills();
+      const after = paints.square(i, j, 1);
+      expect(after.placed).toEqual(alone.placed);
+      expect(after.washes).toEqual(alone.washes);
+      expect(after.bags).toEqual(alone.bags);
+    },
+    SLOW,
+  );
+
+  it(
+    "lays every lake and pond at its level, as deep as the ground under it",
+    () => {
+      const { waters } = paintsOf(land, new Parts());
+      for (const { level, at } of land.stills) {
+        const own = waters.find((w) => w.at === at);
+        const [sheet] = own?.paint().water ?? [];
+        expect(sheet?.mesh.index.length).toBeGreaterThan(0);
+        for (const [k, deep] of (sheet?.depth ?? []).entries()) {
+          const [x, y, z] = [0, 1, 2].map(
+            (axis) => sheet?.mesh.positions[k * 3 + axis],
+          ) as [number, number, number];
+          expect(y).toBe(level);
+          if (deep > 0 && land.shore(x, z) < 0) {
+            expect(land.height(x, z)).toBeCloseTo(level - deep, 4);
+          }
+        }
+      }
+    },
+    SLOW,
+  );
+});
+
+/** Every part that stands on a square, by its name and place. */
+const standing = (paints: Paints, q: Square): string[] =>
+  paints.cell(q).placed.map(({ id, p }) => `${id} ${p.join(" ")}`);
+
+describe("what grows on the land", () => {
+  const { x, z } = homes[0] ?? { x: 0, z: 0 };
+  const cell: Square = { x, z, size: 32, detail: 1 };
+
+  it(
+    "stands where it stands, however the ground is cut into squares",
+    () => {
+      const paints = paintsOf(land, new Parts());
+      const quarters = [
+        [-8, -8],
+        [-8, 8],
+        [8, -8],
+        [8, 8],
+      ].flatMap(([dx = 0, dz = 0]) =>
+        standing(paints, { x: x + dx, z: z + dz, size: 16, detail: 1 }),
+      );
+      const whole = standing(paints, cell);
+      expect(whole.length).toBeGreaterThan(100);
+      expect(quarters.toSorted()).toEqual(whole.toSorted());
+    },
+    SLOW,
+  );
+
+  it(
+    "stands on the ground, and never in deep water",
+    () => {
+      const { placed } = paintsOf(land, new Parts()).cell(cell);
+      for (const { p } of placed) {
+        expect(Math.abs(p[1] - land.height(p[0], p[2]))).toBeLessThan(0.3);
+        expect(land.water(p[0], p[2])?.depth ?? 0).toBeLessThan(0.4);
+      }
+    },
+    SLOW,
+  );
+
+  it(
+    "plants no far woods inside the land's edge",
+    () => {
+      const { numbers, count } = paintsOf(land, new Parts()).farWoods().bags
+        .far;
+      expect(count).toBeGreaterThan(10_000);
+      const nearest = Array.from({ length: count }, (_, k) =>
+        land.past(
+          numbers[k * PER_MARK] as number,
+          numbers[k * PER_MARK + 2] as number,
+        ),
+      ).reduce((a, b) => Math.min(a, b));
+      expect(nearest).toBeGreaterThan(0);
+    },
+    SLOW,
+  );
+});
+
+describe("the yards of homes and landmarks", () => {
+  const { yards, yardSolids } = paintsOf(land, new Parts());
+
+  it(
+    "each have a named board clear of ways and water, and no two villages share a name",
+    () => {
+      expect(yards.length).toBe(
+        plan.placed.filter((p) => p.stature === "walls").length,
+      );
+      for (const { signs } of yards) {
+        const { x, z, text } = (signs as Signs).board;
+        expect(text).not.toBe("");
+        expect(land.worn(x, z)).toBeLessThan(0.5);
+        expect(land.water(x, z)).toBeUndefined();
+      }
+      const names = new Map(
+        yards.map(({ id, signs }) => [id, signs?.board.text]),
+      );
+      const villages = plan.regions.map(({ lead }) => names.get(lead));
+      expect(new Set(villages).size).toBe(villages.length);
+    },
+    SLOW,
+  );
+
+  it(
+    "leave the ground before every home open",
+    () => {
+      const solids = yards.flatMap(({ id }) => yardSolids(id));
+      expect(solids.length).toBeGreaterThan(100);
+      const doors = homes.map(({ x, z, turn, foot }) => [
+        x + Math.sin(turn) * (foot + 1),
+        z + Math.cos(turn) * (foot + 1),
+      ]);
+      for (const [x = 0, z = 0] of doors) {
+        const near = solids.filter(
+          ({ at }) => Math.hypot(at[0] - x, at[2] - z) < 0.4,
+        );
+        expect(near).toEqual([]);
+      }
+    },
+    SLOW,
+  );
+});
+
+describe("the land of a painted world", () => {
+  it(
+    "is the same for many threads that ask for the same ground at once",
+    async () => {
+      const middle = homes[0] ?? { x: 0, z: 0 };
+      const squares = [0, 1, 2, 3, 4, 5].map((k): Place => [
+        Math.floor(middle.x / 48) + (k % 3) - 1,
+        Math.floor(middle.z / 48) + (k >> 1) - 1,
+      ]);
+      const alone = squares.map((square) => readOf(land, square));
+      const all = await readTogether(4, squares);
+      for (const read of all) expect(read).toEqual(alone);
+    },
+    SLOW,
+  );
+
+  it(
+    "gives every home level ground, clear of the water",
+    () => {
+      for (const { x, z } of homes) {
+        const h = land.height(x, z);
+        for (const [dx, dz] of [
+          [2, 0],
+          [-2, 0],
+          [0, 2],
+          [0, -2],
+        ] as const) {
+          expect(Math.abs(land.height(x + dx, z + dz) - h)).toBeLessThan(0.3);
+        }
+        expect(land.water(x, z)).toBeUndefined();
+      }
+    },
+    SLOW,
+  );
+
+  it(
+    "fills every lake and pond to its shore, whatever was built beside it",
+    () => {
+      const dry = land.stills.flatMap(dryIn);
+      expect(dry).toEqual([]);
+    },
+    SLOW,
+  );
+
+  it(
+    "keeps every brook in its bed, under open water",
+    () => {
+      for (const brook of land.brooks) {
+        const dry = brook.filter(
+          ({ x, z }) => inside(x, z) && land.water(x, z) === undefined,
+        );
+        expect(dry.length / brook.length).toBeLessThan(0.02);
+      }
+    },
+    SLOW,
+  );
+
+  it(
+    "is steeper than turf can hold only where there is rock or a bank by the water",
+    () => {
+      const steep = places.filter(([x, z]) => {
+        const [, up] = land.normal(x, z);
+        const isWet = land.damp(x, z) > 0 || land.brook(x, z) < 6;
+        return up < 0.7 && land.cliff(x, z) === 0 && !isWet;
+      });
+      expect(steep).toEqual([]);
+    },
+    SLOW,
+  );
+});

@@ -10,7 +10,7 @@ import {
   smooth,
   streamOf,
 } from "@gaia/numbers";
-import type { Point, Stream } from "../world.ts";
+import type { Crossing, Stream } from "../world.ts";
 
 /** One point of running water. */
 export interface Reach {
@@ -154,14 +154,21 @@ function bendAt(line: readonly Course[], i: number): number {
   return Math.sin(v - u) / (4 * STEP);
 }
 
+/** A place where a brook's bed must stay as it was planned. */
+interface Fixed {
+  readonly x: number;
+  readonly z: number;
+  readonly within: number;
+}
+
 function brookOf(
   stream: Stream,
-  comingIn: readonly Point[],
+  fixed: readonly Fixed[],
   chances: Chances,
 ): Reach[] {
   const straight = walked(stream);
   const held = straight.map((p) =>
-    comingIn.some(([x, z]) => Math.hypot(x - p.x, z - p.z) < 5),
+    fixed.some(({ x, z, within }) => Math.hypot(x - p.x, z - p.z) < within),
   );
   const off = chances.range(0, 900);
   const free = freedomOf(held);
@@ -192,12 +199,25 @@ function brookOf(
   });
 }
 
-/** Every stream as the brook it is, a point every step from its spring to its end. */
-export const brooksOf = (streams: readonly Stream[], seed: number): Reach[][] =>
-  streams.map((stream, id) =>
-    brookOf(
+/** Every stream as the brook it is, a point every step from its spring to its end. It keeps its bed where another comes in and at every ford. */
+export const brooksOf = (
+  streams: readonly Stream[],
+  crossings: readonly Crossing[],
+  seed: number,
+): Reach[][] =>
+  streams.map((stream, id) => {
+    const meets = streams
+      .filter((o) => o.joins === id)
+      .map(({ points }): Fixed => {
+        const [x, z] = near(points, 1e9);
+        return { x, z, within: 5 };
+      });
+    const fords = crossings
+      .filter((c) => c.stream === id)
+      .map(({ x, z }): Fixed => ({ x, z, within: 7 }));
+    return brookOf(
       stream,
-      streams.filter((o) => o.joins === id).map((o) => near(o.points, 1e9)),
+      [...fords, ...meets],
       streamOf(`${seed}/brook/${id}`),
-    ),
-  );
+    );
+  });

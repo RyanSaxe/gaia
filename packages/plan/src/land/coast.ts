@@ -22,6 +22,8 @@ export interface Outline {
 }
 
 export interface Coast {
+  /** The way the sea lies from the middle of the land. */
+  readonly open: number;
   /** Meters to the sea's edge, below zero in the sea. */
   readonly toSea: Field;
   /** Meters past the nearer end of the bay, along the coast. Below zero in the bay. */
@@ -30,6 +32,10 @@ export interface Coast {
   readonly along: Field;
   /** Where the coast is a sandy bay, 1, and where it is a cliff, 0. */
   readonly cove: Field;
+  /** The waterline as a walk along the coast, `t` meters along it from the middle. */
+  readonly shoreAt: (t: number) => Point;
+  /** Where the bay ends along the coast, one way and the other, which takes long to find. */
+  readonly ends: ArrayLike<number>;
 }
 
 /** The side of the land that a lake lies on, as a share of a whole turn. */
@@ -43,6 +49,7 @@ export function coastOf(
   { size, edge }: Outline,
   o: number,
   chances: Chances,
+  found?: ArrayLike<number>,
 ): Coast {
   const open = sideOf(lake) * TAU + chances.range(-0.12, 0.12);
   const sx = Math.sin(open);
@@ -66,36 +73,41 @@ export function coastOf(
     const lean = (line(t + 9) - line(t - 9)) / 18;
     return (line(t) - x * sx - z * sz) / Math.sqrt(1 + lean * lean);
   };
-  /** Meters past the land's edge where the shore runs, `t` meters along the coast. */
-  const shorePast = (t: number): number => {
+  const shoreAt = (t: number): Point => {
     const x = t * side * sz;
     const z = t * side * sx;
     let out = size * 0.5;
     for (let k = 0; k < 24; k++) out += toSea(out * sx + x, out * sz - z);
-    return edge(out * sx + x, out * sz - z);
+    return [out * sx + x, out * sz - z];
   };
-  /** Where the bay ends along the coast, one way or the other: where the shore has gone out too far and stays there. */
+  /** Where the shore has gone out too far and stays there. */
   const endOf = (way: number): number => {
     const isGone = (t: number): boolean =>
-      [0, 12, 24, 36, 48].every((more) => shorePast(way * (t + more)) > BAY);
+      [0, 12, 24, 36, 48].every(
+        (more) => edge(...shoreAt(way * (t + more))) > BAY,
+      );
     let t = 0;
     while (t < Math.max(size, 300) && !isGone(t)) t += 4;
     return t;
   };
-  const ends = [endOf(-1), endOf(1)] as const;
+  const ends = found ?? [endOf(-1), endOf(1)];
+  const [before, after] = [ends[0] as number, ends[1] as number];
   return {
+    open,
     toSea,
     along,
+    shoreAt,
+    ends,
     outside: (x, z): number => {
       const t = along(x, z);
-      return Math.max(-t - ends[0], t - ends[1]);
+      return Math.max(-t - before, t - after);
     },
     cove: (x, z) => smooth(0.3, 0.68, noise(x / 105 + o, z / 105 + 5)),
   };
 }
 
 /** How far from the water the land begins to climb. */
-const footAt = (x: number, z: number, cove: number, o: number): number =>
+export const footAt = (x: number, z: number, cove: number, o: number): number =>
   lerp(2 + 4 * noise(x / 19, z / 19 + o), 22, cove);
 
 /** How steeply turf falls to the sea, and how gently it does in a cove. */
@@ -107,12 +119,11 @@ const FALLS = { turf: 0.6, cove: 0.2 } as const;
  * that fall to the water as steep turf, with a rounded brow.
  */
 export function shoreland(
-  { toSea, cove: coveAt, along }: Coast,
+  { cove: coveAt, along }: Coast,
   size: number,
   o: number,
-): (x: number, z: number, out: number) => number {
-  return (x, z, out) => {
-    const d = toSea(x, z);
+): (x: number, z: number, out: number, d: number) => number {
+  return (x, z, out, d) => {
     if (d < 0) {
       return 0.05 + 0.055 * Math.max(-30, d) - 5 * smooth(20, 90, -d);
     }

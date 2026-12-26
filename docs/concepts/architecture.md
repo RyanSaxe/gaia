@@ -108,7 +108,7 @@ Maglev compiler, which has been seen to mix up numbers.
 ## Packages
 
 The diagram lists each package's role and direct imports, except those of
-`numbers`, `palettes`, `plan`, `forms`, `pieces` and `sky`.
+`numbers`, `palettes`, `plan`, `forms`, `land`, `pieces` and `sky`.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../images/architecture-packages-dark.svg">
@@ -129,19 +129,26 @@ ways between them. Whoever judges chooses among closed options, and until Jev
 does, a stand-in guesses. It divides the land with functions of `world` and
 `terrain`. `forms` builds the things that stand in it, from stones and plants to
 homes and landmarks, as paint: brush marks, washed surfaces and small shared
-parts that are painted once and placed many times. `pieces` packs that paint
-into the compact words the graphics chip reads, with coarser shapes and fewer,
-larger marks for afar. The app calls none of them yet. `sky` composes and paints
-the clouds and imports only `schema`. `numbers` holds the noise, random streams
-and vectors that `plan` and `forms` reckon with, and `palettes` the ramps of
-color that every mark is painted from.
+parts that are painted once and placed many times. `land` says how high the
+ground lies at every point of a plan and what is there. It is measured once into
+shared memory, which every thread then reads. A square of ground is worked out
+when a thread first asks for it, and shared from then on. `land` also paints
+that ground piece by piece: earth, cliffs, shores and water, what grows on it,
+the ways through it, the yard of every home with its fence, beds and name board,
+and the hills and woods around. `pieces` packs all that paint into the compact
+words the graphics chip reads, with coarser shapes and fewer, larger marks for
+afar. The app calls none of them yet. `sky` composes and paints the clouds and
+imports only `schema`. `numbers` holds the noise, random streams and vectors
+that `plan`, `forms` and `land` reckon with, and `palettes` the ramps of color
+that every mark is painted from.
 
 The world, terrain, kinds, primitives, realize, numbers, palettes, plan, forms,
-pieces and sky packages stay pure: no DOM, clock, filesystem, `Math.random` or
-Three.js. Only `forms` borrows Three.js's vectors, matrices, quaternions and
-curves, through one file that the linter holds to them. Keeping those layers
-pure ensures world composition and geometry remain deterministic and independent
-of the runtime. The app connects them to Electron, workers and the renderer.
+land, pieces and sky packages stay pure: no DOM, clock, filesystem,
+`Math.random` or Three.js. Only `forms` borrows Three.js's vectors, matrices,
+quaternions and curves, through one file that the linter holds to them. Keeping
+those layers pure ensures world composition and geometry remain deterministic
+and independent of the runtime. The app connects them to Electron, workers and
+the renderer.
 
 ## Composing a component
 
