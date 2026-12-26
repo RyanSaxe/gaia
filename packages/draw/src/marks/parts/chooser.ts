@@ -3,28 +3,12 @@
 // choose otherwise.
 
 import { EASE } from "../../seen/takeover.ts";
-import { PER_STAND } from "../../view/stand.ts";
-import { type Call, type Calls, LEAST, MOST } from "../chip/calls.ts";
+import type { Call, Calls } from "../chip/calls.ts";
 import { counted, uncounted } from "../crown.ts";
-import type { Country } from "../patch.ts";
 import { FACTS } from "./blocks.ts";
-import { AT, type Kept, type Moment, ROW, joinBalls, roomFor } from "./kept.ts";
+import { type Kept, type Moment, joinBalls, roomFor } from "./kept.ts";
+import { AT, type Drawing, ROW, squaresFor, writeRow } from "./row.ts";
 import type { HeldRun, HeldUses } from "./uses.ts";
-
-/** How a run is drawn. */
-export interface Drawing {
-  readonly drape: number;
-  readonly isShaded: boolean;
-  /** Marks shrink away round so many pixels, and flowers round so many below zero. 0 leaves all. */
-  readonly leave: number;
-  /** The least distance to reckon with. */
-  readonly near: number;
-  readonly country?: Country | undefined;
-  /** Above zero only what lies beyond about so many meters is drawn, below zero only what lies nearer, and between them both. */
-  readonly cut: number;
-  /** How many times larger the marks of a crown join than others near by, and more so with distance. 0 for all that is no crown. */
-  readonly crown: number;
-}
 
 /** The share of `leave` below which nothing is left of a mark. */
 export const GONE = 0.7;
@@ -32,14 +16,6 @@ export const GONE = 0.7;
 const SPARE = 1;
 /** What no block shows. */
 const NONE = -1;
-
-/** How many marks a row has room for that shows `slots` marks of each of so many uses, or of the first of them. */
-export function squaresFor(count: number, slots: number): number {
-  let room = LEAST;
-  while (room < MOST && room < count * slots) room *= 4;
-  // One that would be half empty is cut in two.
-  return room > LEAST && count * slots < 0.6 * room ? room / 4 : room;
-}
 
 const same = (meters: number): number => meters;
 
@@ -221,7 +197,7 @@ export class Chooser {
   ): void {
     const { uses, run, drawing, first } = choosing;
     const { spot, table, each } = uses;
-    const { slots, isSmall } = shown;
+    const { level, slots, isSmall } = shown;
     const alike = {
       look: run.look,
       page: spot.page,
@@ -240,48 +216,10 @@ export class Chooser {
       this.#of[i * 3] = from + done;
       this.#of[i * 3 + 1] = first;
       this.#of[i * 3 + 2] = each;
-      this.#write(i, choosing, { from: from + done, take, ...shown });
+      this.#rows = roomFor(this.#rows, (i + 1) * ROW);
+      const share = { from: from + done, count: take, slots, level };
+      writeRow(this.#rows, i, choosing, choosing, drawing, share);
       done += take;
-    }
-  }
-
-  #write(
-    i: number,
-    { uses, run, stands, at, drawing }: Choosing,
-    {
-      from,
-      take,
-      slots,
-      level,
-    }: {
-      readonly from: number;
-      readonly take: number;
-      readonly slots: number;
-      readonly level: number;
-    },
-  ): void {
-    const o = i * ROW;
-    const rows = (this.#rows = roomFor(this.#rows, o + ROW));
-    const { drape, leave, country, cut, crown } = drawing;
-    for (let k = 0; k < PER_STAND; k++) rows[o + k] = stands[at + k] as number;
-    rows.set(uses.low, o + 8);
-    rows[o + 11] = drape;
-    rows.set(uses.size, o + 12);
-    rows[o + 15] = leave;
-    rows[o + AT.start] = run.start + from;
-    rows[o + AT.count] = take;
-    rows[o + AT.slots] = slots;
-    rows[o + 19] = uses.spot.at * 8 + level;
-    rows[o + 20] = country?.first ?? -1;
-    rows[o + 21] = country?.second ?? -1;
-    rows[o + 22] = cut;
-    rows[o + 23] = uses.table?.at ?? 0;
-    if (country) {
-      rows.set(country.box, o + 24);
-      rows.set(country.shares, o + 28);
-    } else {
-      rows.fill(0, o + 24, o + ROW);
-      rows[o + 25] = crown;
     }
   }
 

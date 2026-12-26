@@ -3,7 +3,7 @@
 import type { PackedMarks } from "@gaia/pieces";
 import type { Bag } from "@gaia/forms";
 import type { Frame } from "../../view/frame.ts";
-import type { Cell, Group, Piece } from "../../view/seen.ts";
+import type { Cell, Group, Piece, Seen } from "../../view/seen.ts";
 import type { Look } from "../bags.ts";
 import type { Pages } from "../chip/strip.ts";
 import type { Country } from "../patch.ts";
@@ -92,6 +92,7 @@ interface Seeing {
 export class PlainMarks {
   readonly #pages: Pages;
   readonly #rows: MarkRows;
+  readonly #shadows: MarkRows;
   readonly #things = new Map<string, HeldThing>();
   readonly #nears = new Map<string, readonly HeldBag[]>();
   readonly #pieces = new Map<string, HeldPiece>();
@@ -99,6 +100,7 @@ export class PlainMarks {
   constructor(gl: WebGL2RenderingContext, squares: WebGLBuffer) {
     this.#pages = pagesOfMarks(gl);
     this.#rows = new MarkRows(gl, squares);
+    this.#shadows = new MarkRows(gl, squares);
   }
 
   holdThing(build: string, size: ThingSize, bags: Bags): number {
@@ -304,7 +306,41 @@ export class PlainMarks {
     this.#rows.draw(isSoft, prepare);
   }
 
+  /** Draws the shadows of things and of pieces, which are all in reach of the map. */
+  cast({ near, pieces, stands }: Seen, prepare: (call: Call) => void): void {
+    this.#shadows.begin();
+    for (const { build, first, count } of near) {
+      const thing = this.#things.get(build);
+      if (!thing) continue;
+      const lot = { stands, first, count, drape: thing.drape };
+      for (const bag of thing.own) this.#addShadow(bag, lot);
+    }
+    for (const { name } of pieces) {
+      for (const bag of this.#pieces.get(name)?.bags ?? []) {
+        this.#addShadow(bag, HERE);
+      }
+    }
+    this.#shadows.draw(false, prepare);
+  }
+
+  /** A shadow is cast by the middle level, or by the finest that is always there. The finest marks of a tree come and go, and a shadow must not change with them. */
+  #addShadow({ look, levels }: HeldBag, lot: Lot): void {
+    const middle = levels.find(({ rank }) => rank === "middle");
+    const level = middle ?? levels[0];
+    if (!look.isCast || !level) return;
+    this.#shadows.add(level, lot, {
+      look,
+      fade: ALWAYS,
+      count: level.count,
+      isShaded: false,
+      isSmall: false,
+      leave: 0,
+      least: look.least,
+    });
+  }
+
   drop(): void {
+    this.#shadows.drop();
     this.#rows.drop();
     this.#pages.drop();
   }

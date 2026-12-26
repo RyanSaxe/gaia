@@ -24,10 +24,12 @@ export interface HeldRun extends Pick<Run, "start" | "count" | "ball"> {
   readonly look: Look;
   /** Whether its clumps take over from parts, by distance. */
   readonly isFollowing: boolean;
+  /** How often its marks join, and how many a use shows at most. */
+  readonly levels: number;
+  readonly most: number;
   /** Its largest mark, and the largest narrow side among them, in meters. */
   readonly radius: number;
   readonly stem: number;
-  readonly most: number;
   readonly blocks: Float32Array;
   /** The rows of a run that lies in the world's own meters. */
   readonly kept: Kept;
@@ -65,12 +67,13 @@ function holdUses(
   );
   const spot = pages.put(numbers, Math.max(1, Math.ceil(count / ROW)));
   const runs = placements.runs.map((run, i): HeldRun => {
-    const { start, ball, most, radius } = run;
+    const { start, ball, levels, most, radius } = run;
     const blocks = blocksOf(placements, run, library, each);
     return {
       start,
       count: run.count,
       ball,
+      levels,
       most,
       radius,
       look: LOOK_OF[run.bag],
