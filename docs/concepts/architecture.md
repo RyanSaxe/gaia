@@ -86,7 +86,7 @@ Audio graph renders a recorded walk offline.
 
 Gaia is getting a new world, painted in brush strokes, whose files the app makes
 itself. `GAIA_WORLD=painted` switches it on. The app builds the whole of it, and
-the page lets a person walk through it. It has no map, journal or sound yet.
+the page lets a person walk through it. It has no journal yet.
 
 Main forks one more utility process than the diagram above shows, the builder
 (`app/builder`), and hands it and the world service a `MessagePort` to each
@@ -238,7 +238,12 @@ The map is a finished picture of the world, taken while somebody may be walking
 in it ([`Painter.picture`](../../app/renderer/painted/painter.ts)). It is drawn
 in parts over several frames and read back as a whole. It leaves out everything
 that comes and goes with the person, so a world always has the same map,
-whatever was loaded.
+whatever was loaded. A worker
+([`studio.ts`](../../app/renderer/painted/easel/map/studio.ts)) looks for the
+side from which the world is seen best, turns the picture into a painting and
+writes the names of the villages into it. Each world has one map for wide and
+one for upright windows. The page makes the one it needs once the world is open,
+and the world service keeps it beside the world's files for the next time.
 
 A person can open the code that stands in the world, and search in it. The world
 service reads all texts from the engine, at the commit the world is built from,
@@ -271,8 +276,9 @@ says what is heard and from where. A player lets the recordings sound
 ([`player.ts`](../../app/renderer/painted/sound/player.ts)). The ear takes the
 time and its chances from outside and knows nothing of the player, so a walk can
 be tested without a loudspeaker. Nothing is heard before a person has entered
-the world, while the window is hidden, or once they have silenced it. The page
-does not start the sound yet.
+the world, while the window is hidden, or once they have silenced it. A world
+that can't be heard opens all the same
+([`heard.ts`](../../app/renderer/painted/heard.ts)).
 [`ORIGIN.md`](../../app/renderer/painted/sound/assets/ORIGIN.md) names the
 source and license of every recording.
 
@@ -407,6 +413,13 @@ The clumps of a tree lie on the chip once. Every cell that uses them has a small
 table that says where, so they have to be there before the cell and go after it.
 A shadow is cast by a few marks of each thing that are always there, the same
 from everywhere, so it stays as it is while a person walks.
+
+[`Alone`](../../packages/draw/src/alone/index.ts) draws one thing with its yard
+where no world is loaded, for a map that is painted while its world is built.
+The same drawers and the same light make it, and it gives back the spots that
+the thing takes in the whole picture, with nothing around it. For a painter who
+fills a house plane by plane each spot also says which part of it it is, such as
+wall or roof, and how it faces. It needs a context of its own.
 
 The world, terrain, kinds, primitives, realize, numbers, palettes, plan, forms,
 land, pieces and sky packages stay pure: no DOM, clock, filesystem,

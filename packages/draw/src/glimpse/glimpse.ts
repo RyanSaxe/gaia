@@ -4,6 +4,7 @@
 import type { Film } from "../gl/film.ts";
 import { Program } from "../gl/program.ts";
 import { VERSION } from "../light/text/index.ts";
+import { dyeIn } from "../light/dyes.ts";
 import type { Paper } from "../paper/paper.ts";
 import type { Lens } from "../view/camera.ts";
 
@@ -31,8 +32,10 @@ const VERTEX = /* glsl */ `${VERSION}
 uniform vec4 uPart;
 out vec2 vAt;
 void main() {
+  // The chip counts rows from below. The first that is read is the uppermost.
   vec2 p = vec2((gl_VertexID & 1)*4 - 1, (gl_VertexID >> 1)*4 - 1);
   vAt = mix(uPart.xy, uPart.zw, p*.5 + .5);
+  vAt.y = 1. - vAt.y;
   gl_Position = vec4(p, 0., 1.);
 }
 `;
@@ -47,38 +50,91 @@ void main() {
 }
 `;
 
-export interface GlimpseOrder {
+/** The dye of each spot. A pixel at an edge has a mixture of two, which would be told for a third, so the clearest of the four in its middle is taken. */
+const DYE = /* glsl */ `${VERSION}
+uniform sampler2D uPicture;
+in vec2 vAt;
+out vec4 fragColor;
+void main() {
+  ivec2 size = textureSize(uPicture, 0);
+  ivec2 at = ivec2(vAt*vec2(size) - .5);
+  float clearest = -1.;
+  for (int k = 0; k < 4; k++) {
+    ivec2 pixel = clamp(at + ivec2(k & 1, k >> 1), ivec2(0), size - 1);
+    vec3 c = texelFetch(uPicture, pixel, 0).rgb;
+    vec3 off = abs(c - .5);
+    float clear = min(off.r, min(off.g, off.b));
+    if (clear > clearest) {
+      clearest = clear;
+      fragColor = vec4(c, 1.);
+    }
+  }
+}
+`;
+
+/** Which spots are read: so many each way of a part. Of a picture with twice as many pixels each spot is the mean color of four. */
+export interface Spots {
+  readonly part: Part;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface GlimpseOrder extends Spots {
   /** The film with the picture, and the paper that finishes it. */
   readonly film: Film;
   readonly paper: Paper;
   /** The size of the film. */
   readonly size: Pick<Lens, "height" | "width">;
   readonly lens: Pick<Lens, "far" | "near">;
-  readonly part: Part;
-  /** How many spots there are each way. Of a picture with twice as many pixels each spot is the mean color of four. */
-  readonly width: number;
-  readonly height: number;
 }
 
 export class Glimpser {
-  readonly program: Program;
+  readonly programs: readonly Program[];
   readonly #gl: Gl;
+  readonly #colors: Program;
+  readonly #dyes: Program;
 
   constructor(gl: Gl) {
     this.#gl = gl;
-    this.program = new Program(gl, {
-      label: "a glimpse",
-      vertex: VERTEX,
-      fragment: FRAGMENT,
-    });
+    const text = (label: string, fragment: string): Program =>
+      new Program(gl, { label, vertex: VERTEX, fragment });
+    this.#colors = text("a glimpse", FRAGMENT);
+    this.#dyes = text("the dyes of a glimpse", DYE);
+    this.programs = [this.#colors, this.#dyes];
   }
 
   /** Waits for the chip, so it holds up the page. It leaves the screen bound. */
   take(order: GlimpseOrder): Glimpse {
-    const { film, paper, size, lens, part, width, height } = order;
+    const { film, paper, size, lens, width, height } = order;
     const gl = this.#gl;
     const deep = film.depths();
     const picture = this.#finished(film, paper, size);
+    this.#colors.bind("uDeep", gl.TEXTURE_2D, deep);
+    this.#colors.bind("uPicture", gl.TEXTURE_2D, picture);
+    const read = this.#read(order, this.#colors);
+    gl.deleteTexture(picture);
+    const colors = new Float32Array(width * height * 3);
+    const distances = new Float32Array(width * height);
+    for (let to = 0; to < distances.length; to++) {
+      colors.set(read.subarray(to * 4, to * 4 + 3), to * 3);
+      distances[to] = film.metersAt(read[to * 4 + 3] as number, lens);
+    }
+    return { width, height, colors, distances };
+  }
+
+  /** The number of the dye of each spot (`Light.dyed`), row after row from the upper left. It also waits for the chip. */
+  dyes(film: Film, spots: Spots): Uint8Array {
+    this.#dyes.bind("uPicture", this.#gl.TEXTURE_2D, film.develop());
+    const read = this.#read(spots, this.#dyes);
+    return Uint8Array.from({ length: spots.width * spots.height }, (_, k) => {
+      const [red = 0, green = 0, blue = 0] = read.subarray(k * 4, k * 4 + 3);
+      return dyeIn(red, green, blue);
+    });
+  }
+
+  /** Reads four numbers for each spot, row after row from the upper left. */
+  #read({ part, width, height }: Spots, program: Program): Float32Array {
+    const gl = this.#gl;
     const copy = gl.createRenderbuffer();
     const target = gl.createFramebuffer();
     gl.bindRenderbuffer(gl.RENDERBUFFER, copy);
@@ -89,9 +145,7 @@ export class Glimpser {
     gl.viewport(0, 0, width, height);
     gl.disable(gl.DEPTH_TEST);
     const { left, right, top, bottom } = part;
-    this.program.use({ uPart: [left, 1 - bottom, right, 1 - top] });
-    this.program.bind("uPicture", gl.TEXTURE_2D, picture);
-    this.program.bind("uDeep", gl.TEXTURE_2D, deep);
+    program.use({ uPart: [left, top, right, bottom] });
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.enable(gl.DEPTH_TEST);
     const read = new Float32Array(width * height * 4);
@@ -99,19 +153,7 @@ export class Glimpser {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.deleteFramebuffer(target);
     gl.deleteRenderbuffer(copy);
-    gl.deleteTexture(picture);
-    const colors = new Float32Array(width * height * 3);
-    const distances = new Float32Array(width * height);
-    for (let j = 0; j < height; j++) {
-      for (let i = 0; i < width; i++) {
-        // The chip counts its rows from below.
-        const from = ((height - 1 - j) * width + i) * 4;
-        const to = j * width + i;
-        colors.set(read.subarray(from, from + 3), to * 3);
-        distances[to] = film.metersAt(read[from + 3] as number, lens);
-      }
-    }
-    return { width, height, colors, distances };
+    return read;
   }
 
   /** The picture as it comes on the screen. */
@@ -138,6 +180,6 @@ export class Glimpser {
   }
 
   drop(): void {
-    this.program.drop();
+    for (const program of this.programs) program.drop();
   }
 }

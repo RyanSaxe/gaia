@@ -24,6 +24,7 @@ import { type DryMap, dryPicture, failureRound } from "./dry-land.ts";
 import { type Glade, gladesNear } from "./glades.ts";
 import { Lamps, type StandingLamp } from "./lamps.ts";
 import { NOISE, noisePicture } from "./noise.ts";
+import { type Dyes, dyedRamps } from "./dyes.ts";
 import { RampPicture } from "./ramp-picture.ts";
 import { textureOn } from "./texture.ts";
 
@@ -94,6 +95,8 @@ const countryOf = (number: number): Country => COUNTRIES[number] as Country;
 export class Light {
   /** All it may draw with. */
   readonly programs: readonly Program[];
+  /** How strong the wind blows here and there: the part of the noise that bends the grass, a square of numbers from 0 to 255. */
+  readonly gusts: Uint8Array;
   readonly #gl: WebGL2RenderingContext;
   readonly #land: LitLand;
   readonly #failed: (x: number, z: number) => number;
@@ -106,8 +109,13 @@ export class Light {
     this.#gl = gl;
     this.#land = land;
     this.#failed = failureRound(land.dry);
+    const noise = noisePicture();
+    this.gusts = Uint8Array.from(
+      { length: NOISE ** 2 },
+      (_, i) => noise[i * 4] as number,
+    );
     this.#still = [
-      noiseOn(gl),
+      noiseOn(gl, noise),
       dryPicture(gl, land.dry),
       countryPicture(gl, land.countries),
     ];
@@ -178,6 +186,14 @@ export class Light {
     };
   }
 
+  /** Has something drawn with a flat dye for each ramp, and with the colors of the last hour again afterwards. */
+  dyed(dyes: Dyes, draw: () => void): void {
+    const ramps = dyedRamps(this.#gl, dyes);
+    draw();
+    this.#ramps.bind();
+    this.#gl.deleteTexture(ramps);
+  }
+
   drop(): void {
     for (const texture of this.#still) this.#gl.deleteTexture(texture);
     this.#ramps.drop();
@@ -186,7 +202,7 @@ export class Light {
   }
 }
 
-function noiseOn(gl: WebGL2RenderingContext): WebGLTexture {
+function noiseOn(gl: WebGL2RenderingContext, noise: Uint8Array): WebGLTexture {
   const target = gl.TEXTURE_2D;
   const made = textureOn(gl, UNITS.uNoise, target, {
     small: gl.LINEAR_MIPMAP_LINEAR,
@@ -202,7 +218,7 @@ function noiseOn(gl: WebGL2RenderingContext): WebGLTexture {
     0,
     gl.RGBA,
     gl.UNSIGNED_BYTE,
-    noisePicture(),
+    noise,
   );
   gl.generateMipmap(target);
   return made;

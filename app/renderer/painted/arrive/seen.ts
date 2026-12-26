@@ -13,6 +13,19 @@ export const KINDS = [
 ] as const;
 export type SpotKind = (typeof KINDS)[number];
 
+/** What something built is made of. Red is a roof, or a shutter. White is plaster, or a frame. */
+export const MATERIALS = [
+  "other",
+  "wall",
+  "red",
+  "wood",
+  "glass",
+  "white",
+  "stone",
+  "bright",
+] as const;
+export type Material = (typeof MATERIALS)[number];
+
 /** Every list has its spots row after row from the upper left. */
 export interface Seen {
   readonly width: number;
@@ -23,4 +36,6 @@ export interface Seen {
   readonly kinds: Uint8Array;
   /** In meters. */
   readonly distances: Float32Array;
+  /** By their number in `MATERIALS`. With them the painter knows beams, windows and doors, without them he paints a house by its colors alone. */
+  readonly materials?: Uint8Array;
 }

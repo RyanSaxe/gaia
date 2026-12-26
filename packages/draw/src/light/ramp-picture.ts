@@ -81,6 +81,13 @@ export class RampPicture {
     }
   }
 
+  /** Lays it where shaders look for it, in the place of any other. */
+  bind(): void {
+    const gl = this.#gl;
+    gl.activeTexture(gl.TEXTURE0 + UNITS.uPalettes);
+    gl.bindTexture(gl.TEXTURE_3D, this.#picture);
+  }
+
   /** The green table of a country as it is shown. */
   tableOf(country: Country): Uint8Array {
     const { tables } = this.#shown[COUNTRIES.indexOf(country)] as Shown;

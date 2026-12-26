@@ -14,6 +14,19 @@ void main() {
 }
 `;
 
+/** The light and dark of paint on paper, for one color. */
+export const TONED = /* glsl */ `
+vec3 toned(vec3 c) {
+  float l = dot(c, vec3(.3, .59, .11));
+  vec3 k = clamp(c, 0., 1.);
+  c = mix(c, k*k*(3. - 2.*k), .50);
+  c = mix(vec3(dot(c, vec3(.3, .59, .11))), c, 1.05);
+  c -= vec3(.042, .016, .006)*(1. - smoothstep(.05, .46, l));
+  float green = clamp((c.g - max(c.r, c.b*.92))*4., 0., 1.);
+  return c + vec3(-.012, -.010, .030)*green;
+}
+`;
+
 const FRAGMENT = /* glsl */ `${VERSION}
 uniform sampler2D uPicture, uNoise;
 // The size of a pixel of the picture, and how many of them one grain of the paper takes.
@@ -21,7 +34,7 @@ uniform vec2 uTexel;
 uniform float uGrain;
 in vec2 u;
 out vec4 fragColor;
-
+${TONED}
 float h(vec2 p) {
   vec3 q = fract(vec3(p.xyx)*.1031);
   q += dot(q, q.yzx + 33.33);
@@ -53,12 +66,7 @@ void main() {
   vec3 bl = glowing(uTexel*9.094*vec2(1., .4), 4.) + glowing(uTexel*36.376*vec2(-.4, 1.), 6.);
   c = 1. - (1. - c)*(1. - bl*.5*vec3(.21, .18, .10));
   float l = dot(c, vec3(.3, .59, .11));
-  vec3 k = clamp(c, 0., 1.);
-  c = mix(c, k*k*(3. - 2.*k), .50);
-  c = mix(vec3(dot(c, vec3(.3, .59, .11))), c, 1.05);
-  c -= vec3(.042, .016, .006)*(1. - smoothstep(.05, .46, l));
-  float green = clamp((c.g - max(c.r, c.b*.92))*4., 0., 1.);
-  c += vec3(-.012, -.010, .030)*green;
+  c = toned(c);
   vec2 a = u*vec2(1.85, 1.), px = floor(u/uTexel/uGrain);
   float m = (texture(uNoise, a*2.1).g - .5)*.050 + (texture(uNoise, a*7.3 + .37).b - .5)*.040;
   float g = (h(px) - .5)*.024 + (h(floor(px*.5) + 7.) - .5)*.016;

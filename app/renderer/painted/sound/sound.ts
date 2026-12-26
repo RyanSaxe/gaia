@@ -32,7 +32,8 @@ const RESTS = 100;
 export class Sound {
   readonly #ctx = new AudioContext({ latencyHint: "interactive" });
   readonly #master = new GainNode(this.#ctx, { gain: 0 });
-  readonly #ear: Ear;
+  readonly #earIn: (places: Places) => Ear;
+  #ear: Ear;
   readonly #player: Promise<Player>;
   #plays: Player | undefined;
   #isSilent = wasSilent();
@@ -42,15 +43,14 @@ export class Sound {
     this.#master.connect(this.#ctx.destination);
     // Electron would let it run at once.
     void this.#ctx.suspend();
-    this.#ear = new Ear({
-      places,
-      gusts,
-      recorded: RECORDED,
-      random: drawsFrom(seed),
-    });
+    const world = { gusts, recorded: RECORDED, random: drawsFrom(seed) };
+    this.#earIn = (own): Ear => new Ear({ ...world, places: own });
+    this.#ear = this.#earIn(places);
     this.#player = loadRecordings().then(
       (recordings) => new Player(this.#ctx, recordings, this.#master),
     );
+    // Whoever enters is told if it fails. Until then nobody waits for it.
+    this.#player.catch(() => {});
     document.addEventListener("visibilitychange", () => this.#settle(TURNS));
   }
 
@@ -64,6 +64,11 @@ export class Sound {
   frame(moment: Moment): void {
     if (this.#plays === undefined || !this.#isOn) return;
     if (this.#ctx.state === "running") this.#ear.hear(moment, this.#plays);
+  }
+
+  /** The land becomes another. The player stays, so whatever sounds glides over to what the new ear hears. */
+  turnTo(places: Places): void {
+    this.#ear = this.#earIn(places);
   }
 
   /** Turns the sound off, and on again. */

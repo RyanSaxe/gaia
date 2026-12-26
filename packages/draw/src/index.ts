@@ -1,3 +1,11 @@
+export {
+  Alone,
+  type Lone,
+  type Portrait,
+  type Setting,
+  type View,
+} from "./alone/index.ts";
+export { PARTS, type Part as HousePart } from "./surfaces/parts.ts";
 export { Film, contextOf } from "./gl/film.ts";
 export {
   Program,
@@ -29,7 +37,9 @@ export {
   type GlimpseOrder,
   Glimpser,
   type Part,
+  type Spots,
 } from "./glimpse/glimpse.ts";
+export type { Dyes } from "./light/dyes.ts";
 export {
   Mosaic,
   type MosaicSize,

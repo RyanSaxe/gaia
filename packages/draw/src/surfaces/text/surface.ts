@@ -17,6 +17,7 @@ import {
   NO_PIXELS,
   type Paint,
   paintedPixels,
+  partedPixels,
 } from "./paint.ts";
 import { STAND, TURN_STAND, placeStand, readStand } from "./stand.ts";
 
@@ -90,6 +91,16 @@ export function surfaceText(
     fragment: paintedPixels(paint, countries),
   };
 }
+
+/** Which parts the surfaces are, in the place of their colors. */
+export const partText = (
+  place: Place,
+  paint: "ramps" | "shares",
+): ProgramText => ({
+  label: `the parts of a ${place} by ${paint}`,
+  vertex: paintedCorners(place, paint),
+  fragment: partedPixels(paint),
+});
 
 /** Only the depth of a surface. */
 export const depthText = (place: Place): ProgramText => ({
