@@ -95,7 +95,7 @@ describe("the recent worlds", () => {
 
   it("offers the example by the word that chooses it, whatever stands for its folder", async () => {
     const engine = storeEngine();
-    const example = { root: "gaia:example", name: "a small world", at: 1 };
+    const example = { root: "gaia:example", name: "example", at: 1 };
     await keepRecent(engine, { ...example, example: true });
     await keepRecent(engine, { root: "/code/gaia", name: "gaia", at: 2 });
     const offered = await offeredWorlds(engine, NO_WALL);
