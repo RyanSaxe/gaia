@@ -120,6 +120,8 @@ export class OpenedLand implements Land {
   /** Where the pointer rests, while somebody is going to look what is there. */
   #pointed: { readonly x: number; readonly y: number } | undefined;
   #isLooking = false;
+  /** Whether the land changed at the start of this jump, and somebody who gave it up would see that. */
+  #isOther = false;
 
   constructor(options: OpenedLandOptions) {
     this.#options = options;
@@ -193,8 +195,9 @@ export class OpenedLand implements Land {
   }
 
   *find(to: Destination): Generator<void, Place | undefined> {
-    const { canvas, ground, change } = this.#options;
+    const { canvas, ground, change, stroll } = this.#options;
     // From here until one stands there nobody sees the land.
+    this.#isOther = change().isSeenBy(stroll.cameraFrom(this.#level));
     while (!change().goOn(CHANGING.covered)) yield;
     const targetOf = ({ entity }: Thing): Target | undefined =>
       this.#known.byId.get(entity.id);
@@ -212,7 +215,13 @@ export class OpenedLand implements Land {
         return met && among.get(met);
       },
     };
-    return yield* findPlace(this.#known.country, to, sight);
+    const found = yield* findPlace(this.#known.country, to, sight);
+    // What one wanted to go to may be gone.
+    return found ?? (this.#isOther ? placeOf(stroll.person.eye) : undefined);
+  }
+
+  mayStay(): boolean {
+    return !this.#isOther;
   }
 
   prepare(place: Place): Place | undefined {
@@ -272,6 +281,7 @@ export class OpenedLand implements Land {
   }
 
   arrive({ x, z, yaw, pitch }: Place): void {
+    this.#isOther = false;
     this.#options.stroll.person.standAt({ x, z, yaw, pitch });
   }
 

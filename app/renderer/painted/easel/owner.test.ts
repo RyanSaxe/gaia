@@ -205,6 +205,8 @@ class World {
   isHeld = false;
   isLit = true;
   isQuiet = false;
+  /** Whether the land became another when somebody set out. */
+  isOther = false;
   drawn = 0;
   at = HOME;
   hurried = 0;
@@ -251,6 +253,7 @@ class World {
       hurry: () => void this.hurried++,
       hover: (): void => {},
       find: () => this.#search(steps, found ?? undefined),
+      mayStay: () => !this.isOther,
       prepare: (place) => (left-- <= 0 ? place : undefined),
       tend: () => this.isLit,
       draw: () => void this.drawn++,
@@ -725,6 +728,25 @@ describe("going into a painting", () => {
     goTo(nowhere);
     nowhere.frames(100);
     expect(nowhere.owner.is).toBe("map");
+  });
+
+  it("only ends sooner by Escape once the land behind the easel has become another", () => {
+    for (const repeat of [false, true]) {
+      const seeking = new World({ steps: 60 });
+      goTo(seeking);
+      const painting = new World({ loads: 30 });
+      goTo(painting);
+      painting.frames(100);
+      for (const world of [seeking, painting]) {
+        world.isOther = true;
+        world.press("Escape", { repeat });
+        expect(world.owner.is).toBe("stepping");
+        world.frames(3000);
+        expect(world.owner.is).toBe("walking");
+        expect(world.at).toBe(THERE);
+        expect(world.covers[0]?.log).toContain("hurry");
+      }
+    }
   });
 
   it("begins on a new canvas in a window of another size, or is over if the canvas is on its way", () => {
