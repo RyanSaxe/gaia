@@ -8,6 +8,7 @@ export {
   prepared,
 } from "./gl/program.ts";
 export { OWN, UNITS } from "./gl/units.ts";
+export { HIDDEN } from "./light/text/hidden.ts";
 export { VERSION, lightOfMarks, lightOfPixels } from "./light/text/index.ts";
 export {
   type Camera,
