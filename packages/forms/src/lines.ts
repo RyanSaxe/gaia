@@ -14,6 +14,19 @@ export const curve = (points: Line, n: number): Vec3[] =>
     .getPoints(n)
     .map((p) => p.toArray());
 
+/** A line that bends through every one of the points in steps of one length. `stepsFor` says how many for a line so many meters long, which is measured in `divisions` pieces. */
+export function evenly(
+  points: Line,
+  stepsFor: (long: number) => number,
+  divisions = 200,
+): Vec3[] {
+  const bent = new CatmullRomCurve3(points.map(vector), false, "centripetal");
+  bent.arcLengthDivisions = divisions;
+  return bent
+    .getSpacedPoints(stepsFor(bent.getLength()))
+    .map((p) => p.toArray());
+}
+
 /** The point a share `t` of the way along a line, counted in steps. */
 export function pointOn(line: Line, t: number): Vec3 {
   const f = clamp(t) * (line.length - 1);

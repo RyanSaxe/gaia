@@ -5,13 +5,13 @@
 import { type Vec3, drawsFrom, totalOf } from "@gaia/numbers";
 import type { Mesh } from "../mesh.ts";
 import { Marks, PER_MARK } from "./marks.ts";
-import { Solids } from "./solids.ts";
+import { Solids, streaks } from "./solids.ts";
 import type { Turn } from "./turns.ts";
 
 /** A mark painted in this ramp takes the ramp of the place its part is put. */
 export const TINT = 255;
 /** The most marks one part may hold. Something larger is several parts. */
-const MOST = 64;
+export const MOST = 64;
 
 /** What each bag of marks is for, in the order in which they are packed. */
 export const BAGS = [
@@ -96,7 +96,7 @@ export interface Wash {
   readonly apart?: boolean;
 }
 
-function hashOf(text: string): number {
+export function hashOf(text: string): number {
   let h = 2166136261;
   for (let i = 0; i < text.length; i++) {
     h ^= text.charCodeAt(i);
@@ -140,7 +140,7 @@ export class Paint {
   /** What grew: trunks, limbs and stems. */
   readonly wood = new Solids();
   /** What was made: posts, planks and walls. */
-  readonly built = new Solids(this.bags.solids);
+  readonly built = new Solids();
   readonly washes: Wash[] = [];
   #placed: Placed[] = [];
   readonly #parts: Parts;
@@ -148,6 +148,7 @@ export class Paint {
 
   constructor(parts: Parts) {
     this.#parts = parts;
+    this.built.grained(streaks(this.bags.solids, this.built.draw));
   }
 
   /** Places a part. */

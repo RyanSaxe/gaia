@@ -50,6 +50,7 @@ const mine = ({ positions, normals, index }: Surface): unknown => ({
 const PAIRS: readonly (readonly [string, Surface, BufferGeometry])[] = [
   ["box", boxOf(1, 2, 3), new BoxGeometry(1, 2, 3)],
   ["cut box", boxOf(1, 2, 3, 3, 2, 4), new BoxGeometry(1, 2, 3, 3, 2, 4)],
+  ["box without height", boxOf(1, 0, 3), new BoxGeometry(1, 0, 3)],
   ["plane", planeOf(2, 0.7, 6, 4), new PlaneGeometry(2, 0.7, 6, 4)],
   ["disc", discOf(0.31, 18), new CircleGeometry(0.31, 18)],
   ["cone", coneOf(0.15, 0.4, 9), new ConeGeometry(0.15, 0.4, 9)],

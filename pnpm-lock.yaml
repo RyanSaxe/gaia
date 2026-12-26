@@ -8,9 +8,18 @@ importers:
 
   .:
     devDependencies:
+      '@gaia/forms':
+        specifier: workspace:*
+        version: link:packages/forms
       '@gaia/kinds':
         specifier: workspace:*
         version: link:packages/kinds
+      '@gaia/numbers':
+        specifier: workspace:*
+        version: link:packages/numbers
+      '@gaia/pieces':
+        specifier: workspace:*
+        version: link:packages/pieces
       '@gaia/plan':
         specifier: workspace:*
         version: link:packages/plan
@@ -105,6 +114,9 @@ importers:
       '@gaia/numbers':
         specifier: workspace:*
         version: link:../numbers
+      '@gaia/palettes':
+        specifier: workspace:*
+        version: link:../palettes
       three:
         specifier: ^0.186.1
         version: 0.186.1
@@ -120,6 +132,24 @@ importers:
         version: link:../schema
 
   packages/numbers: {}
+
+  packages/palettes:
+    dependencies:
+      '@gaia/numbers':
+        specifier: workspace:*
+        version: link:../numbers
+
+  packages/pieces:
+    dependencies:
+      '@gaia/forms':
+        specifier: workspace:*
+        version: link:../forms
+      '@gaia/numbers':
+        specifier: workspace:*
+        version: link:../numbers
+      '@gaia/palettes':
+        specifier: workspace:*
+        version: link:../palettes
 
   packages/plan:
     dependencies:

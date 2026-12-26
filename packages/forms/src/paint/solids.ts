@@ -51,6 +51,57 @@ const uprightTo = (way: Vec3): Quaternion =>
     new Vector3(...way).normalize(),
   );
 
+/** The side of a plank or beam that shows its grain, in the plank's own frame. */
+export interface Plank {
+  readonly p: Vec3;
+  /** The way the wood runs. */
+  readonly way: Vec3;
+  readonly long: number;
+  readonly wide: number;
+  readonly row: number;
+  readonly tone: number;
+  readonly pose: Pose;
+}
+
+/** Paints the grain of a plank. It is asked for every plank, also one that is too small to show any. */
+export type Grain = (plank: Plank) => void;
+
+/** Streaks along timber, laid as marks. */
+export const streaks =
+  (marks: Marks, draw: () => number): Grain =>
+  ({ p, way, long, wide, row, tone, pose }): void => {
+    const isTimber = row === R.timber || row === R.white;
+    if (!isTimber || wide < 0.075 || long < 0.5) return;
+    const n = new Vector3(0, 0, 1).transformDirection(pose);
+    const t = new Vector3(...way).transformDirection(pose);
+    const s = new Vector3().crossVectors(n, t);
+    for (let i = 0; i < long * wide * 330; i++) {
+      const a = draw() - 0.5;
+      const b = draw() - 0.5;
+      const l = Math.min(long * 0.3, 0.07 + 0.13 * draw());
+      const h = 0.006 + wide * 0.07 * draw();
+      const grain = noise(a * long * 2 + p[0] * 3, b * 3 + p[1]) - 0.5;
+      const own = tone + (row === R.white ? -0.05 : 0) + grain * 0.22;
+      marks.add({
+        p: new Vector3(...p)
+          .applyMatrix4(pose)
+          .addScaledVector(t, a * (long - l * 2))
+          .addScaledVector(s, b * wide * 0.8)
+          .toArray(),
+        n: n.toArray(),
+        dir: t.toArray(),
+        w: l,
+        h,
+        mark: MARK.streak,
+        row,
+        tone: own + (draw() - 0.5) * 0.08,
+        face: 0,
+        lift: 0.006,
+        seed: draw(),
+      });
+    }
+  };
+
 export class Solids {
   /** Loose triangles, three corners each, and the ramp and value of every corner. */
   readonly positions: number[] = [];
@@ -58,22 +109,25 @@ export class Solids {
   readonly rows: number[] = [];
   readonly tone: number[] = [];
   readonly sweeps: Sweep[] = [];
-  /** Where the grain of planks is painted, if it is. */
-  readonly #grain: Marks | undefined;
-  readonly #draw = drawsFrom(77);
+  /** The draws its grain is laid by. */
+  readonly draw = drawsFrom(77);
+  #grain: Grain | undefined;
 
-  constructor(grain?: Marks) {
+  /** Has every plank from now on grained by `grain`. */
+  grained(grain: Grain): void {
     this.#grain = grain;
   }
 
   /** Adds a surface as loose triangles. */
   add(surface: Surface, row: number, tone = 0, pose = HERE): void {
-    const loose = surface.apart().under(pose);
-    this.positions.push(...loose.positions);
-    this.normals.push(...loose.normals);
-    for (let i = 0; i < loose.count; i++) {
+    const { positions, normals } = surface.under(pose);
+    for (const v of surface.index) {
+      for (let k = v * 3; k < v * 3 + 3; k++) {
+        this.positions.push(positions[k] as number);
+        this.normals.push(normals[k] as number);
+      }
       this.rows.push(row);
-      this.tone.push(tone + (loose.tone?.[i] ?? 0));
+      this.tone.push(tone + (surface.tone?.[v] ?? 0));
     }
   }
 
@@ -108,49 +162,6 @@ export class Solids {
     });
   }
 
-  /** Streaks along a plank of timber, if it is large enough to show any. */
-  #streak(
-    p: Vec3,
-    way: Vec3,
-    [long, wide]: readonly [long: number, wide: number],
-    row: number,
-    tone: number,
-    pose: Pose,
-  ): void {
-    const isTimber = row === R.timber || row === R.white;
-    if (this.#grain === undefined || !isTimber) return;
-    if (wide < 0.075 || long < 0.5) return;
-    const draw = this.#draw;
-    const n = new Vector3(0, 0, 1).transformDirection(pose);
-    const t = new Vector3(...way).transformDirection(pose);
-    const s = new Vector3().crossVectors(n, t);
-    for (let i = 0; i < long * wide * 330; i++) {
-      const a = draw() - 0.5;
-      const b = draw() - 0.5;
-      const l = Math.min(long * 0.3, 0.07 + 0.13 * draw());
-      const h = 0.006 + wide * 0.07 * draw();
-      const grain = noise(a * long * 2 + p[0] * 3, b * 3 + p[1]) - 0.5;
-      const own = tone + (row === R.white ? -0.05 : 0) + grain * 0.22;
-      this.#grain.add({
-        p: new Vector3(...p)
-          .applyMatrix4(pose)
-          .addScaledVector(t, a * (long - l * 2))
-          .addScaledVector(s, b * wide * 0.8)
-          .toArray(),
-        n: n.toArray(),
-        dir: t.toArray(),
-        w: l,
-        h,
-        mark: MARK.streak,
-        row,
-        tone: own + (draw() - 0.5) * 0.08,
-        face: 0,
-        lift: 0.006,
-        seed: draw(),
-      });
-    }
-  }
-
   /** A plank about its middle, turned by `roll` about the way it faces. */
   box(
     at: Vec3,
@@ -162,14 +173,15 @@ export class Solids {
       pose = HERE,
     }: { readonly roll?: number; readonly pose?: Pose } = {},
   ): void {
-    this.#streak(
-      [at[0], at[1], at[2] + d / 2],
-      w > h ? [1, 0, 0] : [0, 1, 0],
-      [Math.max(w, h), Math.min(w, h)],
+    this.#grain?.({
+      p: [at[0], at[1], at[2] + d / 2],
+      way: w > h ? [1, 0, 0] : [0, 1, 0],
+      long: Math.max(w, h),
+      wide: Math.min(w, h),
       row,
       tone,
       pose,
-    );
+    });
     this.add(
       boxOf(w, h, d)
         .turnedZ(roll)
@@ -192,14 +204,15 @@ export class Solids {
     const way = sub(b, a);
     const long = new Vector3(...a).distanceTo(new Vector3(...b));
     const middle = new Vector3(...a).lerp(new Vector3(...b), 0.5);
-    this.#streak(
-      add(middle.toArray(), [0, 0, deep / 2]),
-      new Vector3(...way).normalize().toArray(),
-      [long, wide],
+    this.#grain?.({
+      p: add(middle.toArray(), [0, 0, deep / 2]),
+      way: new Vector3(...way).normalize().toArray(),
+      long,
+      wide,
       row,
       tone,
       pose,
-    );
+    });
     const turn = new Matrix4().makeRotationFromQuaternion(uprightTo(way));
     this.add(
       boxOf(wide, long, deep)
