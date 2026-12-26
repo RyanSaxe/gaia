@@ -5,8 +5,9 @@ import { availableParallelism, getPriority, setPriority } from "node:os";
 import type { MessagePortMain } from "electron";
 import { buildWorld } from "./build.ts";
 import { Builds } from "./builds.ts";
+import { codeVersion } from "./names.ts";
 import type { ToBuilder } from "./protocol.ts";
-import { clearLeftovers, scratchIn } from "./scratch.ts";
+import { clearLeftovers } from "./scratch.ts";
 
 /** The niceness of the builder, so a person's other work goes first. */
 const NICE = 10;
@@ -20,19 +21,20 @@ const dataDir = process.env.GAIA_DATA_DIR;
 if (dataDir === undefined) {
   throw new Error("GAIA_DATA_DIR names no folder to build worlds in.");
 }
-const scratch = scratchIn(dataDir);
+const version = codeVersion(new URL(import.meta.url));
 
 const builds = new Builds(
-  ({ world, folder }, signal, progress) =>
+  async ({ world, folder }, signal, progress) =>
     buildWorld(world, {
       folder,
-      scratch,
+      dataDir,
+      version: await version,
       module: new URL("./builder-thread.js", import.meta.url),
       threads: THREADS,
       signal,
       progress,
     }),
-  clearLeftovers(dataDir),
+  Promise.all([version, clearLeftovers(dataDir)]).then(() => {}),
 );
 
 function serve(port: MessagePortMain): void {
