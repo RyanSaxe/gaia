@@ -3,6 +3,8 @@ import type { DyedGlimpse } from "../../painter.ts";
 import type { PictureOrder } from "../../picture.ts";
 import type { Eye } from "./eye.ts";
 import { Maps } from "./maps.ts";
+import { Sides } from "./sides.ts";
+import { smaller } from "./wall.ts";
 import type { PaintedMap } from "./page.ts";
 import type { FromStudio, MapWorld, ToStudio } from "./studio.ts";
 
@@ -19,18 +21,20 @@ class Studio extends EventTarget {
     this.#isBroken = isBroken;
   }
   postMessage(message: ToStudio): void {
-    const answer = this.#answerTo(message);
-    queueMicrotask(() =>
-      this.dispatchEvent(new MessageEvent("message", { data: answer })),
+    void this.#answerTo(message).then((data) =>
+      this.dispatchEvent(new MessageEvent("message", { data })),
     );
   }
   terminate(): void {
     this.isOver = true;
   }
-  #answerTo(message: ToStudio): FromStudio {
+  async #answerTo(message: ToStudio): Promise<FromStudio> {
     const { type } = message;
     if (this.#isBroken()) return { type: "failed", reason: "no paint" };
     if (type === "world") return { type: "eye", eye: EYE };
+    if (type === "small") {
+      return { type: "small", file: await smaller(message.painting) };
+    }
     if (type === "glimpse") {
       const { width, height, colors, distances } = message.glimpse;
       const kinds = new Uint8Array(width * height);
@@ -55,6 +59,11 @@ interface Bench {
   readonly kept: Map<string, string>;
   isBroken: boolean;
 }
+const keepIn =
+  (kept: Map<string, string>) =>
+  (name: string, bytes: Uint8Array): void => {
+    kept.set(name, new TextDecoder().decode(bytes));
+  };
 function benchWith(pictures: Readonly<Record<string, string>> = {}): Bench {
   const orders: PictureOrder[] = [];
   const studios: Studio[] = [];
@@ -81,13 +90,12 @@ function benchWith(pictures: Readonly<Record<string, string>> = {}): Bench {
         dyes: new Uint8Array(count),
       };
     },
+    sides: new Sides({ kept: pictures, keep: keepIn(kept) }),
     begun: (form, seen): void => {
       begun.push(seen.then(({ width, height }) => [form, width, height]));
     },
     kept: pictures,
-    keep: (name, bytes): void => {
-      kept.set(name, new TextDecoder().decode(bytes));
-    },
+    keep: keepIn(kept),
     hang: (map): void => {
       hung.push(map);
     },
@@ -142,7 +150,9 @@ it("paints a map once in each form, and hangs it whenever that is wanted", async
   ]);
   expect(hung).toHaveLength(3);
   expect(hung[2]).toBe(hung[0]);
-  expect(studios.every(({ isOver }) => isOver)).toBe(true);
+  await vi.waitFor(() =>
+    expect(studios.every(({ isOver }) => isOver)).toBe(true),
+  );
   const seen = await Promise.all(begun);
   expect(seen.map(([form]) => (form as number) > 1)).toEqual([true, false]);
   for (const [form, width = 0, height = 0] of seen) {
@@ -166,6 +176,18 @@ it("needs no painting for a world whose map was kept", async () => {
   await second.maps.want("wide");
   expect(second.orders).toEqual([]);
   expect(second.hung).toEqual(first.hung);
+});
+
+it("paints a map anew that was kept from another side than the last one", async () => {
+  const first = benchWith();
+  await first.maps.want("wide");
+  const pictures = Object.fromEntries(
+    [...first.kept].map(([name, text]) => [name, addressOf(text)]),
+  );
+  const side = addressOf(JSON.stringify({ yaw: 3, pitch: -0.5 }));
+  const second = benchWith({ ...pictures, sidewide: side });
+  await second.maps.want("wide");
+  expect(second.orders).toHaveLength(1);
 });
 
 it("keeps a smaller copy for the wall, also of a map that was kept without one", async () => {

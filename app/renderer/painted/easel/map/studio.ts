@@ -16,7 +16,8 @@ import { type Scene, type Views, paintMap } from "./painting.ts";
 import type { Pixels } from "./pixels.ts";
 import type { Crown } from "./shade.ts";
 import { balanceLight, liftHaze } from "./tones.ts";
-import { HOUR, viewpoint } from "./viewpoint.ts";
+import { HOUR, type Side, viewpoint } from "./viewpoint.ts";
+import { smaller } from "./wall.ts";
 
 /** How dry the land is, seen from above: `n` points a row over `span` meters round the middle, 0 green to 255 failed. */
 interface DryMap {
@@ -41,12 +42,20 @@ export interface Standing extends Crown {
 type Size = Pick<Pixels, "height" | "width">;
 
 export type ToStudio =
-  | { readonly type: "world"; readonly world: MapWorld; readonly size: Size }
+  | {
+      readonly type: "world";
+      readonly world: MapWorld;
+      readonly size: Size;
+      /** From where the last map showed the land. */
+      readonly known?: Side;
+    }
   /** The land from the eye of the map, in a small picture. */
   | { readonly type: "glimpse"; readonly glimpse: DyedGlimpse }
   | { readonly type: "strip"; readonly strip: PictureStrip }
   /** All strips of both views are there. */
-  | { readonly type: "paint" };
+  | { readonly type: "paint" }
+  /** Asks for a copy of any painting, small enough for the wall. */
+  | { readonly type: "small"; readonly painting: Blob };
 
 /** A map that is done, as a file. A bitmap would be lost with the worker that made it. */
 export interface Painted {
@@ -59,6 +68,7 @@ export type FromStudio =
   /** What the painter sees in the glimpse, in the light and dark of the finished map. */
   | { readonly type: "seen"; readonly seen: Seen }
   | { readonly type: "painted"; readonly painted: Painted }
+  | { readonly type: "small"; readonly file: Blob }
   | { readonly type: "failed"; readonly reason: string };
 
 /** Meters up to which a crown is too small to throw a shade that shows on the map. */
@@ -86,9 +96,10 @@ const drynessIn =
 function sceneOf(
   { plan, tables, dry, things }: MapWorld,
   form: number,
+  known?: Side,
 ): Scene | undefined {
   const height = remembered(landWith(plan, tables).rough, plan.size);
-  const eye = viewpoint(plan, height, form);
+  const eye = viewpoint(plan, height, form, known);
   return (
     eye && {
       eye,
@@ -146,9 +157,9 @@ class Studio {
   readonly #scene: Scene | undefined;
   readonly #views: Views;
 
-  constructor(world: MapWorld, { width, height }: Size) {
+  constructor(world: MapWorld, { width, height }: Size, known?: Side) {
     this.#world = world;
-    this.#scene = sceneOf(world, width / height);
+    this.#scene = sceneOf(world, width / height, known);
     const empty = (): Pixels => ({
       width,
       height,
@@ -202,8 +213,11 @@ export function serveStudio(port: Port): void {
   let studio: Studio | undefined;
   const hear = async (message: ToStudio): Promise<FromStudio | undefined> => {
     if (message.type === "world") {
-      studio = new Studio(message.world, message.size);
+      studio = new Studio(message.world, message.size, message.known);
       return { type: "eye", eye: studio.eye };
+    }
+    if (message.type === "small") {
+      return { type: "small", file: await smaller(message.painting) };
     }
     if (studio === undefined) throw new Error("No map was begun.");
     if (message.type === "paint") {
