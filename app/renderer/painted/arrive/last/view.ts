@@ -19,11 +19,14 @@ export interface Standpoint {
   readonly yaw: number;
   readonly pitch: number;
 }
-export interface LastView {
-  readonly from: Standpoint;
+/** A place in the light of a whole day. What a spot is and how far off is the same at every hour. */
+export interface Remembered extends Omit<Required<Seen>, "colors"> {
   readonly frame: Frame;
-  /** What was seen at each of the `HOURS`, all from the same place. */
-  readonly looks: readonly Seen[];
+  /** Red, green and blue of every spot from 0 to 255, at each of the `HOURS`. */
+  readonly lights: readonly Uint8Array[];
+}
+export interface LastView extends Remembered {
+  readonly from: Standpoint;
 }
 
 /** The night has one light from its first stop to its last. */
@@ -54,42 +57,42 @@ function spotOn(
 
 /** The view in the light of an hour, for a frame that may have become another. Nothing if too little of that was kept. */
 export function seenAt(
-  { looks, frame: kept }: LastView,
+  view: Remembered,
   clock: number,
   frame: Frame,
 ): Seen | undefined {
+  const { frame: kept, lights } = view;
   const { from, to, share } = mixAt(clock);
-  const [one, other] = [looks[from] as Seen, looks[to] as Seen];
+  const [one, other] = [lights[from], lights[to]] as [Uint8Array, Uint8Array];
   const high = Math.tan(frame.upright / 2) / Math.tan(kept.upright / 2);
   const wide = (high * frame.form) / kept.form;
   if (Math.max(high, wide) > MORE) return undefined;
-  const width = Math.round(Math.sqrt(one.width * one.height * frame.form));
+  const width = Math.round(Math.sqrt(view.width * view.height * frame.form));
   const height = Math.round(width / frame.form);
   const spots = Array.from({ length: width * height }, (_, i) => {
-    const x = spotOn(one.width, { i: i % width, long: width, share: wide });
-    const y = spotOn(one.height, {
+    const x = spotOn(view.width, { i: i % width, long: width, share: wide });
+    const y = spotOn(view.height, {
       i: Math.floor(i / width),
       long: height,
       share: high,
     });
-    return y * one.width + x;
+    return y * view.width + x;
   });
   const colors = new Float32Array(spots.length * 3);
   spots.forEach((spot, i) => {
     for (let k = 0; k < 3; k++) {
-      const [a, b] = [one, other].map((look) => look.colors[spot * 3 + k]);
-      colors[i * 3 + k] = lerp(a as number, b as number, share);
+      const at = spot * 3 + k;
+      const mixed = lerp(one[at] as number, other[at] as number, share);
+      colors[i * 3 + k] = mixed / 255;
     }
   });
-  const { kinds, distances, materials } = one;
+  const { kinds, distances, materials } = view;
   return {
     width,
     height,
     colors,
     kinds: Uint8Array.from(spots, (spot) => kinds[spot] as number),
     distances: Float32Array.from(spots, (spot) => distances[spot] as number),
-    ...(materials && {
-      materials: Uint8Array.from(spots, (spot) => materials[spot] as number),
-    }),
+    materials: Uint8Array.from(spots, (spot) => materials[spot] as number),
   };
 }

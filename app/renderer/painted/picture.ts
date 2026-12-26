@@ -11,8 +11,8 @@ export interface PictureOrder {
   readonly height: number;
   readonly fine: number;
   readonly hour: number;
-  /** How thick the air is. Without it, it is that of the place and the hour. */
-  readonly air?: number;
+  /** How thick the air is. */
+  readonly air: number;
   /** For whose place it is lit: its colors, its homes and the shadows round it. */
   readonly about: { readonly x: number; readonly z: number };
   /** Asks for a second picture of the same that is bare (`Frame.isBare`). It comes after the other. */

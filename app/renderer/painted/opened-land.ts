@@ -10,8 +10,9 @@ import type { Arrival } from "./arrival.ts";
 import { lightAt } from "./arrive/room/hours.ts";
 import { MATERIAL_DYES } from "./arrive/materials.ts";
 import type { Seen } from "./arrive/seen.ts";
-import { type Frame, HOURS } from "./arrive/last/view.ts";
-import { type Glimpsed, seenIn } from "./arrive/spots.ts";
+import { type Frame, HOURS, type Remembered } from "./arrive/last/view.ts";
+import { type Surroundings, seenIn, seenSlowly } from "./arrive/spots.ts";
+import { rest } from "./beat/rest.ts";
 import { viewOf } from "./board/code-board.ts";
 import type { Change } from "./change.ts";
 import type { Ground as Furnished } from "./easel/furniture.ts";
@@ -273,23 +274,39 @@ export class OpenedLand implements Land {
     // The land may have become another before the picture came.
     if (this.#known !== known) return this.look(place, opening);
     const from = { eye, upright: LENS.upright, form, part: opening };
-    return this.#seen(glimpse, from, known);
+    return seenIn(glimpse, from, this.#surroundings(eye, known));
   }
-  /** What one sees from a place at each hour of `HOURS`, in the middle of the view. */
-  async remember(place: Place, frame: Frame): Promise<Seen[]> {
+  /** What one sees from a place in the light of a whole day, in the middle of the view. It is done little by little, so that no picture of the walk is late for it, and fails as soon as it isn't wanted any more. */
+  async remember(
+    place: Place,
+    frame: Frame,
+    isWanted: () => boolean,
+  ): Promise<Remembered> {
     const known = this.#known;
     const eye = eyeOf(place);
-    const from = { eye, ...frame, part: ALL };
-    const glimpses = await this.#options.stroll.glimpsesAt(
-      HOURS,
+    const [first, ...others] = await this.#options.stroll.glimpsesAt(
       { eye, frame, spots: SPOTS },
-      MATERIAL_DYES,
+      { hours: HOURS, dyes: MATERIAL_DYES, isWanted },
     );
-    return glimpses.map((glimpse) => this.#seen(glimpse, from, known));
+    const pause = async (): Promise<void> => {
+      await rest();
+      if (!isWanted()) throw new Error("Nobody wants the view any more.");
+    };
+    const from = { eye, ...frame, part: ALL };
+    const { colors, ...seen } = await seenSlowly(first as DyedGlimpse, from, {
+      surroundings: this.#surroundings(eye, known),
+      pause,
+    });
+    const lights: Uint8Array[] = [];
+    for (const light of [colors, ...others.map((other) => other.colors)]) {
+      lights.push(Uint8Array.from(light, (v) => Math.round(255 * v)));
+      await pause();
+    }
+    return { ...seen, frame, lights };
   }
-  #seen(glimpse: DyedGlimpse, from: Glimpsed, { targets }: Known): Seen {
+  #surroundings(eye: Eye, { targets }: Known): Surroundings {
     const { ground } = this.#options;
-    const [x0, , z0] = from.eye.at;
+    const [x0, , z0] = eye.at;
     const standing = targets
       .filter(isLarge)
       .filter(({ x, z }) => Math.hypot(x - x0, z - z0) < IN_VIEW)
@@ -299,7 +316,7 @@ export class OpenedLand implements Land {
         radius: radius * scale,
         isHouse: stature === "walls",
       }));
-    return seenIn(glimpse, from, { ground: ground.floor, standing });
+    return { ground: ground.floor, standing };
   }
 
   arrive({ x, z, yaw, pitch }: Place): void {

@@ -16,7 +16,7 @@ import type { Frame } from "./arrive/last/view.ts";
 import { Line } from "./beat/line.ts";
 import { rest } from "./beat/rest.ts";
 import { Screen, sizeOf } from "./beat/screen.ts";
-import type { DyedGlimpse, Painter, Rings } from "./painter.ts";
+import type { DayOrder, DyedGlimpse, Painter, Rings } from "./painter.ts";
 import type { HeldKeys } from "./easel/held.ts";
 import type { Owner } from "./easel/owner.ts";
 import { Person, type Place } from "./person/person.ts";
@@ -224,24 +224,21 @@ export class Stroll {
     return { glimpse, form: film.width / film.height };
   }
 
-  /** The same at several hours, for the middle of the view that has such a frame. It is drawn aside, so somebody may walk meanwhile. */
+  /** The same at several hours, for the middle of the view that has such a frame. It rests after every step, so that no picture of the walk is late for it. */
   glimpsesAt(
-    hours: readonly number[],
     { eye, frame, spots }: { eye: Eye; frame: Frame; spots: number },
-    dyes: Dyes,
+    day: Omit<DayOrder, "now">,
   ): Promise<DyedGlimpse[]> {
     const { upright, form } = frame;
     const width = Math.round(Math.sqrt(spots * form));
-    const [x, , z] = eye.at;
     const order = {
       eye,
       lens: { near: LENS.near, upright },
       width,
       height: Math.round(width / form),
       fine: 2,
-      about: { x, z },
     };
-    return this.#painter.surveyDay(order, hours, dyes);
+    return this.#painter.surveyDay(order, { ...day, now: this.#day });
   }
 
   /** Goes on with what comes near, and says whether the shadows are those of the hour. */
