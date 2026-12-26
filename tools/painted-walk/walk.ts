@@ -11,6 +11,7 @@ import {
   JUMP,
   SAME,
   type Spot,
+  type Tones,
   changeAt,
   difference,
   flickers,
@@ -50,6 +51,8 @@ const GROUND = 0.65;
 /** Milliseconds for something to happen after a key or a click. The map is painted first, which takes a while on a slow chip. */
 const SOON = 30_000;
 const MAP = 240_000;
+/** How long the first picture of the window may take without a chip. */
+const SLOWLY = 900_000;
 
 /** The canvas as so many squares, and by how much one of them changes at the least when something opens. */
 const SHEET = { columns: 40, rows: 25 } as const;
@@ -157,18 +160,38 @@ class Walk {
     return { name, from, long: await this.#ask<number>(call) };
   }
 
+  /** Whether a picture by day shows a world. */
+  #isWorld(name: string, { spread, black }: Tones): boolean {
+    const wrong = [
+      ...(spread < SPREAD ? ["the picture is empty"] : []),
+      ...(black > BLACK
+        ? [`${Math.round(black * 100)} % of the picture is black by day`]
+        : []),
+    ];
+    this.problems.push(...wrong.map((what) => `${name}: ${what}`));
+    return wrong.length === 0;
+  }
+
+  /** The window as it is by day, once somebody can walk. */
+  async window(): Promise<void> {
+    await this.#ask(`holdAt(${DAY})`);
+    const painted = async (): Promise<number> =>
+      (await this.#ask<{ painted: number }>("where()")).painted;
+    const before = await painted();
+    const isPainted = async (): Promise<boolean> => (await painted()) > before;
+    await this.#until("the window is painted anew", isPainted, SLOWLY);
+    const day = tonesOf(await this.#canvas());
+    this.#isWorld("window", day);
+    await this.#keep("window");
+    this.log.push(
+      `window: light ${day.light.toFixed(0)}, spread ${day.spread.toFixed(0)}, black ${(day.black * 100).toFixed(1)} %`,
+    );
+  }
+
   /** Pictures by day and at night. */
   async tones({ name, from: place }: Way): Promise<void> {
     const day = tonesOf(await this.#seen(place, DAY));
-    const had = this.problems.length;
-    if (day.spread < SPREAD) {
-      this.problems.push(`${name}: the picture is empty`);
-    }
-    if (day.black > BLACK) {
-      const share = Math.round(day.black * 100);
-      this.problems.push(`${name}: ${share} % of the picture is black by day`);
-    }
-    if (this.problems.length > had) await this.#keep(`${name}-day`);
+    if (!this.#isWorld(name, day)) await this.#keep(`${name}-day`);
     const night = tonesOf(await this.#seen(place, NIGHT));
     if (night.light * BRIGHTER > day.light) {
       this.problems.push(`${name}: the night is as bright as the day`);
@@ -369,6 +392,13 @@ class Walk {
     await this.#opens("the search", "search", () => this.#press("/"));
     await this.#opens("the map", "map", () => this.#press("m"), MAP);
   }
+}
+
+/** Looks at the open world of a window once, where a program draws and a walk would take hours. */
+export async function lookOnce(window: BrowserWindow): Promise<Walked> {
+  const walk = new Walk(window);
+  await walk.window();
+  return walk;
 }
 
 /** Walks through the open world of a window. */

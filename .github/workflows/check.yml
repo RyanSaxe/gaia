@@ -106,9 +106,13 @@ jobs:
             app/renderer/terrain/snapshot-facts.ts \
             "tools/painted-checksum*" pnpm-lock.yaml .github/workflows/check.yml)
           around=$(touches \
-            packages/draw app/main app/world-service app/renderer/painted \
+            packages/draw packages/world packages/terrain \
+            app/main app/preload app/world-service app/renderer/painted \
             app/renderer/painted.html app/electron.vite.config.ts \
-            app/package.json engine tools/app-opens.ts tools/painted-walk)
+            app/package.json app/renderer/terrain/showcase-code.ts \
+            app/renderer/terrain/fixtures/showcase-code.txt \
+            engine Cargo.toml Cargo.lock rust-toolchain.toml \
+            tools/app-opens.ts tools/painted-walk)
           echo "changed=$pieces" >> "$GITHUB_OUTPUT"
           if [ "$pieces$around" = falsefalse ]
           then echo "opens=false" >> "$GITHUB_OUTPUT"
@@ -143,6 +147,50 @@ jobs:
         with:
           name: painted-walk
           path: painted-walk
+          retention-days: 7
+
+  # The real app builds a small painted world and opens it on Linux and Windows.
+  # Their runners have no graphics chip, so a program draws in its place: Mesa's
+  # on Linux, and Windows' own. That is slow, and says nothing about speed: the
+  # world has to be seen, and the app has to close.
+  opens:
+    needs: painted-changes
+    if: needs.painted-changes.outputs.opens == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, drawn-by: mesa }
+          - { os: windows-latest, drawn-by: warp }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      # Keeps cargo's registry and target/ between runs, so the engine builds incrementally.
+      - uses: Swatinem/rust-cache@v2
+      - run: pnpm install --frozen-lockfile
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update --quiet
+          sudo apt-get install --yes --quiet libegl-mesa0 libgl1-mesa-dri libglx-mesa0 xvfb
+          # Some versions of Ubuntu keep programs from making the namespaces that
+          # Electron's sandbox needs.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          xvfb-run --auto-servernum pnpm app-opens --painted --software ${{ matrix.drawn-by }} --keep opened
+      - if: runner.os == 'Windows'
+        run: pnpm app-opens --painted --software ${{ matrix.drawn-by }} --keep opened
+      # Nobody can look over there, so the picture of the window comes back.
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: opened-${{ runner.os }}-${{ matrix.drawn-by }}
+          path: opened
           retention-days: 7
 
   # The same plan has to give the same world on every system.
@@ -187,7 +235,7 @@ jobs:
   # Branch protection requires this stable name as the platform matrix changes.
   required-check:
     name: check
-    needs: [prek, check, probe, walk, painted-changes, painted-same]
+    needs: [prek, check, probe, walk, opens, painted-changes, painted-same]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -199,6 +247,7 @@ jobs:
           PROBE_RESULT: ${{ needs.probe.result }}
           PAINTED_OPENS: ${{ needs.painted-changes.outputs.opens }}
           WALK_RESULT: ${{ needs.walk.result }}
+          OPENS_RESULT: ${{ needs.opens.result }}
           PAINTED_CHANGED: ${{ needs.painted-changes.outputs.changed }}
           PAINTED_RESULT: ${{ needs.painted-same.result }}
         run: |
@@ -206,4 +255,5 @@ jobs:
           test "$PLATFORM_RESULT" = success
           test "$PROBE_RESULT" = success
           test "$PAINTED_OPENS" = false || test "$WALK_RESULT" = success
+          test "$PAINTED_OPENS" = false || test "$OPENS_RESULT" = success
           test "$PAINTED_CHANGED" = false || test "$PAINTED_RESULT" = success

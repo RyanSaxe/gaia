@@ -211,9 +211,12 @@ through that world ([`walk.ts`](../../tools/painted-walk/walk.ts)): it fails
 when a picture is empty or black, when something vanishes or jumps from one
 small step to the next, and when keys, a click, the search, the code or the map
 do nothing. It compares the pictures of a run only with each other, because
-every graphics chip paints a little otherwise. With `--keep FOLDER` a run that
-fails leaves its log and pictures of what is wrong there. CI does that on macOS
-when a change touches the painted world, and keeps the folder with the run.
+every graphics chip paints a little otherwise. With `--keep FOLDER` a run leaves
+its log there, and pictures of what is wrong. CI does that on macOS when a
+change touches the painted world, and keeps the folder with the run. On Linux
+and Windows, whose runners have no graphics chip, it runs with `--software`: a
+program draws in the chip's place, and instead of a walk the window is looked at
+once.
 
 `pnpm painted-checksum` plans the showcase as a painted world, builds its sky
 and the land of its folder `v1`, all in the app's Electron, and prints a
