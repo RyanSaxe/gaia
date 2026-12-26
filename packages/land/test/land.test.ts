@@ -25,6 +25,9 @@ import { planOf } from "./world.ts";
 /** Laying out a world and its ground takes some seconds, and many times that on a busy machine. */
 const SLOW = 120_000;
 
+/** Where a mark says how far the wind moves it. */
+const SWAY = 11;
+
 const plan = planOf(60);
 const held = measured(plan);
 const land = landOf(plan, held);
@@ -123,6 +126,12 @@ describe("the land as it is painted", () => {
 const standing = (paints: Paints, q: Square): string[] =>
   paints.cell(q).placed.map(({ id, p }) => `${id} ${p.join(" ")}`);
 
+/** How far the wind moves each mark of a part, for all its variants. */
+const swaysIn = ({ all }: Parts, name: string): number[][] =>
+  [...all]
+    .filter(([id]) => id.startsWith(`${name}|`))
+    .map(([, numbers]) => numbers.filter((_, i) => i % PER_MARK === SWAY));
+
 describe("what grows on the land", () => {
   const { x, z } = homes[0] ?? { x: 0, z: 0 };
   const cell: Square = { x, z, size: 32, detail: 1 };
@@ -154,6 +163,22 @@ describe("what grows on the land", () => {
         expect(Math.abs(p[1] - land.height(p[0], p[2]))).toBeLessThan(0.3);
         expect(land.water(p[0], p[2])?.depth ?? 0).toBeLessThan(0.4);
       }
+    },
+    SLOW,
+  );
+
+  it(
+    "bends the heads of cattails as far as their stems",
+    () => {
+      const parts = new Parts();
+      const paints = paintsOf(land, parts);
+      for (const { at, radius } of land.stills) {
+        const size = Math.min(96, 2 * radius + 16);
+        paints.cell({ x: at[0], z: at[1], size, detail: 1 });
+      }
+      const stems = swaysIn(parts, "ground:mace-stem");
+      expect(stems.length).toBeGreaterThan(0);
+      expect(swaysIn(parts, "ground:mace")).toEqual(stems);
     },
     SLOW,
   );
