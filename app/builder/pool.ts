@@ -82,7 +82,7 @@ class Run {
 
   async done(): Promise<void> {
     const { threads, crowd, signal } = this.#options;
-    const first = Math.min(crowd?.first ?? threads, this.#jobs.length);
+    const first = Math.min(crowd?.begin() ?? threads, this.#jobs.length);
     try {
       await new Promise<void>((resolve, reject) => {
         this.#end = resolve;
@@ -90,7 +90,6 @@ class Run {
         signal.addEventListener("abort", () => reject(signal.reason as Error));
         if (this.#jobs.length === 0) resolve();
         for (let n = 0; n < first; n++) this.#add();
-        crowd?.begin();
         this.#share();
       });
     } finally {
