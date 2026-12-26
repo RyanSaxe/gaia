@@ -97,10 +97,20 @@ describe("the shadows of a walk", () => {
       expect(now.length).toBeLessThanOrEqual(Math.ceil(THINGS / 12));
       all.push(...now);
     }
-    // From 0 to 15 meters one more map is made, and the next one after the edge at 8.
-    expect(all.toSorted((a, b) => a - b).slice(0, 2)).toEqual([0, 0]);
-    expect(all).toHaveLength(2 * THINGS);
+    // From 0 to 15 meters one more map is made, and after the edge at 8 the first one is still there.
+    expect(all).toHaveLength(THINGS);
     expect(new Set(all).size).toBe(THINGS);
+  });
+
+  it("are not made again for whoever goes to and fro over an edge", () => {
+    const { shadows, castIn } = watched();
+    const walk = (): void => {
+      for (let i = 0; i < 2400; i++) {
+        shadows.step(at(8 - 4 * Math.cos(i / 60)), lit(NOON), STEP);
+      }
+    };
+    // One map for each side.
+    expect(castIn(walk)).toHaveLength(2 * THINGS);
   });
 
   it("are those of whoever looks, however many do so on one chip", () => {

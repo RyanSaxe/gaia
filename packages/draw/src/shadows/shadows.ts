@@ -3,7 +3,8 @@
 //
 //   Whoever comes near the edge of a square finds the map of the next one ready. It is
 //   made for the same sun as the one in front, so both say the same and nobody sees
-//   which one is read.
+//   which one is read. The map of the square that was left stays behind it, whole, for
+//   whoever turns back.
 //
 //   When the sun has moved on, a new map of the same square is made, and the light
 //   turns from the old one to the new.
@@ -140,9 +141,10 @@ export class Shadows {
   }
 
   #swap(spot: Spot): void {
+    const last = this.#front;
     this.#maps.swap();
     this.#front = spot;
-    this.#back = IDLE;
+    this.#back = last ? { is: "ready", spot: last } : IDLE;
   }
 
   #leapTo(goal: Spot, light: LightValues): void {
