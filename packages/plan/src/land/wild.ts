@@ -52,6 +52,8 @@ export interface Wild {
   readonly join: (x: number, z: number, past: number, own: number) => number;
   /** Meters to the sea's edge, below zero in the sea. */
   readonly toSea: (x: number, z: number) => number;
+  /** How far a swimmer is adrift, in meters that grow the way the sea carries nobody: away from the shore, and out of the bay round its spurs. Below zero where no sea is. */
+  readonly adrift: (x: number, z: number) => number;
   /** The waterline as a walk along the coast, `t` meters along it from the middle. */
   readonly shoreAt: (t: number) => Point;
   /** The same meters past the edge, counted so that the end of the walk always runs at one place. */
@@ -179,6 +181,9 @@ function hillsOf(
   };
 }
 
+/** Meters from the shore where the current out at sea is felt first, and the count it has there, by which a swimmer some 60 meters out can no longer swim against it. */
+const CURRENT = { offshore: 35, begins: 42 } as const;
+
 /** The parts of a wild that its questions share. */
 interface Parts {
   readonly outline: Outline;
@@ -272,6 +277,12 @@ function coversOf({
     return q > 0 ? lerp(by, hillside.at(x, z).up + ENDS, q) : by;
   };
   return {
+    adrift: (x, z): number => {
+      const d = toSea(x, z);
+      if (coast === undefined || d >= 0) return -1;
+      const round = CURRENT.begins + 3 * (coast.outside(x, z) + 8);
+      return Math.max(CURRENT.begins - CURRENT.offshore - d, round);
+    },
     gap: (x, z): number => {
       if (edge(x, z) <= 2) return 0;
       const d = toSea(x, z);
