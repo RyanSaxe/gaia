@@ -72,10 +72,12 @@ export interface EngineMethods {
    * Sends every ready request, up to `max`, 256 by default, as many at once as
    * Jev accepts: the links first, then folders top-down and each file after
    * its folder. Returns the nodes whose answers are now held, so the waiting
-   * screen can draw them. Call it until nothing is left.
+   * screen can draw them. Call it until nothing is left. With `terms`, it
+   * sends first what the rest waits for, then the files nobody has judged yet,
+   * and then those whose judgment it renews, the most important first.
    */
   "understanding.next": {
-    params: { root: string; max?: number };
+    params: { root: string; max?: number; terms?: JevTerms };
     result: UnderstandProgress;
   };
   /**
@@ -97,11 +99,16 @@ export interface EngineMethods {
    * Sends requests to Jev with OPENROUTER_API_KEY, up to the engine's
    * concurrency limit at once, and returns each response or the reason that
    * request failed, in request order. It fails as a whole only when nothing can
-   * be sent, such as when the engine runs without GAIA_JEV=live.
+   * be sent, such as when the engine runs without GAIA_JEV=live. With `terms`,
+   * which count per project, it sends as many as they allow, the first ones
+   * first. An empty batch with terms only says what the project has spent.
    */
   "jev.batch": {
-    params: { requests: JevRequest[] };
-    result: { responses: (JevResponse | JevFailure)[] };
+    params: { requests: JevRequest[] } & (
+      | { project: string; terms: JevTerms }
+      | { terms?: never }
+    );
+    result: { responses: (JevResponse | JevFailure)[] } & Partial<JevSpent>;
   };
   /** What a batch would send and cost, without sending it or reading the key. */
   "jev.estimate": { params: { requests: JevRequest[] }; result: JevEstimate };
@@ -167,13 +174,51 @@ export type Cloned =
  * The tables of a project's app-data store (`engine/src/store.rs`). `calls`
  * keeps Jev's raw responses by request hash, `held` the answer the graph
  * shows for each question by lineage, and `lineage` the last graph's
- * lineage map and definition fingerprints.
+ * lineage map and definition fingerprints. `choices` keeps what Jev chose for
+ * the painted world by the key of each question (`packages/plan/src/said.ts`).
  */
-export type StoreTable = "answers" | "calls" | "held" | "lineage" | "settings";
+export type StoreTable =
+  | "answers"
+  | "calls"
+  | "choices"
+  | "held"
+  | "lineage"
+  | "settings";
 
-/** One request of a batch that failed on its own, and why. */
+/**
+ * What a caller allows Jev to cost and to take. The engine writes down what a
+ * project spends, in `spent.json` beside its store, and before it sends anything
+ * it sets aside the most that can cost. So the limit also holds when the app is
+ * closed in between. Requests without terms are not written down.
+ */
+export interface JevTerms {
+  /** The most the project may cost, in US dollars, with everything it has spent since `since`. */
+  readonly usd: number;
+  /** Only what was sent from this moment on counts, in seconds since 1970. */
+  readonly since: number;
+  /** After so many milliseconds the call is over, whatever is still unanswered. */
+  readonly ms: number;
+}
+
+/**
+ * Why requests were left unsent: they would have cost more than the terms
+ * allow, there was no time left, nobody could be reached, or OpenRouter refused
+ * the key or its credit.
+ */
+export type JevStop = "cost" | "time" | "offline" | "refused";
+
+/** What a call with terms says besides its result. */
+export interface JevSpent {
+  readonly stopped: JevStop | null;
+  /** What counts toward the limit so far, in US dollars. Null when nothing was to be sent. */
+  readonly spentUsd: number | null;
+}
+
+/** One request of a batch that failed on its own, and why. `unsent` is set when it was never sent (`JevStop`), and `unknownCost` when it went out and no whole answer came back, which counts as the most it can cost. */
 export interface JevFailure {
   readonly error: string;
+  readonly unsent?: true;
+  readonly unknownCost?: true;
 }
 
 /** What a batch of Jev requests would send and cost. Tokens are estimated from the bytes until a live run reports them. */
@@ -184,6 +229,8 @@ export interface JevEstimate {
   readonly bytes: number;
   readonly estimatedTokens: number;
   readonly estimatedUsd: number;
+  /** What a limit sets aside before the requests are sent (`JevTerms`). */
+  readonly mostUsd: number;
   readonly usdPerMillionInputTokens: number;
   readonly concurrency: number;
   /** Whether this engine would send them, which it does when it runs with GAIA_JEV=live. */
@@ -204,7 +251,7 @@ export interface UnderstandPlan {
 }
 
 /** One slice of understanding. */
-export interface UnderstandProgress {
+export interface UnderstandProgress extends Partial<JevSpent> {
   readonly sent: number;
   readonly failed: number;
   /** The first few requests that failed after the engine's client retried them, with each one's unit and error. */

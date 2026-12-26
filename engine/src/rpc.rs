@@ -6,6 +6,7 @@
 //! the reason, not an error.
 
 use crate::graph::walk::Snapshot;
+use crate::jev::Terms;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::path::Path;
@@ -158,7 +159,7 @@ fn dispatch_understanding(method: &str, p: &Value) -> Result<Value, (i64, String
             let max = p["max"]
                 .as_u64()
                 .map(|m| usize::try_from(m).unwrap_or(usize::MAX));
-            crate::jev::runner::next(Path::new(root), max).map_err(|e| (FAILED, e))
+            crate::jev::runner::next(Path::new(root), max, terms_in(p)?).map_err(|e| (FAILED, e))
         }
         other => Err((METHOD_NOT_FOUND, format!("Unknown method {other}"))),
     }
@@ -177,9 +178,17 @@ fn dispatch_jev(method: &str, p: &Value) -> Result<Value, (i64, String)> {
             let requests = p["requests"]
                 .as_array()
                 .ok_or_else(|| (INVALID_PARAMS, "jev.batch needs requests.".into()))?;
-            crate::jev::batch(requests.clone())
-                .map(|responses| json!({ "responses": responses }))
-                .map_err(|e| (FAILED, e))
+            let Some(terms) = terms_in(p)? else {
+                return crate::jev::batch(requests.clone())
+                    .map(|responses| json!({ "responses": responses }))
+                    .map_err(|e| (FAILED, e));
+            };
+            let project = req_str(p, "project", "jev.batch needs a project with its terms.")?;
+            let concurrency = crate::jev::client::CONCURRENCY;
+            let (lot, spent) =
+                crate::jev::send_within(project, requests.clone(), concurrency, terms)
+                    .map_err(|e| (FAILED, e))?;
+            Ok(json!({ "responses": lot.answers, "stopped": lot.stopped, "spentUsd": spent }))
         }
         other => Err((METHOD_NOT_FOUND, format!("Unknown method {other}"))),
     }
@@ -227,6 +236,14 @@ fn dispatch_store(method: &str, p: &Value) -> Result<Value, (i64, String)> {
         }
         other => Err((METHOD_NOT_FOUND, format!("Unknown method {other}"))),
     }
+}
+
+/// What a caller allows Jev to cost and to take, if it says so.
+fn terms_in(p: &Value) -> Result<Option<Terms>, (i64, String)> {
+    p.get("terms")
+        .map(|terms| serde_json::from_value(terms.clone()))
+        .transpose()
+        .map_err(|e| (INVALID_PARAMS, format!("Not terms for Jev: {e}")))
 }
 
 fn req_str<'a>(p: &'a Value, key: &str, missing: &str) -> Result<&'a str, (i64, String)> {

@@ -257,6 +257,127 @@ printf '%s\n200' '{"answers":{},"model":"typesafe/jev-1.13","usage":{"cost":0,"i
     std::fs::remove_dir_all(dir).unwrap();
 }
 
+/// Asks for `count` requests about project "p" within `terms`, and returns the result.
+#[cfg(unix)]
+fn batch_within(
+    env: &[(&str, &str)],
+    count: usize,
+    terms: &serde_json::Value,
+) -> serde_json::Value {
+    let request = serde_json::json!({ "model": "typesafe/jev-1.13", "state": { "text": "a ".repeat(1000) }, "questions": {} });
+    let answers = rpc(
+        env,
+        &[
+            serde_json::json!({ "id": 1, "method": "jev.batch", "params": { "requests": vec![request; count], "project": "p", "terms": terms } }),
+        ],
+    );
+    answers[0]["result"].clone()
+}
+
+#[cfg(unix)]
+fn sent_in(result: &serde_json::Value) -> usize {
+    let responses = result["responses"].as_array().into_iter().flatten();
+    responses.filter(|r| r.get("unsent").is_none()).count()
+}
+
+#[cfg(unix)]
+#[test]
+fn a_project_never_costs_more_than_its_limit_over_any_number_of_runs() {
+    // Every answer costs 4 cents, far more than the engine can expect.
+    let (dir, path) = stand_in_curl(
+        "limit",
+        r#"cat > /dev/null
+printf '%s\n200' '{"answers":{},"model":"m","usage":{"cost":0.04,"input_tokens":9}}'
+"#,
+    );
+    let env = [
+        ("GAIA_JEV", "live"),
+        ("OPENROUTER_API_KEY", "k"),
+        ("PATH", path.as_str()),
+        ("GAIA_DATA_DIR", dir.to_str().unwrap()),
+    ];
+    let terms =
+        |usd: f64, since: u64| serde_json::json!({ "usd": usd, "since": since, "ms": 60_000 });
+    let spent = |result: &serde_json::Value| result["spentUsd"].as_f64().unwrap();
+    let nothing = batch_within(&env, 3, &terms(0.0, 0));
+    assert_eq!((sent_in(&nothing), spent(&nothing)), (0, 0.0));
+    assert_eq!(nothing["stopped"], "cost");
+    let first = batch_within(&env, 1, &terms(0.1, 0));
+    assert_eq!((sent_in(&first), first["stopped"].is_null()), (1, true));
+    // The first answer showed the price, so the engine knows that one more fits and a second doesn't.
+    let second = batch_within(&env, 3, &terms(0.1, 0));
+    assert_eq!(sent_in(&second), 1);
+    assert_eq!(second["stopped"], "cost");
+    assert!((spent(&second) - 0.08).abs() < 1e-9);
+    let third = batch_within(&env, 1, &terms(0.1, 0));
+    assert_eq!(sent_in(&third), 0);
+    // Nothing of it counts in a span that begins later, such as the next month.
+    let later = batch_within(&env, 0, &terms(1.0, 32_503_680_000));
+    assert!(spent(&later).abs() < f64::EPSILON);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn a_request_that_went_out_and_was_never_answered_counts_as_paid() {
+    let (dir, path) = stand_in_curl(
+        "silent",
+        r#"cat > /dev/null
+echo "curl: (28) Operation timed out" >&2
+printf '\n2100 000'
+exit 28
+"#,
+    );
+    let env = [
+        ("GAIA_JEV", "live"),
+        ("OPENROUTER_API_KEY", "k"),
+        ("PATH", path.as_str()),
+        ("GAIA_DATA_DIR", dir.to_str().unwrap()),
+    ];
+    let terms = serde_json::json!({ "usd": 1.0, "since": 0, "ms": 60_000 });
+    let silent = batch_within(&env, 1, &terms);
+    assert_eq!(silent["stopped"], "offline");
+    let spent = silent["spentUsd"].as_f64().unwrap();
+    assert!(spent > 0.0);
+    // An answer that breaks off in the middle was paid for as well.
+    std::fs::write(
+        dir.join("curl"),
+        "#!/bin/sh\ncat > /dev/null\nprintf '{\"answers\": {\"a\"\n2100 200'\nexit 28\n",
+    )
+    .unwrap();
+    let cut = batch_within(&env, 1, &terms);
+    assert!(cut["spentUsd"].as_f64().unwrap() > spent);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn a_key_that_is_refused_ends_the_lot_at_once_and_is_never_repeated() {
+    const KEY: &str = "sk-or-v1-gaia-test-key-77aa";
+    let (dir, path) = stand_in_curl(
+        "refused",
+        r#"cat > /dev/null
+echo x >> "$(dirname "$0")/tries"
+printf '%s\n401' '{"error":{"message":"No user has the key sk-or-v1-gaia-test-key-77aa"}}'
+exit 22
+"#,
+    );
+    let env = [
+        ("GAIA_JEV", "live"),
+        ("OPENROUTER_API_KEY", KEY),
+        ("PATH", path.as_str()),
+        ("GAIA_DATA_DIR", dir.to_str().unwrap()),
+    ];
+    let terms = serde_json::json!({ "usd": 1.0, "since": 0, "ms": 60_000 });
+    let result = batch_within(&env, 500, &terms);
+    assert_eq!(result["stopped"], "refused");
+    assert!(result["spentUsd"].as_f64().unwrap().abs() < f64::EPSILON);
+    let tries = std::fs::read_to_string(dir.join("tries")).unwrap();
+    assert!(tries.lines().count() < 200, "the rest was not tried");
+    assert!(!result.to_string().contains(KEY));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 /// A fresh git repository in a scratch folder, and a function that runs git in it.
 fn repository(name: &str) -> (std::path::PathBuf, impl Fn(&[&str]) -> String) {
     let root = std::env::temp_dir().join(format!("gaia-cli-{name}-{}", std::process::id()));
