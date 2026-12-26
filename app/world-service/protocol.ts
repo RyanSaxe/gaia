@@ -2,6 +2,7 @@
 // renderer. Main only relays engine lines to and from the world service. The
 // world service talks to the renderer over its own MessagePort.
 
+import type { Overview } from "../builder/protocol.ts";
 import type { CodeFacts, PatchPlace, Span, Unreachable } from "@gaia/schema";
 import type { Outline, LastSpot } from "@gaia/terrain";
 import type { CodeWorld, DefinitionLines, LotPlace } from "@gaia/world";
@@ -217,12 +218,14 @@ export type ToRenderer =
       readonly document: WorldDocument;
       readonly stood?: LastSpot;
     }
-  /** The builder has finished `done` of the `total` pieces of the painted world. */
+  /** So much of the work on the painted world is `done`, of its `total`. */
   | {
       readonly type: "world.building";
       readonly done: number;
       readonly total: number;
     }
+  /** The land of the painted world that is being built, as it looks from high above. The page can paint a first view of it. It doesn't come for a world that is there already. */
+  | { readonly type: "world.laid"; readonly land: Overview }
   /** The painted world is whole. */
   | { readonly type: "world.built"; readonly world: PaintedWorld }
   /** The code of the painted world as `packCode` packs it, for the board and the search. It is sent once, as soon as it is read. */

@@ -261,6 +261,7 @@ async function paint(
       progress: (done, total) =>
         send(port, { type: "world.building", done, total }),
       read: (graph) => void sendCode(port, folder, graph),
+      laid: (land) => send(port, { type: "world.laid", land }),
     });
     if (port !== renderer) return;
     send(port, { type: "world.built", world });

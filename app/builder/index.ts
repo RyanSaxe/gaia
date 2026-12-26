@@ -24,7 +24,7 @@ if (dataDir === undefined) {
 const version = codeVersion(new URL(import.meta.url));
 
 const builds = new Builds(
-  async ({ world, folder }, signal, progress) =>
+  async ({ world, folder }, signal, telling) =>
     buildWorld(world, {
       folder,
       dataDir,
@@ -32,7 +32,7 @@ const builds = new Builds(
       module: new URL("./builder-thread.js", import.meta.url),
       threads: THREADS,
       signal,
-      progress,
+      ...telling,
     }),
   Promise.all([version, clearLeftovers(dataDir)]).then(() => {}),
 );

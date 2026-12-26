@@ -10,14 +10,16 @@ import { type StoredBody, bodiesOf, skyFrom, writeSky } from "@gaia/sky";
 import { trim } from "./keep.ts";
 import { PIECES, WORLDS, needRoom, threadsFor } from "./limits.ts";
 import { nameOf } from "./names.ts";
-import { type Job, type PoolOptions, job, runJobs } from "./pool.ts";
+import { type Job, type PoolOptions, effortOf, job, runJobs } from "./pool.ts";
 import type { BuiltWorld, WorldOrder } from "./protocol.ts";
 import { replacing, restored } from "./scratch.ts";
 import { Shelf } from "./shelf.ts";
 import type { CloudOrder } from "./work/cloud.ts";
+import type { Overview } from "./work/overview.ts";
 import type { PlanOrder, SurveyOrder, Surveyed } from "./work/survey.ts";
 import type { ThreadData } from "./thread.ts";
-import { worldJobs } from "./world.ts";
+import { type WorldJobs, worldJobs } from "./world.ts";
+import { CELL } from "./records.ts";
 import {
   finishedIn,
   freeBytes,
@@ -39,7 +41,10 @@ export interface BuildOptions extends Offered {
   /** Names the code that builds (`codeVersion`). A world that other code has built is not used again. */
   readonly version: string;
   readonly progress: (done: number, total: number) => void;
+  /** Takes the look of the whole land, long before the world is built. */
+  readonly laid: (land: Overview) => void;
 }
+type Telling = Pick<BuildOptions, "progress" | "laid">;
 
 const SKY_FILE = "sky.bin.gz";
 
@@ -58,6 +63,7 @@ function skyJobs(sky: number): {
       job<StoredBody>({
         order: (): CloudOrder => ({ type: "cloud", sky, body: body.key }),
         take: (stored) => void bodies.push(stored),
+        effort: 3,
       }),
     );
   return { jobs, bodies };
@@ -77,6 +83,29 @@ async function answered<Result>(
   return result as Result;
 }
 
+/** When each cell of the land is done. A cell in which nothing has to be made is done from the start. */
+function builtBy(
+  { jobs, cells }: Pick<WorldJobs, "jobs" | "cells">,
+  size: number,
+  total: number,
+): Overview["built"] {
+  const after = new Map<Job, number>();
+  let sum = 0;
+  for (const own of jobs) {
+    sum += effortOf([own]);
+    after.set(own, sum);
+  }
+  const most = Math.ceil(size / 2 / CELL);
+  const n = 2 * most;
+  const share = new Uint8Array(n * n);
+  for (const { i, j, job: last } of cells) {
+    const [a, b] = [i + most, j + most];
+    if (a < 0 || b < 0 || a >= n || b >= n) continue;
+    share[b * n + a] = Math.round((255 * (after.get(last) ?? 0)) / total);
+  }
+  return { min: (0.5 - most) * CELL, step: CELL, n, share };
+}
+
 /** All that the files of a world follow from. */
 interface Planned {
   readonly sky: number;
@@ -86,7 +115,7 @@ interface Planned {
 async function buildInto(
   folder: string,
   { sky: seed, plan }: Planned,
-  { progress, ...offered }: Threads & Pick<BuildOptions, "progress">,
+  { progress, laid, ...offered }: Threads & Telling,
 ): Promise<BuiltWorld> {
   const sky = skyJobs(seed);
   const land = await answered<Surveyed>({ type: "survey", plan }, offered);
@@ -94,8 +123,9 @@ async function buildInto(
   const pool = { ...offered, threads: threadsFor(offered.threads, size) };
   const shelf = new Shelf(folder);
   const world = worldJobs(land, shelf);
-  const first = world.jobs.length;
-  const total = first + sky.jobs.length;
+  const first = effortOf(world.jobs);
+  const total = first + effortOf(sky.jobs);
+  laid({ ...land.view, built: builtBy(world, size, total) });
   progress(0, total);
   let files: readonly string[];
   try {
@@ -123,7 +153,7 @@ async function buildInto(
 /** Gives the world that was ordered. If the last one is the same, it is used again. Else a new one is built beside it, which then takes its place. A build that fails or is stopped leaves the last one as it was. */
 export async function buildWorld(
   ordered: WorldOrder,
-  { folder, dataDir, version, progress, ...offered }: BuildOptions,
+  { folder, dataDir, version, progress, laid, ...offered }: BuildOptions,
 ): Promise<BuiltWorld> {
   await restored(folder);
   const last = await finishedIn(folder);
@@ -149,7 +179,7 @@ export async function buildWorld(
   const built = await replacing(folder, dataDir, async (fresh) => {
     const left = await needRoom(fresh, planned.plan.size, letGo);
     const pool = poolFor(left > PIECES);
-    const world = await buildInto(fresh, planned, { ...pool, progress });
+    const world = await buildInto(fresh, planned, { ...pool, progress, laid });
     offered.signal.throwIfAborted();
     await noteFinished(fresh, { order, plan }, world);
     return world;

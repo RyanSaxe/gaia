@@ -4,14 +4,16 @@
 import type {
   BuiltWorld,
   FromBuilder,
+  Overview,
   ToBuilder,
-  WorldOrder,
 } from "../builder/protocol.ts";
 
-export interface BuildOrder {
-  readonly world: WorldOrder;
-  readonly folder: string;
+export interface BuildOrder extends Pick<
+  Extract<ToBuilder, { type: "build" }>,
+  "world" | "folder"
+> {
   readonly progress: (done: number, total: number) => void;
+  readonly laid: (land: Overview) => void;
 }
 
 export interface BuilderClient {
@@ -24,8 +26,7 @@ export interface BuilderClient {
   disconnect(reason: string): void;
 }
 
-interface Pending {
-  readonly progress: BuildOrder["progress"];
+interface Pending extends Pick<BuildOrder, "progress" | "laid"> {
   readonly resolve: (world: BuiltWorld) => void;
   readonly reject: (error: Error) => void;
 }
@@ -37,36 +38,39 @@ export function createBuilderClient(
   /** Why no builder is there any more. */
   let gone: string | null = null;
   const pending = new Map<number, Pending>();
-  const settle = (id: number): Pending | undefined => {
-    const build = pending.get(id);
-    pending.delete(id);
-    return build;
-  };
   return {
-    build({ world, folder, progress }): Promise<BuiltWorld> {
+    build({ progress, laid, ...order }): Promise<BuiltWorld> {
       if (gone !== null) return Promise.reject(new Error(gone));
       const id = nextId++;
       return new Promise((resolve, reject) => {
-        pending.set(id, { progress, resolve, reject });
-        send({ type: "build", id, world, folder });
+        pending.set(id, { progress, laid, resolve, reject });
+        send({ type: "build", id, ...order });
       });
     },
     cancel(): void {
       for (const id of pending.keys()) send({ type: "cancel", id });
     },
     receive(message): void {
-      switch (message.type) {
+      const { id, type } = message;
+      const build = pending.get(id);
+      if (build === undefined) return;
+      const goesOn = type === "progress" || type === "laid";
+      if (!goesOn) pending.delete(id);
+      switch (type) {
         case "progress":
-          pending.get(message.id)?.progress(message.done, message.total);
+          build.progress(message.done, message.total);
+          break;
+        case "laid":
+          build.laid(message.land);
           break;
         case "built":
-          settle(message.id)?.resolve(message.world);
+          build.resolve(message.world);
           break;
         case "failed":
-          settle(message.id)?.reject(new Error(message.message));
+          build.reject(new Error(message.message));
           break;
         case "cancelled":
-          settle(message.id)?.reject(new Error("The build was cancelled."));
+          build.reject(new Error("The build was cancelled."));
           break;
       }
     },

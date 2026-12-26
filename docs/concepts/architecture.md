@@ -149,6 +149,12 @@ is read when a person comes near. The record of the land says in which of them a
 build lies, and holds the plan with all that was measured, so the page has the
 same land the builder painted.
 
+A first build takes minutes, and the page has something to paint meanwhile. As
+soon as the land is measured it gets the plan, the heights and colors as they
+look from high above, and when each cell will be done
+([`overview.ts`](../../app/builder/work/overview.ts)). Progress counts work and
+not pieces, so it goes evenly.
+
 The page loads the finished files from `gaia-world://`, a scheme that main
 serves ([`world-scheme.ts`](../../app/main/world-scheme.ts)). An address can
 name only a file in a built world's folder. Two running Gaias share those
