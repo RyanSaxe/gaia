@@ -6,6 +6,7 @@ import { type LandPlan, type LandTables, landWith } from "@gaia/land";
 import { sunAt } from "@gaia/sky";
 import { nearWater } from "./dryland.ts";
 import type { Eye } from "./eye.ts";
+import { remembered } from "./heights.ts";
 import { type WrittenName, placeNames, writeNames } from "./names.ts";
 import { type Scene, type Views, paintMap } from "./painting.ts";
 import type { Pixels } from "./pixels.ts";
@@ -67,7 +68,7 @@ function sceneOf(
   { plan, tables, dry, crowns }: MapWorld,
   form: number,
 ): Scene | undefined {
-  const height = landWith(plan, tables).rough;
+  const height = remembered(landWith(plan, tables).rough, plan.size);
   const eye = viewpoint(plan, height, form);
   return (
     eye && {
