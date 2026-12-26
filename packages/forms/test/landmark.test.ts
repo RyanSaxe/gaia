@@ -9,6 +9,7 @@ import {
   type Placed,
   type Post,
   R,
+  type Wash,
   type Weight,
   landmark,
   vertexOf,
@@ -76,6 +77,18 @@ const roomBefore = ({ front, solids }: Form): number => {
 /** The corners of everything a lamp shines through. */
 const litIn = ({ built: { rows, positions } }: Paint): Vec3[] =>
   rows.flatMap((row, i) => (row === R.lamp ? [vertexOf(positions, i)] : []));
+
+/** How far out faces lie that look straight out at an end, along x. */
+function reachOf(washes: readonly Wash[], end: number): number {
+  let most = 0;
+  for (const { mesh } of washes) {
+    for (const i of mesh.index) {
+      const isOut = vertexOf(mesh.normals, i)[0] === end;
+      if (isOut) most = Math.max(most, end * vertexOf(mesh.positions, i)[0]);
+    }
+  }
+  return most;
+}
 
 describe("landmarks", () => {
   let whole: Form;
@@ -155,6 +168,24 @@ describe("landmarks", () => {
       expect(own.length).toBeGreaterThan(3);
     }
   });
+
+  it(
+    "lay an aqueduct in stones at both its ends",
+    () => {
+      const asked = { ...TOWER, form: "arcade", weight: 2 } as const;
+      const washes = built(asked, "a landmark").paints.flatMap(
+        (paint) => paint.washes,
+      );
+      // Dressed stones throw no shadow of their own.
+      const stones = washes.filter(({ cast }) => cast === false);
+      const wall = washes.filter(({ cast }) => cast !== false);
+      for (const end of [-1, 1]) {
+        expect(reachOf(wall, end)).toBeGreaterThan(1);
+        expect(reachOf(stones, end)).toBeGreaterThan(reachOf(wall, end) - 0.01);
+      }
+    },
+    SLOW,
+  );
 
   it(
     "stand lower and dark once they are ruins",
