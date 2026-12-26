@@ -59,6 +59,27 @@ describe("the clouds over a walk", () => {
     }
   });
 
+  it("follow a clock that goes on by itself like one that is told anew", () => {
+    const [walked, told] = [new Clouds(8), new Clouds(8)];
+    let now = from(13, 0);
+    const living: WindTime = {
+      get clock(): number {
+        return now.clock;
+      },
+      get seconds(): number {
+        return now.seconds;
+      },
+      get pace(): number {
+        return now.pace;
+      },
+    };
+    for (const next of [from(13, 0), from(19, 60), from(19, 600)]) {
+      now = next;
+      expect(plain(walked.follow(living))).toEqual(plain(told.follow(next)));
+      expect(plain(walked.at(living))).toEqual(plain(told.at(next)));
+    }
+  });
+
   it("stay as they are when a picture of another hour is made", () => {
     const [walked, alone] = [new Clouds(8), new Clouds(8)];
     for (let seconds = 0; seconds < 600; seconds += 60) {
