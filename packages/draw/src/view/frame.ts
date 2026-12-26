@@ -57,7 +57,14 @@ export interface Frame extends View {
   readonly time: number;
   /** Meters from the eye up to which something may lie in the shadow of the shadow maps. */
   readonly shaded: number;
+  /** Without the marks of things and all that is strewn over the land, so that one sees what crowns and bushes hide. What is built of surfaces stays, and so does what a piece of land is painted with. */
+  readonly isBare: boolean;
+  /** With what comes and goes with whoever walks. Without it a world always looks the same from a place, whatever was loaded. */
+  readonly hasNear: boolean;
 }
+
+/** What is left out of a picture. Usually nothing is. */
+type LeftOut = Partial<Pick<Frame, "hasNear" | "isBare">>;
 
 /** What is cast into a shadow map in one go. A map is made of several, so that no picture has to wait for all of it. */
 export interface Slice extends View {
@@ -114,7 +121,13 @@ const filmAt = ({ film, lens }: Camera): Value => [
 /** A picture of what a camera sees. `more` is for what only some programs ask for. */
 export const frameOf = (
   camera: Camera,
-  { time, shaded, seen }: Pick<Frame, "seen" | "shaded" | "time">,
+  {
+    time,
+    shaded,
+    seen,
+    isBare = false,
+    hasNear = true,
+  }: LeftOut & Pick<Frame, "seen" | "shaded" | "time">,
   light: LightValues,
   more: Values = {},
 ): Frame => ({
@@ -124,6 +137,8 @@ export const frameOf = (
   time,
   shaded,
   seen,
+  isBare,
+  hasNear,
   values: {
     ...light,
     ...more,

@@ -5,14 +5,18 @@ import {
   type Camera,
   type Casters,
   type Drawn,
+  type Exposure,
   Film,
+  type Frame,
   type Glimpse,
   Glimpser,
   Light,
   type Lighting,
   Marks,
+  Mosaic,
   Paper,
   type Part,
+  type Program,
   Pyramid,
   RINGS,
   type Shading,
@@ -21,13 +25,18 @@ import {
   Sky,
   SunViewer,
   Surfaces,
+  type Taken,
   Viewer,
+  cameraOf,
   crossroadsIn,
+  cutOut,
+  drawn,
   expose,
   frameOf,
   gladeOf,
   lampsAt,
   prepared,
+  smallerOn,
 } from "@gaia/draw";
 import { type Land, landWith } from "@gaia/land";
 import type { Vec3 } from "@gaia/numbers";
@@ -43,6 +52,14 @@ import type {
   ThingRecord,
   WorldRecord,
 } from "../../builder/records.ts";
+import {
+  FAR,
+  type PictureOrder,
+  type Pictures,
+  STILL,
+  partsOf,
+  withAir,
+} from "./picture.ts";
 import { handsOf } from "./world/hands.ts";
 import type { Drawers } from "./world/opening.ts";
 import { World, type WorldOptions } from "./world/world.ts";
@@ -88,7 +105,7 @@ export interface Rings {
 const NO_RINGS: Rings = { uRing: new Float32Array(RINGS * 4), uRings: 0 };
 
 /** One picture. */
-export interface Shot {
+export interface Shot extends Partial<Pick<Frame, "hasNear" | "isBare">> {
   readonly camera: Camera;
   /** The hour and the wind, which carries the clouds. */
   readonly moment: WindTime;
@@ -109,6 +126,16 @@ export interface PainterOptions extends Omit<WorldOptions, "drawers"> {
   readonly sky: PaintedSky;
   /** Is shown every record that comes, for whoever else has to know what is there. */
   readonly met: (record: WorldRecord) => void;
+}
+
+/** What `uOccInfo` says without a pyramid. */
+const NOTHING_HIDDEN = new Float32Array(4);
+
+/** What a finished picture is made with. It has all for itself, so nothing is left in it of a walk or of another picture. */
+interface Tools {
+  readonly by: Onlooker;
+  readonly film: Film;
+  readonly smaller: Program;
 }
 
 /** What one who looks round has of their own: lists of what they see, and shadows round where they are. */
@@ -157,6 +184,9 @@ export class Painter {
   readonly #pyramid: Pyramid;
   readonly #paper: Paper;
   readonly #glimpser: Glimpser;
+  /** The last picture that somebody has asked for. */
+  #pictures: Promise<unknown> = Promise.resolve();
+  #isDropped = false;
 
   private constructor(gl: Gl, parts: Parts) {
     const { world, land, film } = parts;
@@ -241,13 +271,14 @@ export class Painter {
     ];
   }
 
-  #lighting(eye: Vec3, moment: WindTime): Lighting {
+  #lighting(eye: Vec3, moment: WindTime, isExact = false): Lighting {
     const { a, b, weight } = this.land.paletteMixAt(eye[0], eye[2]);
     return this.#parts.light.at({
       moment,
       eye,
       colors: [numberOf(a), numberOf(b), weight],
       haze: HAZE,
+      isExact,
     });
   }
 
@@ -300,31 +331,119 @@ export class Painter {
     this.#paper.bring(this.film.develop(), sheet);
   }
 
-  /** Draws a picture on the film. */
+  /**
+   * A finished picture from anywhere, however large. It is drawn in parts over several
+   * frames, and whoever walks is not disturbed. The same order always gives the same
+   * picture, so it shows nothing that is only there near somebody: it is meant for views
+   * from afar. Several orders wait for each other.
+   */
+  picture(order: PictureOrder): Promise<Pictures> {
+    const taken = this.#pictures.then(() => this.#take(order));
+    this.#pictures = taken.catch(() => {});
+    return taken;
+  }
+
+  async #take(order: PictureOrder): Promise<Pictures> {
+    const gl = this.#gl;
+    const tools = {
+      by: this.#onlooker(),
+      film: new Film(gl),
+      smaller: smallerOn(gl),
+    };
+    try {
+      await prepared([...tools.by.shadows.programs, tools.smaller]);
+      return await this.#makeWith(tools, order);
+    } finally {
+      for (const tool of Object.values(tools)) tool.drop();
+    }
+  }
+
+  async #makeWith(tools: Tools, order: PictureOrder): Promise<Pictures> {
+    const { by } = tools;
+    const { x, z } = order.about;
+    const at: Vec3 = [x, this.floor(x, z), z];
+    const moment = { clock: order.hour, seconds: 0, pace: 0 };
+    const clouds = this.#parts.clouds.at(moment);
+    while (!by.shadows.approach(at, this.#lighting(at, moment))) {
+      await this.#pause();
+    }
+    // The walk is painted at its own hour in between, so each part is lit anew.
+    const surrounding = (): Scenery => {
+      const lit = withAir(this.#lighting(at, moment, true), order.air);
+      return { by, lit, shading: by.shadows.step(at, lit, 0), clouds };
+    };
+    const full = await this.#puzzle(tools, order, surrounding);
+    if (order.isBareToo !== true) return { full };
+    return { full, bare: await this.#puzzle(tools, order, surrounding, true) };
+  }
+
+  /** Waits until the chip is done, so that whoever walks never waits for more than one part. */
+  async #pause(): Promise<void> {
+    await drawn(this.#gl);
+    if (this.#isDropped) throw new Error("The world was left.");
+  }
+
+  /** Draws a picture part by part. */
+  async #puzzle(
+    { film, smaller }: Tools,
+    { eye, lens, hour, width, height, fine }: PictureOrder,
+    surrounding: () => Scenery,
+    isBare = false,
+  ): Promise<Taken> {
+    const size = { width: width * fine, height: height * fine };
+    // Its marks are as wide as on a screen of that size, and become finer with it.
+    const whole = { ...lens, ...size, far: FAR, fine: 1 };
+    const camera = cameraOf(eye, whole, film.isTurned);
+    const moment = { clock: hour, seconds: 0, pace: 0 };
+    const mosaic = new Mosaic(this.#gl, smaller, { width, height, fine });
+    try {
+      for (const part of partsOf(size)) {
+        const cut = cutOut(camera, part);
+        const shot = {
+          camera: cut,
+          moment,
+          time: STILL,
+          isBare,
+          hasNear: false,
+        };
+        this.#expose(shot, surrounding(), { film });
+        mosaic.lay(film, part);
+        await this.#pause();
+      }
+      return await mosaic.take(this.#paper);
+    } finally {
+      mosaic.drop();
+    }
+  }
+
+  /** Draws a picture on a film. */
   #expose(
-    { camera, time, rings = NO_RINGS }: Shot,
+    { camera, time, rings = NO_RINGS, isBare = false, hasNear = true }: Shot,
     { by, lit, shading: { values, shaded }, clouds }: Scenery,
+    on: Pick<Exposure, "film" | "pyramid"> = {
+      film: this.film,
+      pyramid: this.#pyramid,
+    },
   ): void {
-    const { film, sky, drawers } = this.#parts;
-    const pyramid = this.#pyramid;
-    pyramid.fit(camera.film.width, camera.film.height);
+    const { sky, drawers } = this.#parts;
+    on.pyramid?.fit(camera.film.width, camera.film.height);
     const seen = by.viewer.see(camera);
     const frame = frameOf(
       camera,
-      { time, shaded, seen },
+      { time, shaded, seen, isBare, hasNear },
       { ...lit.values, ...values },
-      { uOccInfo: pyramid.info, ...rings },
+      { uOccInfo: on.pyramid?.info ?? NOTHING_HIDDEN, ...rings },
     );
     expose(frame, {
-      film,
+      ...on,
       drawers,
-      pyramid,
       sky: () => sky.draw(camera, lit, clouds),
     });
   }
 
   drop(): void {
     const { world, film, light, sky, drawers } = this.#parts;
+    this.#isDropped = true;
     world.leave();
     for (const drawer of drawers) drawer.drop();
     this.#walker.drop();

@@ -4,6 +4,7 @@
 import type { ClumpSet, Placements, UsedClumps } from "@gaia/pieces";
 import { EASE } from "../../seen/takeover.ts";
 import type { Planes } from "../../view/camera.ts";
+import type { Frame } from "../../view/frame.ts";
 import type { Cell, Group, Piece, Seen } from "../../view/seen.ts";
 import { PER_STAND, STILL } from "../../view/stand.ts";
 import type { Call } from "../chip/calls.ts";
@@ -175,17 +176,28 @@ export class PartMarks {
     this.#rows.begin(planes);
   }
 
+  #ownOf(build: string, hasNear: boolean): HeldUses | undefined {
+    return hasNear ? this.#own.get(build) : undefined;
+  }
+
   addThings(
     now: Moment,
     stands: Float32Array,
     group: Group,
-    { isFar, early }: { readonly isFar: boolean; readonly early: number },
+    {
+      isFar,
+      early,
+      hasNear,
+    }: { readonly isFar: boolean; readonly early: number } & Pick<
+      Frame,
+      "hasNear"
+    >,
   ): void {
     const thing = this.#things.get(group.build);
     if (!thing) return;
     const isTaken = isWhole(thing.kind);
     if (isFar && isTaken && !mayBeSoft(thing, group, now)) return;
-    const clumps = this.#own.get(group.build);
+    const clumps = this.#ownOf(group.build, hasNear);
     // What a cell takes over all at once has soft marks left alone. Of all else it says where the cell takes over, below zero.
     const whole = isFar ? SOFT_ONLY : 0;
     for (let i = 0; i < group.count; i++) {
