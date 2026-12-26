@@ -149,7 +149,7 @@ limit, so that the last digit would decide, take `power` instead of `**`
 ## Packages
 
 The diagram lists each package's role and direct imports, except those of
-`numbers`, `palettes`, `plan`, `forms`, `land`, `pieces` and `sky`.
+`numbers`, `palettes`, `plan`, `forms`, `land`, `pieces`, `sky` and `draw`.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../images/architecture-packages-dark.svg">
@@ -182,6 +182,15 @@ afar. `app/builder` calls them all. `sky` composes and paints the clouds and
 imports only `schema`. `numbers` holds the noise, random streams and vectors
 that `plan`, `forms` and `land` reckon with, and `palettes` the ramps of color
 that every mark is painted from.
+
+`draw` brings the painted world to the graphics chip with plain WebGL 2. Whoever
+draws a part of it offers the same few calls (`Drawn` in
+[`frame.ts`](../../packages/draw/src/view/frame.ts)): draw what is solid, blend
+over it, draw only what hides other things, and cast into a slice of a shadow
+map. Each call takes the picture that is being made, with one list of what can
+be seen, so nothing is looked for twice. One text for shaders says how light and
+color work, and every program is put together with it. `draw` knows nothing of
+the page: it takes a WebGL context, packed pieces and numbers.
 
 The world, terrain, kinds, primitives, realize, numbers, palettes, plan, forms,
 land, pieces and sky packages stay pure: no DOM, clock, filesystem,
