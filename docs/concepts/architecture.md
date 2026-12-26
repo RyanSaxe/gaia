@@ -234,10 +234,11 @@ The start page lists the worlds that were opened last
 ([`recent.ts`](../../app/world-service/recent.ts)). A painted one hangs there as
 a painting, which the page makes from the finished map. It lies beside the
 project's worlds and not in one of them
-([`wall.ts`](../../app/world-service/wall.ts)), so it still hangs there when a
-new commit has another world or the old ones had to make room. With the world is
-kept where the person stood last, so they begin there the next time. The app
-waits with its end until that is written, for a second at the most.
+([`lasting-pictures.ts`](../../app/world-service/lasting-pictures.ts)), so it
+still hangs there when a new commit has another world or the old ones had to
+make room. With the world is kept where the person stood last, so they begin
+there the next time. The app waits with its end until that is written, for a
+second at the most.
 
 A GitHub repository is cloned by the engine
 ([`clone.rs`](../../engine/src/clone.rs)) in two downloads, the history and then

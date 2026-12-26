@@ -132,29 +132,31 @@ it("a page gets its world, and later the pictures it has made of it", async () =
   });
 });
 
-it("the painting for the wall outlives its world, and the next one takes its place", async () => {
+it("the painting for the wall and the side of a map outlive their world, and the next ones take their place", async () => {
   const { page, told, commit } = pageOf();
   await page.open();
-  const hang = (world: string, byte: number): Promise<void> =>
+  const keep = (world: string, name: string, byte: number): Promise<void> =>
     page.hear({
       type: "world.picture",
       world,
-      name: "wallwide",
+      name,
       bytes: Uint8Array.of(byte),
     });
-  await hang("w1", 1);
+  await keep("w1", "sidewide", 7);
+  await keep("w1", "wallwide", 1);
   await commit("w2");
   const first = builtIn(told).at(-1)?.pictures.wallwide ?? "";
   const path = worldFileAt(dataDir, first) ?? "";
   expect([...(await readFile(path))]).toEqual([1]);
-  await hang("w2", 2);
+  await keep("w2", "walltall", 2);
   await page.open();
-  const second = builtIn(told).at(-1)?.pictures.wallwide ?? "";
-  expect(second).not.toBe(first);
+  const pictures = builtIn(told).at(-1)?.pictures ?? {};
+  expect(Object.keys(pictures).toSorted()).toEqual(["sidewide", "walltall"]);
+  const second = pictures.walltall ?? "";
   expect([...(await readFile(worldFileAt(dataDir, second) ?? ""))]).toEqual([
     2,
   ]);
-  expect(await readdir(dirname(path))).toHaveLength(1);
+  expect(await readdir(dirname(path))).toHaveLength(2);
 });
 
 it("a world that broke while somebody walks is mended behind them, once", async () => {

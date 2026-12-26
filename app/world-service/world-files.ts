@@ -20,7 +20,7 @@ const FILE = /^[a-z0-9_-][a-z0-9._-]*$/;
 const PROJECTS = "projects";
 const WORLDS = "worlds";
 /** Stands in an address where a world's name would. No world has it, since those are hashes. */
-const WALL = "wall";
+const LASTING = "lasting";
 
 /** The folder that holds the worlds of a project, each in a folder of its own. */
 export function worldsOf(dataDir: string, projectId: string): string {
@@ -28,9 +28,9 @@ export function worldsOf(dataDir: string, projectId: string): string {
   return join(dataDir, PROJECTS, projectId, WORLDS);
 }
 
-/** The folder of the painting that hangs for a project on the start page (`wall.ts`). */
-export function wallOf(dataDir: string, projectId: string): string {
-  return join(worldsOf(dataDir, projectId), "..", WALL);
+/** The folder of the pictures that belong to a project and not to a world (`lasting-pictures.ts`). */
+export function lastingOf(dataDir: string, projectId: string): string {
+  return join(worldsOf(dataDir, projectId), "..", LASTING);
 }
 
 /** The names of the folders in one, or none where there is no such folder. */
@@ -63,8 +63,8 @@ export const worldUrl = (
   file: string,
 ): string => `${WORLD_SCHEME}://${HOST}/${projectId}/${world}/${file}`;
 
-export const wallUrl = (projectId: string, file: string): string =>
-  worldUrl({ projectId, world: WALL }, file);
+export const lastingUrl = (projectId: string, file: string): string =>
+  worldUrl({ projectId, world: LASTING }, file);
 
 /** The world and the file that an address names, or null when it names none. */
 export function placeAt(
@@ -84,8 +84,8 @@ export function worldFileAt(dataDir: string, address: string): string | null {
   if (place === null) return null;
   const { projectId, world, file } = place;
   const folder =
-    world === WALL
-      ? wallOf(dataDir, projectId)
+    world === LASTING
+      ? lastingOf(dataDir, projectId)
       : join(worldsOf(dataDir, projectId), world);
   return join(folder, file);
 }

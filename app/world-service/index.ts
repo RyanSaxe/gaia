@@ -43,7 +43,7 @@ import {
   recentWorlds,
   standingIn,
 } from "./recent.ts";
-import { paintingsOf, takeDown } from "./wall.ts";
+import { paintingsOf, takeDown } from "./lasting-pictures.ts";
 
 const parent = process.parentPort;
 const toMain = (message: ToMain): void =>
