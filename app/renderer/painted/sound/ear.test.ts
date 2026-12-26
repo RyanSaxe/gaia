@@ -13,7 +13,7 @@ import type { Walks } from "./moment.ts";
 import type { Places } from "./places.ts";
 import { CUTS, RECORDED } from "./recordings.ts";
 import { type Heard, hear } from "./space.ts";
-import type { Footfall } from "./steps.ts";
+import { type Footfall, Footfalls } from "./steps.ts";
 import type { Dip, SplashCuts } from "./swim.ts";
 
 const HALF = 40;
@@ -155,6 +155,24 @@ describe("one's own steps", () => {
     const shallows = { from: [-20, 39], pace: 3, deep: 0.3 } as const;
     expect(grounds(shallows)).toEqual(new Set(["water"]));
   });
+});
+
+/** How loud two hundred falls on wood are, in dB. */
+const landings = (fall: number): number[] => {
+  const feet = new Footfalls(() => 16, drawsFrom(7));
+  return clock(200, 1).map(
+    (time) => feet.next({ time, on: "wood", pace: 6, fall }).dB,
+  );
+};
+
+it("lands hard on wood without going past what the recording bears", () => {
+  const steps = landings(0);
+  expect(Math.max(...landings(1))).toBeLessThan(5.5);
+  for (const [k, dB] of landings(0.2).entries()) {
+    const step = steps[k] as number;
+    if (step < 4) expect(dB).toBeCloseTo(step + 1.2);
+    expect(dB).toBeGreaterThanOrEqual(step);
+  }
 });
 
 describe("in the water", () => {

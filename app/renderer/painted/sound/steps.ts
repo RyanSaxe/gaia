@@ -31,6 +31,17 @@ const PAUSE = 2;
 /** So many of the last recordings on a ground never come again at once. */
 const LAST = 12;
 
+/** No landing is louder than this, in dB. The loudest recording of each ground then comes to four fifths of full scale, and what else is heard finds room above it. */
+const LOUDEST: Readonly<Record<Ground, number>> = {
+  grass: 8.7,
+  dry: 9.9,
+  leaves: 8.4,
+  earth: 9,
+  stone: 8.8,
+  wood: 5.4,
+  water: 6.1,
+};
+
 /** Dry grass is no change of the ground. */
 const alike = (on: Ground): Ground => (on === "dry" ? "grass" : on);
 
@@ -86,11 +97,13 @@ export class Footfalls {
       smooth(1.5, 6, time - this.#changed);
     const quick = -5 * smooth(3, 0.5, pace) + 3 * smooth(4.5, 9, pace);
     const heavy = clamp(this.#weight + this.#sway(1.2), -4.5, 3.5);
+    const step = heavy - settled + quick;
+    const landing = Math.min(step + 6 * fall, LOUDEST[on]);
     return {
       ground: on,
       cut,
       side: this.#side,
-      dB: heavy - settled + quick + 6 * fall,
+      dB: Math.max(step, landing),
     };
   }
 }
