@@ -209,18 +209,23 @@ export function placeNames(
 const INK = "#f6eccc";
 const SHADE = "rgb(14, 40, 34)";
 
-/** The strokes of a name in one color. */
-function inked(strokes: OffscreenCanvas, color: string): OffscreenCanvas {
+/** The strokes of a name as something that covers as much as there is paint. */
+function covering(strokes: OffscreenCanvas): ImageData {
   const { width, height } = strokes;
-  const canvas = new OffscreenCanvas(width, height);
-  const c = canvas.getContext("2d") as OffscreenCanvasRenderingContext2D;
   const from = strokes.getContext("2d") as OffscreenCanvasRenderingContext2D;
   const paint = from.getImageData(0, 0, width, height);
   for (let at = 0; at < paint.data.length; at += 4) {
     paint.data[at + 3] = paint.data[at] as number;
     paint.data.fill(255, at, at + 3);
   }
-  c.putImageData(paint, 0, 0);
+  return paint;
+}
+/** The same in one color. */
+function inked(strokes: ImageData, color: string): OffscreenCanvas {
+  const { width, height } = strokes;
+  const canvas = new OffscreenCanvas(width, height);
+  const c = canvas.getContext("2d") as OffscreenCanvasRenderingContext2D;
+  c.putImageData(strokes, 0, 0);
   c.globalCompositeOperation = "source-in";
   c.fillStyle = color;
   c.fillRect(0, 0, width, height);
@@ -238,7 +243,8 @@ export function writeNames(
     const { canvas, ...own } = letter(text, size, seed);
     const x = name.x * width - own.width / 2 - own.x;
     const y = name.y * height - own.y;
-    const shade = inked(canvas, SHADE);
+    const strokes = covering(canvas);
+    const shade = inked(strokes, SHADE);
     c.save();
     c.globalAlpha = 0.3 + 0.5 * smooth(0.38, 0.58, ground);
     c.filter = `blur(${size * 0.55}px)`;
@@ -246,7 +252,7 @@ export function writeNames(
     c.drawImage(shade, x, y);
     c.filter = "none";
     c.globalAlpha = 0.96;
-    c.drawImage(inked(canvas, INK), x, y);
+    c.drawImage(inked(strokes, INK), x, y);
     c.restore();
   }
 }
