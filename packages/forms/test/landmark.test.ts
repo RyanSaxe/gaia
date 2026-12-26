@@ -260,6 +260,24 @@ describe("landmarks", () => {
   );
 
   it(
+    "let the fallen sails of a mill stand on the ground",
+    () => {
+      const asked = {
+        ...TOWER,
+        form: "mill",
+        roof: "tile",
+        build: "stout",
+      } as const;
+      const mill = built({ ...asked, weight: 0, age: 4 }, "mill|4|0|1");
+      const heights = timbersOf(mill)
+        .flat()
+        .map(([, y]) => y);
+      expect(Math.min(...heights)).toBeLessThan(0);
+    },
+    SLOW,
+  );
+
+  it(
     "stand lower and dark once they are ruins",
     () => {
       const ruin = built({ ...TOWER, age: 4 }, "a landmark");
