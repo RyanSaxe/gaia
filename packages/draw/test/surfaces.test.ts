@@ -36,7 +36,7 @@ function stone(): Thing {
 }
 
 /** A bare trunk three meters high and as thick as an arm. */
-function trunk(): Thing {
+function trunk(steps = 8): Thing {
   const paint = new Paint(new Parts());
   const line = curve(
     [
@@ -44,7 +44,7 @@ function trunk(): Thing {
       [0.2, 1.5, 0],
       [0, 3, 0],
     ],
-    8,
+    steps,
   );
   const { surface, rings } = limbOf(line, () => 0.05);
   paint.wood.sweep(surface, rings, 3);
@@ -221,6 +221,34 @@ describe("limbs", () => {
     expect(near).toBeGreaterThan(far);
     expect(far).toBeGreaterThan(0);
     expect(gone).toBe(0);
+  });
+
+  it("are drawn from everywhere as if nobody had looked before", () => {
+    const pictures = (
+      chip: PaperChip,
+      away: number,
+      surfaces: Surfaces,
+    ): number[][] => {
+      const near = builds.map((build, i) => group(build, away, 1 + i));
+      chip.written.length = 0;
+      surfaces.draw(frameAt(away, { near }));
+      return chip.written.map((numbers) => [...numbers]);
+    };
+    const builds = ["a", "b", "c"];
+    const planted = (chip: PaperChip): Surfaces => {
+      const surfaces = surfacesOn(chip);
+      for (const [i, build] of builds.entries()) {
+        surfaces.holdThing(build, trunk(8 + i * 30));
+      }
+      return surfaces;
+    };
+    const walked = new PaperChip();
+    const before = planted(walked);
+    for (const away of [3, 12, 30, 60, 5, 90]) {
+      const fresh = new PaperChip();
+      const anew = pictures(fresh, away, planted(fresh));
+      expect(pictures(walked, away, before)).toEqual(anew);
+    }
   });
 
   it("of many trees are few draws", () => {

@@ -7,7 +7,7 @@ import type { Frame, Slice } from "../../view/frame.ts";
 import type { Group, Seen } from "../../view/seen.ts";
 import { PER_STAND } from "../../view/stand.ts";
 import { LIMB_PART_TEXT, LIMB_SHADE_TEXT, LIMB_TEXT } from "../text/index.ts";
-import { type Blocks, type List, type Lists, listsOf } from "./lists.ts";
+import { type Blocks, listsOf } from "./lists.ts";
 import { STRAY } from "./measure.ts";
 import { type Batch, Batches, roundedUp } from "./order.ts";
 import { type Place, Pages, bytesOf, texelOf } from "./pages.ts";
@@ -22,13 +22,30 @@ export interface Limbed {
   readonly packed: PackedSweeps;
 }
 
+/** A list with the draws it goes to. */
+interface Listed extends Blocks {
+  readonly solidly: Batch;
+  readonly palely: Batch;
+}
+
+/** The lists for some stray, as `List` says. */
+interface SeenList {
+  readonly stray: number;
+  readonly solidTo: number;
+  readonly solid: Listed;
+  readonly fading: Listed;
+}
+
 /** Limbs on the chip. */
-interface Held extends Pick<Lists, "hasRopes" | "seen" | "shade"> {
+interface Held {
+  /** The finest comes first. */
+  readonly seen: readonly SeenList[];
+  readonly shade: Listed;
+  readonly hasRopes: boolean;
   readonly place: Place;
   /** Where its words begin, in texels, and its blocks, in blocks. */
   readonly words: number;
   readonly blocks: number;
-  readonly style: number;
   readonly low: PackedSweeps["low"];
   readonly high: PackedSweeps["high"];
   readonly across: number;
@@ -119,14 +136,25 @@ export class Limbs {
         if (count > 0) this.#sheaves.reach(quads, roundedUp(count));
       }
     }
+    const alike = { page: place.page, style: this.#styleOf(patch, rough) };
+    const listed = (list: Blocks): Listed => {
+      const own = { ...alike, quads: list.quads };
+      const batchFor = (isFading: boolean): Batch =>
+        this.#batches.of(list.count, { ...own, isFading });
+      return { ...list, solidly: batchFor(false), palely: batchFor(true) };
+    };
     return {
       place,
       words: texelOf(place),
       blocks: texelOf(place) * 2 + words.length,
-      seen,
-      shade,
+      seen: seen.map(({ stray, solidTo, solid, fading }) => ({
+        stray,
+        solidTo,
+        solid: listed(solid),
+        fading: listed(fading),
+      })),
+      shade: listed(shade),
       hasRopes,
-      style: this.#styleOf(patch, rough),
       low,
       high,
       across: Math.hypot(...high.map((v, a) => v - (low[a] as number))),
@@ -158,8 +186,8 @@ export class Limbs {
         const list = listFor(held.seen, stray * 0.95 * Math.max(0, near - 1));
         const farthest = stray * (near + held.across + 1);
         const isFading = farthest >= list.solidTo;
-        this.#add(held, list.solid, { at, drape, isFading });
-        this.#add(held, list.fading, { at, drape, isFading: true });
+        this.#add(held, list.solid, at, drape, isFading);
+        this.#add(held, list.fading, at, drape, true);
       });
     }
     const program = isOfParts ? this.#parting : this.#seen;
@@ -174,7 +202,7 @@ export class Limbs {
     this.#begin();
     for (const group of seen.near) {
       this.#place(group, (held, at, drape) =>
-        this.#add(held, held.shade, { at, drape, isFading: false }),
+        this.#add(held, held.shade, at, drape, false),
       );
     }
     this.#drawAll(seen, this.#shade, values);
@@ -217,25 +245,24 @@ export class Limbs {
 
   #add(
     held: Held,
-    list: Blocks,
-    how: {
-      readonly at: number;
-      readonly drape: number;
-      readonly isFading: boolean;
-    },
+    list: Listed,
+    from: number,
+    drape: number,
+    isFading: boolean,
   ): void {
     if (list.count === 0) return;
-    const { at, drape, isFading } = how;
-    const batch = this.#batches.add(list.count, {
-      quads: list.quads,
-      page: held.place.page,
-      style: held.style,
-      isFading,
-    });
-    const entry = this.#entries[this.#count];
-    if (entry) Object.assign(entry, { batch, held, list, drape, from: at });
-    else this.#entries.push({ batch, held, list, drape, from: at });
-    this.#count++;
+    const batch = isFading ? list.palely : list.solidly;
+    this.#batches.add(batch);
+    const entry = this.#entries[this.#count++];
+    if (entry === undefined) {
+      this.#entries.push({ batch, held, list, drape, from });
+      return;
+    }
+    entry.batch = batch;
+    entry.held = held;
+    entry.list = list;
+    entry.drape = drape;
+    entry.from = from;
   }
 
   /** Lays the instances in the order of their draws. */
@@ -308,5 +335,8 @@ export class Limbs {
 }
 
 /** The coarsest list that strays no farther, or the finest. */
-const listFor = (lists: readonly List[], stray: number): List =>
-  lists.findLast((list) => list.stray <= stray) ?? (lists[0] as List);
+function listFor(lists: readonly SeenList[], stray: number): SeenList {
+  let i = lists.length - 1;
+  while (i > 0 && (lists[i] as SeenList).stray > stray) i--;
+  return lists[i] as SeenList;
+}
