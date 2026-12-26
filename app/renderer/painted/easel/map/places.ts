@@ -1,7 +1,7 @@
 // Where everything that stands in a world lies in its map.
 
 import type { Plan } from "@gaia/plan";
-import type { Destination } from "../piece.ts";
+import type { Destination, Light } from "../piece.ts";
 import { type Eye, type HeightAt, groundUnder, projection } from "./eye.ts";
 import { widthOf } from "../letterer.ts";
 import type { Glowing } from "./glow.ts";
@@ -14,7 +14,10 @@ const BUILDINGS: Readonly<
   home: { tall: 12, wide: 9 },
   landmark: { tall: 28, wide: 12 },
 };
+const TREE = { tall: 9, wide: 4 } as const;
 const OTHER = { tall: 3, wide: 2 } as const;
+/** How far beside a plant a pointer still means it, as a share of the map's height. From up here some are smaller than its tip. */
+const BESIDE = 0.012;
 /** How far the light of a building and of anything else reaches, in meters. */
 const LIT = { built: 9, other: 4 } as const;
 
@@ -24,6 +27,8 @@ export interface MapPlace extends Glowing {
   readonly right: number;
   readonly top: number;
   readonly bottom: number;
+  /** Whether it is a file or a folder of its own. The others only tell of a part of one. */
+  readonly isWhole: boolean;
 }
 
 /** Everything that stands before the eye, the nearest first. */
@@ -40,7 +45,8 @@ export function placesIn(
   return placed
     .map(({ kind, x, z, scale, region, entity }) => {
       const isBuilt = kind in BUILDINGS;
-      const { tall, wide } = BUILDINGS[kind] ?? OTHER;
+      const { tall, wide } =
+        BUILDINGS[kind] ?? (kind === "tree" ? TREE : OTHER);
       const ground = height(x, z);
       const { u, v, deep, meter } = see(x, ground, z);
       const top = see(x, ground + tall * scale, z).v;
@@ -56,6 +62,7 @@ export function placesIn(
         right: u + aside,
         top,
         bottom: v + 0.25 * (v - top),
+        isWhole: entity.of !== "definition",
       };
       return { place, deep };
     })
@@ -76,13 +83,13 @@ function isOn(
 }
 
 export interface Under {
-  /** The building there, or the landmark whose name stands there. */
+  /** The file or folder there, or the landmark whose name stands there. */
   readonly place?: MapPlace;
   /** Where a click leads. */
   readonly to: Destination;
 }
 
-/** What is under a spot of the map: a building, the name of a village, the open ground, or nothing in the sky. */
+/** What is under a spot of the map: a file or a folder, whatever it grew into, the name of a village, the open ground, or nothing in the sky. */
 export function under(
   places: readonly MapPlace[],
   [u, v]: readonly [number, number],
@@ -91,23 +98,35 @@ export function under(
     eye,
     form,
     names,
+    lights,
   }: {
     readonly height: HeightAt;
     readonly eye: Eye;
     readonly form: number;
     readonly names: readonly WrittenName[];
+    /** What glows. */
+    readonly lights: readonly Light[];
   },
 ): Under | undefined {
-  const off = ({ x, y, radius }: MapPlace): number =>
-    Math.hypot((u - x) * form, v - y) / radius;
-  const [building] = places
+  const far = ({ x, y }: MapPlace): number => Math.hypot((u - x) * form, v - y);
+  const files = places.filter(({ isWhole }) => isWhole);
+  const [there] = files
     .filter(
-      ({ isBuilt, left, right, top, bottom }) =>
-        isBuilt && u >= left && u <= right && v >= top && v <= bottom,
+      ({ left, right, top, bottom }) =>
+        u >= left && u <= right && v >= top && v <= bottom,
     )
-    .toSorted((a, b) => off(a) - off(b));
+    .toSorted((a, b) => far(a) / a.radius - far(b) / b.radius);
+  const [beside] = files
+    .filter((one) => far(one) <= BESIDE)
+    .toSorted((a, b) => far(a) - far(b));
   const name = names.find((one) => isOn(one, [u, v], form));
-  const place = building ?? places.find(({ id }) => id === name?.id);
+  const named = places.find(({ id }) => id === name?.id);
+  const file = there ?? beside;
+  // A name lies over plants, unless somebody looks for that very one.
+  const isAbove =
+    file !== undefined &&
+    (file.isBuilt || lights.some(({ id }) => id === file.id));
+  const place = isAbove ? file : (named ?? file);
   if (place !== undefined) return { place, to: { id: place.id } };
   const ground = groundUnder(eye, form, [u, v], height);
   return ground && { to: { x: ground.x, z: ground.z } };
