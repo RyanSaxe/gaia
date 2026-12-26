@@ -1,7 +1,7 @@
 import type { Plan } from "@gaia/plan";
 import { describe, expect, it } from "vitest";
 import { widthOf } from "../letterer.ts";
-import { type Eye, projection } from "./eye.ts";
+import { type Eye, groundUnder, projection } from "./eye.ts";
 import { type WrittenName, placeNames } from "./names.ts";
 import type { Pixels } from "./pixels.ts";
 
@@ -10,15 +10,34 @@ const eye: Eye = { x: 0, y: 170, z: 250, yaw: 0, pitch: -0.6, lens: 0.7 };
 const see = projection(eye, WIDTH / HEIGHT);
 const flat = (): number => 0;
 
-type World = Pick<Plan, "placed" | "regions">;
+type World = Pick<Plan, "ground" | "placed" | "regions">;
+type At = readonly [number, number];
+/** A round pond. */
+const pondAt = (at: At, radius: number): Plan["ground"]["waters"][number] => ({
+  region: 0,
+  level: 0,
+  depth: 2,
+  at,
+  radius,
+  shore: Array.from({ length: 24 }, (_, i) => {
+    const angle = (i * Math.PI) / 12;
+    return [
+      at[0] + radius * Math.cos(angle),
+      at[1] + radius * Math.sin(angle),
+    ] as const;
+  }),
+});
 /** Villages by their folders, each with a landmark at a place. */
 function worldOf(
-  villages: Readonly<Record<string, readonly [number, number]>>,
+  villages: Readonly<Record<string, At>>,
+  waters: Plan["ground"]["waters"] = [],
 ): World {
   const all = Object.entries(villages);
   return {
-    placed: all.map(([path, [x, z]]) => ({
+    ground: { waters },
+    placed: all.map(([path, [x, z]], region) => ({
       kind: "landmark",
+      region,
       x,
       z,
       scale: 1,
@@ -54,6 +73,22 @@ const roomOf = ({ text, x, y, size, seed }: WrittenName): Room => {
 };
 const isApart = (a: Room, b: Room): boolean =>
   a.right < b.left || b.right < a.left || a.bottom < b.top || b.bottom < a.top;
+
+/** Where the name of the village "engine" stands on a green map. */
+const engineIn = (of: World): WrittenName =>
+  placeNames(
+    of,
+    flat,
+    eye,
+    meadow(() => false),
+  ).find(({ text }) => text === "engine") as WrittenName;
+/** How far a name is from the walls of a landmark, as a share of the picture's height. */
+const gapOf = (name: WrittenName, [x, z]: At): number => {
+  const { u, v, meter } = see(x, 0, z);
+  const { left, right } = roomOf(name);
+  const aside = Math.max(left - u, u - right, 0) * (WIDTH / HEIGHT);
+  return Math.hypot(aside, name.y - name.size / 2 - (v - 9 * meter));
+};
 
 describe("the names on the map", () => {
   const world = worldOf({ engine: [-70, 0], app: [60, 30], tools: [10, -60] });
@@ -122,5 +157,31 @@ describe("the names on the map", () => {
       placeNames(alone, flat, eye, meadow(isPale))[0] as WrittenName;
     expect(placed((at) => at < u).x).toBeGreaterThan(u);
     expect(placed((at) => at > u).x).toBeLessThan(u);
+  });
+
+  it("leave a pond of any color, but not the side of their village", () => {
+    const villages = {
+      engine: [0, 0],
+      app: [55, 10],
+      tools: [-55, 10],
+    } as const;
+    const dry = engineIn(worldOf(villages));
+    const under = groundUnder(eye, WIDTH / HEIGHT, [dry.x, dry.y], flat);
+    const { x, z } = under as { readonly x: number; readonly z: number };
+    const wet = engineIn(worldOf(villages, [pondAt([x, z], 9)]));
+    expect([wet.x, wet.y]).not.toEqual([dry.x, dry.y]);
+    const [own, app, tools] = Object.values(villages).map(([a, c]) =>
+      gapOf(wet, [a, c]),
+    ) as [number, number, number];
+    expect(own).toBeLessThanOrEqual(gapOf(dry, [0, 0]) + 0.01);
+    expect(own).toBeLessThan(Math.min(app, tools));
+  });
+
+  it("stay on a lake that is all round their landmark", () => {
+    const villages = { engine: [0, 0] } as const;
+    const lake = pondAt([0, 0], 120);
+    expect(engineIn(worldOf(villages, [lake]))).toEqual(
+      engineIn(worldOf(villages)),
+    );
   });
 });

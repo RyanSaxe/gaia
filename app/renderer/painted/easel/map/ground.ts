@@ -1,12 +1,15 @@
-// What a map has where, in squares of a few pixels: how light it is, where water,
+// What a map has where, in squares of a few pixels: how light it is, where lakes,
 // roofs and crowns are. Any box of it can be asked at once.
 
+import { type Plan, shoresOf } from "@gaia/plan";
 import type { Eye, HeightAt } from "./eye.ts";
-import { projection } from "./eye.ts";
+import { groundUnder, projection } from "./eye.ts";
 import type { Pixels } from "./pixels.ts";
 
 /** Pixels to a side of a square. */
 const SQUARE = 4;
+/** Squares to a side of a block that is asked once whether it is water. */
+const BLOCK = 4;
 /** Meters that a building takes upward and to each side, with some air. */
 export const BUILDINGS: Readonly<
   Record<string, { readonly tall: number; readonly wide: number }>
@@ -53,12 +56,10 @@ export class Sums {
 }
 
 /** Something that was placed in a world. */
-export interface Placed {
-  readonly kind: string;
-  readonly x: number;
-  readonly z: number;
-  readonly scale: number;
-  readonly entity: { readonly id: string };
+type Placed = Plan["placed"][number];
+/** What of a world the names depend on. */
+export interface Named extends Pick<Plan, "placed" | "regions"> {
+  readonly ground: Pick<Plan["ground"], "waters">;
 }
 
 /** Something that stands in the picture: its foot, and how many squares a meter takes there. */
@@ -76,12 +77,12 @@ export interface MapGround {
   readonly light: Sums;
   /** How much each square differs from those before and above it. */
   readonly unrest: Sums;
-  /** The shares of a box that are water, buildings and crowns. */
+  /** The shares of a box that are lakes, ponds and sea, buildings, and crowns. A name stays readable over a brook. */
   readonly water: Sums;
   readonly roofs: Sums;
   readonly crowns: Sums;
-  /** The largest buildings before the eye. */
-  readonly landmarks: readonly Standing[];
+  /** The homes and landmarks before the eye. */
+  readonly buildings: readonly Standing[];
 }
 
 /** Marks a box of squares with 1. */
@@ -95,14 +96,13 @@ function mark(on: Float32Array, width: number, box: Box): void {
   }
 }
 
-/** The light of each square, and whether it is water. */
-function squaresOf(
+/** How light each square is. */
+function lightOf(
   { data, width: across }: Pixels,
   width: number,
   height: number,
-): { readonly light: Float32Array; readonly water: Float32Array } {
+): Float32Array {
   const light = new Float32Array(width * height);
-  const water = new Float32Array(width * height);
   /** Four pixels of a square, two apart. */
   const sum = (first: number, c: number): number =>
     (data[first + c] as number) +
@@ -114,9 +114,34 @@ function squaresOf(
     const first = (row * across + (k % width) * SQUARE) * 4;
     const [r, g, b] = [sum(first, 0), sum(first, 1), sum(first, 2)];
     light[k] = (0.3 * r + 0.59 * g + 0.11 * b) / 1020;
-    water[k] = b > g * 1.05 ? 1 : 0;
   }
-  return { light, water };
+  return light;
+}
+
+/** Marks the squares that are lakes, ponds or sea. The land says so, since water may have any color. */
+function waterIn(
+  { waters }: Named["ground"],
+  heightAt: HeightAt,
+  eye: Eye,
+  width: number,
+  height: number,
+): Float32Array {
+  const water = new Float32Array(width * height);
+  const shoreAt = shoresOf(waters);
+  for (let top = 0; top < height; top += BLOCK) {
+    for (let left = 0; left < width; left += BLOCK) {
+      const [right, bottom] = [left + BLOCK, top + BLOCK];
+      const u = (left + right) / 2 / width;
+      const v = (top + bottom) / 2 / height;
+      const spot = groundUnder(eye, width / height, [u, v], heightAt);
+      if (spot === undefined) continue;
+      const { x, z } = spot;
+      if (shoreAt(x, z).d < 0 || heightAt(x, z) < 0) {
+        mark(water, width, { left, top, right, bottom });
+      }
+    }
+  }
+  return water;
 }
 
 const unrestOf = (light: Float32Array, width: number): Float32Array =>
@@ -128,7 +153,7 @@ const unrestOf = (light: Float32Array, width: number): Float32Array =>
 
 /** Reads what lies where in the picture that an eye has of a world. */
 export function mapGround(
-  placed: readonly Placed[],
+  { placed, ground: land }: Named,
   heightAt: HeightAt,
   eye: Eye,
   picture: Pixels,
@@ -138,7 +163,7 @@ export function mapGround(
   const see = projection(eye, picture.width / picture.height);
   const roofs = new Float32Array(width * height);
   const crowns = new Float32Array(width * height);
-  const landmarks: Standing[] = [];
+  const buildings: Standing[] = [];
   for (const thing of placed) {
     const ground = heightAt(thing.x, thing.z);
     const foot = see(thing.x, ground, thing.z);
@@ -164,9 +189,10 @@ export function mapGround(
       right: x + aside,
       bottom: y + 3 * meter,
     });
-    if (thing.kind === "landmark") landmarks.push({ thing, x, y, meter });
+    buildings.push({ thing, x, y, meter });
   }
-  const { light, water } = squaresOf(picture, width, height);
+  const light = lightOf(picture, width, height);
+  const water = waterIn(land, heightAt, eye, width, height);
   return {
     width,
     height,
@@ -175,6 +201,6 @@ export function mapGround(
     water: new Sums(water, width),
     roofs: new Sums(roofs, width),
     crowns: new Sums(crowns, width),
-    landmarks,
+    buildings,
   };
 }
