@@ -35,6 +35,7 @@ import { LENS, Stroll, hourOf } from "./stroll.ts";
 import { Obstacles, Underfoot } from "./walk/underfoot.ts";
 import { BrokenWorld, type Pace, pausing } from "./world/opening.ts";
 import type { Next } from "./world/next.ts";
+import { beginsAt, tellStanding } from "./standing.ts";
 import { PlainStart } from "./start/plain.ts";
 import { Reader } from "./world/reader.ts";
 import { type Heard, heardIn, placesIn } from "./heard.ts";
@@ -260,10 +261,11 @@ async function entered(
     cover: (): Cover => NO_PAINTER,
   });
   await Promise.all([
-    stroll.arrive(world.land.start),
+    stroll.arrive(beginsAt(ground, world.land.start, given.world.standing)),
     prepared(easel.programs),
   ]);
   heard.enter();
+  tellStanding(service, () => person.place);
   stroll.open(owner);
   listen({ canvas, owner, person, keys });
   const maps = new HungMaps(
