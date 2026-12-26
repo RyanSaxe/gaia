@@ -58,6 +58,7 @@ function benchWith(pictures: Readonly<Record<string, string>> = {}): Bench {
     take: async (order): Promise<void> => {
       orders.push(order);
     },
+    begun: (): void => {},
     kept: pictures,
     keep: (name, bytes): void => {
       kept.set(name, new TextDecoder().decode(bytes));
