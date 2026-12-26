@@ -21,7 +21,7 @@ export async function limitOf(
   return isLimit(usd) ? usd : null;
 }
 
-/** Sets the most that a project may cost in a month, from the next opening on, or with null that there is no limit. */
+/** Sets the most that a project may cost in a month, or with null that there is no limit. */
 export async function setLimit(
   engine: EngineClient,
   project: string,

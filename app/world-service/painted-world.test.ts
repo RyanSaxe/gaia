@@ -47,6 +47,8 @@ interface Settings extends Partial<Pick<PaintedOptions, "project" | "start">> {
   readonly hasKey?: boolean;
   /** So often nobody can be reached. */
   readonly offline?: number;
+  /** Whether the project's store can't be read. */
+  readonly isStoreBroken?: boolean;
 }
 
 /** A page whose builder makes an empty world at once, and what both were told. A commit's first letter names the world that comes of it. */
@@ -59,6 +61,7 @@ function pageOf({
   quality = null,
   hasKey = false,
   offline = 0,
+  isStoreBroken,
   ...own
 }: Settings = {}): {
   readonly page: PaintedPage;
@@ -95,7 +98,10 @@ function pageOf({
     },
     "project.commit": () => ({ commit: commit === "" ? null : commit }),
     "project.texts": () => ({ texts: { "a.ts": `as of ${commit}` } }),
-    "store.get": () => null,
+    "store.get": () => {
+      if (isStoreBroken === true) throw new Error("no store");
+      return null;
+    },
     "store.read": () => ({ records: {} }),
     "jev.status": () => ({ key: hasKey, live: hasKey }),
     "jev.batch": () => ({ responses: [], spentUsd: 0 }),
@@ -108,8 +114,7 @@ function pageOf({
     },
   };
   const engine = {
-    call: (method: string): Promise<unknown> =>
-      Promise.resolve(answers[method]?.()),
+    call: async (method: string): Promise<unknown> => answers[method]?.(),
   } as unknown as EngineClient;
   const files = { sky: "sky.bin.gz", land: ["land.0.bin.gz"] };
   const builder = createBuilderClient();
@@ -486,6 +491,17 @@ it("a known world opens before its code is read, and the next one comes from beh
   expect(ordered.at(-1)).toMatchObject({ type: "build", inBackground: true });
   expect(told.map(({ type }) => type)).not.toContain("world.progress");
   await vi.waitFor(() => expect(codeIn(told)).toEqual(["old", "as of w1"]));
+});
+
+it("a known world comes only once when its limit for Jev can't be read", async () => {
+  await keepOld("c0");
+  const { page, told } = pageOf({
+    project: "p1",
+    last: "w0",
+    isStoreBroken: true,
+  });
+  await page.open();
+  expect(builtIn(told).map(({ world }) => world)).toEqual(["w0"]);
 });
 
 it("a known world of the same code stays, and its code comes again only if Jev judged more of it", async () => {

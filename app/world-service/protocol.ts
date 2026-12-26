@@ -351,7 +351,7 @@ export type FromRenderer =
     }
   /** The person's answer to `world.consent`. */
   | { readonly type: "world.consent"; readonly approve: boolean }
-  /** The most that Jev may cost the page's project in a month, in US dollars, from its next opening on. Null is no limit. */
+  /** The most that Jev may cost the page's project in a month, in US dollars. It holds at once. Null is no limit. */
   | { readonly type: "world.limit"; readonly usd: number | null }
   /** The place chosen on the start page. */
   | { readonly type: "world.choose"; readonly place: StartChoice }

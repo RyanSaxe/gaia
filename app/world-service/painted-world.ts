@@ -178,10 +178,12 @@ export class PaintedPage {
     if (commit === null) return false;
     const last = await this.#lastIfAny();
     if (last === undefined || this.#isClosed) return this.#isClosed;
+    // If this fails, `#goBack` gives the page its world.
+    await this.#tellJev(null);
+    if (this.#isClosed) return true;
     this.#isBehind = true;
     this.#giveLast(last, false);
     this.#follow(commit);
-    await this.#tellJev(null);
     return true;
   }
 
