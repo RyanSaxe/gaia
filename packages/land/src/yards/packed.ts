@@ -1,7 +1,8 @@
 // Yards as flat numbers that all threads share. A large land has hundreds of them,
 // each with dozens of plants, and a thread needs only the few it is asked about.
 
-import type { Point } from "@gaia/plan";
+import { hashOf } from "@gaia/forms";
+import { type Notes, NO_NOTES, type Point } from "@gaia/plan";
 import type { Edge, Gate, Growth, Plant, Run, Spot, Yard } from "./yard.ts";
 
 /** What there is to know of a yard without unpacking it. */
@@ -179,10 +180,19 @@ function unpacked({ places, numbers, starts }: PackedYards, i: number): Yard {
 /** How many yards a thread keeps unpacked. One that has fallen out is unpacked again when it is asked for. */
 const KEPT = 48;
 
+/** Tells a yard from all others, whatever its place among them. */
+export const yardNumber = ({ id }: Pick<YardPlace, "id">): number =>
+  (hashOf(id) % 2 ** 18) * 2 ** 31 + (hashOf(`${id}/`) % 2 ** 31);
+
 /** Gives a yard by its place among all of them. */
-export function yardsOf(packed: PackedYards): (i: number) => Yard {
+export function yardsOf(
+  packed: PackedYards,
+  notes: Notes,
+): (i: number) => Yard {
   const known = new Map<number, Yard>();
+  const numbers = packed.places.map(yardNumber);
   return (i) => {
+    notes.whole("yard", numbers[i] as number);
     const had = known.get(i);
     if (had !== undefined) return had;
     const own = unpacked(packed, i);
@@ -195,7 +205,7 @@ export function yardsOf(packed: PackedYards): (i: number) => Yard {
 
 /** Where the gates of all yards stand. */
 export function gatesOf(packed: PackedYards): readonly Point[] {
-  const yardAt = yardsOf(packed);
+  const yardAt = yardsOf(packed, NO_NOTES);
   return packed.places.flatMap((_, i): Point[] => {
     const { gate } = yardAt(i);
     return gate === undefined ? [] : [[gate.x, gate.z]];

@@ -2,6 +2,7 @@
 // page paints the first view of a world from it while the builder works.
 
 import { type LandPlan, type MeasuredLand, careFrom } from "@gaia/land";
+import { NO_NOTES } from "@gaia/plan";
 import { paletteNumber } from "./palettes.ts";
 
 /** Where the values of a raster lie: the first at (`min`, `min`), `n` in a row along x, and row after row along z. */
@@ -90,7 +91,7 @@ export function viewOf(land: MeasuredLand): View {
   const { size } = plan;
   const step = (size + 2 * PAST) / TUFTS;
   const tufts = { min: -size / 2 - PAST + step / 2, step, n: TUFTS };
-  const { dryness } = careFrom(plan, held.care);
+  const { dryness } = careFrom(plan, held.care, NO_NOTES);
   return {
     plan,
     near: heightsAt(land, spotsTo(size / 2, NEAR), {

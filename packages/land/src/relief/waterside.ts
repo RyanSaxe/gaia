@@ -360,15 +360,19 @@ export function watersideOf(land: Land): Waterside {
 }
 
 /** The things of one drawer, in the order in which they were found. */
+export const waterThingAt = ({ numbers }: Waterside, i: number): Float64Array =>
+  numbers.subarray(i * THING, (i + 1) * THING);
+
 export function thingsIn(
-  { numbers, files: { starts, things } }: Waterside,
+  { numbers, files }: Waterside,
   drawer: number,
 ): Thing[] {
+  const { starts, things } = files;
   const own = things.subarray(starts[drawer], starts[drawer + 1]);
   return Array.from(own, (i) => {
-    const [x, z, kind, seed, ...rest] = numbers.subarray(
-      i * THING,
-      (i + 1) * THING,
+    const [x, z, kind, seed, ...rest] = waterThingAt(
+      { numbers, files },
+      i,
     ) as unknown as [number, number, number, number, number, number, number];
     return { x, z, kind: THINGS[kind] as Kind, seed, own: rest };
   });

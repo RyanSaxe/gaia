@@ -2,7 +2,7 @@
 // path or a trunk.
 
 import { lerp, smooth } from "@gaia/numbers";
-import type { Plan } from "@gaia/plan";
+import type { Notes, Plan } from "@gaia/plan";
 
 /** Meters across one cell. */
 const CELL = 2.5;
@@ -79,14 +79,26 @@ export function calmOf({
   return { near, feet };
 }
 
+/** How the cells of both maps lie, the first of all at `min`. */
+export function calmCells(widths: Widths): {
+  readonly n: number;
+  readonly step: number;
+  readonly min: number;
+} {
+  const { n, won, min } = cellsOver(widths);
+  return { n, step: CELL, min: min - won * CELL };
+}
+
 /** Reads one of the maps between its cells. */
 export function calmIn(
   map: Float32Array,
   widths: Widths,
+  notes: Notes,
 ): (x: number, z: number) => number {
   const { n, won, min } = cellsOver(widths);
   const at = (q: number): number => map[q] as number;
   return (x, z) => {
+    notes.at(x, z);
     const u = (x - min) / CELL - 0.5;
     const v = (z - min) / CELL - 0.5;
     const i = Math.floor(u);

@@ -3,7 +3,7 @@
 
 import { Paint, type Parts, Unlike } from "@gaia/forms";
 import type { Point, Reach } from "@gaia/plan";
-import { drawerAt } from "@gaia/plan";
+import { drawerOf } from "@gaia/plan";
 import type { MeasuredLand } from "../held.ts";
 import { type Skin, earthOf, squaresOf } from "./earth.ts";
 import { hillsOn } from "./hills.ts";
@@ -85,6 +85,7 @@ function watersOf(land: Land, parts: Parts): Waters[] {
 /** `skin` colors the earth. */
 export function reliefOn(land: MeasuredLand, skin: Skin, parts: Parts): Relief {
   const { waterside } = land.held;
+  const drawerAt = drawerOf(waterside.files, land.notes);
   return {
     squares: squaresOf(land),
     square: (i, j, fine): Paint => {
@@ -100,11 +101,7 @@ export function reliefOn(land: MeasuredLand, skin: Skin, parts: Parts): Relief {
       beachOn(site, i, j);
       if (fine === 3) return paint;
       const near = { ...site, fine };
-      const drawer = drawerAt(
-        waterside.files,
-        (i + 0.5) * CHUNK,
-        (j + 0.5) * CHUNK,
-      );
+      const drawer = drawerAt((i + 0.5) * CHUNK, (j + 0.5) * CHUNK);
       for (const thing of thingsIn(waterside, drawer)) thingOn(near, thing);
       wearOn(near, i, j);
       return paint;

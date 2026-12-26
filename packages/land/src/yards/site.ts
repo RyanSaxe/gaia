@@ -8,7 +8,8 @@ import {
   type Point,
   bornAs,
   boxAbout,
-  drawerAt,
+  NO_NOTES,
+  drawerOf,
   filed,
   importanceStep,
   wayHalf,
@@ -24,8 +25,9 @@ function nearOf<T>(
   boxOf: (thing: T) => Box,
 ): (x: number, z: number) => readonly T[] {
   const files = filed(size, things.map(boxOf));
+  const drawerAt = drawerOf(files, NO_NOTES);
   return (x, z) => {
-    const drawer = drawerAt(files, x, z);
+    const drawer = drawerAt(x, z);
     const about = files.things.subarray(
       files.starts[drawer],
       files.starts[drawer + 1],

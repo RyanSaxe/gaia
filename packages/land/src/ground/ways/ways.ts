@@ -3,7 +3,7 @@
 // the land. It climbs by steps wherever it is steep.
 
 import { clamp, fbm, lerp, noise, smooth } from "@gaia/numbers";
-import { drawerAt, lastKept } from "@gaia/plan";
+import { Remembered, drawerOf, lastKept } from "@gaia/plan";
 import type { Near } from "../../relief/stones.ts";
 import type { Field } from "../field.ts";
 import { ASHORE, type Deck, against, broadOf, deckOf, onDeck } from "./deck.ts";
@@ -38,9 +38,11 @@ export class Ways {
   readonly walks: readonly Walk[];
   readonly crossings: readonly Crossing[];
   readonly #tracks: Tracks;
-  readonly #decks: ReadonlyMap<Crossing, Deck>;
+  readonly #decks: Remembered<Crossing, Deck>;
   /** Whether each end of a way stands open in the grass, or runs into another way or a yard. */
-  readonly #open = new Map<Walk, readonly [boolean, boolean]>();
+  readonly #open: Remembered<Walk, readonly [boolean, boolean]>;
+  readonly #wayDrawer: (x: number, z: number) => number;
+  readonly #fordDrawer: (x: number, z: number) => number;
   /** The nearest way, measured from each way's own rim, so a cart road wins over the footpath that joins it. */
   readonly on: (x: number, z: number) => On | undefined;
 
@@ -48,19 +50,19 @@ export class Ways {
     this.field = field;
     this.walks = walks;
     this.crossings = tracks.crossings;
-    this.#decks = new Map(
-      tracks.crossings
-        .filter(({ by }) => by === "planks")
-        .map((c) => [c, deckOf(c, field.ground.height)]),
-    );
+    const { notes } = field.ground;
+    this.#decks = new Remembered(notes);
+    this.#open = new Remembered(notes);
+    this.#wayDrawer = drawerOf(tracks.near, notes);
+    this.#fordDrawer = drawerOf(tracks.fords, notes);
     this.#tracks = tracks;
     // One blade asks the same question several times.
-    this.on = lastKept((x, z) => this.#nearest(x, z));
+    this.on = lastKept(notes, (x, z) => this.#nearest(x, z));
   }
 
   #nearest(x: number, z: number): On | undefined {
     const { near, pieces } = this.#tracks;
-    const drawer = drawerAt(near, x, z);
+    const drawer = this.#wayDrawer(x, z);
     const to = near.starts[drawer + 1] as number;
     let best: On | undefined;
     let least = BESIDE;
@@ -102,7 +104,7 @@ export class Ways {
     gives: (c: Crossing) => Given | undefined,
   ): Given | undefined {
     const { fords } = this.#tracks;
-    const drawer = drawerAt(fords, x, z);
+    const drawer = this.#fordDrawer(x, z);
     const to = fords.starts[drawer + 1] as number;
     for (let k = fords.starts[drawer] as number; k < to; k++) {
       const c = this.crossings[fords.things[k] as number] as Crossing;
@@ -139,7 +141,7 @@ export class Ways {
       Math.hypot(c.x - x, c.z - z) < c.half + 2;
     if (this.crossings.some(isBy)) return false;
     const { near, pieces } = this.#tracks;
-    const drawer = drawerAt(near, x, z);
+    const drawer = this.#wayDrawer(x, z);
     const about = near.things.subarray(
       near.starts[drawer],
       near.starts[drawer + 1],
@@ -156,14 +158,10 @@ export class Ways {
   }
 
   #ends(walk: Walk): readonly [boolean, boolean] {
-    const had = this.#open.get(walk);
-    if (had !== undefined) return had;
-    const ends = [
+    return this.#open.get(walk, () => [
       this.#isFree(walk, 0),
       this.#isFree(walk, walk.count - 1),
-    ] as const;
-    this.#open.set(walk, ends);
-    return ends;
+    ]);
   }
 
   /** 0 at an open end of a way, which thins out over its last strides, to 1 where it has its whole width. */
@@ -277,8 +275,12 @@ export class Ways {
   foot(x: number, z: number): number {
     const { height } = this.field.ground;
     const top = this.#firstAt(x, z, (c) => {
-      const deck = this.#decks.get(c);
-      return deck && onDeck(deck, x, z);
+      if (c.by !== "planks") return undefined;
+      return onDeck(
+        this.#decks.get(c, () => deckOf(c, height)),
+        x,
+        z,
+      );
     });
     if (top !== undefined) return top;
     const h = height(x, z);

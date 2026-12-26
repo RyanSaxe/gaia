@@ -2,7 +2,7 @@
 // what shades, wears or waters it.
 
 import { clamp, fbm, lerp, smooth } from "@gaia/numbers";
-import { type Files, type Placed, boxAbout, drawerAt, filed } from "@gaia/plan";
+import { type Files, type Placed, boxAbout, drawerOf, filed } from "@gaia/plan";
 import { type CareMap, careFrom, deadIn, strawIn, wholeness } from "../care.ts";
 import type { Land, LandPlan } from "../relief/land.ts";
 import type { PaletteMix } from "../relief/regions.ts";
@@ -305,7 +305,8 @@ export function lieOn(
   const { plan, wild } = land;
   const { placed, ground, regions } = plan;
   const { places } = ground;
-  const { quality, dryness } = careFrom(plan, care);
+  const { quality, dryness } = careFrom(plan, care, land.notes);
+  const drawerAt = drawerOf(speakers, land.notes);
   const grounds = regions.map(regionGround);
   const inOrchard = Uint8Array.from(placed, (p) =>
     p.stature === "crown" &&
@@ -343,7 +344,7 @@ export function lieOn(
       green: 0,
     };
     const { starts, things } = speakers;
-    const drawer = drawerAt(speakers, x, z);
+    const drawer = drawerAt(x, z);
     const to = starts[drawer + 1] as number;
     for (let k = starts[drawer] as number; k < to; k++) {
       const i = things[k] as number;

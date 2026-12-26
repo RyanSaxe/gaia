@@ -3,7 +3,7 @@
 // where the sun stands late in the morning.
 
 import { clamp } from "@gaia/numbers";
-import type { Placed, Point } from "@gaia/plan";
+import { NO_NOTES, type Placed, type Point } from "@gaia/plan";
 import { wholeness } from "./care.ts";
 import type { MeasuredLand } from "./held.ts";
 import { yardsOf } from "./yards/packed.ts";
@@ -153,7 +153,7 @@ class Search {
   constructor(land: MeasuredLand) {
     this.#land = land;
     const { yards } = land.held;
-    const yardAt = yardsOf(yards);
+    const yardAt = yardsOf(yards, NO_NOTES);
     this.#yards = yards.places.map((_, i) => yardAt(i));
     const { placed } = land.plan;
     this.#walls = placed.filter(hasWalls);

@@ -2,6 +2,7 @@
 // hills behind hills. It begins a little before the edge, so nobody who walks there
 // comes to a seam. A world whose lake lies near its rim opens there to the sea.
 
+import type { Notes } from "./notes.ts";
 import { TAU, clamp, lerp, noise, smooth, streamOf } from "@gaia/numbers";
 import type { Field } from "../facing.ts";
 import type { Point, Water } from "../world.ts";
@@ -155,11 +156,15 @@ function hillsOf(
   open: number,
   hasSea: boolean,
   o: number,
+  notes: Notes,
 ): (x: number, z: number, past: number) => number {
   const rimAt = (angle: number): number => {
     const t = ((angle / TAU + 1) % 1) * RIM;
     const k = Math.floor(t);
-    return lerp(rim[k % RIM] as number, rim[(k + 1) % RIM] as number, t - k);
+    const next = (k + 1) % RIM;
+    notes.whole("rim", k % RIM);
+    notes.whole("rim", next);
+    return lerp(rim[k % RIM] as number, rim[next] as number, t - k);
   };
   return (x, z, past) => {
     const a = Math.atan2(x, z);
@@ -412,6 +417,7 @@ export function wildOf(
   own: Field,
   lake: Water,
   seed: number,
+  notes: Notes,
   known?: WildLines,
 ): Wild {
   const chances = streamOf(`${seed}/wild`);
@@ -427,11 +433,11 @@ export function wildOf(
     ends: [],
     open: lowestOf(rim),
   };
-  const far = hillsOf(rim, open, hasSea, o);
+  const far = hillsOf(rim, open, hasSea, o, notes);
   const cliffs = cliffsOf(outline, coast, o);
   const hill =
     known?.hill ?? hillLineOf({ outline, toSea, cliffs, o, own, far });
-  const hillside = hillsideOf(hill, o);
+  const hillside = hillsideOf(hill, o, notes);
   const parts: Parts = { outline, o, coast, toSea, cliffs, hillside };
   const joined = joinedOf(parts, far);
   const standing = endsOf(parts);

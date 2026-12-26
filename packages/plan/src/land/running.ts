@@ -2,7 +2,8 @@
 
 import { clamp, lerp, noise, smooth } from "@gaia/numbers";
 import type { Reach } from "./brooks.ts";
-import { type Box, drawerAt, filed } from "./drawers.ts";
+import { type Box, drawerOf, filed } from "./drawers.ts";
+import { type Notes, NO_NOTES } from "./notes.ts";
 
 /** Meters from a brook's middle within which it shapes the ground. */
 export const REACHES = 22;
@@ -28,16 +29,19 @@ const NONE: Run = {
   brim: -1e9,
 };
 
-/** The same place is asked about several times in a row, so the last answer is kept. */
+/** The same place is asked about several times in a row, so the last answer is kept for as long as one piece is made. */
 export function lastKept<T>(
+  notes: Notes,
   ask: (x: number, z: number) => T,
 ): (x: number, z: number) => T {
+  let piece = NaN;
   let lastX = NaN;
   let lastZ = NaN;
   let last: T;
   return (x, z) => {
-    if (x === lastX && z === lastZ) return last;
+    if (x === lastX && z === lastZ && piece === notes.piece) return last;
     last = ask(x, z);
+    piece = notes.piece;
     lastX = x;
     lastZ = z;
     return last;
@@ -146,6 +150,7 @@ function brimBetween(
   return brim;
 }
 
+/** Brooks are what the plan says, so nothing is noted of them. */
 export function runningOf(
   brooks: readonly (readonly Reach[])[],
   o: number,
@@ -163,8 +168,9 @@ export function runningOf(
     ]),
   );
   const { starts, things } = files;
+  const drawerAt = drawerOf(files, NO_NOTES);
   const nearest = (x: number, z: number): Run => {
-    const drawer = drawerAt(files, x, z);
+    const drawer = drawerAt(x, z);
     const from = starts[drawer] as number;
     const to = starts[drawer + 1] as number;
     if (from === to) return NONE;
@@ -198,7 +204,7 @@ export function runningOf(
       brim: all.each.length > 1 ? brimBetween(all.each, brim, sway) : brim,
     };
   };
-  return lastKept(nearest);
+  return lastKept(NO_NOTES, nearest);
 }
 
 /** Whether water falls between two points of a brook. Where it does, the ground behind it is cut away. */
@@ -260,8 +266,9 @@ export function brinksOf(brooks: readonly (readonly Reach[])[]): Brinks {
       );
     }
   }
+  const drawerAt = drawerOf(files, NO_NOTES);
   const near = (x: number, z: number): readonly Brink[] =>
-    lists.get(drawerAt(files, x, z)) ?? NO_BRINKS;
+    lists.get(drawerAt(x, z)) ?? NO_BRINKS;
   return {
     most: (x, z): number => {
       let most = Infinity;

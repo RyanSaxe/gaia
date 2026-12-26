@@ -1,4 +1,4 @@
-import type { Point } from "@gaia/plan";
+import { NO_NOTES, type Point } from "@gaia/plan";
 import { type PackedYards, yardsOf } from "./packed.ts";
 import { type Yard, isWithin } from "./yard.ts";
 
@@ -12,7 +12,7 @@ export interface YardShape extends Pick<
 }
 
 export function shapesOf(yards: PackedYards): YardShape[] {
-  const yardAt = yardsOf(yards);
+  const yardAt = yardsOf(yards, NO_NOTES);
   return yards.places.map((_, i) => {
     const { id, x, z, turn, rim, signs, path } = yardAt(i);
     const door = path?.[0];

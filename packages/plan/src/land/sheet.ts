@@ -1,6 +1,7 @@
 // Rasters over the land read as smooth sheets, so nothing made of them shows the
 // cells they are kept in.
 
+import type { Notes } from "./notes.ts";
 import { clamp } from "@gaia/numbers";
 
 export interface Cells {
@@ -39,12 +40,14 @@ export class Sheet {
   readonly #n: number;
   readonly #step: number;
   readonly #first: Won;
+  readonly #notes: Notes;
   readonly #across = new Float64Array(4);
   readonly #down = new Float64Array(4);
   readonly #at = new Int32Array(16);
   readonly #shares = new Float64Array(16);
 
-  constructor(cells: Cells) {
+  constructor(cells: Cells, notes: Notes) {
+    this.#notes = notes;
     this.#n = cells.n;
     this.#step = cells.step;
     this.#first = wonBy(cells);
@@ -52,6 +55,7 @@ export class Sheet {
 
   /** Several rasters are read at each point, so the cells and their shares are found once. */
   aim(x: number, z: number): void {
+    this.#notes.at(x, z);
     const n = this.#n;
     const step = this.#step;
     const { min, won } = this.#first;

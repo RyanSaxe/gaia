@@ -5,6 +5,7 @@ import { clamp, lerp, noise, smooth, totalOf } from "@gaia/numbers";
 import {
   type Cells,
   type LandRasters,
+  type Notes,
   type Plan,
   Sheet,
   distances,
@@ -103,9 +104,10 @@ export function regionsOf(
   { shares: rasters, toHouses }: PaletteRasters,
   palettes: readonly string[],
   o: number,
+  notes: Notes,
 ): Regions {
   const { n, step, min } = cells;
-  const sheet = new Sheet(cells);
+  const sheet = new Sheet(cells, notes);
   const start = wonBy(cells);
   const inside = (i: number): number => clamp(i + start.won, 0, n - 1);
   const near = (i: number, j: number): number =>
@@ -127,6 +129,7 @@ export function regionsOf(
       z +
       9 * (noise(x / 17, z / 17 + o + 40) - 0.5) +
       3 * (noise(x / 4.3 + o + 9, z / 4.3) - 0.5);
+    notes.at(wx, wz);
     const u = (wx - start.min) / step - 0.5;
     const v = (wz - start.min) / step - 0.5;
     const i = Math.floor(u);

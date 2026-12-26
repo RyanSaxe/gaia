@@ -31,16 +31,18 @@ export interface YardMade {
 /** The pickets of a fence and the logs of a stack are small, and there are many. Without them only the rails would stand from afar. */
 const LEAST = 0.5;
 
-export function makeYard({ place }: YardOrder, site: Site): YardMade {
+export const makeYard = ({ place }: YardOrder, site: Site): YardMade =>
+  site.ground(["yard", place], () => yardOf(place, site));
+
+function yardOf(place: YardPlace, site: Site): YardMade {
   const { paints, plan } = site;
   const { id, x, z, radius, region } = place;
   const paint = paints.yard(id, 0);
   const solids = paint === undefined ? [] : paints.yardSolids(id);
-  const parts = site.untold(site.justUsed());
+  const parts = site.justUsed();
   if (paint === undefined) return { records: [], uses: [], parts };
   const own = regionPalette(plan, region);
   const { look } = lookOf([paint], {
-    keep: site.keep,
     packing: {
       body: "thing",
       seed: id.length * 131 + 1,

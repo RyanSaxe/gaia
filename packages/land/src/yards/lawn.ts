@@ -2,7 +2,7 @@
 // lawns are tended or wild as their homes are, and nothing is sown where they have
 // planted.
 
-import { type Files, boxAbout, drawerAt, filed } from "@gaia/plan";
+import { type Files, type Notes, boxAbout, drawerOf, filed } from "@gaia/plan";
 import type { Lie } from "../ground/lie.ts";
 import type { Track } from "../ground/ways/tracks.ts";
 import type { Land } from "../relief/land.ts";
@@ -74,10 +74,12 @@ export function withYards(
   lieAt: (x: number, z: number) => Lie,
   yardAt: (i: number) => Yard,
   files: Files,
+  notes: Notes,
 ): (x: number, z: number) => Lie {
+  const drawerAt = drawerOf(files, notes);
   return (x, z) => {
     const l: Changing = lieAt(x, z);
-    const drawer = drawerAt(files, x, z);
+    const drawer = drawerAt(x, z);
     const to = files.starts[drawer + 1] as number;
     for (let k = files.starts[drawer] as number; k < to; k++) {
       const y = yardAt(files.things[k] as number);

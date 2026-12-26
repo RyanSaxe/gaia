@@ -3,6 +3,7 @@
 // climbs, and planks or flat stones where it meets water.
 
 import type { Paint, Planter } from "@gaia/forms";
+import { type Notes, PATCH } from "@gaia/plan";
 import { type Square, dice, isIn } from "../dice.ts";
 import { Masonry } from "../masonry.ts";
 import { crossOn } from "./bridge.ts";
@@ -15,9 +16,21 @@ import { edgeOn, troddenOn } from "./trodden.ts";
 import type { Walk } from "./walk.ts";
 import type { Ways } from "./ways.ts";
 
-/** What of a way lies in a square or within two meters of it. */
+/** Meters about a square from where a way still reaches into it. */
+const BESIDE = 2;
+
+function noteAll(notes: Notes, { x, z, size }: Square): void {
+  const reach = size / 2 + BESIDE;
+  for (let u = -reach; u < reach + PATCH; u += PATCH) {
+    for (let v = -reach; v < reach + PATCH; v += PATCH) {
+      notes.at(x + Math.min(u, reach), z + Math.min(v, reach));
+    }
+  }
+}
+
+/** What of a way lies in a square or beside it. */
 function cutOf(walk: Walk, q: Square): Cut | undefined {
-  const reach = q.size / 2 + 2;
+  const reach = q.size / 2 + BESIDE;
   if (!walk.isNear(q.x, q.z, reach)) return undefined;
   const own: number[] = [];
   for (let i = 0; i < walk.count; i++) {
@@ -49,6 +62,8 @@ export function waysOn(
 ): void {
   const stones = new Masonry();
   const site: Site = { paint, planter, stones, ways, q };
+  // A way that isn't near is told by its absence, so the whole square is noted.
+  noteAll(ways.field.ground.notes, q);
   const cuts = ways.walks.flatMap((walk) => cutOf(walk, q) ?? []);
   const isNear = q.detail === 0;
   if (cuts.length > 0 && isNear) earthOn(site);

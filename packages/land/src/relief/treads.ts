@@ -8,7 +8,8 @@ import {
   type Files,
   type Plan,
   type Reach,
-  drawerAt,
+  type Notes,
+  drawerOf,
   filed,
   lastKept,
   leeway,
@@ -27,6 +28,10 @@ export interface Treads {
   readonly numbers: Float64Array;
   readonly files: Files;
 }
+
+/** All that is told of one straight piece. */
+export const treadAt = ({ numbers }: Treads, i: number): Float64Array =>
+  numbers.subarray(i * TREAD, (i + 1) * TREAD);
 
 /** Each straight piece by where it lies, with a view of the heights of its two ends. */
 export const piecesOf = ({
@@ -216,12 +221,13 @@ function evenOut(stops: readonly Stop[]): void {
   }
 }
 
-export const troddenOn = ({
-  numbers,
-  files,
-}: Treads): ((x: number, z: number) => Trodden) =>
-  lastKept((x, z) => {
-    const drawer = drawerAt(files, x, z);
+export function troddenOn(
+  { numbers, files }: Treads,
+  notes: Notes,
+): (x: number, z: number) => Trodden {
+  const drawerAt = drawerOf(files, notes);
+  return lastKept(notes, (x, z) => {
+    const drawer = drawerAt(x, z);
     const from = files.starts[drawer] as number;
     const to = files.starts[drawer + 1] as number;
     if (from === to) return UNTROD;
@@ -231,6 +237,7 @@ export const troddenOn = ({
     }
     return tally.all;
   });
+}
 
 /** The ground `h` as a way leaves it. */
 export function walked(h: number, trodden: Trodden): number {

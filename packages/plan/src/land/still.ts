@@ -1,6 +1,7 @@
 // Where the shores of lakes and ponds are.
 
 import type { Point, Water } from "../world.ts";
+import { NO_NOTES } from "./notes.ts";
 import { lastKept } from "./running.ts";
 
 /** Meters from a shore within which still water shapes the ground. */
@@ -65,7 +66,7 @@ export function shoresOf(
   const inner = waters.map(({ shore, at }) =>
     Math.min(...shore.map(([x, z]) => Math.hypot(x - at[0], z - at[1]))),
   );
-  return lastKept((x, z) => {
+  return lastKept(NO_NOTES, (x, z) => {
     let nearest: Shore = { d: 1e9 };
     for (const [i, water] of waters.entries()) {
       const far = Math.hypot(x - water.at[0], z - water.at[1]);

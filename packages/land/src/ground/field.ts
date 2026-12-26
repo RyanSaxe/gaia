@@ -3,6 +3,7 @@
 // ground.
 
 import { type Vec3, clamp, fbm, lerp, noise, smooth } from "@gaia/numbers";
+import type { Notes } from "@gaia/plan";
 import { COVERS, type Cover, type Five } from "./covers.ts";
 import { LIFTED, liftsOf } from "./even.ts";
 import type { Lie } from "./lie.ts";
@@ -14,6 +15,7 @@ export interface Ground {
   /** The coarser height that land far from the eye is drawn at. */
   readonly rough: (x: number, z: number) => number;
   readonly lie: (x: number, z: number) => Lie;
+  readonly notes: Notes;
 }
 
 /** What is kept of a lie as it is, in this order. */
@@ -82,6 +84,8 @@ export class Field {
   /** Which node lies in each place of the window. */
   readonly #held = new Float64Array(WINDOW * WINDOW).fill(NaN);
   readonly #at = new Float64Array(WIDTH);
+  /** The piece for which the nodes were worked out. */
+  #piece = 0;
 
   constructor(ground: Ground, step: number) {
     this.ground = ground;
@@ -90,6 +94,11 @@ export class Field {
 
   /** Where the numbers of a node begin. */
   #node(i: number, j: number): number {
+    const { piece } = this.ground.notes;
+    if (this.#piece !== piece) {
+      this.#held.fill(NaN);
+      this.#piece = piece;
+    }
     const place = (j & (WINDOW - 1)) * WINDOW + (i & (WINDOW - 1));
     const from = place * WIDTH;
     const id = i * 4194304 + j;
