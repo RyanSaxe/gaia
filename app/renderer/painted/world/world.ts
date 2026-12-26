@@ -1,16 +1,14 @@
 // A built world as the page has it: loaded from its files, handed to those who draw it,
 // and kept within a limit while the person walks.
 
-import { type Camera, Scene } from "@gaia/draw";
-import {
-  CELL,
-  type LandRecord,
-  type WorldRecord,
-} from "../../../builder/records.ts";
+import type { Camera, Scene } from "@gaia/draw";
+import type { LandRecord, WorldRecord } from "../../../builder/records.ts";
 import type { Heights } from "./heights.ts";
+import type { Shell } from "./known.ts";
 import { clumpBytes, itemsOf } from "./items.ts";
 import type { Lying } from "./lying.ts";
 import { Near } from "./near.ts";
+import { Next } from "./next.ts";
 import {
   BrokenWorld,
   type Opened,
@@ -39,7 +37,7 @@ export class World {
   /** Where everything is. A `Lookout` tells what can be seen of it. */
   readonly scene: Scene;
   readonly #near: Near;
-  readonly #afar: number;
+  readonly #opened: Opened;
   readonly #options: WorldOptions;
   #isBroken = false;
   #isLeft = false;
@@ -51,21 +49,14 @@ export class World {
   #asked: Place | undefined;
   #looked = -Infinity;
 
-  private constructor(
-    { land, lie, cells, facts, heights, drawers, bytes }: Opened,
-    options: WorldOptions,
-  ) {
+  private constructor(own: Opened, options: WorldOptions) {
+    const { land, lie, gathered, scene, drawers } = own;
+    const { heights, cells } = gathered;
     this.land = land;
     this.heights = heights;
-    this.#afar = bytes;
+    this.#opened = own;
     this.#options = options;
-    this.scene = new Scene({
-      ...facts.known,
-      size: land.plan.size,
-      cell: CELL,
-      height: heights.at,
-      things: land.things,
-    });
+    this.scene = scene;
     const { marks, clumps } = itemsOf(land, cells, lie);
     const most = options.most ?? NEAR_MOST;
     drawers.makeRoom(Math.min(most, clumpBytes(clumps, land.plan.size)));
@@ -87,7 +78,26 @@ export class World {
 
   /** Bytes that the world takes on the chip. */
   get bytes(): number {
-    return this.#afar + this.#near.bytes;
+    return this.#opened.gathered.bytes + this.#near.bytes;
+  }
+
+  /** What is known of all that lies on the chip, but for what comes and goes. */
+  get shells(): Iterable<Shell> {
+    return this.#opened.gathered.shells;
+  }
+
+  /** Reads all that another world has and this one hasn't, while somebody goes on walking here. */
+  next(files: readonly string[]): Promise<Next> {
+    return Next.read(this.#opened, { ...this.#options, files });
+  }
+
+  /** Has another world lie on the chip in the place of this one, step by step. From the first step on nobody may draw this one or ask for any of it. */
+  *turnTo(next: Next): Generator<void, World> {
+    this.#isLeft = true;
+    const own = yield* next.swap(this.#opened);
+    const world = new World(own, { ...this.#options, files: next.files });
+    this.#near.handOver(world.#near, (name) => next.isSame(name));
+    return world;
   }
 
   async #read({ address, stretch }: Lying): Promise<WorldRecord> {
@@ -101,6 +111,8 @@ export class World {
   }
 
   #lost(name: string, error: Error): void {
+    // Files of a world that was left may be gone.
+    if (this.#isLeft) return;
     if (!(error instanceof BrokenWorld)) {
       console.error(`gaia: lost ${name}: ${error.message}`);
     } else if (!this.#isBroken) {

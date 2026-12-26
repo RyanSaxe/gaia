@@ -81,6 +81,7 @@ function stage(cut: readonly string[] = []): Stage {
       hold: (own): number => held.push(nameOfRecord(own)) && 1,
       release: (name): void => void held.splice(held.indexOf(name), 1),
       makeRoom: (): void => {},
+      arrange: (): void => {},
     }),
     progress: (share): void => void shares.push(share),
     broken: ({ file }): void => void broken.push(file),
@@ -97,10 +98,10 @@ describe("a world", () => {
   it("opens with the land and the shared parts first, and tells how far it is", async () => {
     const { held, shares, options } = stage();
     const { land, bytes } = await World.open(options);
-    expect(held).toEqual(["land", "parts", "oak", "ash"]);
+    expect(held).toEqual(["parts", "oak", "ash"]);
     expect(shares).toEqual([0.5, 1]);
     expect(land.things).toHaveLength(2);
-    expect(bytes).toBe(4);
+    expect(bytes).toBe(2);
   });
 
   it("does not open when a file can't be read, and names it", async () => {

@@ -47,6 +47,12 @@ export class Obstacles {
     }
   }
 
+  /** The same for a record that another world has as well. Its stones are taken from what stopped a walker there. */
+  carry(record: WorldRecord, { rocks }: Obstacles): void {
+    if (record.type === "square") this.rocks.carry(record.i, record.j, rocks);
+    else this.take(record);
+  }
+
   /** Sets everything up where it stands, once all of it is known. */
   place(things: LandRecord["things"]): void {
     for (const { build, stand } of things) {
@@ -58,8 +64,8 @@ export class Obstacles {
 
 export class Underfoot implements Ground {
   readonly floor: (x: number, z: number) => number;
-  readonly #land: Land;
-  readonly #obstacles: Obstacles;
+  #land: Land;
+  #obstacles: Obstacles;
 
   constructor(
     land: Land,
@@ -69,6 +75,17 @@ export class Underfoot implements Ground {
     this.#land = land;
     this.floor = floor;
     this.#obstacles = obstacles;
+  }
+
+  /** The land has become another. `floor` tells of that by itself. */
+  turnTo(land: Land, obstacles: Obstacles): void {
+    this.#land = land;
+    this.#obstacles = obstacles;
+  }
+
+  /** What stops a walker here now. */
+  get obstacles(): Obstacles {
+    return this.#obstacles;
   }
 
   water(x: number, z: number, floor: number): number | undefined {

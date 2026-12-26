@@ -6,13 +6,16 @@ import type { WorldService } from "../service.ts";
 import { BrokenWorld } from "./world/opening.ts";
 
 export interface Opening<Painted> {
-  /** Loads a world. It may throw a `BrokenWorld`. Later `broken` takes one, when a file can't be read while somebody walks. */
-  readonly load: (
-    world: PaintedWorld,
-    broken: (error: BrokenWorld) => void,
-  ) => Promise<Painted>;
-  /** The files of the world that was loaded are whole again. */
-  readonly mended: (painted: Painted) => void;
+  /** Loads a world. It may throw a `BrokenWorld`. */
+  readonly load: (world: PaintedWorld) => Promise<Painted>;
+}
+
+/** A world that was opened. */
+export interface Given<Painted> {
+  readonly painted: Painted;
+  readonly world: PaintedWorld;
+  /** Hands on every world that the service gives from now on: the same one when it was mended, or that of newer code. */
+  readonly follow: (offered: (world: PaintedWorld) => void) => void;
 }
 
 /** A world that is still to come. */
@@ -33,8 +36,8 @@ function nextWorld(): Coming {
 /** Opens the world that the service gives. It rejects when none can be built, or none that can be read. */
 export async function openGiven<Painted>(
   service: Pick<WorldService, "on" | "send">,
-  { load, mended }: Opening<Painted>,
-): Promise<Painted> {
+  { load }: Opening<Painted>,
+): Promise<Given<Painted>> {
   let coming = nextWorld();
   let take = (world: PaintedWorld): void => coming.resolve(world);
   service.on((message) => {
@@ -48,22 +51,27 @@ export async function openGiven<Painted>(
       );
     }
   });
-  const report = ({ file }: BrokenWorld, isShown: boolean): void =>
-    service.send({ type: "world.broken", file, isShown });
   service.send({ type: "world.open" });
   for (;;) {
     const world = await coming.promise;
     try {
-      const painted = await load(world, (error) => report(error, true));
-      // One with another name is the world of newer code, whose files are others.
+      const painted = await load(world);
+      let early: PaintedWorld | undefined;
       take = (next): void => {
-        if (next.world === world.world) mended(painted);
+        early = next;
       };
-      return painted;
+      return {
+        painted,
+        world,
+        follow: (offered): void => {
+          take = offered;
+          if (early) offered(early);
+        },
+      };
     } catch (error) {
       if (!(error instanceof BrokenWorld)) throw error;
       coming = nextWorld();
-      report(error, false);
+      service.send({ type: "world.broken", file: error.file, isShown: false });
     }
   }
 }

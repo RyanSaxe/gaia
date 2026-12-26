@@ -2,13 +2,14 @@
 // from afar, and every thing but its finest marks.
 
 import type {
-  CellRecord,
   LandRecord,
+  PartsRecord,
   WorldRecord,
 } from "../../../builder/records.ts";
-import { Facts } from "./facts.ts";
-import { Heights } from "./heights.ts";
+import type { Scene } from "@gaia/draw";
+import { Gathered, sceneOf, shellOf } from "./known.ts";
 import { Lie, type Reading, type Stretch, readingsOf } from "./lying.ts";
+import { nameOfRecord } from "./names.ts";
 
 /** Those who draw. They get every record that has something to draw, and know nothing of files. */
 export interface Drawers {
@@ -18,6 +19,8 @@ export interface Drawers {
   readonly release: (name: string) => void;
   /** Makes sure that so many bytes of clumps can still come without anything having to grow. */
   readonly makeRoom: (clumps: number) => void;
+  /** Draws pieces in this order from now on, as if they had come in it. */
+  readonly arrange: (names: readonly string[]) => void;
 }
 
 /** Works through something without keeping the page from drawing. */
@@ -44,15 +47,15 @@ export interface OpeningOptions {
   readonly pace: Pace;
 }
 
+/** A world that lies on the chip, but for what comes and goes. */
 export interface Opened {
   readonly land: LandRecord;
   readonly lie: Lie;
-  readonly cells: readonly Pick<CellRecord, "i" | "j" | "clumps">[];
-  readonly facts: Facts;
-  readonly heights: Heights;
+  readonly gathered: Gathered;
+  readonly scene: Scene;
+  /** The shared parts by the numbers that they have on the chip. */
+  readonly parts: PartsRecord;
   readonly drawers: Drawers;
-  /** Bytes that all of it takes on the chip. */
-  readonly bytes: number;
 }
 
 /** A file of the world can't be read, so the world has to be built anew. */
@@ -69,7 +72,7 @@ export class BrokenWorld extends Error {
 const AHEAD = 3;
 
 /** Reads files one after the other, some ahead. */
-async function* inOrder(
+export async function* inOrder(
   files: readonly Reading[],
   read: OpeningOptions["read"],
 ): AsyncGenerator<readonly WorldRecord[]> {
@@ -99,68 +102,62 @@ async function* inOrder(
 /** The file that tells where everything stands and lies, with the parts that all marks point at. */
 const FIRST = "/first.0.bin.gz";
 
-async function firstOf({
+/** What is read before all else: where everything stands and lies, and the shared parts. */
+export interface First {
+  readonly land: LandRecord;
+  readonly lie: Lie;
+  readonly parts: PartsRecord;
+}
+
+export async function firstOf({
   files,
   read,
-}: OpeningOptions): Promise<readonly WorldRecord[]> {
+}: Pick<OpeningOptions, "files" | "read">): Promise<First> {
   const address = files.find((own) => own.endsWith(FIRST));
   if (address === undefined) throw new BrokenWorld(FIRST, "It isn't there.");
   try {
-    return await read(address);
+    const records = await read(address);
+    const land = records.find((own) => own.type === "land");
+    const parts = records.find((own) => own.type === "parts");
+    if (!land || !parts) throw new Error("It has no land or no parts.");
+    return { land, parts, lie: new Lie(land.index, files) };
   } catch (error) {
     throw new BrokenWorld(address, error);
   }
 }
 
-/** Hands records to those who draw, and keeps what the page itself has to know. */
-class Filling {
-  readonly facts = new Facts();
-  readonly heights = new Heights();
-  readonly cells: Opened["cells"][number][] = [];
-  bytes = 0;
-  readonly #pace: Pace;
-  #since: number;
-
-  constructor(pace: Pace) {
-    this.#pace = pace;
-    this.#since = pace.clock();
-  }
-
-  async take(records: readonly WorldRecord[], drawers: Drawers): Promise<void> {
-    const { clock, rest, turn } = this.#pace;
-    for (const record of records) {
-      this.bytes += drawers.hold(record);
-      this.#keep(record);
-      if (clock() - this.#since < turn) continue;
-      await rest();
-      this.#since = clock();
-    }
-  }
-
-  #keep(record: WorldRecord): void {
-    this.facts.take(record);
-    if (record.type === "square") this.heights.take(record);
-    if (record.type !== "cell") return;
-    const { i, j, clumps } = record;
-    this.cells.push({ i, j, ...(clumps && { clumps }) });
-  }
+/** Lets the page draw whenever its turn is over. It is asked between two pieces of work. */
+export function pausing({
+  clock,
+  rest,
+  turn,
+}: Pace): () => Promise<void> | undefined {
+  let since = clock();
+  return () => {
+    if (clock() - since < turn) return undefined;
+    return rest().then(() => {
+      since = clock();
+    });
+  };
 }
 
 export async function opened(options: OpeningOptions): Promise<Opened> {
-  const { files, read, drawers: made, progress, pace } = options;
-  const start = await firstOf(options);
-  const land = start.find((own) => own.type === "land");
-  if (!land) throw new BrokenWorld(FIRST, "It has no land.");
-  const lie = new Lie(land.index, files);
+  const { read, drawers: made, progress, pace } = options;
+  const { land, lie, parts } = await firstOf(options);
   const rest = readingsOf(lie.land);
   const drawers = made(land);
-  const filling = new Filling(pace);
-  await filling.take(start, drawers);
+  const gathered = new Gathered();
+  const pause = pausing(pace);
+  drawers.hold(parts);
   let done = 0;
   for await (const records of inOrder(rest, read)) {
-    await filling.take(records, drawers);
+    for (const record of records) {
+      const bytes = drawers.hold(record);
+      gathered.take(nameOfRecord(record), { shell: shellOf(record), bytes });
+      await pause();
+    }
     progress(++done / rest.length);
   }
-  const { cells, facts, heights, bytes } = filling;
-  return { land, lie, cells, facts, heights, drawers, bytes };
+  const scene = sceneOf(land, gathered);
+  return { land, lie, parts, gathered, scene, drawers };
 }

@@ -4,6 +4,7 @@
 
 import { cameraOf, contextOf, prepared } from "@gaia/draw";
 import { Day } from "@gaia/palettes";
+import type { LandRecord } from "../../builder/records.ts";
 import type { PaintedWorld } from "../../world-service/protocol.ts";
 import { type WorldService, worldService } from "../service.ts";
 import { offerKey } from "./key.ts";
@@ -14,6 +15,7 @@ import { CodeBoard } from "./board/code-board.ts";
 import { Library } from "./board/code/library.ts";
 import CodeWorker from "./board/code/worker.ts?worker";
 import { bringBoards } from "./board/layer.ts";
+import { Change, type Readied } from "./change.ts";
 import { SearchBoard } from "./board/search-board.ts";
 import { rest } from "./beat/rest.ts";
 import { openGiven } from "./given.ts";
@@ -30,7 +32,8 @@ import { WoodenEasel } from "./easel/wood/easel.ts";
 import type { Place } from "./person/person.ts";
 import { LENS, Stroll, hourOf } from "./stroll.ts";
 import { Obstacles, Underfoot } from "./walk/underfoot.ts";
-import { BrokenWorld, type Pace } from "./world/opening.ts";
+import { BrokenWorld, type Pace, pausing } from "./world/opening.ts";
+import type { Next } from "./world/next.ts";
 import { Reader } from "./world/reader.ts";
 import { type Heard, heardIn, placesIn } from "./heard.ts";
 
@@ -92,11 +95,11 @@ interface Opened {
 
 /** A world that is on the chip, and what of it the page itself has to know. */
 interface Loaded {
-  readonly built: PaintedWorld;
   readonly painter: Painter;
   readonly obstacles: Obstacles;
   readonly sizes: Targets;
   readonly heard: Heard;
+  readonly reader: Reader;
 }
 
 async function load(
@@ -131,7 +134,7 @@ async function load(
   obstacles.place(painter.world.land.things);
   const places = await placesIn(files.land, (file) => reader.records(file));
   const heard = heardIn(places, painter.gusts, sky.seed);
-  return { built, painter, obstacles, sizes, heard };
+  return { painter, obstacles, sizes, heard, reader };
 }
 
 /** What is made of a world for whoever walks in it. */
@@ -147,15 +150,35 @@ function knownOf({ painter, obstacles, sizes }: Loaded): Known {
   };
 }
 
+/** What the page looks up in a world that was read while somebody walks in another, made little by little. */
+async function readied(
+  next: Next,
+  ground: Underfoot,
+): Promise<{ readonly obstacles: Obstacles; readonly targets: Target[] }> {
+  const obstacles = new Obstacles();
+  const sizes = new Targets();
+  const pause = pausing(pace);
+  for (const { record, isComing } of next.records()) {
+    if (isComing) obstacles.take(record);
+    else obstacles.carry(record, ground.obstacles);
+    sizes.take(record);
+    await pause();
+  }
+  obstacles.place(next.land.things);
+  return { obstacles, targets: sizes.all(next.land) };
+}
+
 async function opened(canvas: HTMLCanvasElement): Promise<Opened> {
   const gl = contextOf(canvas);
-  const given = await openGiven(connected(), {
-    load: (world, broken) => load(gl, world, broken),
-    mended: ({ painter: { world } }): void => world.mend(),
+  const service = connected();
+  const broken = (error: BrokenWorld): void =>
+    service.send({ type: "world.broken", file: error.file, isShown: true });
+  const given = await openGiven(service, {
+    load: (world) => load(gl, world, broken),
   });
-  const { built, painter, heard } = given;
+  const { painter, heard, reader } = given.painted;
   const { world } = painter;
-  const { ground, targets } = knownOf(given);
+  const { ground, targets } = knownOf(given.painted);
   const keys = new HeldKeys();
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const isCalm = (): boolean => calm.matches;
@@ -169,20 +192,50 @@ async function opened(canvas: HTMLCanvasElement): Promise<Opened> {
     heard: heard.frame,
   });
   const { person } = stroll;
-  const guide = new Guide(person, ground, { land: world.land, targets });
+  const guideIn = (record: LandRecord, among: readonly Target[]): Guide =>
+    new Guide(person, ground, { land: record, targets: among });
   const easel = new WoodenEasel({ gl, lens: (): number => LENS.upright });
+  const land = new OpenedLand({
+    canvas,
+    record: world.land,
+    stroll,
+    guide: guideIn(world.land, targets),
+    ground,
+    targets,
+    change: (): Change => change,
+    keys,
+    isCalm,
+    silence: heard.silence,
+  });
+  const change = new Change(given.world.world, {
+    painter,
+    ready: async (next, built): Promise<Readied> => {
+      const [known, places] = await Promise.all([
+        readied(next, ground),
+        placesIn(built.files.land, (file) => reader.records(file)),
+      ]);
+      return {
+        settle: (): void => {
+          ground.turnTo(painter.land, known.obstacles);
+          person.settle(next.land.start);
+          land.turnTo({
+            record: next.land,
+            guide: guideIn(next.land, known.targets),
+            targets: known.targets,
+          });
+          maps.follow({ built, targets: known.targets });
+          if (places) heard.turnTo(places);
+        },
+      };
+    },
+    broken,
+    here: (): Place => person.place,
+    isHidden: (): boolean => document.hidden,
+    shown: (name): void => service.send({ type: "world.shown", world: name }),
+    clock: pace.clock,
+  });
   const owner = new Owner({
-    land: new OpenedLand({
-      canvas,
-      record: world.land,
-      stroll,
-      guide,
-      ground,
-      targets,
-      keys,
-      isCalm,
-      silence: heard.silence,
-    }),
+    land,
     easel,
     cover: (): Cover => NO_PAINTER,
   });
@@ -195,10 +248,14 @@ async function opened(canvas: HTMLCanvasElement): Promise<Opened> {
   listen({ canvas, owner, person, keys });
   const maps = new HungMaps(
     { painter, easel, owner, person },
-    { built, targets },
+    { built: given.world, targets },
   );
   hangBoards(owner, maps.nameOf).catch((error: Error) => {
     console.error(`gaia: there are no boards: ${error.message}`);
+  });
+  given.follow((next) => change.offer(next));
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) change.unseen();
   });
   // The world takes a second or two to load again. Nothing else can bring back what the chip has lost.
   canvas.addEventListener("webglcontextlost", () => window.location.reload());
