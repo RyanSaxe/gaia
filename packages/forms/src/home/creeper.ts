@@ -332,6 +332,8 @@ class Creeper {
       for (let y = 0.1; y < stem.high; y += 0.1) {
         if (this.#field(runOf(stem, y), y) > 0.5) top = y;
       }
+      // A stem without a leaf has no height to grow thinner over.
+      if (top === 0) continue;
       const root = this.#joiner.at(stem.x, 0, 0.06);
       const from = 0.02 + Math.min(0, ground.at(root[0], root[2]));
       for (let y = from; y < top * 0.75; y += 0.13) {
