@@ -71,4 +71,5 @@ export {
   shaped,
 } from "./shapes/index.ts";
 export { farther } from "./shapes/farther.ts";
+export { trianglesOf } from "./shapes/strips.ts";
 export type { Ramp } from "./shapes/far/index.ts";
