@@ -241,6 +241,21 @@ only fills its space ([`piece.ts`](../../app/renderer/painted/easel/piece.ts)).
 It asks the easel's owner for everything else, and nothing shows it in the world
 yet.
 
+The painted world has a sound of its own
+([`sound`](../../app/renderer/painted/sound)). The builder works out once what
+lies under foot at every place, how closed the crowns are, how well the land is
+kept and how far it opens ([`earshot.ts`](../../app/builder/earshot.ts)), and
+writes it into a file of its own. On the page the ear
+([`ear.ts`](../../app/renderer/painted/sound/ear.ts)) follows whoever walks and
+says what is heard and from where. A player lets the recordings sound
+([`player.ts`](../../app/renderer/painted/sound/player.ts)). The ear takes the
+time and its chances from outside and knows nothing of the player, so a walk can
+be tested without a loudspeaker. Nothing is heard before a person has entered
+the world, while the window is hidden, or once they have silenced it. The page
+does not start the sound yet.
+[`ORIGIN.md`](../../app/renderer/painted/sound/assets/ORIGIN.md) names the
+source and license of every recording.
+
 The same code has to give the same files on every machine. The packages
 therefore paint from seeds alone, and the builder runs without V8's Maglev
 compiler, which has been seen to mix up numbers. One difference stays: Electron
