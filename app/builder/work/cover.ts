@@ -39,7 +39,8 @@ export interface CoverOrder {
 }
 
 export interface CoverMade {
-  readonly tile: TileRecord;
+  /** Nothing where nothing has a surface. */
+  readonly tile?: TileRecord;
   readonly cells: readonly CoverRecord[];
   readonly parts: readonly NewPart[];
 }
@@ -84,15 +85,17 @@ export function makeCover({ i, j, cells }: CoverOrder, site: Site): CoverMade {
     box.hold(...high);
   }
   return {
-    tile: {
-      type: "tile",
-      i,
-      j,
-      cells: cells.map((cell) => [cell.i, cell.j]),
-      low: box.low,
-      high: box.high,
-      surfaces,
-    },
+    ...(surfaces.length > 0 && {
+      tile: {
+        type: "tile",
+        i,
+        j,
+        cells: cells.map((cell) => [cell.i, cell.j]),
+        low: box.low,
+        high: box.high,
+        surfaces,
+      },
+    }),
     cells: covers.map((cover, k) => ({
       ...cover,
       look: { ...cover.look, ...rest[k] },
