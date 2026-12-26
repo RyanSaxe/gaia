@@ -4,6 +4,7 @@
 
 import { MARK } from "@gaia/forms";
 import { clamp, fbm, lerp, smooth } from "@gaia/numbers";
+import { bindApart } from "../chip/strip.ts";
 import { SHEET, SIDE, silhouettes } from "./shapes.ts";
 
 /** Numbers for each pixel. */
@@ -40,11 +41,19 @@ function lightAt(x: number, y: number): number {
   return clamp(own((x % SIDE) - SIDE / 2, (y % SIDE) - SIDE / 2)) * 255;
 }
 
-function painted(): Uint8Array {
+/** Rows that are painted in one go, in about three milliseconds. */
+const AT_ONCE = 32;
+
+function* painted(): Generator<void, Uint8Array> {
   const pixels = new Uint8Array(SHEET * SHEET * PER);
-  for (const [i, alpha] of silhouettes().entries()) {
-    pixels[i * PER] = lightAt(i % SHEET, Math.floor(i / SHEET));
-    pixels[i * PER + ALPHA] = alpha;
+  const shapes = yield* silhouettes();
+  for (let y = 0; y < SHEET; y++) {
+    if (y % AT_ONCE === 0) yield;
+    for (let x = 0; x < SHEET; x++) {
+      const i = y * SHEET + x;
+      pixels[i * PER] = lightAt(x, y);
+      pixels[i * PER + ALPHA] = shapes[i * PER + ALPHA] as number;
+    }
   }
   return pixels;
 }
@@ -97,22 +106,45 @@ function keeping(pixels: Uint8Array, share: number): Uint8Array {
   return kept;
 }
 
-/** The whole sheet, and every smaller level of it down to one pixel. */
-export function sheetOfBrushes(): readonly Uint8Array[] {
-  let pixels = painted();
+/** The whole sheet, and every smaller level of it down to one pixel. It takes a tenth of a second, so it stops now and then for whoever has something else to do. */
+export function* sheetOfBrushes(): Generator<void, readonly Uint8Array[]> {
+  let pixels = yield* painted();
+  yield;
   const share = covered(pixels);
   const levels = [pixels];
   for (let wide = SHEET; wide > 1; wide /= 2) {
+    yield;
     pixels = halved(pixels, wide);
+    yield;
     levels.push(wide / 2 >= APART ? keeping(pixels, share) : pixels);
   }
   return levels;
 }
 
-export function brushesOn(gl: WebGL2RenderingContext): WebGLTexture {
-  const levels = sheetOfBrushes();
+const pause = (): Promise<void> =>
+  new Promise((go) => {
+    setTimeout(go);
+  });
+
+/** Paints the sheet without holding up the page, and puts it on the chip. */
+export async function brushesOn(
+  gl: WebGL2RenderingContext,
+): Promise<WebGLTexture> {
+  const painting = sheetOfBrushes();
+  let step = painting.next();
+  while (step.done !== true) {
+    await pause();
+    step = painting.next();
+  }
+  return uploaded(gl, step.value);
+}
+
+function uploaded(
+  gl: WebGL2RenderingContext,
+  levels: readonly Uint8Array[],
+): WebGLTexture {
   const texture = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, texture);
+  bindApart(gl, texture);
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
   gl.texStorage2D(gl.TEXTURE_2D, levels.length, gl.RGBA8, SHEET, SHEET);
   for (const [i, pixels] of levels.entries()) {

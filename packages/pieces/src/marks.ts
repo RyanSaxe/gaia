@@ -48,7 +48,7 @@ const BINS = 64;
 const NO_WAY = [1024, 1024] as const;
 
 /** Blades of the ground fade between these many pixels, so that no ring shows where they end. */
-const COVER = { least: 1.5, grow: 1.5, leave: 0.5 } as const;
+export const COVER = { least: 1.5, grow: 1.5, leave: 0.5 } as const;
 
 /** How the marks of a bag are put in order. */
 export type Order =

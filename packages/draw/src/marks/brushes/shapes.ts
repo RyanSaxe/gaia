@@ -261,8 +261,8 @@ const BRUSHES: Readonly<Record<keyof typeof MARK, (brush: Brush) => void>> = {
   ragged,
 };
 
-/** The silhouettes of all brushes: how much of each pixel of the sheet is painted, 0 to 255. */
-export function silhouettes(): Uint8Array {
+/** Paints the silhouettes of all brushes, and stops after each. Every fourth number says how much of a pixel is painted, 0 to 255. */
+export function* silhouettes(): Generator<void, Uint8ClampedArray> {
   // It is read back at once, so it is painted without the graphics chip, which would round otherwise on every computer.
   const pen = new OffscreenCanvas(SHEET, SHEET).getContext("2d", {
     willReadFrequently: true,
@@ -280,10 +280,7 @@ export function silhouettes(): Uint8Array {
     pen.fillStyle = "#fff";
     BRUSHES[name](brush);
     pen.restore();
+    yield;
   }
-  const { data } = pen.getImageData(0, 0, SHEET, SHEET);
-  return Uint8Array.from(
-    { length: SHEET ** 2 },
-    (_, i) => data[i * 4 + 3] as number,
-  );
+  return pen.getImageData(0, 0, SHEET, SHEET).data;
 }
