@@ -6,45 +6,25 @@ import type { PaintedWorld } from "../../world-service/protocol.ts";
 import { worldService } from "../service.ts";
 import { type NameOf, namesIn } from "./board/called.ts";
 import { MATERIAL_DYES } from "./arrive/materials.ts";
-import type { Seen } from "./arrive/seen.ts";
-import { type Standing, seenIn } from "./arrive/spots.ts";
-import { type MapForm, mapFor, roomFor } from "./easel/furniture.ts";
+import { MAPS, type MapForm, mapFor, roomFor } from "./easel/furniture.ts";
 import { ComingMap } from "./easel/map/coming.ts";
 import { Maps } from "./easel/map/maps.ts";
 import { MapPage, type PaintedMap } from "./easel/map/page.ts";
-import type { Crown } from "./easel/map/shade.ts";
+import type { Standing } from "./easel/map/studio.ts";
 import MapWorker from "./easel/map/worker.ts?worker";
 import type { CoverWith, Land, Owner, Place } from "./easel/owner.ts";
 import type { WoodenEasel } from "./easel/wood/easel.ts";
 import type { Target } from "./go/pick.ts";
-import type { Painter } from "./painter.ts";
-import type { PictureOrder } from "./picture.ts";
+import type { DyedGlimpse, Painter } from "./painter.ts";
 import type { Person } from "./person/person.ts";
 import { LENS } from "./stroll.ts";
 
-/** Spots of the land that the painter looks at before he paints a map, and how many pixels are drawn each way for one. */
-const SPOTS = { count: 42_000, fine: 2 } as const;
-const WHOLE = { left: 0, right: 1, top: 0, bottom: 1 } as const;
-
-/** Meters up to which a crown is too small to throw a shade that shows on the map. */
-const SMALL = 1;
-
-const crownsOf = (targets: readonly Target[]): Crown[] =>
-  targets
-    .filter(({ kind }) => kind === "tree")
-    .map(({ x, z, radius, height, scale }) => ({
-      x,
-      z,
-      radius: radius * scale,
-      tall: height * scale,
-    }))
-    .filter(({ radius }) => radius > SMALL);
-
 const standingIn = (targets: readonly Target[]): Standing[] =>
-  targets.flatMap(({ kind, stature, names, x, z, radius, scale }) => {
+  targets.flatMap(({ kind, stature, names, x, z, radius, height, scale }) => {
     const isHouse = stature === "walls" && names === undefined;
     if (!isHouse && kind !== "tree") return [];
-    return [{ x, z, radius: radius * scale, isHouse }];
+    const size = { radius: radius * scale, tall: height * scale };
+    return [{ x, z, ...size, isHouse }];
   });
 
 export interface Hanging {
@@ -79,7 +59,10 @@ export class HungMaps {
   constructor(hanging: Hanging, shown: Shown) {
     this.#hanging = hanging;
     this.#names = namesIn(hanging.painter.world.land.plan);
-    this.#coming = new ComingMap(hanging);
+    this.#coming = new ComingMap({
+      ...hanging,
+      form: (): number => MAPS[formNow()],
+    });
     this.#maps = this.#mapsOf(shown);
     hanging.owner.wait(this.#coming);
     // Whoever turns the window gets the other map.
@@ -108,12 +91,12 @@ export class HungMaps {
     const { plan, tables, dry } = painter.world.land;
     const names = this.#names;
     const maps: Maps = new Maps({
-      world: { plan, tables, dry, crowns: crownsOf(targets) },
+      world: { plan, tables, dry, things: standingIn(targets) },
       studio: (): Worker => new MapWorker(),
       take: async (order, each): Promise<void> => painter.picture(order, each),
-      begun: (order, form): void => {
-        this.#coming.begin(form, this.#surveyFor(order, targets));
-      },
+      survey: async (order): Promise<DyedGlimpse> =>
+        painter.survey(order, MATERIAL_DYES),
+      begun: (form, seen): void => this.#coming.begin(form, seen),
       kept: pictures,
       keep: (name, bytes): void => {
         worldService()?.send({ type: "world.picture", world, name, bytes });
@@ -137,26 +120,10 @@ export class HungMaps {
       return;
     }
     owner.plug("map", page);
-    if (owner.is !== "walking" && owner.is !== "stepping") owner.resize();
-  }
-
-  /** The land from the eye of a map, as a painter sees it. */
-  async #surveyFor(
-    order: PictureOrder,
-    targets: readonly Target[],
-  ): Promise<Seen> {
-    const { painter } = this.#hanging;
-    const { eye, lens } = order;
-    const form = order.width / order.height;
-    const width = Math.round(Math.sqrt(SPOTS.count * form));
-    const height = Math.round(width / form);
-    const size = { width, height, fine: SPOTS.fine };
-    const glimpse = await painter.survey({ ...order, ...size }, MATERIAL_DYES);
-    const from = { eye, upright: lens.upright, form, part: WHOLE };
-    return seenIn(glimpse, from, {
-      ground: painter.floor,
-      standing: standingIn(targets),
-    });
+    // The first one takes its place by itself where somebody waits for it.
+    const isThere = hung === undefined && owner.is === "map";
+    const isOpen = owner.is !== "walking" && owner.is !== "stepping";
+    if (isOpen && !isThere) owner.resize();
   }
 
   #pageOf(

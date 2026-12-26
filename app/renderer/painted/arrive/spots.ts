@@ -34,6 +34,35 @@ export interface Glimpsed {
   readonly upright: number;
   readonly form: number;
   readonly part: Part;
+  /** How many times farther off one looks from than a person does. All limits lie farther out by that. */
+  readonly scale?: number;
+}
+
+/** Meters along a side of the squares in which things are looked up. */
+const SQUARE = 16;
+const squareAt = (i: number, j: number): number => i * 65_536 + j;
+
+/** Gives all things near a place. */
+function nearbyIn(
+  standing: readonly Standing[],
+): (x: number, z: number) => readonly Standing[] {
+  const squares = new Map<number, Standing[]>();
+  for (const own of standing) {
+    // Whatever reaches to within a square's length of a square is near all of it.
+    const reach = own.radius + SQUARE;
+    const last = Math.floor((own.x + reach) / SQUARE);
+    const end = Math.floor((own.z + reach) / SQUARE);
+    for (let i = Math.floor((own.x - reach) / SQUARE); i <= last; i++) {
+      for (let j = Math.floor((own.z - reach) / SQUARE); j <= end; j++) {
+        const at = squareAt(i, j);
+        const there = squares.get(at);
+        if (there === undefined) squares.set(at, [own]);
+        else there.push(own);
+      }
+    }
+  }
+  return (x, z) =>
+    squares.get(squareAt(Math.floor(x / SQUARE), Math.floor(z / SQUARE))) ?? [];
 }
 
 /** Says whether what stands nearest to a place is a house. It is worked out once for every meter of the land. */
@@ -41,12 +70,13 @@ function houseAt(
   standing: readonly Standing[],
 ): (x: number, z: number) => boolean {
   const known = new Map<number, boolean>();
+  const nearby = nearbyIn(standing);
   return (x, z) => {
     const key = Math.round(x) * 65_536 + Math.round(z);
     const had = known.get(key);
     if (had !== undefined) return had;
     let [isHouse, nearest] = [false, Infinity];
-    for (const own of standing) {
+    for (const own of nearby(x, z)) {
       const away = Math.hypot(own.x - x, own.z - z) - own.radius;
       if (away < nearest) [isHouse, nearest] = [own.isHouse, away];
     }
@@ -85,20 +115,21 @@ export function seenIn(
   const wayTo = waysFrom(from);
   const { left, right, top, bottom } = from.part;
   const [ex, ey, ez] = from.eye.at;
+  const { scale = 1 } = from;
   const kindOf = (i: number, j: number): SpotKind => {
     const spot = j * width + i;
     const far = distances[spot] as number;
-    if (far > HORIZON) return "air";
+    if (far > HORIZON * scale) return "air";
     const u = left + ((i + 0.5) / width) * (right - left);
     const v = top + ((j + 0.5) / height) * (bottom - top);
     const [dx, dy, dz] = wayTo(u, v);
     const [x, y, z] = [ex + dx * far, ey + dy * far, ez + dz * far];
     const over = y - ground(x, z);
-    if (over < Math.max(FLAT.least, far * FLAT.share)) {
+    if (over < Math.max(FLAT.least, (far * FLAT.share) / scale)) {
       const [r, g, b] = colors.subarray(spot * 3, spot * 3 + 3);
       return isWay([r, g, b] as unknown as Color) ? "way" : "ground";
     }
-    if (far > AFAR) return "afar";
+    if (far > AFAR * scale) return "afar";
     if (isHouse(x, z)) return "house";
     return over < LOW ? "beds" : "tree";
   };

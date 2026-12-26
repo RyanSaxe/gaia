@@ -1,6 +1,8 @@
 // The maps of a finished world. Each is painted once, in the form that fills the window
 // best, and lies beside the world's files from then on.
 
+import type { Seen } from "../../arrive/seen.ts";
+import type { DyedGlimpse } from "../../painter.ts";
 import type { PictureOrder, PictureStrip } from "../../picture.ts";
 import { MAPS, type MapForm } from "../furniture.ts";
 import type { Eye } from "./eye.ts";
@@ -13,6 +15,8 @@ import { HOUR, airOver } from "./viewpoint.ts";
 const HEIGHTS: Readonly<Record<MapForm, number>> = { wide: 1350, tall: 1338 };
 /** The world is drawn so many times larger than its map, for crowns of many small dabs and not of a few wide ones. */
 const FINE = 2;
+/** Spots of the land that a painter looks at before he paints a map, and how many pixels are drawn each way for one. */
+const SPOTS = { count: 42_000, fine: 2 } as const;
 /** Meters before the eye at which a picture begins. Nothing stands so near to one who looks from the air. */
 const NEAR = 5;
 
@@ -26,8 +30,10 @@ export interface MapsOptions {
     order: PictureOrder,
     each: (strip: PictureStrip) => void,
   ) => Promise<void>;
-  /** A map is begun that wasn't kept. The order is that of its picture, which is taken next. */
-  readonly begun: (order: PictureOrder, form: number) => void;
+  /** Looks at the finished world from the eye of a picture. */
+  readonly survey: (order: PictureOrder) => Promise<DyedGlimpse>;
+  /** A map in this form is begun, since none was kept. `seen` is the land from its eye. */
+  readonly begun: (form: number, seen: Promise<Seen>) => void;
   /** The addresses of what was kept before, by its names. */
   readonly kept: Readonly<Record<string, string>>;
   readonly keep: (name: string, bytes: Uint8Array) => void;
@@ -52,22 +58,23 @@ function tell(studio: Studio, message: ToStudio): void {
 }
 
 /** Tells a studio something and waits for its answer. */
-function asked<T extends "eye" | "painted">(
+function asked<T extends "eye" | "painted" | "seen">(
   studio: Studio,
   message: ToStudio,
   about: T,
 ): Promise<Extract<FromStudio, { type: T }>> {
   return new Promise((resolve, reject) => {
+    const listening = new AbortController();
+    const { signal } = listening;
     const hear = ({ data }: MessageEvent<FromStudio>): void => {
       if (data.type === about) resolve(data as never);
       else if (data.type === "failed") reject(new Error(data.reason));
+      else return;
+      listening.abort();
     };
-    studio.addEventListener("message", hear, { once: true });
-    studio.addEventListener(
-      "error",
-      (event) => reject(new Error(event.message)),
-      { once: true },
-    );
+    studio.addEventListener("message", hear, { signal });
+    const lose = (event: ErrorEvent): void => reject(new Error(event.message));
+    studio.addEventListener("error", lose, { signal });
     tell(studio, message);
   });
 }
@@ -147,6 +154,17 @@ export class Maps {
     };
   }
 
+  /** It is asked for before the picture, and so it comes before that. */
+  async #look(order: PictureOrder, studio: Studio): Promise<Seen> {
+    const form = order.width / order.height;
+    const width = Math.round(Math.sqrt(SPOTS.count * form));
+    const height = Math.round(width / form);
+    const size = { width, height, fine: SPOTS.fine };
+    const glimpse = await this.#options.survey({ ...order, ...size });
+    const message = { type: "glimpse", glimpse } as const;
+    return (await asked(studio, message, "seen")).seen;
+  }
+
   /** Nobody waits for it, and a map hangs without it too. */
   #keepForWall(form: MapForm, painting: Blob): void {
     smaller(painting)
@@ -164,6 +182,8 @@ export class Maps {
     const height = HEIGHTS[name];
     const size = { width: Math.round(height * form), height };
     const studio = this.#options.studio();
+    let see!: (seen: Promise<Seen>) => void;
+    this.#options.begun(form, new Promise((resolve) => (see = resolve)));
     try {
       const { eye } = await asked(
         studio,
@@ -182,7 +202,7 @@ export class Maps {
         about: { x: 0, z: 0 },
         isBareToo: true,
       };
-      this.#options.begun(order, form);
+      see(this.#look(order, studio));
       // Copied and not given away: the copies are the worker's, so the page has nothing to tidy up.
       await take(order, (strip) => tell(studio, { type: "strip", strip }));
       const { painted } = await asked(studio, { type: "paint" }, "painted");

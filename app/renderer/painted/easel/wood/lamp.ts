@@ -1,6 +1,6 @@
 // The light at the easel. After dark a lantern hangs over the picture.
 
-import { clamp } from "@gaia/numbers";
+import { clamp, lerp } from "@gaia/numbers";
 import { type Hung, type Plank, type Spot, WOOD } from "../furniture.ts";
 import type { HourLight } from "../owner.ts";
 
@@ -23,6 +23,18 @@ export function nearLamp(light: HourLight): HourLight {
   const share = darknessOf(light) * 0.85;
   const part = (c: 0 | 1 | 2): number =>
     light[c] + (LAMP[c] * 0.82 - light[c]) * share;
+  return [part(0), part(1), part(2)];
+}
+
+/** The light on a spot of the picture, from 0 to 1 from its upper left, as the shader lays it on what hangs there. */
+export function lightOnPicture(
+  light: HourLight,
+  [u, v]: readonly [number, number],
+): HourLight {
+  const down = Math.hypot((u - 0.5) * 1.1, (v + 0.1) * 0.85);
+  const share = clamp(1.15 - 0.62 * down) * darknessOf(light);
+  const part = (c: 0 | 1 | 2): number =>
+    lerp(light[c], (LAMP[c] / LAMP[0]) * (1.1 - 0.34 * down), share);
   return [part(0), part(1), part(2)];
 }
 
