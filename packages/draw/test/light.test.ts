@@ -1,7 +1,7 @@
 import type { Vec3 } from "@gaia/numbers";
 import { describe, expect, it } from "vitest";
 import { type Glade, Light, type LitLand } from "@gaia/draw";
-import { idleChip } from "./chip.ts";
+import { PaperChip } from "./chip.ts";
 
 const N = 64;
 const SPAN = 480;
@@ -40,7 +40,7 @@ const LAND: LitLand = {
   },
 };
 
-const light = new Light(idleChip(), LAND);
+const light = new Light(new PaperChip().gl, LAND);
 const seen = (
   eye: Vec3,
   { clock = 13, seconds = 0 } = {},
