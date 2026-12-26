@@ -238,10 +238,13 @@ export async function buildWorld(
     return reopen(join(worlds, last.world.name), last, names);
   }
   const pieces = piecesIn(dataDir);
+  // Most of a broken world is right, and each of its records is checked before it is taken over.
+  const lending =
+    broken === undefined ? await lastOpened(worlds) : join(worlds, broken);
   const pool: Threads = {
     ...offered,
     data: {
-      keep: { folder: pieces, version, last: await lastOpened(worlds) },
+      keep: { folder: pieces, version, last: lending },
     },
   };
   const next = await answered<Composed>(

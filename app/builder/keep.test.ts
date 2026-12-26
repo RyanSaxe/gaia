@@ -113,9 +113,17 @@ it("what is only read from close by lies beside its piece until a finished world
   expect(await readdir(pieces)).toHaveLength(1);
   expect(tree(world)).toEqual(first);
   expect(made).toBe(1);
-  // Without that world it is made anew.
+  // Without that world it is made anew, and so it is if the world has it damaged.
   expect(tree(join(folder, "gone"))).toEqual(first);
   expect(made).toBe(2);
+  await handOver(pieces, piecesOf(world));
+  const file = join(world, "close.0.bin");
+  const bytes = await readFile(file);
+  const middle = bytes.length >> 1;
+  bytes.writeUInt8(bytes.readUInt8(middle) ^ 1, middle);
+  await writeFile(file, bytes);
+  expect(tree(world)).toEqual(first);
+  expect(made).toBe(3);
 });
 
 it("the pieces that were used longest ago go when there are too many", async () => {
