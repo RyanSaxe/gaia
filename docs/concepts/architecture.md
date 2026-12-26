@@ -409,6 +409,12 @@ table that says where, so they have to be there before the cell and go after it.
 A shadow is cast by a few marks of each thing that are always there, the same
 from everywhere, so it stays as it is while a person walks.
 
+[`Alone`](../../packages/draw/src/alone/index.ts) draws one thing with its yard
+where no world is loaded, for a map that is painted while its world is built.
+The same drawers and the same light make it, and it gives back the spots that
+the thing takes in the whole picture, with nothing around it. It needs a context
+of its own.
+
 The world, terrain, kinds, primitives, realize, numbers, palettes, plan, forms,
 land, pieces and sky packages stay pure: no DOM, clock, filesystem,
 `Math.random` or Three.js. Only `forms` borrows Three.js's vectors, matrices,

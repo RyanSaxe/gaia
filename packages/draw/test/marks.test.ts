@@ -28,29 +28,13 @@ import {
   rootsOf,
 } from "@gaia/pieces";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { PaperChip } from "./chip.ts";
+import { BlankCanvas, PaperChip } from "./chip.ts";
 
 /** A walk of 150 pictures, with all marks held anew seven times, takes long on a busy computer. */
 const SLOW = 60_000;
 
 const LIGHT = {} as LightValues;
 const STILL_VIEW = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
-
-/** A browser paints the sheet of brushes. Here nobody looks at it. */
-class BlankCanvas {
-  getContext(): unknown {
-    const pixels = { data: new Uint8ClampedArray(1024 * 1024 * 4) };
-    const answers = (name: string | symbol): unknown =>
-      name === "getImageData" ? pixels : { addColorStop: (): void => {} };
-    return new Proxy(
-      {},
-      {
-        get: (_, name) => (): unknown => answers(name),
-        set: () => true,
-      },
-    );
-  }
-}
 
 beforeAll(() => {
   vi.stubGlobal("OffscreenCanvas", BlankCanvas);
