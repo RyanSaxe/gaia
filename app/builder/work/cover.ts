@@ -3,6 +3,7 @@
 
 import { type Paint, PER_MARK } from "@gaia/forms";
 import {
+  Box,
   DOORSTEP,
   FAR,
   type Packing,
@@ -38,7 +39,8 @@ export interface CoverOrder {
 }
 
 export interface CoverMade {
-  readonly tile: TileRecord;
+  /** Nothing where nothing has a surface. */
+  readonly tile?: TileRecord;
   readonly cells: readonly CoverRecord[];
   readonly parts: readonly NewPart[];
 }
@@ -74,15 +76,26 @@ function coverOf({ i, j, x, z }: CoverCell, site: Site): CoverRecord {
 
 export function makeCover({ i, j, cells }: CoverOrder, site: Site): CoverMade {
   const covers = cells.map((cell) => coverOf(cell, site));
-  const { surfaces, rest } = tiled(covers.map(({ look }) => look));
+  const looks = covers.map(({ look }) => look);
+  const { surfaces, rest } = tiled(looks);
+  const box = new Box();
+  for (const { shapes, low, high } of looks) {
+    if (shapes.length === 0) continue;
+    box.hold(...low);
+    box.hold(...high);
+  }
   return {
-    tile: {
-      type: "tile",
-      i,
-      j,
-      cells: cells.map((cell) => [cell.i, cell.j]),
-      surfaces,
-    },
+    ...(surfaces.length > 0 && {
+      tile: {
+        type: "tile",
+        i,
+        j,
+        cells: cells.map((cell) => [cell.i, cell.j]),
+        low: box.low,
+        high: box.high,
+        surfaces,
+      },
+    }),
     cells: covers.map((cover, k) => ({
       ...cover,
       look: { ...cover.look, ...rest[k] },

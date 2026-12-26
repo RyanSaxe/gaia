@@ -79,11 +79,15 @@ export interface PaletteMix {
   readonly weight: number;
 }
 
+/** All palettes of the land by name, with how much of each a place shows. Together they are 1. */
+export type PaletteShares = readonly (readonly [name: string, share: number])[];
+
 interface Regions {
   /** Past the land's edge it is the nearest region. */
   at(x: number, z: number): Between;
   /** Among the houses a palette ends with its region, and out in the open it gives way slowly. */
   palettes(x: number, z: number): PaletteMix;
+  shares(x: number, z: number): PaletteShares;
 }
 
 /** Regions and how much of each a place has. */
@@ -156,10 +160,7 @@ export function regionsOf(
       return share;
     };
   };
-  const paletteSharesAt = (
-    x: number,
-    z: number,
-  ): readonly (readonly [name: string, share: number])[] => {
+  const paletteSharesAt = (x: number, z: number): PaletteShares => {
     const nearby = byRegion(x, z);
     const beyond = Math.hypot(x - clamp(x, min, -min), z - clamp(z, min, -min));
     sheet.aim(x, z);
@@ -185,6 +186,7 @@ export function regionsOf(
     return rasters.map(({ name }, k) => [name, (seen[k] as number) / all]);
   };
   return {
+    shares: paletteSharesAt,
     at: (x, z): Between => {
       const { ids, shares } = sharesAt(x, z);
       const of = (k: number): number => shares[k] as number;

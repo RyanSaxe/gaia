@@ -9,14 +9,9 @@ import {
 } from "@gaia/forms";
 import { type Footing, groundUnder } from "@gaia/land";
 import { streamOf } from "@gaia/numbers";
-import type { Packing } from "@gaia/pieces";
+import type { Look, Packing } from "@gaia/pieces";
 import { type Placed, buildOf } from "@gaia/plan";
-import type {
-  ClumpsRecord,
-  Look,
-  NearRecord,
-  ThingRecord,
-} from "../records.ts";
+import type { ClumpsRecord, NearRecord, ThingRecord } from "../records.ts";
 import { type Afar, farUses, sharedStrokes } from "./afar.ts";
 import type { FarStrokes } from "./looks.ts";
 import { made } from "./makers.ts";
@@ -83,7 +78,7 @@ export class Painted {
     };
   }
 
-  record(look: Look): ThingRecord {
+  record(look: Look, isSoftNear = false): ThingRecord {
     const { low, high } = look;
     const { solids, lamps = [] } = this.#form;
     const reach = (a: 0 | 2): number =>
@@ -96,6 +91,7 @@ export class Painted {
       height: Math.max(1, high[1] - Math.min(0, low[1])),
       ...this.#stance,
       look,
+      isSoftNear,
       solids,
       lamps,
     };

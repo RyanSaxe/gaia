@@ -3,12 +3,14 @@
 
 import { Parts } from "@gaia/forms";
 import {
+  type LandMaps,
   type LandPlan,
   type Measured,
   type MeasuredLand,
   type YardPlace,
   bayCells,
   footingOf,
+  landMaps,
   landOf,
   measured,
   paintsOf,
@@ -17,6 +19,7 @@ import { CATALOG, type Plan, compose } from "@gaia/plan";
 import type { CodeGraph } from "@gaia/schema";
 import type { Stood } from "../world.ts";
 import { COVER, type CoverCell } from "./cover.ts";
+import { PALETTE_NAMES } from "./palettes.ts";
 import { standOf } from "./standing.ts";
 
 export interface PlanOrder {
@@ -41,6 +44,7 @@ export interface Surveyed {
   readonly waters: number;
   readonly cover: readonly CoverCell[];
   readonly yards: readonly YardPlace[];
+  readonly maps: LandMaps;
 }
 
 /** The plan without the raster that nobody reads once the land is measured. */
@@ -81,5 +85,6 @@ export function survey({ plan }: SurveyOrder): Surveyed {
     waters: waters.length,
     cover: coverCells(land),
     yards: held.yards.places,
+    maps: landMaps(land, PALETTE_NAMES),
   };
 }

@@ -5,9 +5,11 @@ import { CHUNK, type Water } from "@gaia/land";
 import {
   Box,
   DOORSTEP,
+  type Look,
   type Packing,
   type Shaping,
   type Use,
+  type WaterSheet,
   colored,
   farther,
   indexOf,
@@ -15,14 +17,11 @@ import {
 import {
   HEIGHTS,
   type HillsRecord,
-  type Look,
   type SquareRecord,
   type WaterRecord,
-  type WaterSheet,
 } from "../records.ts";
 import { farUses } from "./afar.ts";
 import { lookOf } from "./looks.ts";
-import { regionPalette } from "./palettes.ts";
 import type { NewPart, Site } from "./site.ts";
 
 export interface SquareOrder {
@@ -99,8 +98,8 @@ export interface WaterOrder {
   readonly number: number;
 }
 
-/** Puts all sheets of a water together. They are one paint. */
-function sheetOf(site: Site, waters: readonly Water[]): WaterSheet {
+/** Puts all sheets of a water together. */
+function sheetOf(waters: readonly Water[]): WaterMade["sheet"] {
   const all = (of: (water: Water) => ArrayLike<number>): Float32Array =>
     Float32Array.from(waters.flatMap((water) => Array.from(of(water))));
   const positions = all(({ mesh }) => mesh.positions);
@@ -113,36 +112,31 @@ function sheetOf(site: Site, waters: readonly Water[]): WaterSheet {
   const box = new Box();
   box.holdAll(positions);
   const { low, high } = box;
-  const { a } = site.land.regions(
-    (low[0] + high[0]) * 0.5,
-    (low[2] + high[2]) * 0.5,
-  );
   return {
     positions,
-    normals: all(({ mesh }) => mesh.normals),
     index: indexOf(index, first),
     depth: all(({ depth }) => depth),
-    openness: all(({ ao }) => ao),
     bank: all(({ bank }) => bank),
     falling: all(({ mix }) => mix),
     flow: all(({ flow }) => flow),
-    palette: regionPalette(site.plan, a),
     low,
     high,
   };
 }
 
-export function makeWater({ number }: WaterOrder, site: Site): WaterRecord {
+/** Its palette follows from all waters together. */
+export interface WaterMade extends Omit<WaterRecord, "sheet"> {
+  readonly sheet: Omit<WaterSheet, "palette">;
+}
+
+export function makeWater({ number }: WaterOrder, site: Site): WaterMade {
   const body = site.paints.waters[number];
   if (body === undefined) throw new Error(`There is no water ${number}.`);
   const { water, paint } = body.paint();
   return {
     type: "water",
     number,
-    sheet: sheetOf(
-      site,
-      water.filter(({ mesh }) => mesh.index.length > 0),
-    ),
+    sheet: sheetOf(water.filter(({ mesh }) => mesh.index.length > 0)),
     look: landLook(site, paint, 400 + number, {}),
   };
 }

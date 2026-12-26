@@ -2,40 +2,46 @@
 // with typed arrays in it. The builder writes them and the page reads them.
 
 import type { Bag, Block, Lamp, Post } from "@gaia/forms";
+import type { LandMaps, LandPlan, LandTables } from "@gaia/land";
 import type { Vec3 } from "@gaia/numbers";
 import type {
+  CellClumps,
   CellColors,
   ClumpSet,
-  Index,
-  Packed,
+  Look,
   PackedBag,
   PackedMarks,
-  Placements,
   Shapes,
   Stand,
   TileSurface,
   UsedClumps,
+  WaterSheet,
 } from "@gaia/pieces";
 
-/** All that is drawn of one piece. */
-export interface Look extends Pick<Packed, "sweeps">, Shapes {
-  readonly bags: Partial<Record<Bag, Omit<PackedBag, "farStrokes">>>;
-  readonly low: Vec3;
-  readonly high: Vec3;
-  readonly placements?: Placements;
-}
-
 /** Where everything stands. */
-export interface LandRecord {
+export interface LandRecord extends LandMaps {
   readonly type: "land";
-  /** Meters along each side of the land, whose middle is at (0, 0). */
-  readonly size: number;
+  /** What the land was laid out by, and what was measured of it. `landWith` takes both. */
+  readonly plan: LandPlan;
+  readonly tables: LandTables;
   readonly things: readonly {
     /** The entity it stands for. */
     readonly id: string;
     readonly build: string;
     readonly stand: Stand;
   }[];
+  readonly builds: readonly BuiltIn[];
+}
+
+/** A build that has near marks or clumps, and the cell whose files (`near_I_J`, `trees_I_J`, `fine_I_J`) hold them. Every other cell in which it stands needs them too. */
+export interface BuiltIn {
+  readonly build: string;
+  readonly i: number;
+  readonly j: number;
+  /** The bytes of the arrays in its near marks, in its own clumps and in those for the fine lists of cells, where it has any. */
+  readonly near?: number;
+  readonly own?: number;
+  readonly fine?: number;
 }
 
 /** One build of the plan. It is drawn wherever a thing with its name stands. */
@@ -50,6 +56,8 @@ export interface ThingRecord {
   /** Which way its front looks. */
   readonly front: number;
   readonly look: Look;
+  /** Whether its near marks, which are in a file of their own, have soft ones among them. Those are seen from farther off. */
+  readonly isSoftNear: boolean;
   readonly solids: readonly (Post | Block)[];
   readonly lamps: readonly Lamp[];
 }
@@ -84,22 +92,6 @@ export interface SquareRecord {
   readonly heights: Float32Array;
 }
 export const HEIGHTS = 65;
-
-/** The surface of a water. Every list has its numbers for one corner after another. */
-export interface WaterSheet {
-  readonly positions: Float32Array;
-  readonly normals: Float32Array;
-  readonly index: Index;
-  readonly depth: Float32Array;
-  readonly openness: Float32Array;
-  readonly bank: Float32Array;
-  readonly falling: Float32Array;
-  readonly flow: Float32Array;
-  /** The palette of the land under its middle: water runs into water and is one paint. */
-  readonly palette: number;
-  readonly low: Vec3;
-  readonly high: Vec3;
-}
 
 export interface WaterRecord {
   readonly type: "water";
@@ -148,6 +140,9 @@ export interface TileRecord {
   readonly i: number;
   readonly j: number;
   readonly cells: readonly (readonly [i: number, j: number])[];
+  /** The box of all cells that have a surface in it. */
+  readonly low: Vec3;
+  readonly high: Vec3;
   readonly surfaces: readonly TileSurface[];
 }
 
@@ -162,6 +157,9 @@ export interface WoodsRecord {
 /** All that stands in one cell of the land, for afar. */
 export interface CellRecord {
   readonly type: "cell";
+  /** The box of all places in it: corners of wood, middles of marks and of parts. Those reach up to two meters past it. */
+  readonly low: Vec3;
+  readonly high: Vec3;
   /** It starts at (i, j) times `CELL` meters. */
   readonly i: number;
   readonly j: number;
@@ -172,6 +170,8 @@ export interface CellRecord {
   readonly wood: Shapes;
   /** Its coarse list. */
   readonly clumps?: CellClumps;
+  /** The bytes of the arrays in its fine list, if it has one. */
+  readonly fine?: number;
 }
 export const CELL = 64;
 
@@ -181,12 +181,6 @@ export interface FineRecord {
   readonly i: number;
   readonly j: number;
   readonly clumps: CellClumps;
-}
-
-/** Uses of clumps. Their numbers count through the clumps of `builds`, one after another, and then through `own`. */
-export interface CellClumps extends UsedClumps {
-  readonly builds: readonly string[];
-  readonly own?: ClumpSet;
 }
 
 /** The shared parts that all placements name by number. */

@@ -2,6 +2,7 @@
 
 import type { Bag, Paint } from "@gaia/forms";
 import {
+  type Look,
   type Packing,
   type Shaping,
   type Skin,
@@ -9,7 +10,6 @@ import {
   packed,
   shaped,
 } from "@gaia/pieces";
-import type { Look } from "../records.ts";
 
 interface Looking {
   readonly packing: Packing;

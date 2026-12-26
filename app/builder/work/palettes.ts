@@ -1,7 +1,9 @@
 import type { LandPlan } from "@gaia/land";
 import { PALETTES } from "@gaia/palettes";
 
-const NUMBERS = new Map(Object.keys(PALETTES).map((name, i) => [name, i]));
+/** All palettes in the order of their numbers. */
+export const PALETTE_NAMES: readonly string[] = Object.keys(PALETTES);
+const NUMBERS = new Map(PALETTE_NAMES.map((name, i) => [name, i]));
 
 /** The number by which all files name a palette. */
 export function paletteNumber(name: string): number {

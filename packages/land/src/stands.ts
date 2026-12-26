@@ -1,5 +1,6 @@
 // Where the things of a plan stand on its land.
 
+import { STEEPEST, type Slope, packSlope, slopeOf } from "@gaia/numbers";
 import type { Placed } from "@gaia/plan";
 import type { Land } from "./relief/land.ts";
 
@@ -10,34 +11,8 @@ export interface Footing {
   readonly lean: number;
 }
 
-type Slope = readonly [x: number, z: number];
 /** What is asked of the land. */
 type Ground = Pick<Land, "height" | "normal">;
-
-/** Nothing leans more than this, in meters to the meter. */
-const STEEPEST = 0.5;
-/** A slope is kept in steps of a five hundredth. */
-const STEPS = 500;
-const HALF = STEEPEST * STEPS;
-const ROW = 1024;
-
-const stepOf = (v: number): number =>
-  Math.round(Math.max(-STEEPEST, Math.min(STEEPEST, v)) * STEPS) + HALF;
-
-function codeOf([x, z]: Slope): number {
-  if (x === 0 && z === 0) return 0;
-  return 1 + stepOf(x) + stepOf(z) * ROW;
-}
-
-/** The slope that `lean` stands for. */
-export function leanOf(lean: number): Slope {
-  if (lean === 0) return [0, 0];
-  const code = lean - 1;
-  return [
-    ((code % ROW) - HALF) * 0.002,
-    (Math.floor(code / ROW) - HALF) * 0.002,
-  ];
-}
 
 /** The gentler of the slopes ahead and behind, over a meter and a half. */
 const gentler = (ahead: number, behind: number): number =>
@@ -77,11 +52,11 @@ function underHouse({ height }: Ground, { x, z, scale }: Placed): number {
 
 /** Something stiff that people have set down, `foot` meters from its middle to its end. It leans as the land under the whole of it does, and lies low enough that no end hangs in the air. */
 function setDown({ height }: Ground, { x, z, foot }: Placed): Footing {
-  const lean = codeOf([
+  const lean = packSlope([
     (height(x + foot, z) - height(x - foot, z)) / (2 * foot),
     (height(x, z + foot) - height(x, z - foot)) / (2 * foot),
   ]);
-  const [a, b] = leanOf(lean);
+  const [a, b] = slopeOf(lean);
   let y = height(x, z);
   for (const r of [foot / 2, foot]) {
     for (let k = 0; k < 8; k++) {
@@ -98,7 +73,7 @@ export function footingOf(land: Ground, thing: Placed): Footing {
   if (seat === "garden") return setDown(land, thing);
   if (stature === "walls") return { y: underHouse(land, thing), lean: 0 };
   const slope = kind === "tree" ? treeSlope(land, x, z) : slopeAt(land, x, z);
-  return { y: land.height(x, z), lean: codeOf(slope) };
+  return { y: land.height(x, z), lean: packSlope(slope) };
 }
 
 /** The land as a house sees it from its own middle. */

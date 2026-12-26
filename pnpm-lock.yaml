@@ -8,6 +8,9 @@ importers:
 
   .:
     devDependencies:
+      '@gaia/draw':
+        specifier: workspace:*
+        version: link:packages/draw
       '@gaia/forms':
         specifier: workspace:*
         version: link:packages/forms
@@ -126,6 +129,24 @@ importers:
       vite:
         specifier: ^7.3.7
         version: 7.3.7(@types/node@26.6.4)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.15)
+
+  packages/draw:
+    dependencies:
+      '@gaia/forms':
+        specifier: workspace:*
+        version: link:../forms
+      '@gaia/numbers':
+        specifier: workspace:*
+        version: link:../numbers
+      '@gaia/palettes':
+        specifier: workspace:*
+        version: link:../palettes
+      '@gaia/pieces':
+        specifier: workspace:*
+        version: link:../pieces
+      '@gaia/sky':
+        specifier: workspace:*
+        version: link:../sky
 
   packages/forms:
     dependencies:
