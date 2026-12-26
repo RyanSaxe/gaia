@@ -246,7 +246,7 @@ class Cell {
           for (const cell of made.cells) {
             await this.#files.put(this.#parts.numbered(cell));
           }
-          await this.#files.put(made.tile);
+          if (made.tile) await this.#files.put(made.tile);
         },
       }),
     );
