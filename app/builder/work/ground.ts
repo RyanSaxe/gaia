@@ -14,12 +14,8 @@ import {
   farther,
   indexOf,
 } from "@gaia/pieces";
-import {
-  HEIGHTS,
-  type HillsRecord,
-  type SquareRecord,
-  type WaterRecord,
-} from "../records.ts";
+import { type LaidRecord, laid, laidOut } from "../laid.ts";
+import { HEIGHTS } from "../records.ts";
 import { farUses } from "./afar.ts";
 import { lookOf } from "./looks.ts";
 import type { NewPart, Site } from "./site.ts";
@@ -30,7 +26,7 @@ export interface SquareOrder {
   readonly j: number;
 }
 export interface SquareMade {
-  readonly record: SquareRecord;
+  readonly records: readonly LaidRecord[];
   /** The parts that lie on it, for the cell it belongs to. */
   readonly uses: readonly Use[];
   readonly parts: readonly NewPart[];
@@ -50,6 +46,7 @@ const landLook = (
   shaping: Shaping,
 ): Look =>
   lookOf([paint], {
+    keep: site.keep,
     packing: {
       body: "thing",
       seed,
@@ -87,9 +84,11 @@ export function makeSquare({ i, j }: SquareOrder, site: Site): SquareMade {
   const look =
     site.plan.size > WIDE ? { ...near, ...farther(near, STEP) } : near;
   return {
-    record: { type: "square", i, j, look, heights: heightsOf(site, i, j) },
+    records: [
+      laid({ type: "square", i, j, look, heights: heightsOf(site, i, j) }),
+    ],
     uses: farUses(paint.placed),
-    parts: site.newParts(),
+    parts: site.untold(site.justUsed()),
   };
 }
 
@@ -99,7 +98,7 @@ export interface WaterOrder {
 }
 
 /** Puts all sheets of a water together. */
-function sheetOf(waters: readonly Water[]): WaterMade["sheet"] {
+function sheetOf(waters: readonly Water[]): Omit<WaterSheet, "palette"> {
   const all = (of: (water: Water) => ArrayLike<number>): Float32Array =>
     Float32Array.from(waters.flatMap((water) => Array.from(of(water))));
   const positions = all(({ mesh }) => mesh.positions);
@@ -124,28 +123,27 @@ function sheetOf(waters: readonly Water[]): WaterMade["sheet"] {
   };
 }
 
-/** Its palette follows from all waters together. */
-export interface WaterMade extends Omit<WaterRecord, "sheet"> {
-  readonly sheet: Omit<WaterSheet, "palette">;
+/** A water without its palette, which follows from all waters together. */
+export interface WaterMade extends Pick<WaterSheet, "low" | "high"> {
+  readonly record: LaidRecord;
 }
 
 export function makeWater({ number }: WaterOrder, site: Site): WaterMade {
   const body = site.paints.waters[number];
   if (body === undefined) throw new Error(`There is no water ${number}.`);
   const { water, paint } = body.paint();
-  return {
-    type: "water",
-    number,
-    sheet: sheetOf(water.filter(({ mesh }) => mesh.index.length > 0)),
-    look: landLook(site, paint, 400 + number, {}),
-  };
+  const sheet = sheetOf(water.filter(({ mesh }) => mesh.index.length > 0));
+  const look = landLook(site, paint, 400 + number, {});
+  const { low, high } = sheet;
+  return { record: laidOut({ type: "water", number, sheet, look }), low, high };
 }
 
 export interface HillsOrder {
   readonly type: "hills";
 }
 
-export const makeHills = (_: HillsOrder, site: Site): HillsRecord => ({
-  type: "hills",
-  look: landLook(site, site.paints.hills(), hashOf("hills"), {}),
-});
+export const makeHills = (_: HillsOrder, site: Site): LaidRecord =>
+  laid({
+    type: "hills",
+    look: landLook(site, site.paints.hills(), hashOf("hills"), {}),
+  });

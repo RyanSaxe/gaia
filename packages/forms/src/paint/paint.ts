@@ -108,14 +108,23 @@ export function hashOf(text: string): number {
 /** The parts of a world: each small thing is painted once, in many variants, and then placed. */
 export class Parts {
   readonly #marks = new Map<string, readonly number[]>();
+  readonly #used = new Set<string>();
 
   /** Every part used so far, by its name, in the order of first use. */
   get all(): ReadonlyMap<string, readonly number[]> {
     return this.#marks;
   }
 
+  /** The parts used since this was last asked, by name, in the order of first use. */
+  justUsed(): (readonly [id: string, numbers: readonly number[]])[] {
+    const used = [...this.#used];
+    this.#used.clear();
+    return used.map((id) => [id, this.#marks.get(id) ?? []]);
+  }
+
   /** The number of marks in a part, which is painted if nobody has used it yet. */
   countOf(id: string, paintIt: PaintsPart): number {
+    this.#used.add(id);
     const had = this.#marks.get(id);
     if (had !== undefined) return had.length / PER_MARK;
     const marks = new Marks();

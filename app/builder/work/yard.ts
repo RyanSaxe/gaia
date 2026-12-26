@@ -9,7 +9,7 @@ import {
   type Use,
   together,
 } from "@gaia/pieces";
-import type { YardRecord } from "../records.ts";
+import { type LaidRecord, laid } from "../laid.ts";
 import { farUses } from "./afar.ts";
 import { lookOf } from "./looks.ts";
 import { regionPalette } from "./palettes.ts";
@@ -21,8 +21,8 @@ export interface YardOrder {
 }
 
 export interface YardMade {
-  /** Nothing where it has no edge, plant or bush. */
-  readonly record?: YardRecord;
+  /** None where it has no edge, plant or bush. */
+  readonly records: readonly LaidRecord[];
   /** The parts that lie in it, for the cell it belongs to. */
   readonly uses: readonly Use[];
   readonly parts: readonly NewPart[];
@@ -35,9 +35,12 @@ export function makeYard({ place }: YardOrder, site: Site): YardMade {
   const { paints, plan } = site;
   const { id, x, z, radius, region } = place;
   const paint = paints.yard(id, 0);
-  if (paint === undefined) return { uses: [], parts: site.newParts() };
+  const solids = paint === undefined ? [] : paints.yardSolids(id);
+  const parts = site.untold(site.justUsed());
+  if (paint === undefined) return { records: [], uses: [], parts };
   const own = regionPalette(plan, region);
   const { look } = lookOf([paint], {
+    keep: site.keep,
     packing: {
       body: "thing",
       seed: id.length * 131 + 1,
@@ -58,10 +61,9 @@ export function makeYard({ place }: YardOrder, site: Site): YardMade {
         palette: [own, own, 0],
       })),
   });
-  const solids = paints.yardSolids(id);
   return {
-    record: { type: "yard", id, x, z, radius, look, solids },
+    records: [laid({ type: "yard", id, x, z, radius, look, solids })],
     uses: farUses(paint.placed),
-    parts: site.newParts(),
+    parts,
   };
 }

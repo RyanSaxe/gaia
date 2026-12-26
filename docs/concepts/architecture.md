@@ -108,8 +108,20 @@ number after a change. In development, a change to anything a world is painted
 by therefore builds the next one anew, and a change to the page doesn't. A world
 with a file that is gone or was cut short is built anew as well.
 
+When code has changed, only what is new has to be made. Every thread keeps the
+pieces it finishes ([`keep.ts`](../../app/builder/keep.ts)) under a name of all
+they were made of: a thing under its kind, choices, seed and age, a view from
+afar under all that stands there, the shapes of a square, yard or patch of cover
+under its painted surfaces. So nobody has to know which piece depends on which
+other. A house also asks how high the ground under it lies. Its questions are
+kept with the answers, and it is used again only where all would be answered in
+the same way. The paint of the land itself is not kept, since what a piece of it
+depends on reaches far. A world put together from kept pieces has the same
+files, byte for byte, as one built from nothing.
+
 There is one finished world for each project. When all of them take too much of
-the disk, or a new one finds no room, those that were opened longest ago go
+the disk, or a new one finds no room, those that were opened longest ago go. Of
+the kept pieces, those that were used longest ago go
 ([`limits.ts`](../../app/builder/limits.ts)).
 
 One thread first lays out the land from the graph, and then measures it. The
@@ -118,7 +130,10 @@ after another: a build of the plan, a yard, 32 meters of ground, a cell of 64
 meters as it is seen from afar, a cloud. Every piece is a record of plain data
 and typed arrays ([`records.ts`](../../app/builder/records.ts)). Results are
 taken in the order of the jobs, so the files don't depend on which thread was
-faster.
+faster. The main thread only fills the files, and everything that takes long is
+done beside it: the threads sort the numbers of a record so that a zip makes
+them small
+([`laid.ts`](../../app/builder/laid.ts)).
 
 A large codebase has thousands of things, and the build has to stay within 4 GB.
 The jobs therefore go over the land row by row, and a cell is joined as soon as
