@@ -4,14 +4,18 @@
 // page's MessagePort. While a world is open, it polls the folder for new commits
 // and sends each thing's new vitality from `refreshWorld`.
 
-import type { CodeGraph, Unreachable } from "@gaia/schema";
+import type { Unreachable } from "@gaia/schema";
 import type { MessagePortMain } from "electron";
 import type { FromBuilder } from "../builder/protocol.ts";
 import { type BuilderClient, createBuilderClient } from "./builder-client.ts";
+import { followCommits } from "./commits.ts";
 import { createEngineClient } from "./engine-client.ts";
 import { refreshWorld, openWorld } from "./open-world.ts";
-import { openPainted } from "./painted-world.ts";
-import { packCode, projectCode, textsOf } from "./project-code.ts";
+import {
+  type FromPainted,
+  PaintedPage,
+  isFromPainted,
+} from "./painted-world.ts";
 import type {
   EngineStatus,
   FromMain,
@@ -39,6 +43,8 @@ const engine = createEngineClient((line) =>
 );
 /** The builder of painted worlds. Null unless `GAIA_WORLD=painted`. */
 let builder: BuilderClient | null = null;
+/** The painted world of the page that is open, if it shows one. */
+let painted: PaintedPage | null = null;
 let status: EngineStatus = { state: "starting" };
 let renderer: MessagePortMain | null = null;
 let root: string | null = null;
@@ -161,21 +167,14 @@ async function sendSource(port: MessagePortMain, path: string): Promise<void> {
   send(port, { type: "world.source", path, lines });
 }
 
-/**
- * How often, in milliseconds, the service checks the shown world's folder for a new commit. A commit reaches the
- * world within a few seconds. Each check runs two git commands in the engine, about 10 ms for Gaia's 500 files, so
- * the engine, which serves one call at a time, spends well under 1% of its time on it.
- */
-const COMMIT_EVERY_MS = 4_000;
-
-/** The page whose folder is polled for new commits, and the polling timer. */
+/** The page whose folder is polled for new commits, and what stops that. */
 let watching: {
   readonly port: MessagePortMain;
-  readonly timer: ReturnType<typeof setInterval>;
+  readonly stop: () => void;
 } | null = null;
 
 function stopWatching(): void {
-  if (watching !== null) clearInterval(watching.timer);
+  watching?.stop();
   watching = null;
 }
 
@@ -188,17 +187,7 @@ function watchCommits(port: MessagePortMain, document: WorldDocument): void {
   stopWatching();
   if (document.commit === undefined) return;
   let shown = document;
-  let judgedAt = document.commit;
-  let refreshing = false;
-  const refresh = async (): Promise<void> => {
-    // A restarting engine fails the call. The next poll tries again.
-    const now = (
-      await engine
-        .call("project.commit", { root: shown.root })
-        .catch(() => ({ commit: null }))
-    ).commit;
-    if (now === null || now === judgedAt) return;
-    judgedAt = now;
+  const refresh = async (now: string): Promise<void> => {
     const started = Date.now();
     const refreshed = await refreshWorld(engine, shown);
     if (watching?.port !== port) return;
@@ -213,63 +202,35 @@ function watchCommits(port: MessagePortMain, document: WorldDocument): void {
       `gaia: refreshed ${shown.root} at ${now.slice(0, 8)} in ${Date.now() - started} ms: ${changed} things' vitality changed${shown.commit === now ? "" : "; the land changed, so its new layout appears at the next open"}`,
     );
   };
-  const timer = setInterval(() => {
-    if (refreshing) return;
-    refreshing = true;
-    refresh()
-      .catch((error: unknown) =>
-        console.error(
-          `gaia: could not refresh ${shown.root}: ${(error as Error).message}`,
-        ),
-      )
-      .finally(() => (refreshing = false));
-  }, COMMIT_EVERY_MS);
-  watching = { port, timer };
+  const stop = followCommits(engine, shown.root, document.commit, refresh);
+  watching = { port, stop };
 }
 
-/** Sends the page the code of its painted world, as it is in the commit the world is built from. */
-async function sendCode(
-  port: MessagePortMain,
-  folder: string,
-  graph: CodeGraph,
-): Promise<void> {
-  try {
-    const texts = await textsOf(engine, folder, graph);
-    if (port !== renderer) return;
-    const code = packCode(projectCode(graph, texts));
-    send(port, { type: "world.code", code });
-  } catch (error) {
-    const message = (error as Error).message;
-    console.error(`gaia: could not read the code of ${folder}: ${message}`);
-    send(port, { type: "world.codeless", message });
-  }
-}
-
-/** Builds the painted world for one page. */
+/** Opens the painted world for one page. */
 async function paint(
   port: MessagePortMain,
   painter: BuilderClient,
   folder: string,
 ): Promise<void> {
-  try {
-    await engineUp();
-    const world = await openPainted({
-      engine,
-      builder: painter,
-      root: folder,
-      isWanted: () => port === renderer,
-      progress: (done, total) =>
-        send(port, { type: "world.building", done, total }),
-      read: (graph) => void sendCode(port, folder, graph),
-    });
-    if (port !== renderer) return;
-    send(port, { type: "world.built", world });
-    toMain({ type: "world.opened", root: folder, name: world.name });
-  } catch (error) {
-    const message = (error as Error).message;
-    console.error(`gaia: could not build ${folder}: ${message}`);
-    send(port, { type: "world.failed", root: folder, message });
+  // It may have been reloaded while the engine started or a repository was cloned.
+  if (port !== renderer) return;
+  const dataDir = process.env.GAIA_DATA_DIR;
+  if (dataDir === undefined) {
+    throw new Error("GAIA_DATA_DIR names no folder to keep the world in.");
   }
+  const tell = (message: ToRenderer): void => send(port, message);
+  painted?.close();
+  const page = new PaintedPage({
+    engine,
+    builder: painter,
+    root: folder,
+    dataDir,
+    tell,
+  });
+  painted = page;
+  openedOn.set(port, { folder });
+  const name = await page.open();
+  if (name !== undefined) toMain({ type: "world.opened", root: folder, name });
 }
 
 /** Opens the world for one page and sends every message to that page's port only. `github` is the "owner/repo" of a clone. */
@@ -278,9 +239,9 @@ async function open(
   folder: string,
   github?: string,
 ): Promise<void> {
-  if (builder !== null) return paint(port, builder, folder);
   try {
     await engineUp();
+    if (builder !== null) return await paint(port, builder, folder);
     const document = await openWorld({
       engine,
       root: folder,
@@ -371,7 +332,10 @@ function keepForPort(
   if (opened !== undefined) void keep(() => write(opened.folder));
 }
 
-function handleRendererMessage(port: MessagePortMain, m: FromRenderer): void {
+function handleRendererMessage(
+  port: MessagePortMain,
+  m: Exclude<FromRenderer, FromPainted>,
+): void {
   switch (m.type) {
     case "world.open":
       void (root === null ? offerStart(port) : open(port, root));
@@ -401,15 +365,18 @@ function attachRendererPort(
 ): void {
   renderer?.close();
   stopWatching();
-  builder?.cancel();
+  painted?.close();
+  painted = null;
   // The old page can no longer answer the consent question. The next page's opening asks again.
   consenting?.reject(new Error("The page that was asked went away."));
   consenting = null;
   root = nextRoot;
   renderer = port;
-  port?.on("message", (e) =>
-    handleRendererMessage(port, e.data as FromRenderer),
-  );
+  port?.on("message", (e) => {
+    const message = e.data as FromRenderer;
+    if (isFromPainted(message)) void painted?.hear(message);
+    else handleRendererMessage(port, message);
+  });
   port?.start();
   report(status);
 }

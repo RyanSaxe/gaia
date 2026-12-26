@@ -1,6 +1,7 @@
+import { statfs } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { describe, expect, it } from "vitest";
-import { needRoom, threadsFor } from "./limits.ts";
+import { needRoom, roomForPieces, threadsFor } from "./limits.ts";
 
 describe("a build", () => {
   it("takes the threads it is offered, but fewer the wider the land is", () => {
@@ -21,9 +22,17 @@ describe("a build", () => {
         asked.push(bytes);
         return Promise.resolve();
       });
-    await expect(room(10)).resolves.toBeUndefined();
+    await room(10);
     expect(asked).toEqual([]);
     await expect(room(1e8)).rejects.toThrow(/needs about .* GB/);
     expect(asked).toHaveLength(1);
+  });
+
+  it("keeps pieces in a tenth of the free disk at most", async () => {
+    const { bavail, bsize } = await statfs(tmpdir());
+    const room = await roomForPieces(tmpdir());
+    expect(room).toBeGreaterThan(0);
+    // Others write to this disk as well.
+    expect(room).toBeLessThan(0.11 * bavail * bsize);
   });
 });

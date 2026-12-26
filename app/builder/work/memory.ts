@@ -1,3 +1,5 @@
+import { isMarkedAsUntransferable } from "node:worker_threads";
+
 /** Numbers in memory that all threads share, so they are never copied on their way. */
 export function shared(numbers: ArrayLike<number>): Float32Array {
   const all = new Float32Array(new SharedArrayBuffer(numbers.length * 4));
@@ -11,12 +13,18 @@ export function sharedBytes(bytes: Uint8Array): Uint8Array {
   return all;
 }
 
-/** The bytes of all arrays in a record, however deep. */
-export function bytesIn(value: unknown): number {
-  if (typeof value !== "object" || value === null) return 0;
-  if (ArrayBuffer.isView(value)) return value.byteLength;
-  return Object.values(value).reduce(
-    (sum: number, own) => sum + bytesIn(own),
-    0,
-  );
+/** The memory of all arrays in a result, which is handed over and not copied. What threads share stays where it is. */
+export function memoryOf(
+  value: unknown,
+  into = new Set<ArrayBuffer>(),
+): ArrayBuffer[] {
+  if (ArrayBuffer.isView(value)) {
+    const { buffer } = value;
+    // Small arrays that come from the disk may lie in memory that Node keeps for its own buffers. They are copied.
+    const isOwn = !isMarkedAsUntransferable(buffer);
+    if (buffer instanceof ArrayBuffer && isOwn) into.add(buffer);
+  } else if (typeof value === "object" && value !== null) {
+    for (const one of Object.values(value)) memoryOf(one, into);
+  }
+  return [...into];
 }

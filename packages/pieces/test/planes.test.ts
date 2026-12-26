@@ -65,6 +65,18 @@ describe("numbers sorted for a zip", () => {
     ]);
   });
 
+  it("may be taken apart one by one and joined", () => {
+    const [all, one, two] = [new Planes(), new Planes(), new Planes()];
+    for (const planes of [all, one]) planes.add("a", numbers, 8);
+    for (const planes of [all, two]) {
+      planes.add("a", numbers.subarray(0, 8), 8);
+      planes.addIndex("i", strips);
+    }
+    const together = new Planes();
+    for (const { streams } of [one, two]) together.join(streams);
+    expect(together.streams).toEqual(all.streams);
+  });
+
   it("take less room in a zip", () => {
     const planes = new Planes();
     planes.add("a", numbers, 8);

@@ -3,6 +3,11 @@
 // over a MessagePort that the main process hands to both.
 
 import type { CodeGraph } from "@gaia/schema";
+import type { FinishedThing } from "./watched.ts";
+import type { Overview } from "./work/overview.ts";
+
+export type { FinishedThing } from "./watched.ts";
+export type { Overview } from "./work/overview.ts";
 
 /** What a world is made of. The same always gives the same files. */
 export interface WorldOrder {
@@ -12,8 +17,9 @@ export interface WorldOrder {
   readonly graph: CodeGraph;
 }
 
-/** The names of a finished world's files in its folder. */
+/** A finished world: its own name, which is that of its folder, and the names of its files there. */
 export interface BuiltWorld {
+  readonly name: string;
   readonly sky: string;
   /** What stands under it, a list of records in each (`records.ts`). `first.*` and then `land.*` are read before anybody sees it, and the others when a person comes near. */
   readonly land: readonly string[];
@@ -21,24 +27,42 @@ export interface BuiltWorld {
 
 /** World service → builder. */
 export type ToBuilder =
-  /** Builds a world into `folder`. The builder makes one world at a time, so this cancels the build that runs. */
+  /** Makes sure that a world lies in `worlds`, the folder of its project's worlds. The builder makes one world at a time, so this cancels the build that runs. `broken` names a world that must not be used again. In the background it is built slowly, so that a person can go on walking in the one that is shown, which stays there. */
   | {
       readonly type: "build";
       readonly id: number;
       readonly world: WorldOrder;
-      readonly folder: string;
+      readonly worlds: string;
+      readonly broken?: string;
+      readonly inBackground?: boolean;
+    }
+  /** The page shows this world from now on, and reads no file of any other. */
+  | { readonly type: "shown"; readonly worlds: string; readonly name: string }
+  /** Asks for things of a build as soon as each is finished, by the ids of their code. More may be asked for later. */
+  | {
+      readonly type: "watch";
+      readonly id: number;
+      readonly things: readonly string[];
     }
   /** Stops a build. Nothing happens when it has already ended. */
   | { readonly type: "cancel"; readonly id: number };
 
 /** Builder → world service. Every build ends with exactly one of `built`, `failed` and `cancelled`. */
 export type FromBuilder =
-  /** `done` of the build's `total` pieces are finished. The total is known from the first message on. */
+  /** So much of a build's work is `done`, of the `total` that is known from the first message on. Both have a unit of their own. */
   | {
       readonly type: "progress";
       readonly id: number;
       readonly done: number;
       readonly total: number;
+    }
+  /** The land is laid out and measured. It comes before the first progress, and not at all when the world is there already. */
+  | { readonly type: "laid"; readonly id: number; readonly land: Overview }
+  /** A thing that was asked for is finished (`watch`). */
+  | {
+      readonly type: "thing";
+      readonly id: number;
+      readonly thing: FinishedThing;
     }
   /** Every file of the world is written. */
   | { readonly type: "built"; readonly id: number; readonly world: BuiltWorld }

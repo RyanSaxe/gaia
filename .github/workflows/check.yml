@@ -67,9 +67,10 @@ jobs:
       - run: cargo clippy --all-targets --quiet -- -D warnings
       # The showcase is planned as a painted world, and the builder makes its sky
       # and the land of a part of it, in the Electron the app ships with, whose
-      # arithmetic is not Node's.
+      # arithmetic is not Node's. Linux does it on top of the kept pieces of a
+      # world with one file less, which has to come out the same.
       - if: needs.painted-changes.outputs.changed == 'true'
-        run: pnpm painted-checksum --out painted-${{ runner.os }}.txt
+        run: pnpm painted-checksum ${{ runner.os == 'Linux' && '--kept' || '' }} --out painted-${{ runner.os }}.txt
       - if: needs.painted-changes.outputs.changed == 'true'
         uses: actions/upload-artifact@v4
         with:

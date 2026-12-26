@@ -5,6 +5,7 @@ import {
   brushes,
   storeBody,
 } from "@gaia/sky";
+import type { Keep } from "../keep.ts";
 
 /** Paints one cloud body of a sky. */
 export interface CloudOrder {
@@ -16,7 +17,10 @@ export interface CloudOrder {
 let of: ReturnType<typeof brushes> | undefined;
 const skies = new Map<number, ReadonlyMap<string, Body>>();
 
-export function makeCloud({ sky, body: key }: CloudOrder): StoredBody {
+export const makeCloud = (order: CloudOrder, keep: Keep): StoredBody =>
+  keep.piece(["cloud", order.sky, order.body], () => painted(order));
+
+function painted({ sky, body: key }: CloudOrder): StoredBody {
   let bodies = skies.get(sky);
   if (bodies === undefined) {
     bodies = new Map(bodiesOf(sky).map((body) => [body.key, body]));

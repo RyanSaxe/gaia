@@ -23,10 +23,10 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 const DAY: i64 = 86_400;
-/// The history window used to count recent commits, in days.
+/// The history window used to count recent commits, in days before the latest
+/// one. Counted from today, the same commit would give another graph every day.
 const RECENT_DAYS: i64 = 14;
 
 /// Parses keyed by language and content hash, so the engine parses a file
@@ -157,7 +157,7 @@ struct Touches {
 }
 
 impl Touches {
-    fn history(&self, now: i64) -> Option<History> {
+    fn history(&self, latest: i64) -> Option<History> {
         if self.times.is_empty() {
             return None;
         }
@@ -166,7 +166,7 @@ impl Touches {
             recent: saturating_u32(
                 self.times
                     .iter()
-                    .filter(|t| now - **t <= RECENT_DAYS * DAY)
+                    .filter(|t| latest - **t <= RECENT_DAYS * DAY)
                     .count(),
             ),
             authors: saturating_u32(self.authors.len()),
@@ -222,12 +222,15 @@ pub fn build_linked(root: &Path, links: &Links) -> Result<CodeGraph, String> {
     build_with(root, &lineage::Store, links)
 }
 
-fn collect_history(root: &Path) -> (HashMap<String, Touches>, HashMap<String, Touches>) {
+/// Who touched each file and each directory, and when the latest commit did.
+fn collect_history(root: &Path) -> (HashMap<String, Touches>, HashMap<String, Touches>, i64) {
     let mut file_touches: HashMap<String, Touches> = HashMap::new();
     let mut dir_touches: HashMap<String, Touches> = HashMap::new();
+    let mut latest = 0;
     for c in &git::history(root) {
         let mut dirs: BTreeSet<String> = BTreeSet::new();
         for f in &c.files {
+            latest = latest.max(c.at);
             let t = file_touches.entry(f.clone()).or_default();
             t.times.push(c.at);
             t.authors.insert(c.author.clone());
@@ -239,7 +242,7 @@ fn collect_history(root: &Path) -> (HashMap<String, Touches>, HashMap<String, To
             t.authors.insert(c.author.clone());
         }
     }
-    (file_touches, dir_touches)
+    (file_touches, dir_touches, latest)
 }
 
 fn count_lines(
@@ -270,7 +273,7 @@ struct NodeInputs<'a> {
     file_touches: &'a HashMap<String, Touches>,
     dir_touches: &'a HashMap<String, Touches>,
     entity_at: &'a BTreeMap<String, Entity>,
-    now: i64,
+    latest: i64,
 }
 
 fn build_nodes(input: &NodeInputs<'_>) -> (Vec<Node>, Vec<Vec<String>>) {
@@ -287,7 +290,7 @@ fn build_nodes(input: &NodeInputs<'_>) -> (Vec<Node>, Vec<Vec<String>>) {
                 history: input
                     .dir_touches
                     .get(dir)
-                    .and_then(|t| t.history(input.now)),
+                    .and_then(|t| t.history(input.latest)),
             },
             path: dir.clone(),
             entity: input.entity_at.get(dir).cloned(),
@@ -306,7 +309,7 @@ fn build_nodes(input: &NodeInputs<'_>) -> (Vec<Node>, Vec<Vec<String>>) {
                 history: input
                     .file_touches
                     .get(&f.path)
-                    .and_then(|t| t.history(input.now)),
+                    .and_then(|t| t.history(input.latest)),
             },
             path: f.path.clone(),
             language: p.as_ref().and(spec).map(|s| s.name.clone()),
@@ -499,10 +502,7 @@ fn build_with(
     let files = snapshot.files();
     let parsed = parse_all(&files)?;
 
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs().cast_signed());
-    let (file_touches, dir_touches) = collect_history(root);
+    let (file_touches, dir_touches, latest) = collect_history(root);
     let (dir_lines, file_lines) = count_lines(&files, &parsed);
 
     let listed: Vec<entities::Listed> = files
@@ -536,7 +536,7 @@ fn build_with(
         file_touches: &file_touches,
         dir_touches: &dir_touches,
         entity_at: &entity_at,
-        now,
+        latest,
     });
 
     let dirs: BTreeSet<String> = dir_lines.keys().cloned().collect();
@@ -1275,6 +1275,49 @@ mod tests {
             })
             .collect();
         assert!(wrong.is_empty(), "{wrong:#?}");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn recent_commits_are_counted_from_the_latest_and_not_from_today() {
+        let dir = project("recent", &[("old.ts", "1;\n")]);
+        let commit = |at: &str| {
+            for args in [&["add", "."][..], &["commit", "-q", "-m", "one"]] {
+                let ok = std::process::Command::new("git")
+                    .arg("-C")
+                    .arg(&dir)
+                    .args(["-c", "user.name=Gaia", "-c", "user.email=gaia@example.com"])
+                    .args(args)
+                    .env("GIT_AUTHOR_DATE", at)
+                    .status()
+                    .unwrap()
+                    .success();
+                assert!(ok, "git {args:?}");
+            }
+        };
+        let ok = std::process::Command::new("git")
+            .args(["init", "-q"])
+            .arg(&dir)
+            .status()
+            .unwrap()
+            .success();
+        assert!(ok);
+        commit("2020-01-01T12:00:00Z");
+        std::fs::write(dir.join("new.ts"), "2;\n").unwrap();
+        commit("2020-01-20T12:00:00Z");
+        let recent: BTreeMap<String, u32> = graph(&dir)
+            .unwrap()
+            .nodes
+            .into_iter()
+            .filter_map(|n| match n {
+                Node::File(f) => Some((f.path, f.measures.history?.recent)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            recent,
+            BTreeMap::from([("new.ts".into(), 1), ("old.ts".into(), 0)])
+        );
         std::fs::remove_dir_all(dir).unwrap();
     }
 

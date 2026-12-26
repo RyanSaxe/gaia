@@ -11,26 +11,11 @@ import {
   type YardPlace,
   landOf,
 } from "@gaia/land";
-import {
-  Box,
-  Growing,
-  type Look,
-  type Stand,
-  type Use,
-  numbered,
-} from "@gaia/pieces";
+import { Box, Growing, type Stand, type Use, numbered } from "@gaia/pieces";
 import { type Placed, buildOf } from "@gaia/plan";
 import { type Job, job } from "./pool.ts";
-import {
-  type BuiltIn,
-  CELL,
-  type ClumpsRecord,
-  type HillsRecord,
-  type LandRecord,
-  type WaterRecord,
-  type WoodsRecord,
-  type WorldRecord,
-} from "./records.ts";
+import { type LaidRecord, type Near, laid, withPlacements } from "./laid.ts";
+import { type BuiltIn, CELL } from "./records.ts";
 import type { Afar, CellMade, CellOrder } from "./work/afar.ts";
 import type {
   CoverCell,
@@ -46,10 +31,10 @@ import type {
   WaterMade,
   WaterOrder,
 } from "./work/ground.ts";
-import { bytesIn } from "./work/memory.ts";
 import { regionPalette } from "./work/palettes.ts";
 import type { NewPart } from "./work/site.ts";
 import type { Surveyed } from "./work/survey.ts";
+import type { Watched } from "./watched.ts";
 import type { YardMade, YardOrder } from "./work/yard.ts";
 
 /** The file that is read before all others: where everything stands, and the parts that all marks point at. */
@@ -71,10 +56,29 @@ export interface Stood {
 /** Where the records go. */
 export interface Files {
   /** Puts a record into a file. `FIRST` and `land` hold what the page reads before it opens, and the others what it reads when a person comes near. */
-  readonly put: (record: WorldRecord, file?: string) => Promise<void>;
+  readonly put: (record: LaidRecord, file?: string) => Promise<void>;
   /** Says that nothing more goes into these. */
   readonly close: (files: readonly string[]) => Promise<void>;
 }
+
+/** About how long each piece takes, in tenths of a second. The page paints a picture by these while a person waits, so they only have to be right to each other. */
+const EFFORT = {
+  cell: 7,
+  cover: 19,
+  hills: 15,
+  square: 5,
+  water: 2,
+  woods: 25,
+  yard: 15,
+} as const;
+/** The same for the kinds of things, and for all that aren't named. */
+const EFFORTS: Readonly<Record<string, number>> = {
+  home: 42,
+  landmark: 104,
+  rock: 6,
+  tree: 5,
+};
+const USUAL = 1.5;
 
 /** Every shared part that a thread has painted. They are numbered in the order in which their first users are taken. */
 class Parts {
@@ -89,23 +93,22 @@ class Parts {
     }
   }
 
-  /** The parts that are used, as painted. */
-  of(uses: readonly Use[]): NewPart[] {
-    const ids = new Set(uses.map(({ id }) => id));
+  /** The parts with these names, as painted. */
+  of(names: readonly string[]): NewPart[] {
+    const ids = new Set(names);
     return [...ids].map((id) => [id, this.#painted.get(id) as Float32Array]);
   }
 
   /** The same record, its parts named by the numbers they have in the world. */
-  numbered<Record extends { readonly look: Look }>(record: Record): Record {
-    const { placements } = record.look;
-    if (placements === undefined) return record;
-    const own = numbered(placements, this.#library);
-    return { ...record, look: { ...record.look, placements: own } };
+  numbered(record: LaidRecord): LaidRecord {
+    if (record.placements === undefined) return record;
+    const own = numbered(record.placements, this.#library);
+    return withPlacements(record, own);
   }
 
-  record(): WorldRecord {
+  record(): LaidRecord {
     const { marks, heads } = this.#library.library;
-    return { type: "parts", marks, heads };
+    return laid({ type: "parts", marks, heads });
   }
 }
 
@@ -123,6 +126,7 @@ class Build {
   ) {
     this.name = name;
     this.job = job<ThingMade>({
+      effort: EFFORTS[thing.kind] ?? USUAL,
       order: (): ThingOrder => ({ type: "thing", thing, footing }),
       take: (made) => {
         this.#afar = made.afar;
@@ -147,21 +151,29 @@ class Build {
   }
 }
 
+/** What a build has in each file of its cell, as the land's record names it. */
+const FILED = { near: "near", trees: "own", fine: "fine" } as const;
+
 /** How much memory the parts of a build take that are read when a person comes near. */
-function sizes({
-  near,
-  clumps,
-}: ThingMade): Pick<BuiltIn, "near" | "own" | "fine"> {
-  const bytes: { near?: number; own?: number; fine?: number } = {};
-  if (near) bytes.near = bytesIn(near);
-  for (const { range, ...set } of clumps) {
-    if (range !== "coarse") bytes[range] = bytesIn(set);
-  }
-  return bytes;
+const sizes = (
+  records: readonly LaidRecord[],
+): Pick<BuiltIn, "near" | "own" | "fine"> =>
+  Object.fromEntries(
+    records.flatMap(({ near, bytes }) =>
+      near === undefined ? [] : [[FILED[near], bytes]],
+    ),
+  );
+
+/** Where all goes that is taken from the threads. */
+interface Taking {
+  readonly parts: Parts;
+  readonly files: Files;
+  readonly watched: Watched;
 }
 
 /** One cell of the land, with all that stands and lies in it. */
 class Cell {
+  readonly #watched: Watched;
   readonly i: number;
   readonly j: number;
   readonly #parts: Parts;
@@ -172,7 +184,8 @@ class Cell {
   readonly filed: BuiltIn[] = [];
   #ground: Use[] = [];
 
-  constructor(i: number, j: number, parts: Parts, files: Files) {
+  constructor(i: number, j: number, { parts, files, watched }: Taking) {
+    this.#watched = watched;
     this.i = i;
     this.j = j;
     this.#parts = parts;
@@ -180,25 +193,33 @@ class Cell {
   }
 
   /** The file of what is read when a person is so near. */
-  #file(sort: "near" | "trees" | "fine"): string {
-    return `${sort}_${this.i}_${this.j}`;
+  #file(near: Near): string {
+    return `${near}_${this.i}_${this.j}`;
+  }
+
+  async #put(records: readonly LaidRecord[]): Promise<void> {
+    for (const record of records) {
+      const file = record.near && this.#file(record.near);
+      await this.#files.put(this.#parts.numbered(record), file);
+    }
   }
 
   /** The build of a thing, which is made in this cell. */
   make(name: string, first: Stood): Build {
-    const files = this.#files;
-    const fileOf = ({ range }: ClumpsRecord): string | undefined => {
-      if (range === "coarse") return undefined;
-      return this.#file(range === "own" ? "trees" : "fine");
-    };
-    const build = new Build(name, first, async (made) => {
-      this.#parts.take(made.parts);
-      await files.put(this.#parts.numbered(made.record));
-      if (made.near) await files.put(made.near, this.#file("near"));
-      for (const own of made.clumps) await files.put(own, fileOf(own));
-      if (made.near || made.clumps.length > 0) {
-        this.filed.push({ build: name, i: this.i, j: this.j, ...sizes(made) });
+    const build = new Build(name, first, ({ parts, records }) => {
+      this.#parts.take(parts);
+      if (records.some(({ near }) => near)) {
+        this.filed.push({
+          build: name,
+          i: this.i,
+          j: this.j,
+          ...sizes(records),
+        });
       }
+      this.#watched.finish(name, records[0] as LaidRecord, (names) =>
+        this.#parts.of(names),
+      );
+      return this.#put(records);
     });
     this.#jobs.push(build.job);
     return build;
@@ -213,11 +234,12 @@ class Cell {
   yard(place: YardPlace): void {
     this.#jobs.push(
       job<YardMade>({
+        effort: EFFORT.yard,
         order: (): YardOrder => ({ type: "yard", place }),
-        take: async ({ record, parts, uses }) => {
+        take: ({ records, parts, uses }) => {
           this.#parts.take(parts);
           this.#ground.push(...uses);
-          if (record) await this.#files.put(this.#parts.numbered(record));
+          return this.#put(records);
         },
       }),
     );
@@ -226,11 +248,12 @@ class Cell {
   square(i: number, j: number): void {
     this.#jobs.push(
       job<SquareMade>({
+        effort: EFFORT.square,
         order: (): SquareOrder => ({ type: "square", i, j }),
-        take: ({ record, parts, uses }) => {
+        take: ({ records, parts, uses }) => {
           this.#parts.take(parts);
           this.#ground.push(...uses);
-          return this.#files.put(this.#parts.numbered(record));
+          return this.#put(records);
         },
       }),
     );
@@ -239,18 +262,16 @@ class Cell {
   cover(cells: readonly CoverCell[]): void {
     this.#jobs.push(
       job<CoverMade>({
+        effort: EFFORT.cover,
         order: (): CoverOrder => ({
           type: "cover",
           i: this.i,
           j: this.j,
           cells,
         }),
-        take: async (made) => {
-          this.#parts.take(made.parts);
-          for (const cell of made.cells) {
-            await this.#files.put(this.#parts.numbered(cell));
-          }
-          if (made.tile) await this.#files.put(made.tile);
+        take: ({ parts, records }) => {
+          this.#parts.take(parts);
+          return this.#put(records);
         },
       }),
     );
@@ -266,7 +287,7 @@ class Cell {
     const ground = this.#ground;
     this.#ground = [];
     const uses = things.flatMap(({ afar }) => afar.uses ?? []);
-    const parts = this.#parts.of([...uses, ...ground]);
+    const parts = this.#parts.of([...uses, ...ground].map(({ id }) => id));
     return { type: "cell", i: this.i, j: this.j, things, ground, parts };
   }
 
@@ -278,15 +299,10 @@ class Cell {
     ];
     const own = job<CellMade>({
       after,
+      effort: EFFORT.cell,
       order: () => this.#order(),
-      take: async ({ record, fine }) => {
-        if (record) {
-          await this.#files.put({
-            ...record,
-            ...(fine && { fine: bytesIn(fine) }),
-          });
-        }
-        if (fine) await this.#files.put(fine, this.#file("fine"));
+      take: async ({ records }) => {
+        await this.#put(records);
         const all = ["near", "trees", "fine"] as const;
         await this.#files.close(all.map((sort) => this.#file(sort)));
       },
@@ -295,24 +311,41 @@ class Cell {
   }
 }
 
+/** The job after which a cell is done. */
+export interface Joining {
+  readonly i: number;
+  readonly j: number;
+  readonly job: Job;
+}
+
 /** The cells of the land, by rows. */
 class Cells {
   readonly #all = new Map<string, Cell>();
-  readonly #parts: Parts;
-  readonly #files: Files;
+  readonly #taking: Taking;
 
-  constructor(parts: Parts, files: Files) {
-    this.#parts = parts;
-    this.#files = files;
+  constructor(taking: Taking) {
+    this.#taking = taking;
   }
 
   at(x: number, z: number): Cell {
     const [i, j] = [Math.floor(x / CELL), Math.floor(z / CELL)];
     const had = this.#all.get(`${i},${j}`);
     if (had !== undefined) return had;
-    const cell = new Cell(i, j, this.#parts, this.#files);
+    const cell = new Cell(i, j, this.#taking);
     this.#all.set(`${i},${j}`, cell);
     return cell;
+  }
+
+  /** The jobs of all cells, and the last one of each. */
+  get jobs(): {
+    readonly all: readonly Job[];
+    readonly last: readonly Joining[];
+  } {
+    const cells = this.byRows.map(({ i, j, jobs }) => ({ i, j, jobs }));
+    return {
+      all: cells.flatMap(({ jobs }) => jobs),
+      last: cells.map(({ i, j, jobs }) => ({ i, j, job: jobs.at(-1) as Job })),
+    };
   }
 
   get byRows(): readonly Cell[] {
@@ -358,26 +391,29 @@ function sow(cells: Cells, cover: readonly CoverCell[]): void {
 function waterJobs(
   count: number,
   land: Land,
-  put: (record: WaterRecord) => Promise<void>,
+  put: (record: LaidRecord) => Promise<void>,
 ): readonly Job[] {
   const made: WaterMade[] = [];
   const paint = async (): Promise<void> => {
     const box = new Box();
-    for (const { sheet } of made) {
-      box.hold(...sheet.low);
-      box.hold(...sheet.high);
+    for (const { low, high } of made) {
+      box.hold(...low);
+      box.hold(...high);
     }
     const { a } = land.regions(
       (box.low[0] + box.high[0]) / 2,
       (box.low[2] + box.high[2]) / 2,
     );
     const palette = regionPalette(land.plan, a);
-    for (const { sheet, ...water } of made) {
-      await put({ ...water, sheet: { ...sheet, palette } });
+    for (const { record } of made) {
+      const { sheet, ...water } = record.list as { readonly sheet: object };
+      const list = { ...water, sheet: { ...sheet, palette } };
+      await put({ ...record, list });
     }
   };
   return Array.from({ length: count }, (_, number) =>
     job<WaterMade>({
+      effort: EFFORT.water,
       order: (): WaterOrder => ({ type: "water", number }),
       take: async (water) => {
         made.push(water);
@@ -387,39 +423,55 @@ function waterJobs(
   );
 }
 
+export interface WorldJobs {
+  readonly jobs: readonly Job[];
+  readonly cells: readonly Joining[];
+  /** Makes a thing once more for whoever watches, after it was finished. */
+  readonly again: (first: Stood) => Job;
+  /** Writes what is only known after all jobs. */
+  readonly finish: () => Promise<void>;
+}
+
 /** The jobs that make a world. Its records go into `files` in the order of the jobs, and last where everything stands and the shared parts. */
 export function worldJobs(
   { plan, held, maps, start, stood, squares, waters, cover, yards }: Surveyed,
   files: Files,
-): {
-  readonly jobs: readonly Job[];
-  readonly finish: () => Promise<void>;
-} {
+  watched: Watched,
+): WorldJobs {
   const parts = new Parts();
-  const cells = new Cells(parts, files);
+  const cells = new Cells({ parts, files, watched });
   for (const yard of yards) cells.at(yard.x, yard.z).yard(yard);
   for (const [i, j] of squares) {
     cells.at((i + 0.5) * CHUNK, (j + 0.5) * CHUNK).square(i, j);
   }
   sow(cells, cover);
   furnish(cells, stood);
-  const take = (record: WorldRecord): Promise<void> => files.put(record);
+  const take = (record: LaidRecord): Promise<void> => files.put(record);
   const water = waterJobs(waters, landOf(plan, held), take);
-  const hills = job<HillsRecord>({
+  const hills = job<LaidRecord>({
+    effort: EFFORT.hills,
     order: (): HillsOrder => ({ type: "hills" }),
     take,
   });
-  const woods = job<WoodsRecord>({
+  const woods = job<LaidRecord>({
+    effort: EFFORT.woods,
     order: (): WoodsOrder => ({ type: "woods" }),
     take,
   });
+  const { all, last } = cells.jobs;
   return {
-    jobs: [
-      woods,
-      hills,
-      ...water,
-      ...cells.byRows.flatMap((cell) => cell.jobs),
-    ],
+    jobs: [woods, hills, ...water, ...all],
+    cells: last,
+    again: ({ thing, footing }) =>
+      job<ThingMade>({
+        order: (): ThingOrder => ({ type: "thing", thing, footing }),
+        take: ({ records }) =>
+          watched.finish(
+            buildOf(thing).name,
+            records[0] as LaidRecord,
+            (names) => parts.of(names),
+          ),
+      }),
     finish: async (): Promise<void> => {
       const things = stood.map(({ thing, stand }) => ({
         id: thing.entity.id,
@@ -429,7 +481,7 @@ export function worldJobs(
       const builds = cells.byRows.flatMap(({ filed }) => filed);
       const { rasters, palettes, calm, wild, floors, treads } = held;
       const tables = { rasters, palettes, calm, wild, floors, treads };
-      const land: LandRecord = {
+      const land = laid({
         type: "land",
         start,
         plan,
@@ -437,7 +489,7 @@ export function worldJobs(
         ...maps,
         things,
         builds,
-      };
+      });
       await files.put(land, FIRST);
       await files.put(parts.record(), FIRST);
     },

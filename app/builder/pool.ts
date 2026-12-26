@@ -16,10 +16,15 @@ export interface Job<Result = unknown> {
   /** What the thread is sent. It is asked for when the job starts, so it may hold what earlier jobs gave. */
   readonly order: () => unknown;
   readonly take: (result: Result) => void | Promise<void>;
+  /** About how long it takes against others. 1 if left out. */
+  readonly effort?: number;
 }
 
 /** So a list may hold jobs with different results. */
 export const job = <Result>(own: Job<Result>): Job => own as Job;
+
+export const effortOf = (jobs: readonly Job[]): number =>
+  jobs.reduce((sum, { effort = 1 }) => sum + effort, 0);
 
 export interface PoolOptions {
   /** The thread's module. It answers every message, an order, with an `Answer`. */
@@ -28,7 +33,7 @@ export interface PoolOptions {
   readonly data?: unknown;
   readonly threads: number;
   readonly signal: AbortSignal;
-  /** Called after each job whose result was taken with how many that are. */
+  /** Called whenever a thread has finished a job, with the effort of all that are finished. */
   readonly progress: (done: number) => void;
 }
 
@@ -45,6 +50,7 @@ class Run {
   readonly #results = new Map<number, unknown>();
   readonly #threads: Worker[] = [];
   #taken = 0;
+  #finished = 0;
   #isTaking = false;
   #taking = Promise.resolve();
   #isOver = false;
@@ -115,6 +121,8 @@ class Run {
           return;
         }
         this.#results.set(i, answer.result);
+        this.#finished += (this.#jobs[i] as Job).effort ?? 1;
+        this.#options.progress(this.#finished);
         this.#idle.push(thread);
         this.#share();
         if (!this.#isTaking) this.#taking = this.#take();
@@ -134,7 +142,6 @@ class Run {
         this.#results.delete(i);
         await (this.#jobs[i] as Job).take(result);
         this.#taken++;
-        this.#options.progress(this.#taken);
         this.#share();
       }
       if (this.#taken === this.#jobs.length) this.#end();

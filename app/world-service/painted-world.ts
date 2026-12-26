@@ -1,47 +1,232 @@
-// Opens a codebase's painted world: the engine reads the code, and the builder
-// makes the world's files from its graph.
+// The painted world of one page: the engine reads the code, the builder makes the
+// world's files from its graph, and the page is told where they lie.
 
+import { join } from "node:path";
 import type { CodeGraph, EngineClient } from "@gaia/schema";
 import { skySeedOf } from "@gaia/sky";
-import type { BuilderClient } from "./builder-client.ts";
-import type { PaintedWorld } from "./protocol.ts";
-import { worldFolder, worldUrl } from "./world-files.ts";
+import type { BuildOrder, BuilderClient } from "./builder-client.ts";
+import { followCommits } from "./commits.ts";
+import { keepPicture, picturesIn } from "./pictures.ts";
+import { packCode, projectCode, textsOf } from "./project-code.ts";
+import type { FromRenderer, PaintedWorld, ToRenderer } from "./protocol.ts";
+import { placeAt, worldUrl, worldsOf } from "./world-files.ts";
 
 export interface PaintedOptions {
   readonly engine: EngineClient;
   readonly builder: BuilderClient;
+  /** The folder with the code. */
   readonly root: string;
-  /** Whether the page that asked is still there. */
-  readonly isWanted: () => boolean;
-  readonly progress: (done: number, total: number) => void;
-  /** Called with the graph from which the world is built. */
-  readonly read: (graph: CodeGraph) => void;
+  /** Gaia's app data. */
+  readonly dataDir: string;
+  /** Sends a message to the page. */
+  readonly tell: (message: ToRenderer) => void;
 }
 
-export async function openPainted({
-  engine,
-  builder,
-  root,
-  isWanted,
-  progress,
-  read,
-}: PaintedOptions): Promise<PaintedWorld> {
-  const dataDir = process.env.GAIA_DATA_DIR;
-  if (dataDir === undefined) {
-    throw new Error("GAIA_DATA_DIR names no folder to keep the world in.");
+type Picture = Extract<FromRenderer, { type: "world.picture" }>;
+type Broken = Extract<FromRenderer, { type: "world.broken" }>;
+type Shown = Extract<FromRenderer, { type: "world.shown" }>;
+type Watch = Extract<FromRenderer, { type: "world.watch" }>;
+/** What a page says of the painted world it shows. */
+export type FromPainted = Picture | Broken | Shown | Watch;
+const FROM_PAINTED: ReadonlySet<string> = new Set([
+  "world.picture",
+  "world.broken",
+  "world.shown",
+  "world.watch",
+]);
+export const isFromPainted = (message: FromRenderer): message is FromPainted =>
+  FROM_PAINTED.has(message.type);
+
+export class PaintedPage {
+  readonly #options: PaintedOptions;
+  #projectId = "";
+  #isClosed = false;
+  /** The last world that is built anew because it was broken, and whether that is done. */
+  #mended: { readonly world: string | undefined; isDone: boolean } | undefined;
+  /** The last world the page was given, and whether it shows it by now. */
+  #given = { world: "", isShown: false };
+  /** Whether a commit came while the page had a world it didn't show yet. */
+  #isBehind = false;
+  /** The last build that was ordered. One that comes later stops it. */
+  #builds = 0;
+  #stopFollowing = (): void => {};
+
+  constructor(options: PaintedOptions) {
+    this.#options = options;
   }
-  const graph = await engine.call("project.graph", { root });
-  if (!isWanted()) throw new Error("The page that asked went away.");
-  read(graph);
-  const { projectId, name } = graph;
-  const built = await builder.build({
-    world: { sky: skySeedOf(projectId), graph },
-    folder: worldFolder(dataDir, projectId),
-    progress,
-  });
-  const urlOf = (file: string): string => worldUrl(projectId, file);
-  return {
-    name,
-    files: { sky: urlOf(built.sky), land: built.land.map(urlOf) },
+
+  /** Opens the world, which is built if it isn't there or is the `broken` one. Gives the name of the codebase, or nothing if no world came of it. */
+  async open(broken?: string): Promise<string | undefined> {
+    const { root, tell } = this.#options;
+    // A commit that comes now would stop this build. It is found afterward.
+    this.#stopFollowing();
+    try {
+      const { world, graph } = await this.#built({
+        ...(broken !== undefined && { broken }),
+      });
+      if (this.#isClosed) return undefined;
+      // The page has nothing else to show.
+      this.#give(world, true);
+      this.#follow(graph.commit);
+      return world.name;
+    } catch (error) {
+      if (this.#isClosed) return undefined;
+      const { message } = error as Error;
+      console.error(`gaia: could not build ${root}: ${message}`);
+      tell({ type: "world.failed", root, message });
+      return undefined;
+    }
+  }
+
+  async hear(message: FromPainted): Promise<void> {
+    switch (message.type) {
+      case "world.broken":
+        return this.#mend(message.file);
+      case "world.picture":
+        return this.#keep(message);
+      case "world.watch":
+        return this.#options.builder.watch(message.things);
+      case "world.shown":
+        return this.#showing(message.world);
+      default:
+        return message satisfies never;
+    }
+  }
+
+  #give(world: PaintedWorld, isShown: boolean): void {
+    this.#given = { world: world.world, isShown };
+    this.#options.tell({ type: "world.built", world });
+  }
+
+  #showing(world: string): void {
+    this.#options.builder.shown(this.#worlds, world);
+    if (world === this.#given.world) this.#given.isShown = true;
+    if (this.#isBehind) void this.#catchUp();
+  }
+
+  /** Builds the world of each new commit in the background. A folder that was read from the disk has none. While the page hasn't taken the last world over yet, the next one waits, so there are never more than two. */
+  #follow(commit: string | undefined): void {
+    if (commit === undefined || this.#isClosed) return;
+    const { engine, root } = this.#options;
+    this.#stopFollowing = followCommits(engine, root, commit, () => {
+      // Another commit may come long before this is done.
+      if (this.#given.isShown) void this.#catchUp();
+      else this.#isBehind = true;
+    });
+  }
+
+  async #catchUp(): Promise<void> {
+    this.#isBehind = false;
+    const own = this.#builds + 1;
+    try {
+      const { world, graph } = await this.#built({ inBackground: true });
+      if (own !== this.#builds || this.#isClosed) return;
+      if (world.world !== this.#given.world) this.#give(world, false);
+      // Most commits change some text, also where the world stays as it is.
+      await this.#tellCode(graph);
+    } catch (error) {
+      if (own !== this.#builds || this.#isClosed) return;
+      // The page goes on with the world it has.
+      console.error(
+        `gaia: could not follow ${this.#options.root}: ${(error as Error).message}`,
+      );
+    }
+  }
+
+  /** Sends the page the code of a graph, as it is in the commit the graph was built from. */
+  async #tellCode(graph: CodeGraph): Promise<void> {
+    const { engine, root, tell } = this.#options;
+    const texts = await textsOf(engine, root, graph);
+    if (this.#isClosed) return;
+    tell({ type: "world.code", code: packCode(projectCode(graph, texts)) });
+  }
+
+  readonly #tellCodeless = (error: Error): void => {
+    const { root, tell } = this.#options;
+    const { message } = error;
+    console.error(`gaia: could not read the code of ${root}: ${message}`);
+    tell({ type: "world.codeless", message });
   };
+
+  /** Builds the world anew because the page can't read the file at an address. If the new one is broken as well, another won't help. */
+  async #mend(address: string): Promise<void> {
+    const { root, tell } = this.#options;
+    const world = placeAt(address)?.world;
+    const last = this.#mended;
+    // Several files may be found broken at once.
+    if (last?.world === world && last?.isDone === false) return;
+    console.error(`gaia: a file of the painted world is broken: ${address}`);
+    if (last !== undefined && last.world === world) {
+      const message =
+        "The world was built anew, and its files still can't be read.";
+      tell({ type: "world.failed", root, message });
+      return;
+    }
+    const own = { world, isDone: false };
+    this.#mended = own;
+    await this.open(world);
+    own.isDone = true;
+  }
+
+  /** Keeps a picture that the page has made of a world. */
+  async #keep({ world, name, bytes }: Picture): Promise<void> {
+    try {
+      await keepPicture(this.#folderOf(world), name, bytes);
+    } catch (error) {
+      // The world may be gone by now. The page has its picture either way.
+      console.error(`gaia: could not keep the picture ${name}:`, error);
+    }
+  }
+
+  /** The page is gone, and nobody waits for its world any more. */
+  close(): void {
+    this.#isClosed = true;
+    this.#stopFollowing();
+    this.#options.builder.cancel();
+  }
+
+  get #worlds(): string {
+    return worldsOf(this.#options.dataDir, this.#projectId);
+  }
+
+  #folderOf(world: string): string {
+    return join(this.#worlds, world);
+  }
+
+  async #built(
+    how: Pick<BuildOrder, "broken" | "inBackground">,
+  ): Promise<{ readonly world: PaintedWorld; readonly graph: CodeGraph }> {
+    this.#builds++;
+    const { engine, builder, root } = this.#options;
+    const isTold = how.inBackground !== true;
+    const tell = isTold ? this.#options.tell : (): void => {};
+    const graph = await engine.call("project.graph", { root });
+    if (this.#isClosed) throw new Error("The page that asked went away.");
+    if (isTold) this.#tellCode(graph).catch(this.#tellCodeless);
+    const { projectId, name } = graph;
+    this.#projectId = projectId;
+    const built = await builder.build({
+      world: { sky: skySeedOf(projectId), graph },
+      worlds: this.#worlds,
+      ...how,
+      progress: (done, total) => tell({ type: "world.building", done, total }),
+      laid: (land) => tell({ type: "world.laid", land }),
+      finished: (thing) => tell({ type: "world.thing", thing }),
+    });
+    const { name: world, sky, land } = built;
+    const urlOf = (file: string): string =>
+      worldUrl({ projectId, world }, file);
+    const pictures = Object.entries(await picturesIn(this.#folderOf(world)));
+    return {
+      world: {
+        name,
+        world,
+        files: { sky: urlOf(sky), land: land.map(urlOf) },
+        pictures: Object.fromEntries(
+          pictures.map(([picture, file]) => [picture, urlOf(file)]),
+        ),
+      },
+      graph,
+    };
+  }
 }

@@ -7,36 +7,77 @@ import { promisify } from "node:util";
 import { gzip } from "node:zlib";
 import type { Plan } from "@gaia/plan";
 import { type StoredBody, bodiesOf, skyFrom, writeSky } from "@gaia/sky";
-import { WORLDS, needRoom, threadsFor } from "./limits.ts";
+import { freePieces, trim } from "./keep.ts";
+import { WORLDS, needRoom, roomForPieces, threadsFor } from "./limits.ts";
 import { nameOf } from "./names.ts";
-import { type Job, type PoolOptions, job, runJobs } from "./pool.ts";
+import { type Job, type PoolOptions, effortOf, job, runJobs } from "./pool.ts";
 import type { BuiltWorld, WorldOrder } from "./protocol.ts";
-import { replacing, restored } from "./scratch.ts";
+import { whole } from "./scratch.ts";
 import { Shelf } from "./shelf.ts";
 import type { CloudOrder } from "./work/cloud.ts";
+import type { Overview } from "./work/overview.ts";
 import type { PlanOrder, SurveyOrder, Surveyed } from "./work/survey.ts";
-import { type WorldData, worldJobs } from "./world.ts";
+import type { ThreadData } from "./thread.ts";
+import type { Watched } from "./watched.ts";
+import { type WorldJobs, worldJobs } from "./world.ts";
+import { CELL } from "./records.ts";
 import {
+  finishedFor,
   finishedIn,
+  forget,
   freeBytes,
   keepWithin,
   noteFinished,
   reopen,
 } from "./worlds.ts";
 
-type Threads = Pick<PoolOptions, "module" | "threads" | "signal">;
+type Offered = Pick<PoolOptions, "module" | "threads" | "signal">;
+interface Threads extends Offered {
+  readonly data: ThreadData;
+}
 
-export interface BuildOptions extends Threads {
-  /** The folder that takes the world, in place of the last one, when all of it is there. */
-  readonly folder: string;
+export interface BuildOptions extends Offered {
+  /** The folder of the project's worlds. */
+  readonly worlds: string;
+  /** The name of a world that must not be used again, because the page found it broken. */
+  readonly broken?: string;
   /** Gaia's app data, with the worlds of all projects. The new one is made there until then. */
   readonly dataDir: string;
   /** Names the code that builds (`codeVersion`). A world that other code has built is not used again. */
   readonly version: string;
   readonly progress: (done: number, total: number) => void;
+  /** Takes the look of the whole land, long before the world is built. */
+  readonly laid: (land: Overview) => void;
+  /** The things that the page wants as soon as they are finished. */
+  readonly watched: Watched;
 }
+type Telling = Pick<BuildOptions, "progress" | "laid" | "watched">;
 
 const SKY_FILE = "sky.bin.gz";
+/** The folder of the kept pieces. */
+const piecesIn = (dataDir: string): string => join(dataDir, "pieces");
+/** Milliseconds after which the threads may have made more pieces than there is room for. */
+const TRIM_EVERY = 20_000;
+
+const trimPieces = async (dataDir: string): Promise<void> =>
+  trim(piecesIn(dataDir), await roomForPieces(dataDir));
+
+/** Holds the pieces within their room while more of them are made. */
+async function trimming<Made>(
+  dataDir: string,
+  make: () => Promise<Made>,
+): Promise<Made> {
+  const timer = setInterval(() => {
+    trimPieces(dataDir).catch((error: unknown) =>
+      console.error("gaia: could not let go of older pieces:", error),
+    );
+  }, TRIM_EVERY);
+  try {
+    return await make();
+  } finally {
+    clearInterval(timer);
+  }
+}
 
 const zipped = promisify(gzip);
 
@@ -53,6 +94,7 @@ function skyJobs(sky: number): {
       job<StoredBody>({
         order: (): CloudOrder => ({ type: "cloud", sky, body: body.key }),
         take: (stored) => void bodies.push(stored),
+        effort: 3,
       }),
     );
   return { jobs, bodies };
@@ -72,7 +114,28 @@ async function answered<Result>(
   return result as Result;
 }
 
-const dataOf = ({ plan, held }: Surveyed): WorldData => ({ plan, held });
+/** When each cell of the land is done. A cell in which nothing has to be made is done from the start. */
+function builtBy(
+  { jobs, cells }: Pick<WorldJobs, "jobs" | "cells">,
+  size: number,
+  total: number,
+): Overview["built"] {
+  const after = new Map<Job, number>();
+  let sum = 0;
+  for (const own of jobs) {
+    sum += effortOf([own]);
+    after.set(own, sum);
+  }
+  const most = Math.ceil(size / 2 / CELL);
+  const n = 2 * most;
+  const share = new Uint8Array(n * n);
+  for (const { i, j, job: last } of cells) {
+    const [a, b] = [i + most, j + most];
+    if (a < 0 || b < 0 || a >= n || b >= n) continue;
+    share[b * n + a] = Math.round((255 * (after.get(last) ?? 0)) / total);
+  }
+  return { min: (0.5 - most) * CELL, step: CELL, n, share };
+}
 
 /** All that the files of a world follow from. */
 interface Planned {
@@ -83,24 +146,40 @@ interface Planned {
 async function buildInto(
   folder: string,
   { sky: seed, plan }: Planned,
-  { progress, ...offered }: Threads & Pick<BuildOptions, "progress">,
-): Promise<BuiltWorld> {
+  { progress, laid, watched, ...offered }: Threads & Telling,
+): Promise<Omit<BuiltWorld, "name">> {
   const sky = skyJobs(seed);
   const land = await answered<Surveyed>({ type: "survey", plan }, offered);
   const { size } = plan;
   const pool = { ...offered, threads: threadsFor(offered.threads, size) };
   const shelf = new Shelf(folder);
-  const world = worldJobs(land, shelf);
-  const first = world.jobs.length;
-  const total = first + sky.jobs.length;
-  progress(0, total);
-  await runJobs(world.jobs, {
-    ...pool,
-    data: dataOf(land),
-    progress: (done) => progress(done, total),
+  const world = worldJobs(land, shelf, watched);
+  const first = effortOf(world.jobs);
+  const total = first + effortOf(sky.jobs);
+  const data = { ...pool.data, world: { plan: land.plan, held: land.held } };
+  watched.begin(land.stood, (one) => {
+    const once = { ...pool, data, threads: 1, progress: (): void => {} };
+    runJobs([world.again(one)], once).catch((error: unknown) => {
+      if (pool.signal.aborted) return;
+      // The world comes all the same, only this picture lacks a thing.
+      console.error("gaia: could not show a thing before its world:", error);
+    });
   });
-  await world.finish();
-  const files = await shelf.done();
+  laid({ ...land.view, built: builtBy(world, size, total) });
+  progress(0, total);
+  let files: readonly string[];
+  try {
+    await runJobs(world.jobs, {
+      ...pool,
+      data,
+      progress: (done) => progress(done, total),
+    });
+    await world.finish();
+    files = await shelf.done();
+  } finally {
+    // A folder that somebody still writes to can't be removed.
+    await shelf.rest();
+  }
   // The sky has threads of its own. What painting it leaves behind in a thread would come on top of all the land needs.
   await runJobs(sky.jobs, {
     ...pool,
@@ -111,35 +190,71 @@ async function buildInto(
   return { sky: SKY_FILE, land: files };
 }
 
-/** Gives the world that was ordered. If the last one is the same, it is used again. Else a new one is built beside it, which then takes its place. A build that fails or is stopped leaves the last one as it was. */
+/** Gives the world that was ordered. If it is there already, it is used again. Else it is built beside the last one. */
 export async function buildWorld(
   ordered: WorldOrder,
-  { folder, dataDir, version, progress, ...pool }: BuildOptions,
+  {
+    worlds,
+    dataDir,
+    version,
+    broken,
+    progress,
+    laid,
+    watched,
+    ...offered
+  }: BuildOptions,
 ): Promise<BuiltWorld> {
-  await restored(folder);
-  const last = await finishedIn(folder);
+  if (broken !== undefined) await forget(join(worlds, broken));
   const order = nameOf([version, ordered]);
-  if (last?.order === order) return reopen(folder, last, order);
+  const last = await finishedFor(order, worlds);
+  if (last !== undefined) {
+    return reopen(join(worlds, last.world.name), last, order);
+  }
   const { sky, graph } = ordered;
+  const pieces = piecesIn(dataDir);
+  const pool: Threads = {
+    ...offered,
+    data: { keep: { folder: pieces, version } },
+  };
   const planned: Planned = {
     sky,
     plan: await answered<Plan>({ type: "plan", graph }, pool),
   };
-  // Much of a graph changes nothing in the world, and some of it changes by the day, such as how many commits are recent.
-  const plan = nameOf([version, planned]);
-  if (last?.plan === plan) return reopen(folder, last, order);
-  const built = await replacing(folder, dataDir, async (fresh) => {
-    await needRoom(fresh, planned.plan.size, (bytes) =>
-      freeBytes(dataDir, folder, bytes),
+  const name = nameOf([version, planned]);
+  const folder = join(worlds, name);
+  // Much of a graph, such as its commit, changes nothing in the world.
+  const same = await finishedIn(folder);
+  if (same !== undefined) return reopen(folder, same, order);
+  /** A piece only saves time, so all of them go before any world. */
+  const letGo = async (bytes: number): Promise<void> => {
+    const gone = await freePieces(pieces, bytes);
+    if (gone < bytes) await freeBytes(dataDir, worlds, bytes - gone);
+  };
+  const make = async (fresh: string): Promise<BuiltWorld> => {
+    await needRoom(fresh, planned.plan.size, letGo);
+    const files = await trimming(dataDir, () =>
+      buildInto(fresh, planned, { ...pool, progress, laid, watched }),
     );
-    const world = await buildInto(fresh, planned, { ...pool, progress });
-    pool.signal.throwIfAborted();
-    await noteFinished(fresh, { order, plan }, world);
+    offered.signal.throwIfAborted();
+    const world = { name, ...files };
+    await noteFinished(fresh, order, world);
     return world;
-  });
-  // The new world is in its place, so nothing that goes wrong with others may fail it.
-  await keepWithin(dataDir, folder, WORLDS).catch((error: unknown) =>
-    console.error("gaia: could not let go of older worlds:", error),
+  };
+  return whole(
+    folder,
+    dataDir,
+    make,
+    async () => (await finishedIn(folder)) !== undefined,
   );
-  return built;
+}
+
+/** Removes worlds and pieces that nobody needs any more, now that this world is there. */
+export async function tidy(dataDir: string, world: string): Promise<void> {
+  try {
+    await keepWithin(dataDir, world, WORLDS);
+    await trimPieces(dataDir);
+  } catch (error) {
+    // The world is in its place, so nothing that goes wrong with others may fail it.
+    console.error("gaia: could not let go of older worlds or pieces:", error);
+  }
 }

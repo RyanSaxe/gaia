@@ -29,10 +29,17 @@ const inGigabytes = (bytes: number): string => (bytes / GB).toFixed(1);
 /** What all finished worlds may have of the disk together: at least two as large as the largest measured, or some fifteen small ones. */
 export const WORLDS = 5 * GB;
 
+/** What all kept pieces may have of it, and which share of what is free: they only save time. */
+const PIECES = { most: 3 * GB, share: 0.1 } as const;
+
 async function freeAt(folder: string): Promise<number> {
   const { bavail, bsize } = await statfs(folder);
   return bavail * bsize;
 }
+
+/** The bytes that all kept pieces in a folder may have together now. */
+export const roomForPieces = async (folder: string): Promise<number> =>
+  Math.min(PIECES.most, PIECES.share * (await freeAt(folder)));
 
 /** Makes sure that the disk of a folder has room for a world with a land so many meters wide. `letGo` frees what it can of the bytes that are missing. */
 export async function needRoom(
@@ -41,9 +48,9 @@ export async function needRoom(
   letGo: (bytes: number) => Promise<void>,
 ): Promise<void> {
   const need = SKY + LAND * size ** 2;
-  const missing = need - (await freeAt(folder));
-  if (missing <= 0) return;
-  await letGo(missing);
+  const left = (await freeAt(folder)) - need;
+  if (left >= 0) return;
+  await letGo(-left);
   const free = await freeAt(folder);
   if (free >= need) return;
   throw new Error(

@@ -15,6 +15,7 @@ import {
 } from "@gaia/pieces";
 import { shared } from "./memory.ts";
 import { paletteNumber } from "./palettes.ts";
+import type { Keep } from "../keep.ts";
 import type { WorldData } from "../world.ts";
 
 /** Marks of a shared part, as painted. */
@@ -65,12 +66,15 @@ export class Site {
   readonly plan: WorldData["plan"];
   readonly land: MeasuredLand;
   readonly parts = new Parts();
+  /** The pieces that were made before. */
+  readonly keep: Keep;
   #paints: Paints | undefined;
-  #told = 0;
+  readonly #told = new Set<string>();
   readonly #learned = new Map<string, ArrayLike<number>>();
   readonly #facts = new Map<string, PartFacts>();
 
-  constructor({ plan, held }: WorldData) {
+  constructor({ plan, held }: WorldData, keep: Keep) {
+    this.keep = keep;
     this.plan = plan;
     this.land = landOf(plan, held);
   }
@@ -108,12 +112,18 @@ export class Site {
     };
   }
 
-  /** The parts this thread has painted since it was last asked. */
-  newParts(): NewPart[] {
-    const { all } = this.parts;
-    const parts = [...all].slice(this.#told);
-    this.#told = all.size;
-    return parts.map(([id, numbers]) => [id, shared(numbers)]);
+  /** The parts that were used since it was last asked, as painted. */
+  justUsed(): NewPart[] {
+    return this.parts
+      .justUsed()
+      .map(([id, numbers]) => [id, Float32Array.from(numbers)]);
+  }
+
+  /** Those of some parts that this thread hasn't told of yet, in memory that all threads share. */
+  untold(parts: readonly NewPart[]): NewPart[] {
+    const fresh = parts.filter(([id]) => !this.#told.has(id));
+    for (const [id] of fresh) this.#told.add(id);
+    return fresh.map(([id, numbers]) => [id, shared(numbers)]);
   }
 
   readonly factsFor = ({ id }: Pick<Use, "id">): PartFacts => {

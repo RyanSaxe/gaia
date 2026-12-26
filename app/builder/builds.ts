@@ -1,7 +1,13 @@
 // Runs builds one after another. All of them use the same scratch, so the next
 // one waits until the last has let go of it.
 
-import type { BuiltWorld, FromBuilder, ToBuilder } from "./protocol.ts";
+import type {
+  BuiltWorld,
+  FromBuilder,
+  Overview,
+  ToBuilder,
+} from "./protocol.ts";
+import { Watched } from "./watched.ts";
 
 type Order = Extract<ToBuilder, { type: "build" }>;
 type Tell = (message: FromBuilder) => void;
@@ -9,7 +15,11 @@ type Tell = (message: FromBuilder) => void;
 type Make = (
   order: Order,
   signal: AbortSignal,
-  progress: (done: number, total: number) => void,
+  telling: {
+    readonly progress: (done: number, total: number) => void;
+    readonly laid: (land: Overview) => void;
+    readonly watched: Watched;
+  },
 ) => Promise<BuiltWorld>;
 
 export class Builds {
@@ -19,6 +29,7 @@ export class Builds {
     readonly id: number;
     readonly stop: AbortController;
     readonly ended: Promise<void>;
+    readonly watched?: Watched;
   };
 
   /** `ready` is what the first build has to wait for. */
@@ -32,10 +43,16 @@ export class Builds {
     const before = this.#last;
     before.stop.abort();
     const stop = new AbortController();
+    const { id } = order;
+    const watched = new Watched((thing) => tell({ type: "thing", id, thing }));
     const run = async (): Promise<void> => {
-      tell(await this.#made(before.ended, order, stop.signal, tell));
+      tell(await this.#made(before.ended, order, stop.signal, tell, watched));
     };
-    this.#last = { id: order.id, stop, ended: run() };
+    this.#last = { id, stop, ended: run(), watched };
+  }
+
+  watch(id: number, things: readonly string[]): void {
+    if (this.#last.id === id) this.#last.watched?.want(things);
   }
 
   cancel(id: number): void {
@@ -48,13 +65,16 @@ export class Builds {
     order: Order,
     signal: AbortSignal,
     tell: Tell,
+    watched: Watched,
   ): Promise<FromBuilder> {
     const { id } = order;
     try {
       await before;
-      const world = await this.#make(order, signal, (done, total) =>
-        tell({ type: "progress", id, done, total }),
-      );
+      const world = await this.#make(order, signal, {
+        progress: (done, total) => tell({ type: "progress", id, done, total }),
+        laid: (land) => tell({ type: "laid", id, land }),
+        watched,
+      });
       return { type: "built", id, world };
     } catch (error) {
       return signal.aborted

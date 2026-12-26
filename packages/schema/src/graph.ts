@@ -170,7 +170,7 @@ export interface Span {
 
 export interface History {
   readonly commits: number;
-  /** Commits in the last 14 days. */
+  /** Commits in the 14 days up to the latest one of the project. */
   readonly recent: number;
   readonly authors: number;
 }
