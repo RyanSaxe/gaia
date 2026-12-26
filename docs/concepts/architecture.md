@@ -229,6 +229,12 @@ cell of the land stands for all that is in it. What hills and houses hide is
 left out: for each column of the picture the lookout keeps how steep one has to
 look up to see over them.
 
+Marks are small and many, so their shaders ask for themselves what is hidden.
+Before a picture is drawn, all that is large enough to hide other things goes
+into a `Pyramid` ([`pyramid.ts`](../../packages/draw/src/seen/pyramid.ts)): the
+depth of the same picture, small, with coarser and coarser levels that keep what
+is farthest away.
+
 The world, terrain, kinds, primitives, realize, numbers, palettes, plan, forms,
 land, pieces and sky packages stay pure: no DOM, clock, filesystem,
 `Math.random` or Three.js. Only `forms` borrows Three.js's vectors, matrices,
