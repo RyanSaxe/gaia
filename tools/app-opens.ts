@@ -12,7 +12,8 @@
 //
 // With --painted it opens one folder of the showcase's code, `v1`, as the painted
 // world (`GAIA_WORLD=painted`), which the app builds itself: the engine reads the
-// code, the builder makes the world's files, and the page loads its sky.
+// code, the builder makes the world's files, and the page loads its sky and opens
+// the code.
 // Usage: pnpm app-opens [--painted]
 
 import { execFileSync, spawnSync } from "node:child_process";
@@ -59,6 +60,10 @@ const PAINTED: Steps = [
   [
     "for the world to be built and loaded",
     'window.__painted.ready.then(() => "the world is open")',
+  ],
+  [
+    "for the code",
+    'window.__painted.code.page("/").then((page) => page.lines.length + " files and folders to read")',
   ],
 ];
 

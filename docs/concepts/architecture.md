@@ -149,6 +149,15 @@ it everything is still drawn, only coarser, so nobody ever waits for it.
 Whatever comes late or has to go waits until nobody looks at it
 ([`near.ts`](../../app/renderer/painted/world/near.ts)).
 
+A person can open the code that stands in the world, and search in it. The world
+service reads all texts from the engine, at the commit the world is built from,
+and sends them to the page once with what the graph knows of them
+([`project-code.ts`](../../app/world-service/project-code.ts)). They are not
+written into the world's files. The page hands them to a worker
+([`desk.ts`](../../app/renderer/painted/board/code/desk.ts)), which follows
+names to where they are defined, colors lines and looks for what somebody types,
+so even a large codebase never holds up a frame.
+
 The same code has to give the same files on every machine. The packages
 therefore paint from seeds alone, and the builder runs without V8's Maglev
 compiler, which has been seen to mix up numbers. One difference stays: Electron
