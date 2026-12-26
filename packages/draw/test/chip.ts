@@ -15,6 +15,13 @@ interface Program {
   readonly told: Record<string, unknown>;
 }
 
+/** Floats that were laid into a picture, four to a dot. */
+export interface Uploaded {
+  readonly wide: number;
+  readonly high: number;
+  readonly numbers: Float32Array;
+}
+
 const UNIFORM = /uniform (?:highp )?(\w+) ([^;]+);/g;
 
 /** Every uniform of a program with its type. */
@@ -52,10 +59,30 @@ function tell(
   program.told[name] = value;
 }
 
+/** The most characters a shader may have. Microsoft's compiler, which every Windows computer has, took minutes over one that held its long lists of numbers as constants. Such lists belong into a picture. */
+const LONGEST = 40_000;
+
+/** What a part of a picture is laid on the chip with. */
+type Upload = [
+  target: string,
+  level: number,
+  x: number,
+  y: number,
+  wide: number,
+  high: number,
+  format: string,
+  type: string,
+  numbers: ArrayBufferView | null,
+];
+
 export class PaperChip {
   readonly drawn: Drawn[] = [];
   /** The numbers that were last written into each buffer that is written anew for every picture, in the order of the draws. */
   readonly written: Float32Array[] = [];
+  /** Every program that was made, with its shaders in one text. */
+  readonly programs: Program[] = [];
+  /** The pictures of floats, in the order in which they came. */
+  readonly uploaded: Uploaded[] = [];
   /** What is on the chip, each with its bytes. */
   readonly held = new Map<object, number>();
   /** The picture that lies in each texture unit. */
@@ -119,12 +146,24 @@ export class PaperChip {
         from: number,
         count: number,
       ) => void this.written.push(data.slice(from, from + count)),
+      texSubImage2D: (...[, , , , wide, high, , , numbers]: Upload): void => {
+        if (!(numbers instanceof Float32Array)) return;
+        this.uploaded.push({ wide, high, numbers });
+      },
       getParameter: () => [1, 511],
       checkFramebufferStatus: () => "FRAMEBUFFER_COMPLETE",
-      createProgram: (): Program => ({ text: "", told: {} }),
+      createProgram: (): Program => {
+        const program = { text: "", told: {} };
+        this.programs.push(program);
+        return program;
+      },
       createShader: () => ({ text: "" }),
-      shaderSource: (shader: { text: string }, text: string) =>
-        void (shader.text = text),
+      shaderSource: (shader: { text: string }, text: string): void => {
+        if (text.length > LONGEST) {
+          throw new Error(`A shader has ${text.length} characters.`);
+        }
+        shader.text = text;
+      },
       attachShader: (program: Program, shader: { text: string }) =>
         void (program.text += shader.text),
       getProgramParameter: (program: Program, what: string) =>

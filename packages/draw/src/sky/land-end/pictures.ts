@@ -5,7 +5,8 @@ import { sunAt } from "@gaia/sky";
 import { Program, drawn, prepared } from "../../gl/program.ts";
 import { textureOf } from "../../light/texture.ts";
 import { VERSION } from "../../light/text/index.ts";
-import { formText } from "./form.ts";
+import { formOf } from "./form.ts";
+import { listsOnChip } from "./lists.ts";
 import { SPAN } from "./shown.ts";
 
 type Gl = WebGL2RenderingContext;
@@ -53,12 +54,14 @@ export async function paintedLandEnd(
   gl: Gl,
   { seed, open }: LandEndOf,
 ): Promise<LandPictures> {
+  const { text, lists } = formOf(seed, open);
   const form = new Program(gl, {
     label: "the form of land's end",
     vertex: VERTEX,
-    fragment: formText(seed, open),
+    fragment: text,
   });
   await prepared([form]);
+  const listed = listsOnChip(gl, lists);
   const round = (): WebGLTexture =>
     textureOf(gl, { wide: WIDE, high: HIGH, format: gl.RGBA8, isRound: true });
   const pictures = { uLean: round(), uWhat: round(), uFar: round() };
@@ -69,12 +72,14 @@ export async function paintedLandEnd(
     gl.viewport(i * wide, 0, wide, HIGH);
     gl.disable(gl.DEPTH_TEST);
     form.use({ uSun: sunAt(NOON), uStrip: [i / STRIPS, 1 / STRIPS, ...SPAN] });
+    form.bind("uLists", gl.TEXTURE_2D, listed);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.enable(gl.DEPTH_TEST);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     await drawn(gl);
   }
   gl.deleteFramebuffer(target);
+  gl.deleteTexture(listed);
   form.drop();
   return pictures;
 }

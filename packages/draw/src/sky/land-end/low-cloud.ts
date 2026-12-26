@@ -2,13 +2,17 @@
 // covers, and how light it is there.
 
 import type { Stream } from "@gaia/numbers";
-import { listOf4 } from "./glsl.ts";
+import type { Lists } from "./lists.ts";
 import { type Billow, type Head, type Wreath, billowsOf } from "./wreaths.ts";
 
-export function lowCloudText(
+/** The text and what it looks up. */
+export function lowCloudOf(
   wreaths: readonly Wreath[],
   stream: Stream,
-): string {
+): {
+  readonly text: string;
+  readonly lists: Lists<"lowAt" | "lowOf" | "lowBillow" | "lowHead">;
+} {
   const billows: Billow[] = [];
   const heads: Head[] = [];
   /** Where the billows of each wreath begin and end. */
@@ -19,26 +23,21 @@ export function lowCloudText(
     billows.push(...own.billows);
     heads.push(...own.heads);
   }
-  return /* glsl */ `
-${listOf4("lowAt", wreaths)}
-${listOf4(
-  "lowOf",
-  spans.map(([from, to]) => [from, to, 0, 0]),
-)}
-${listOf4("lowBillow", billows)}
-${listOf4(
-  "lowHead",
-  heads.map((head) => [...head, 0] as const),
-)}
-
+  const lists = {
+    lowAt: wreaths,
+    lowOf: spans,
+    lowBillow: billows,
+    lowHead: heads,
+  };
+  const text = /* glsl */ `
 vec2 lowCloud(vec2 q, float az, float el) {
   vec2 c = vec2(0., .5);
   for (int i = 0; i < ${wreaths.length}; i++) {
-    vec4 H = lowAt[i];
+    vec4 H = lowAt(i);
     float s = H.w;
     vec2 p = vec2(mod(az - H.x + 3.14159265, TAU) - 3.14159265, el - H.y);
     if (abs(p.x) > H.z*1.35 + s*.6 || p.y < -.25*s || p.y > 1.4*s) continue;
-    int from = int(lowOf[i].x), to = int(lowOf[i].y);
+    int from = int(lowOf(i).x), to = int(lowOf(i).y);
     // It leans in as it climbs, so its sides never stand upright like a wall.
     p.x *= .90 + .26*sat(p.y/s);
     // Cells of a puff, so a small far wreath has as many as a great one.
@@ -59,7 +58,7 @@ vec2 lowCloud(vec2 q, float az, float el) {
     vec3 N = vec3(0.);
     float W = 1e-9, sd = 0.;
     for (int j = from; j < to; j++) {
-      vec4 b = lowBillow[j];
+      vec4 b = lowBillow(j);
       bool isEven = (j & 1) == 0;
       float lump = s*(isEven ? lumpA : lumpB)*min(1., b.z/s*4.);
       vec2 d = (p - b.xy)/b.z;
@@ -84,7 +83,7 @@ vec2 lowCloud(vec2 q, float az, float el) {
     vec3 body = vec3(0., 0., .62);
     float held = 1e-6;
     for (int j = 0; j < 3; j++) {
-      vec4 m = lowHead[i*3 + j];
+      vec4 m = lowHead(i*3 + j);
       vec2 d = vec2((p.x/H.z - m.x)/m.y + w.x*.5, (hv - m.z*.52)/(m.z*.55) + w.y*.7);
       float k = exp(-dot(d, d)*2.2);
       held += k;
@@ -109,4 +108,5 @@ vec2 lowCloud(vec2 q, float az, float el) {
   return c;
 }
 `;
+  return { text, lists };
 }
