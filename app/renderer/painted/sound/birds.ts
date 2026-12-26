@@ -3,7 +3,7 @@
 // and a neighbor answers. Where care is gone nobody sings, and close to a person nobody
 // begins to.
 
-import { smooth, totalOf } from "@gaia/numbers";
+import { lerp, smooth, totalOf } from "@gaia/numbers";
 import { WIDE } from "../../../builder/earshot.ts";
 import { type Places, healthAt, nearIn } from "./places.ts";
 import {
@@ -32,6 +32,8 @@ const LIVED_IN = 0.3;
 const CROWN = 1.5;
 /** How many songs a bird knows. */
 const KNOWS = 3;
+/** A bird that nobody answers sings again after a rest, in seconds. */
+const RESTS = { least: 25, most: 70 } as const;
 /** Below this willingness nobody sings, and one asks again after so many seconds. */
 const SILENT = 0.02;
 const ASKS = 5;
@@ -94,6 +96,15 @@ interface Voice {
   readonly until: number;
 }
 
+/** Whoever sang last. */
+interface Singer {
+  readonly bird: Bird;
+  /** How many songs it has sung in a row. */
+  readonly times: number;
+  /** When it begins again if nobody has answered. */
+  readonly again: number;
+}
+
 /** `lengths` are the recorded songs in seconds. */
 export class Birds {
   readonly #birds: readonly Bird[];
@@ -103,8 +114,7 @@ export class Birds {
   readonly #slots: (Voice | undefined)[] = Array.from({ length: SINGERS });
   /** When the next song is due. */
   #due: number | undefined;
-  /** Who sang last, and how many times by now. */
-  #last: { readonly bird: Bird; readonly times: number } | undefined;
+  #last: Singer | undefined;
   #cut = -1;
 
   constructor(
@@ -137,15 +147,23 @@ export class Birds {
     return this.#slots.some((s) => s && s.until > now && s.bird === bird);
   }
 
-  /** Whoever sang last goes on, or another one answers, the gladder ones more often. */
-  #singer(all: readonly Bird[]): Bird | undefined {
+  /** Whoever sang last goes on, or another one answers, the gladder ones more often. Gives how many songs in a row it is then. */
+  #singer(
+    all: readonly Bird[],
+    now: number,
+  ): Omit<Singer, "again"> | undefined {
     const last = this.#last;
-    const mayGoOn =
-      last !== undefined && last.times < KNOWS && all.includes(last.bird);
-    if (mayGoOn && this.#random() < 0.45) return last.bird;
+    const isThere = last !== undefined && all.includes(last.bird);
+    if (isThere && last.times < KNOWS && this.#random() < 0.45) {
+      return { bird: last.bird, times: last.times + 1 };
+    }
     const others = all.filter((bird) => bird !== last?.bird);
     let left = this.#random() * totalOf(others.map(({ glad }) => glad));
-    return others.find(({ glad }) => (left -= glad) < 0);
+    const other = others.find(({ glad }) => (left -= glad) < 0);
+    if (other !== undefined) return { bird: other, times: 1 };
+    return isThere && now >= last.again
+      ? { bird: last.bird, times: 1 }
+      : undefined;
   }
 
   /** One of the songs a bird knows, but not the one that was just heard. */
@@ -176,15 +194,16 @@ export class Birds {
     const wait = 0.35 - 0.65 * Math.log(1 - 0.98 * random());
     this.#due = now + (60 / (SONGS * rate)) * wait;
     const slot = this.#slots.findIndex((s) => !s || s.until <= now);
-    const bird = this.#singer(all);
-    if (slot < 0 || bird === undefined) return undefined;
+    const singer = this.#singer(all, now);
+    if (slot < 0 || singer === undefined) return undefined;
+    const { bird } = singer;
     const lengths = this.#lengths[choir];
     const cut = this.#song(bird, lengths.length);
     this.#cut = cut;
     const until = now + (lengths[cut] as number);
     this.#slots[slot] = { bird, until };
-    const before = this.#last?.bird === bird ? this.#last.times : 0;
-    this.#last = { bird, times: before + 1 };
+    const rest = lerp(RESTS.least, RESTS.most, ownOf(bird.tree, 11 + cut));
+    this.#last = { ...singer, again: until + rest };
     if (random() < 0.4 * land) {
       this.#due = Math.min(this.#due, until + 0.6 + 1.6 * random());
     }
