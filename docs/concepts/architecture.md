@@ -262,6 +262,17 @@ make room. With the world is kept where the person stood last, so they begin
 there the next time. The app waits with its end until that is written, for a
 second at the most.
 
+The example comes with the app and has no folder of code. A folder of the app
+([`app/example`](../../app/example/read.ts)) holds its graph, its files and
+Jev's answers, and a stand-in answers from them in place of the engine
+([`engine.ts`](../../app/example/engine.ts)). So the example opens without a key
+or the network, and Jev is never asked about it. If a finished world lies in
+that folder too, the page reads it from there, where nothing is written, and it
+doesn't count among the worlds that have to share the disk
+([`shipped.ts`](../../app/example/shipped.ts)). Only what the page makes of it,
+such as its map, is kept in the app data. Else the first visit builds one like
+that of any project.
+
 A GitHub repository is cloned by the engine
 ([`clone.rs`](../../engine/src/clone.rs)) in two downloads, the history and then
 the files, because git can say of each how far it is. The engine passes that on

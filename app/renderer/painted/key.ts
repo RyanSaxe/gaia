@@ -2,14 +2,15 @@
 // did for the open project and what he may cost it.
 
 import { type WorldService } from "../service.ts";
-import { openKeySlip } from "../wait/key-slip.ts";
+import { type ProjectLimit, openKeySlip } from "../wait/key-slip.ts";
 import "../wait/wait.css";
 
 export function offerKey(service: WorldService): void {
-  let project: { says: string | null; usd: number } | undefined;
+  let project: Pick<ProjectLimit, "says" | "usd"> | undefined;
   service.on((message) => {
     if (message.type !== "world.jev") return;
-    project = { says: message.says, usd: message.limitUsd };
+    const { says, limitUsd: usd } = message;
+    project = { says, ...(usd !== undefined && { usd }) };
   });
   const open = async (): Promise<void> => {
     const isChanged = await openKeySlip(
@@ -17,7 +18,7 @@ export function offerKey(service: WorldService): void {
       project && {
         ...project,
         set: (usd): void => {
-          if (project !== undefined) project.usd = usd;
+          if (project !== undefined) project = { ...project, usd };
           service.send({ type: "world.limit", usd });
         },
       },

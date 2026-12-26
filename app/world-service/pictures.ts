@@ -2,6 +2,7 @@
 // beside the world's files and go away with them, since they show this world and
 // no other.
 
+import { existsSync } from "node:fs";
 import { readdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -25,6 +26,7 @@ export async function keepPicture(
 export async function picturesIn(
   folder: string,
 ): Promise<Readonly<Record<string, string>>> {
+  if (!existsSync(folder)) return {};
   const files = await readdir(folder);
   return Object.fromEntries(
     files

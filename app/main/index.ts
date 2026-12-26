@@ -3,7 +3,8 @@
 // gets a new MessagePort to the world service and the folder to open, which
 // comes from `GAIA_PROJECT` or File > Open Folder. With no folder, the page
 // shows the start page. With `GAIA_WORLD=painted` it also forks the builder and
-// opens the page of the painted world.
+// opens the page of the painted world, and File > Open the Example opens the one that
+// comes with the app, as `GAIA_PROJECT=example` does.
 
 import { basename, join, resolve } from "node:path";
 import {
@@ -18,6 +19,7 @@ import {
   safeStorage,
   utilityProcess,
 } from "electron";
+import { EXAMPLE_NAME, EXAMPLE_ROOT } from "../example/named.ts";
 import type { FromMain, ToMain } from "../world-service/protocol.ts";
 import { startBuilder } from "./builder.ts";
 import { resolveEnginePath } from "./engine-path.ts";
@@ -48,7 +50,8 @@ function windowTitle(world: string | null, root: string | null): string {
   if (world === "showcase" || world === "showcase-fixed") {
     return "Gaia · showcase";
   }
-  return root === null ? "Gaia" : `Gaia · ${basename(root)}`;
+  if (root === null) return "Gaia";
+  return `Gaia · ${root === EXAMPLE_ROOT ? EXAMPLE_NAME : basename(root)}`;
 }
 
 /**
@@ -56,6 +59,12 @@ function windowTitle(world: string | null, root: string | null): string {
  * still being made. Without it Gaia opens the world it always did.
  */
 const painted = process.env.GAIA_WORLD === "painted";
+
+/** The world that `GAIA_PROJECT` names, if it is one. */
+function rootNamed(named: string | undefined): string | null {
+  if (named === undefined || fixtureWorld(named) !== null) return null;
+  return painted && named === "example" ? EXAMPLE_ROOT : resolve(named);
+}
 
 app.setName("Gaia");
 if (painted) registerWorldScheme();
@@ -69,11 +78,15 @@ void app.whenReady().then(() => {
   // `proving`, `showcase` and `showcase-fixed` name fixture worlds that the page lays out itself through `?world=`, so main
   // opens no folder for them.
   let carried = fixtureWorld(named);
-  let root: string | null =
-    named === undefined || carried !== null ? null : resolve(named);
+  let root = rootNamed(named);
   // The engine stores each project's Jev answers and the app settings, such as the spend limit, in Electron's userData
   // directory.
   const dataDir = (process.env.GAIA_DATA_DIR ??= app.getPath("userData"));
+  // A packaged app brings the example with its finished world, and from source there is only its code.
+  const exampleDir = (process.env.GAIA_EXAMPLE_DIR ??= join(
+    app.isPackaged ? process.resourcesPath : app.getAppPath(),
+    "example",
+  ));
   const keyStore = createJevKeyStore({
     dataDir,
     crypto: safeStorage,
@@ -87,7 +100,7 @@ void app.whenReady().then(() => {
     service.postMessage(message, ports);
 
   const builder = painted ? startBuilder(here, toService) : null;
-  if (painted) serveWorlds(dataDir);
+  if (painted) serveWorlds([dataDir, exampleDir]);
 
   const engine = superviseEngine(
     resolveEnginePath({
@@ -161,7 +174,7 @@ void app.whenReady().then(() => {
   const chooseFolder = async (): Promise<string | null> => {
     const chosen = await dialog.showOpenDialog(window, {
       title: "Open a codebase",
-      ...(root === null ? {} : { defaultPath: root }),
+      ...(root === null || root === EXAMPLE_ROOT ? {} : { defaultPath: root }),
       properties: ["openDirectory"],
     });
     return chosen.canceled ? null : (chosen.filePaths[0] ?? null);
@@ -191,6 +204,13 @@ void app.whenReady().then(() => {
     root = null;
     void load();
   };
+  const openExample = {
+    label: "Open the Example",
+    click: (): void => {
+      root = EXAMPLE_ROOT;
+      void load();
+    },
+  };
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       { role: "appMenu" },
@@ -209,6 +229,7 @@ void app.whenReady().then(() => {
             accelerator: "CmdOrCtrl+Shift+O",
             click: offerStart,
           },
+          ...(painted ? [openExample] : []),
           { type: "separator" },
           {
             label: "OpenRouter Key…",

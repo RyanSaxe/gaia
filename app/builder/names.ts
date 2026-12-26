@@ -12,13 +12,11 @@ export const nameOf = (data: unknown): string =>
 const FILE_BESIDE = /["'](\.{1,2}\/[\w./-]+\.js)["']/g;
 
 /**
- * A name for the code that builds worlds: the bundle at `entry` and every file
- * that it names, however deep. The bundles hold all that a world is painted by,
- * so whoever changes a package has nothing else to think of. The versions of V8
- * and the processor belong to it, because functions such as `Math.sin` may differ
- * in their last digit.
+ * A name for some bundled code: the bundle at `entry` and every file that it
+ * names, however deep. The builder's bundles hold all that a world is painted by,
+ * so whoever changes a package has nothing else to think of.
  */
-export async function codeVersion(entry: URL): Promise<string> {
+export async function bundleName(entry: URL): Promise<string> {
   const files = new Set([entry.href]);
   const hash = createHash("sha256");
   // The loop also reaches the files that are added on the way.
@@ -29,5 +27,13 @@ export async function codeVersion(entry: URL): Promise<string> {
       files.add(new URL(name as string, file).href);
     }
   }
-  return nameOf([hash.digest("hex"), process.versions.v8, process.arch]);
+  return hash.digest("hex");
 }
+
+/**
+ * A name for the code that builds worlds, as it runs here. The versions of V8 and
+ * the processor belong to it, because functions such as `Math.sin` may differ in
+ * their last digit.
+ */
+export const codeVersion = async (entry: URL): Promise<string> =>
+  nameOf([await bundleName(entry), process.versions.v8, process.arch]);

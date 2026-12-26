@@ -39,8 +39,10 @@ export type ToMain =
 
 /** A world opened before. The start page lists them newest first. */
 export interface RecentWorld {
-  /** The world's folder. For a GitHub repository, this is Gaia's own clone. */
+  /** The world's folder. For a GitHub repository, this is Gaia's own clone, and for the example a marker (`app/example/named.ts`). */
   readonly root: string;
+  /** Whether it is the example, which is always chosen as `{ example: true }`. */
+  readonly example?: true;
   readonly name: string;
   /** "owner/repo" for a GitHub repository. The start page reopens it by this address, which updates the clone first. */
   readonly github?: string;
@@ -82,10 +84,11 @@ export interface StartOffer {
   readonly failed?: { readonly place: StartChoice; readonly why: Why };
 }
 
-/** A choice on the start page: a local folder or a GitHub address. */
+/** A choice on the start page: a local folder, a GitHub address, or the example that comes with the app. */
 export type StartChoice =
   | { readonly folder: string }
-  | { readonly address: string };
+  | { readonly address: string }
+  | { readonly example: true };
 
 export type EngineStatus =
   | { readonly state: "starting" }
@@ -267,12 +270,12 @@ export type ToRenderer =
    * What the dialog for the OpenRouter key shows of the painted world's project: a sentence or two on how much of the
    * code Jev has judged, what that cost and why not all of it is (`judging.ts`), and the project's limit in US dollars
    * for a month. Sent once the project is known, when `says` is null, and again when Jev is done. It never goes into
-   * the world itself.
+   * the world itself. A limit of null is none. The example has nothing to limit, because its answers come with the app.
    */
   | {
       readonly type: "world.jev";
       readonly says: string | null;
-      readonly limitUsd: number;
+      readonly limitUsd?: number | null;
     }
   /** The land of the painted world that is being built, as it looks from high above. The page can paint a first view of it. It doesn't come for a world that is there already. */
   | { readonly type: "world.laid"; readonly land: Overview }
