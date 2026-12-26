@@ -189,6 +189,20 @@ it("fades out whole when it is turned off, on and off again quickly", async () =
   expect(state).toBe("suspended");
 });
 
+it("goes on without a break when the land becomes another", async () => {
+  const own = sound();
+  await own.enter();
+  own.frame({ ...step, was: STANDS, now: STANDS });
+  const running = started.length;
+  own.turnTo({ ...LAND, half: 40 });
+  for (let beat = 0; beat < 60; beat++) {
+    own.frame({ ...step, was: STANDS, now: STANDS });
+  }
+  expect(started).toHaveLength(running);
+  expect(isHeard()).toBe(true);
+  expect(stepsHeard(own)).toBeGreaterThan(0);
+});
+
 it("stays silent on the next visit once somebody has silenced it", async () => {
   const first = sound();
   await first.enter();

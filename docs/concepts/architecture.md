@@ -271,8 +271,9 @@ says what is heard and from where. A player lets the recordings sound
 ([`player.ts`](../../app/renderer/painted/sound/player.ts)). The ear takes the
 time and its chances from outside and knows nothing of the player, so a walk can
 be tested without a loudspeaker. Nothing is heard before a person has entered
-the world, while the window is hidden, or once they have silenced it. The page
-does not start the sound yet.
+the world, while the window is hidden, or once they have silenced it. A world
+that can't be heard opens all the same
+([`heard.ts`](../../app/renderer/painted/heard.ts)).
 [`ORIGIN.md`](../../app/renderer/painted/sound/assets/ORIGIN.md) names the
 source and license of every recording.
 

@@ -49,6 +49,8 @@ export interface OpenedLandOptions {
   readonly targets: readonly Target[];
   readonly keys: HeldKeys;
   readonly isCalm: () => boolean;
+  /** Turns the sound off, and on again. */
+  readonly silence: () => void;
 }
 
 function countryOf(
@@ -270,6 +272,7 @@ export class OpenedLand implements Land {
     return this.#options.isCalm();
   }
 
-  /** Nothing makes a sound yet. */
-  silence(): void {}
+  silence(): void {
+    this.#options.silence();
+  }
 }
