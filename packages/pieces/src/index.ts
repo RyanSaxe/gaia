@@ -49,6 +49,7 @@ export {
   TINTED,
   packLibrary,
 } from "./parts/library.ts";
+export { type NamedParts, extended, renumbered } from "./parts/extended.ts";
 export { numbered } from "./parts/numbered.ts";
 export {
   type Growth,

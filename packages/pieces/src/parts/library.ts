@@ -112,7 +112,7 @@ export function wordsOf(
   ];
 }
 
-const rowsFor = (numbers: number): number =>
+export const rowsFor = (numbers: number): number =>
   Math.max(1, Math.ceil(numbers / ROW)) * ROW;
 
 /** A library that grows. Parts are numbered in the order in which they come. */
