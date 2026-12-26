@@ -128,11 +128,8 @@ function bindPool(
     making.attribute(at, size, gl.UNSIGNED_BYTE, { stride, from, isShare });
   gl.bindBuffer(gl.ARRAY_BUFFER, buffers.corners);
   making.attribute(AT.place, 3, gl.UNSIGNED_SHORT, { stride, from: 0 });
-  making.attribute(AT.way, 2, gl.BYTE, { stride, from: 6, isShare: true });
-  byte(AT.row, 1, 8, false);
-  byte(AT.tone, 1, 9, true);
-  byte(AT.open, 1, 10, true);
-  byte(AT.mix, 1, 11, true);
+  making.attribute(AT.way, 4, gl.BYTE, { stride, from: 4, isShare: true });
+  byte(AT.paint, 4, 8, true);
   if (hasShare) byte(AT.share, 4, 12, true);
   if (hasPalettes) byte(AT.palettes, 3, hasShare ? 16 : 12, false);
   gl.bindBuffer(gl.ARRAY_BUFFER, buffers.box);
@@ -324,11 +321,8 @@ export function holdTile(gl: Gl, surfaces: readonly TileSurface[]): HeldShapes {
       isShare,
     });
     making.attribute(AT.place, 3, gl.FLOAT, layout(0));
-    making.attribute(AT.way, 3, gl.BYTE, layout(12, true));
-    making.attribute(AT.row, 1, gl.UNSIGNED_BYTE, layout(15));
-    making.attribute(AT.tone, 1, gl.HALF_FLOAT, layout(16));
-    making.attribute(AT.open, 1, gl.UNSIGNED_BYTE, layout(18, true));
-    making.attribute(AT.mix, 1, gl.UNSIGNED_BYTE, layout(19, true));
+    making.attribute(AT.way, 4, gl.BYTE, layout(12, true));
+    making.attribute(AT.paint, 4, gl.UNSIGNED_BYTE, layout(16, true));
     if (stride === 24) {
       making.attribute(AT.share, 4, gl.UNSIGNED_BYTE, layout(20, true));
     }

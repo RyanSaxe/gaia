@@ -1,12 +1,15 @@
 // How a corner of a surface is read. Most lie in the box of their list, in steps of
 // two bytes. Those of tiles and water are floats, for which the box is the world.
 
-/** Where a vertex array gives its numbers to a corner. A thing has the numbers of its stand at 6 and 7. */
+/**
+ * Where a vertex array gives its numbers to a corner. A thing has the numbers of its stand at 6 and 7. In a list of
+ * corners each of them begins at a multiple of four bytes. Of any other the browser makes a second list on some chips,
+ * as large as the first. So single bytes come four at a time, and the shader takes them apart.
+ */
 export const AT = {
   place: 0,
   way: 1,
-  row: 2,
-  open: 3,
+  paint: 2,
   tone: 4,
   mix: 5,
   palettes: 6,
@@ -35,19 +38,28 @@ vec3 solidPos() {
 `;
 
 export const PAINT = /* glsl */ `
-layout(location = ${AT.way}) in vec3 aNorm;
-layout(location = ${AT.row}) in float aRow;
-layout(location = ${AT.open}) in float aAo;
-layout(location = ${AT.tone}) in float aTone;
-layout(location = ${AT.mix}) in float aMix;
+// Four bytes from -1 to 1. Packed, only the last two are the way it looks. In a tile the first three are, and the last one is its ramp.
+layout(location = ${AT.way}) in vec4 aWay;
+// Four bytes from 0 to 1: its ramp, its tone, how open it lies and its mix. In a tile both of the first are its tone.
+layout(location = ${AT.paint}) in vec4 aPaint;
+
+bool isPacked() {
+  return aFit2.y > .5;
+}
+
+float solidRow() {
+  return isPacked() ? aPaint.x*255. : aWay.w*127.;
+}
 
 float solidTone() {
-  return aFit2.x + aTone*aFit2.w;
+  if (isPacked()) return aFit2.x + aPaint.y*aFit2.w;
+  uvec2 half2 = uvec2(aPaint.xy*255. + .5);
+  return aFit2.x + unpackHalf2x16(half2.x | (half2.y << 8u)).x*aFit2.w;
 }
 
 vec3 solidNormal() {
-  if (aFit2.y < .5) return aNorm;
-  vec3 n = vec3(aNorm.x, 1. - abs(aNorm.x) - abs(aNorm.y), aNorm.y);
+  if (!isPacked()) return aWay.xyz;
+  vec3 n = vec3(aWay.z, 1. - abs(aWay.z) - abs(aWay.w), aWay.w);
   float k = max(-n.y, 0.);
   n.x -= n.x >= 0. ? k : -k;
   n.z -= n.z >= 0. ? k : -k;
