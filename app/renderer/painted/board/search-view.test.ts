@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Group, Hit } from "./find/answer.ts";
 import {
+  type ListRow,
   MOST_IN_FILE,
+  againIn,
   clipped,
   isChoosable,
   lightsOf,
@@ -13,6 +15,39 @@ const uses = (path: string, lines: number): Group => ({
   kind: "use",
   path,
   hits: Array.from({ length: lines }, (_, i) => hit(i + 1)),
+});
+
+/** Rows of one file, by the text of its lines. */
+const linesOf = (path: string, texts: readonly string[]): ListRow[] =>
+  texts.map((text, i) => ({
+    is: "line",
+    path,
+    line: i + 1,
+    nth: i + 1,
+    hit: { line: i + 1, text, marks: [] },
+  }));
+
+describe("the row that was chosen, in the answer after a commit", () => {
+  const before = linesOf("a.ts", ["go", "stop", "go"]);
+
+  it("is found by its text when its line has moved", () => {
+    const rows = [
+      ...linesOf("b.ts", ["stop"]),
+      ...linesOf("a.ts", ["new", "new", "new", "stop"]),
+    ];
+    expect(againIn(rows, before[1] as ListRow)).toBe(4);
+  });
+
+  it("is the nearest of several that say the same", () => {
+    const rows = linesOf("a.ts", ["go", "new", "stop", "go", "go"]).slice(1);
+    const at = againIn(rows, { ...(before[2] as ListRow), line: 6 });
+    expect(rows[at]?.line).toBe(5);
+  });
+
+  it("is nowhere if nothing says so any more", () => {
+    const rows = linesOf("a.ts", ["", "", "", "come"]).slice(3);
+    expect(againIn(rows, before[1] as ListRow)).toBe(-1);
+  });
 });
 
 describe("the list of a search", () => {
