@@ -3,6 +3,8 @@ import {
   type Paints,
   type Signs,
   type Square,
+  footfallOn,
+  gatesOf,
   landMaps,
   landOf,
   landWith,
@@ -355,4 +357,52 @@ describe("where a person first stands", () => {
     },
     SLOW,
   );
+});
+
+describe("what a foot comes down on", () => {
+  const { under } = footfallOn(land);
+  const { crossings, starts, x, z } = held.tracks;
+  const isGreen = (px: number, pz: number): boolean =>
+    ["grass", "leaves"].includes(under(px, pz));
+
+  it(
+    "is wood or stone where a way crosses water",
+    () => {
+      expect(crossings.length).toBeGreaterThan(0);
+      for (const crossing of crossings) {
+        const by = crossing.by === "planks" ? "wood" : "stone";
+        expect(under(crossing.x, crossing.z)).toBe(by);
+      }
+    },
+    SLOW,
+  );
+
+  it(
+    "is bare along the ways and green away from them",
+    () => {
+      const middles = Array.from(starts.slice(1), (end, way) =>
+        Math.floor(((starts[way] as number) + end) / 2),
+      );
+      const bare = middles.filter(
+        (k) => !isGreen(x[k] as number, z[k] as number),
+      );
+      expect(bare.length).toBeGreaterThan(middles.length / 3);
+      const green = places
+        .filter((_, k) => k % 8 === 0)
+        .filter(([px, pz]) => isGreen(px, pz));
+      expect(green.length).toBeGreaterThan(0.9 * (places.length / 8));
+    },
+    SLOW,
+  );
+});
+
+it("finds the gate of every yard that has one, at its edge", () => {
+  const gates = gatesOf(held.yards);
+  expect(gates.length).toBeGreaterThan(0);
+  for (const [x, z] of gates) {
+    const near = held.yards.places.some(
+      (yard) => Math.hypot(yard.x - x, yard.z - z) <= yard.radius,
+    );
+    expect(near).toBe(true);
+  }
 });
