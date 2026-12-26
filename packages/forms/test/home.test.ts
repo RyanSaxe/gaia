@@ -263,6 +263,22 @@ describe("homes", () => {
   );
 
   it(
+    "keep the flowers on a wild roof of turf down in its grass",
+    () => {
+      const wild = { ...COTTAGE, tradition: "turf", age: 3 } as const;
+      const roofed = built({ ...wild, growth: "climbed" }, "a home");
+      const patches = roofed.paints
+        .flatMap(({ placed }) => placed)
+        .filter(({ id }) => id.startsWith("home sown|"))
+        .map(({ p }) => p);
+      const over = overTurf(roofed, patches);
+      expect(over).toBeGreaterThan(0.1);
+      expect(over).toBeLessThan(0.32);
+    },
+    SLOW,
+  );
+
+  it(
     "go dark and stand open once they are ruins",
     () => {
       const ruin = built({ ...COTTAGE, age: 4 }, "a home");
