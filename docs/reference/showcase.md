@@ -19,6 +19,7 @@ repaired one.
 | `code.txt` | Source files for the original project |
 | `graph.json` | Its judged code graph |
 | `answers.json` | What Jev judged and chose for the painted world |
+| `start.json` | Where a person begins there: a place, a direction, and the IDs of what has to be seen |
 
 | Bundle in `app/renderer/terrain/fixtures/` | Purpose |
 | --- | --- |
@@ -53,8 +54,13 @@ pnpm --filter @gaia/app exec electron-builder
 whenever the app was built from other code, and packaging stops if it didn't.
 `GAIA_EXAMPLE_DIR="$PWD/app/dist-example"` lets an app that runs from source
 open the finished world too. Another example is another folder with the same
-three files: `pnpm example --from FOLDER` builds it, and `GAIA_EXAMPLE_DIR`
-opens it. An installer takes the one in `app/example`.
+files, and `start.json` may be left out: `pnpm example --from FOLDER` builds it,
+and `GAIA_EXAMPLE_DIR` opens it. An installer takes the one in `app/example`.
+
+The place in `start.json` was chosen by hand for one land. When a change lays
+out the land anew, `pnpm example` fails if the place lies in the water, in a
+yard or at a tree, or if something hides what has to be seen. Choose another
+place then. The world that is there isn't built again for that.
 
 ## Write the source
 
