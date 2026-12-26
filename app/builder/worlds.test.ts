@@ -1,6 +1,7 @@
 import {
   mkdir,
   mkdtemp,
+  readdir,
   rm,
   truncate,
   utimes,
@@ -99,7 +100,9 @@ it("a world that a page of any running Gaia shows stays", async () => {
   await shown.add(second);
   await keepWithin(dataDir, second, 1);
   expect(await worldFolders(dataDir)).toEqual([first, second, other]);
+  await writeFile(join(second, `shown.${ended}`), "");
   await shown.only(second);
+  expect(await readdir(second)).not.toContain(`shown.${ended}`);
   await keepWithin(dataDir, second, 1);
   expect(await worldFolders(dataDir)).toEqual([second, other]);
 });
