@@ -4,12 +4,16 @@ import {
   type Form,
   type Lamp,
   type LandmarkAsked,
+  type Paint,
   Parts,
+  type Placed,
   type Post,
+  R,
   type Weight,
   landmark,
+  vertexOf,
 } from "@gaia/forms";
-import { distance, streamOf, totalOf } from "@gaia/numbers";
+import { type Vec3, distance, streamOf, totalOf } from "@gaia/numbers";
 import { beforeAll, describe, expect, it } from "vitest";
 
 const FORMS = [
@@ -69,6 +73,10 @@ const roomBefore = ({ front, solids }: Form): number => {
   return Math.min(...solids.map((solid) => roomBeside(solid, x, z)));
 };
 
+/** The corners of everything a lamp shines through. */
+const litIn = ({ built: { rows, positions } }: Paint): Vec3[] =>
+  rows.flatMap((row, i) => (row === R.lamp ? [vertexOf(positions, i)] : []));
+
 describe("landmarks", () => {
   let whole: Form;
   beforeAll(() => {
@@ -116,6 +124,23 @@ describe("landmarks", () => {
       const isAtDoor = ({ at }: Lamp): boolean =>
         Math.abs(at[0] - x) < 1 && at[2] > 0 && at[2] < z;
       expect(lamps.filter(isAtDoor)).toHaveLength(1);
+    },
+    SLOW,
+  );
+
+  it(
+    "lay the grain of wood beside the lit pane of a door, and never over it",
+    () => {
+      const { paints } = built({ ...TOWER, weight: 2 }, "a landmark");
+      const panes = paints.flatMap(litIn);
+      const grain = paints
+        .flatMap(({ placed }) => placed)
+        .filter(({ id }) => id.startsWith("landmark grain"));
+      expect(panes).not.toEqual([]);
+      expect(grain).not.toEqual([]);
+      const isOnPane = ({ p }: Placed): boolean =>
+        panes.some((corner) => distance(corner, p) < 0.1);
+      expect(grain.filter(isOnPane)).toEqual([]);
     },
     SLOW,
   );
