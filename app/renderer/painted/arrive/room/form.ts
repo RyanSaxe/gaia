@@ -1,0 +1,46 @@
+// The three rooms there are, and which of them a window shows.
+
+/** `wide` for most windows, `even` for one about as wide as high, `tall` for a slim one. */
+export type Form = "wide" | "even" | "tall";
+
+/** A part of a picture, from 0 to 1 from the upper left. */
+export interface Part {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+export interface RoomForm {
+  /** Its width as a share of its height. */
+  readonly aspect: number;
+  /** Where the canvas hangs in it. */
+  readonly canvas: Part;
+}
+
+export const ROOMS: Readonly<Record<Form, RoomForm>> = {
+  wide: {
+    aspect: 16 / 9,
+    canvas: { left: 0.1581, top: 0.1611, right: 0.8419, bottom: 0.8389 },
+  },
+  even: {
+    aspect: 1.1423,
+    canvas: { left: 0.2461, top: 0.1611, right: 0.7539, bottom: 0.8389 },
+  },
+  tall: {
+    aspect: 0.8,
+    canvas: { left: 0.2699, top: 0.1596, right: 0.7301, bottom: 0.8404 },
+  },
+};
+const WIDEST_FIRST = ["wide", "even", "tall"] as const;
+/** What the frame takes beside the canvas, as a share of the room's height. */
+const FRAME = 0.07;
+
+/** The room with the widest canvas that hangs in a window with its whole frame. */
+export function formFor(window: { width: number; height: number }): Form {
+  const shape = window.width / window.height;
+  const fits = (form: Form): boolean => {
+    const { aspect, canvas } = ROOMS[form];
+    return (canvas.right - canvas.left) * aspect + FRAME <= shape;
+  };
+  return WIDEST_FIRST.find(fits) ?? "tall";
+}
