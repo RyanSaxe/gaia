@@ -18,9 +18,10 @@ import { R } from "../paint/light.ts";
 import { MARK } from "../paint/marks.ts";
 import type { Paint } from "../paint/paint.ts";
 import { normalized, poseOf } from "../paint/turns.ts";
+import type { Surface } from "../surface.ts";
 import { tubeOf } from "../tube.ts";
 import { grain } from "./parts.ts";
-import { toned } from "./surfaces.ts";
+import { facets, toned } from "./surfaces.ts";
 import type { Site } from "./yard.ts";
 
 export interface Board {
@@ -105,6 +106,23 @@ interface Rough {
   readonly bow?: number;
 }
 
+/** How much lighter wood is where it is cut. */
+const CUT = 0.07;
+
+/** The cut faces at both ends of a tube with so many sides, which is open by itself. */
+function endsOf(body: Surface, sides: number): Surface {
+  const fan = (first: number, isTurned: boolean): Vec3[] =>
+    Array.from({ length: sides - 2 }, (_, i) => {
+      const [a, b, c] = [0, i + 1, i + 2].map((k) => body.place(first + k)) as [
+        Vec3,
+        Vec3,
+        Vec3,
+      ];
+      return isTurned ? [a, c, b] : [a, b, c];
+    }).flat();
+  return facets([...fan(0, true), ...fan(body.count - sides, false)]);
+}
+
 const POINTS = 6;
 /** A cleft pole: never quite straight or round, dark on its underside, with the grain drawn along it. */
 export function rough(
@@ -133,6 +151,7 @@ export function rough(
     (_, i) => 0.07 * body.normal(i)[1] + 0.05 * Math.sin((i % sides) * 2.1 + o),
   );
   wood.add(toned(body, lit), R.bark, tone);
+  wood.add(endsOf(body, sides), R.bark, tone + CUT);
   for (let i = 0; i < many * long; i++) {
     const t = draw();
     const c = line[Math.min(last, Math.round(t * last))] as Vec3;
@@ -180,6 +199,7 @@ export function rod(
     (_, i) => 0.1 * body.normal(i)[1] + 0.03 * Math.sin(i * 0.37 + o),
   );
   wood.add(toned(body, lit), row, tone);
+  wood.add(endsOf(body, sides), row, tone + CUT);
   for (let i = 0; i < many; i++) {
     const u = draw() * (line.length - 1);
     const j = Math.floor(u);
