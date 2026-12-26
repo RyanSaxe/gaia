@@ -11,6 +11,7 @@ import {
   dirsOf,
   isFile,
 } from "./model.ts";
+import type { Question } from "./judge.ts";
 import { known, mostOf, sumOf } from "./numbers.ts";
 import { careOf } from "./steps.ts";
 
@@ -51,12 +52,15 @@ function depthOf(isRoot: boolean, usedBy: number, uses: number): string {
     : "between the front and what lies deep inside";
 }
 
+/** What whoever judges is told of a region, and the facts that his answer rests on (`Question`). */
+export type Land = Pick<Question, "told" | "rests">;
+
 /** `beside` holds the regions that lie beside each region, by index. */
 export function landsOf(
   model: CodeModel,
   d: Divided,
   beside: readonly ReadonlySet<number>[],
-): Readonly<Record<string, unknown>>[] {
+): Land[] {
   const files = d.regions.map((): CodeFile[] => []);
   const regionAt = new Map<string, number>();
   for (const f of dirsOf(model.root).flatMap((dir) => dir.files)) {
@@ -102,11 +106,17 @@ export function landsOf(
     const dated = mine.flatMap(({ history }) =>
       history === undefined ? [] : [history],
     );
-    return {
-      folder: nameOf(i),
-      "is known by": r.lead.entity.name,
-      holds: [...r.dirs, ...r.files].map((m) => m.entity.name).slice(0, 24),
-      "its code": TRAITS[mostOf(DOING, (trait) => traits[trait])],
+    const does = mostOf(DOING, (trait) => traits[trait]);
+    const folder = nameOf(i);
+    const lead = r.lead.entity.name;
+    const holds = [...r.dirs, ...r.files]
+      .map((m) => m.entity.name)
+      .slice(0, 24);
+    const told = {
+      folder,
+      "is known by": lead,
+      holds,
+      "its code": TRAITS[does],
       size: sizeAmong((cells[i] as number) / mean),
       lies: depthOf(r.dir.path === "", usedByCount, usesCount),
       "regions that use it": someOf(usedByCount, others),
@@ -114,11 +124,13 @@ export function landsOf(
       tests: testsAmong(
         mine.filter((f) => f.facts.test).length / Math.max(1, mine.length),
       ),
-      care: careOf(r),
+      ...careOf({ ...r.lead.entity, quality: r.quality }),
       ...(dated.length === 0 ? {} : { age: ageOf(dated) }),
       "lies beside": [...(beside[i] as ReadonlySet<number>)]
         .toSorted((a, b) => a - b)
         .map(nameOf),
     };
+    // Its size, its age and who uses it change with every few edits, and a land keeps its character through them.
+    return { told, rests: { folder, lead, holds, does } };
   });
 }

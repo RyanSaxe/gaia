@@ -16,8 +16,14 @@ export interface Entity {
   /** Absent for a directory. */
   readonly file?: string;
   readonly directory: string;
+  /** From 0 to 1, for laying out and painting it. What Jev has not judged takes a stand-in from its surroundings. */
   readonly importance: number;
   readonly quality: number;
+  /** What Jev judged, from 0 to 1, and null for what he has not. Whoever shows a number shows this one. */
+  readonly judged: {
+    readonly importance: number | null;
+    readonly quality: number | null;
+  };
   /** Where its importance ranks among everything in the project, from 0 to 1. */
   readonly rank: number;
   readonly lines: number;

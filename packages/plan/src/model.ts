@@ -176,15 +176,16 @@ type Unranked = Omit<Entity, "rank">;
 
 type Marks = Pick<Entity, "importance" | "quality">;
 
-/** What Jev judged of a node, and a guess for whatever it did not. */
+/** What Jev judged of a node, and a guess for whatever he did not. */
 function judgedOr(
   node: GraphNode | undefined,
-  { importance, quality }: Marks,
-): Marks {
-  const judged = node?.judged?.value;
+  guess: Marks,
+): Marks & Pick<Entity, "judged"> {
+  const { importance = null, quality = null } = node?.judged?.value ?? {};
   return {
-    importance: judged?.importance ?? importance,
-    quality: judged?.quality ?? quality,
+    importance: importance ?? guess.importance,
+    quality: quality ?? guess.quality,
+    judged: { importance, quality },
   };
 }
 
@@ -274,7 +275,6 @@ class Reader {
 
   #definition(d: DefNode, file: Draft): Coded {
     const { lines } = d.measures;
-    const judged = d.judged?.value;
     const path = file.file as string;
     return {
       entity: this.add({
@@ -286,15 +286,15 @@ class Reader {
         file: path,
         directory: file.directory,
         lines,
-        importance:
-          judged?.importance ??
-          clamp(
+        ...judgedOr(d, {
+          importance: clamp(
             file.importance *
               (ROLE_WEIGHT[d.role] ?? 0.5) *
               (0.75 + 0.2 * Math.log10(1 + lines)),
             0.02,
           ),
-        quality: judged?.quality ?? file.quality,
+          quality: file.quality,
+        }),
       }),
       facts: definitionFacts({
         name: d.name,

@@ -1,6 +1,15 @@
 export { CATALOG } from "./catalog.ts";
 export { compose } from "./compose.ts";
+export {
+  type Asked,
+  type Asking,
+  type Judged,
+  judgedSoFar,
+  nextRound,
+  saysOf,
+} from "./asking.ts";
 export type { Judge, Question } from "./judge.ts";
+export { type Says, judgeBy } from "./said.ts";
 export {
   type BareLand,
   type Box,

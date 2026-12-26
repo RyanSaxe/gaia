@@ -25,7 +25,7 @@ import {
 } from "./facing.ts";
 import { type Focus, NoRoom, isHouse, scaleOf, statureOf } from "./focus.ts";
 import { evidenceOf, scoresOf } from "./ideas.ts";
-import { decide } from "./judge.ts";
+import { ASKED_IN, decide } from "./judge.ts";
 import {
   type CodeDir,
   type CodeFile,
@@ -224,12 +224,17 @@ export class Settler {
         choosing.judge,
         {
           about: file.entity.id,
+          name: "place.gathering",
+          round: ASKED_IN.places,
+          given:
+            "A place is the ground of one file, with everything that its code stands as.",
           ...ask,
           told: {
             name: file.entity.name,
             path: file.path,
             "in its middle": block.says,
           },
+          rests: { name: file.entity.name, middle: block.id },
           guess: scoresOf(ask, {
             says: evidenceOf([file.path]),
             sway: [[this.#seeds(file.entity.id), 0.8]],
