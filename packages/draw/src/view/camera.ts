@@ -23,9 +23,20 @@ export interface Lens {
   readonly fine: number;
 }
 
+/** A rectangle of a picture, in pixels from its upper left. */
+export interface Opening {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 export interface Camera {
   readonly eye: Eye;
+  /** What the whole picture is seen through, also where only a part of it is drawn. */
   readonly lens: Lens;
+  /** The size of what is drawn: the whole picture, or what was cut out of it. */
+  readonly film: Pick<Lens, "height" | "width">;
   /** From the world to the film, column by column. */
   readonly matrix: Float32Array;
   readonly planes: Planes;
@@ -128,8 +139,35 @@ export function cameraOf(eye: Eye, lens: Lens, isTurned: boolean): Camera {
   return {
     eye,
     lens,
+    film: { width: lens.width, height: lens.height },
     matrix,
     planes: planesOf(usual),
     pixels: lens.height / 2 / Math.tan(lens.upright / 2),
   };
+}
+
+/** Numbers of `Planes` for the four sides of a picture. After them come the near and the far end. */
+const SIDES = 16;
+
+/**
+ * The camera for a part of its picture alone. Every pixel shows what it shows in the
+ * whole picture, so parts that lie side by side make up the whole again.
+ */
+export function cutOut(
+  camera: Camera,
+  { x, y, width, height }: Opening,
+): Camera {
+  const { film, matrix: whole } = camera;
+  const [wide, high] = [film.width / width, film.height / height];
+  const right = (film.width - 2 * x) / width - 1;
+  const up = 1 - (film.height - 2 * y) / height;
+  const matrix = Float32Array.from(whole);
+  for (let k = 0; k < 16; k += 4) {
+    const deep = whole[k + 3] as number;
+    matrix[k] = wide * (whole[k] as number) + right * deep;
+    matrix[k + 1] = high * (whole[k + 1] as number) + up * deep;
+  }
+  const planes = Float32Array.from(camera.planes);
+  planes.set(planesOf(matrix).subarray(0, SIDES));
+  return { ...camera, film: { width, height }, matrix, planes };
 }

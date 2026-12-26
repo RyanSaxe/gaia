@@ -1,10 +1,12 @@
 import type { Vec3 } from "@gaia/numbers";
 import { describe, expect, it } from "vitest";
 import {
+  type Camera,
   type Eye,
   type Lens,
   PER_STAND,
   cameraOf,
+  cutOut,
   isInside,
   packedColors,
   writeStand,
@@ -65,6 +67,46 @@ describe("a camera", () => {
       expect(isInside(planes, ahead(-5), 6)).toBe(true);
       expect(isInside(planes, ahead(1200), 1)).toBe(false);
     }
+  });
+});
+
+/** Where something lies in a picture, in pixels from its upper left, and its depth. */
+const spotIn = ({ matrix, film }: Camera, at: Vec3): number[] => {
+  const [u = 0, v = 0, depth = 0] = onFilm(matrix, at);
+  return [((1 + u) / 2) * film.width, ((1 - v) / 2) * film.height, depth];
+};
+
+describe("a part cut out of a picture", () => {
+  const camera = cameraOf(EYE, LENS, true);
+  it("shows everything at the pixel it has in the whole", () => {
+    const part = cutOut(camera, { x: 1217, y: 33, width: 301, height: 187 });
+    for (const [x, y, z] of [ahead(8), ahead(300)]) {
+      const at: Vec3 = [x, y + 2, z + 3];
+      const [u = 0, v = 0, depth = 0] = spotIn(camera, at);
+      const [a = 0, b = 0, deep] = spotIn(part, at);
+      expect(a + 1217).toBeCloseTo(u, 2);
+      expect(b + 33).toBeCloseTo(v, 2);
+      expect(deep).toBeCloseTo(depth, 9);
+    }
+    expect(part.pixels).toBe(camera.pixels);
+  });
+
+  it("knows which balls may be in it", () => {
+    const left = cutOut(camera, { x: 0, y: 0, width: 400, height: 900 });
+    const middle = cutOut(camera, { x: 700, y: 350, width: 200, height: 200 });
+    expect(isInside(left.planes, ahead(40), 1)).toBe(false);
+    expect(isInside(middle.planes, ahead(40), 1)).toBe(true);
+    expect(isInside(middle.planes, ahead(1200), 1)).toBe(false);
+  });
+
+  it("can be cut again", () => {
+    const [x, y] = [300, 200];
+    const part = cutOut(camera, { x, y, width: 800, height: 500 });
+    const again = cutOut(part, { x: 100, y: 50, width: 64, height: 64 });
+    const once = cutOut(camera, { x: 400, y: 250, width: 64, height: 64 });
+    again.matrix.forEach((value, i) => {
+      expect(value).toBeCloseTo(once.matrix[i] as number, 3);
+    });
   });
 });
 
