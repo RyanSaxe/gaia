@@ -83,6 +83,10 @@ export class MapPage implements MapPiece {
   get view(): MapView | undefined {
     return this.#view;
   }
+  /** What glows for a search. */
+  get #lights(): MapView["lights"] {
+    return this.#view?.lights ?? [];
+  }
 
   open(view: MapView, hand: Hand): void {
     const { map, easel, height, here } = this.#order;
@@ -116,7 +120,7 @@ export class MapPage implements MapPiece {
   pointer(gesture: Gesture, { u, v, isOnPicture, event }: Pointed): boolean {
     const { map, height } = this.#order;
     const at = isOnPicture
-      ? under(this.#places, [u, v], { ...map, height })
+      ? under(this.#places, [u, v], { ...map, height, lights: this.#lights })
       : undefined;
     const isFinger = "pointerType" in event && event.pointerType === "touch";
     if (gesture === "move" && !isFinger) {
@@ -157,7 +161,7 @@ export class MapPage implements MapPiece {
     if (place?.id === this.#pointed) return;
     this.#pointed = place?.id;
     const { map, easel, nameOf } = this.#order;
-    this.#glow.set(this.#view?.lights ?? [], place?.id);
+    this.#glow.set(this.#lights, place?.id);
     if (place === undefined || map.names.some(({ id }) => id === place.id)) {
       easel.note();
       return;

@@ -10,17 +10,19 @@ const FORM = 1.6;
 const eye: Eye = { x: 0, y: 160, z: 220, yaw: 0, pitch: -0.62, lens: 0.7 };
 const flat = (): number => 0;
 const placed = [
-  ["file:a.ts", "home", -40, 0],
-  ["file:b.ts", "home", 50, 20],
-  ["dir:src", "landmark", 5, -40],
-  ["tree", "tree", 0, 60],
-].map(([id, kind, x, z]) => ({
+  ["file:a.ts", "home", -40, 0, "file"],
+  ["file:b.ts", "home", 50, 20, "file"],
+  ["file:c.ts", "tree", 30, 60, "file"],
+  ["file:d.md", "flowers", -30, 60, "file"],
+  ["dir:src", "landmark", 5, -40, "directory"],
+  ["tree", "tree", 0, 60, "definition"],
+].map(([id, kind, x, z, of]) => ({
   kind,
   x,
   z,
   scale: 1,
   region: 0,
-  entity: { id },
+  entity: { id, of },
 })) as unknown as MapOrder["placed"];
 const places = placesIn(placed, flat, eye, FORM);
 const placeOf = (id: string): MapPlace =>
@@ -65,7 +67,10 @@ class Hanging {
   /** How often its light has changed since it was opened. */
   glowed = -1;
 
-  constructor(lights: readonly { id: string; strength: number }[] = []) {
+  constructor(
+    lights: readonly { id: string; strength: number }[] = [],
+    written = { x: 0.5, y: 0.2 },
+  ) {
     const easel: Partial<MapEasel> = {
       size: (): ReturnType<MapEasel["size"]> => ({ width: 1600, height: 1000 }),
       hang: () => {},
@@ -85,8 +90,8 @@ class Hanging {
           {
             id: "dir:src",
             text: "src",
-            x: 0.5,
-            y: 0.2,
+            x: written.x,
+            y: written.y,
             size: 0.03,
             seed: 3,
             ground: 0.4,
@@ -146,13 +151,14 @@ describe("the map on the easel", () => {
   });
 
   it("lets everything one points at glow, and the rest stays as bright as it was", () => {
-    const lit = ["file:a.ts", "dir:src"].map((id) => {
+    const lit = ["file:a.ts", "file:c.ts", "dir:src"].map((id) => {
       const map = new Hanging();
       map.send("move", placeOf(id));
       map.page.frame(20);
       return [map.glowed, map.strongest];
     });
     expect(lit).toEqual([
+      [1, 0],
       [1, 0],
       [1, 0],
     ]);
@@ -165,6 +171,25 @@ describe("the map on the easel", () => {
     const [house, ground] = map.went;
     expect(house).toEqual({ id: "file:b.ts" });
     expect(ground).toEqual({ x: expect.closeTo(0, 6), z: expect.any(Number) });
+  });
+
+  it("goes to a file that grew into a plant, even a little beside it", () => {
+    const map = new Hanging();
+    const { x, y } = placeOf("file:d.md");
+    map.send("click", placeOf("file:c.ts"));
+    map.send("click", { x: x + 0.007, y });
+    expect(map.went).toEqual([{ id: "file:c.ts" }, { id: "file:d.md" }]);
+  });
+
+  it("takes a name for the village and not for the plant under it, unless that glows", () => {
+    const plant = placeOf("file:d.md");
+    const [dark, lit] = [[], [{ id: "file:d.md", strength: 1 }]].map(
+      (lights) => new Hanging(lights, plant),
+    ) as [Hanging, Hanging];
+    dark.send("click", plant);
+    lit.send("click", plant);
+    expect(dark.went).toEqual([{ id: "dir:src" }]);
+    expect(lit.went).toEqual([{ id: "file:d.md" }]);
   });
 
   it("goes nowhere for the sky, a tree's crown or beside the picture", () => {
