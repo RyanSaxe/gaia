@@ -527,11 +527,11 @@ class Round {
     const radius = this.#radius;
     const high = this.#high;
     const seed = this.#seed;
-    const { sheet, field } = this.#wall;
+    const { sheet, field, standing } = this.#wall;
     if (site.isRuined && field !== undefined) {
       site.ring(sheet, field, high * 0.5, 0.4);
     } else site.post(0, 0, radius * 1.12, high);
-    const how = { field, lit: 0.45, box: 0.45 };
+    const how = { standing, lit: 0.45, box: 0.45 };
     fit(site, sheet, this.#openings, this.#inner, how);
     this.#girdle();
     if (site.isRuined) this.#fillRuin();

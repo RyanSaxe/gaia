@@ -107,7 +107,9 @@ export interface Wall {
   readonly sheet: Sheet;
   /** Meters to its edges, where it has any beyond its sheet. */
   readonly field: Field | undefined;
-  /** The same, clear of what has fallen and of the stones round its openings. */
+  /** Meters to where it has fallen or ends, whatever is cut into it. */
+  readonly standing: Field | undefined;
+  /** Its field, clear of what has fallen and of the stones round its openings. */
   readonly clear: Field | undefined;
   readonly shade: Shade;
 }
@@ -145,6 +147,7 @@ class Building {
   readonly #isStone: boolean;
   /** Whether some of it has come down. */
   readonly #isBroken: boolean;
+  readonly #standing: Field | undefined;
   readonly #field: Field | undefined;
 
   constructor(site: Site, sheet: Sheet, seed: number, asked: WallAsked) {
@@ -158,6 +161,7 @@ class Building {
     this.#isStone = !isWashed && how.skin !== "boards";
     this.#isBroken =
       (how.top !== undefined && !how.isClean) || how.holes !== undefined;
+    this.#standing = this.#standingOf();
     this.#field = this.#fieldOf();
   }
 
@@ -172,17 +176,26 @@ class Building {
     };
   }
 
-  #fieldOf(): Field | undefined {
-    const { openings, top, hasEnds } = this.#how;
+  #standingOf(): Field | undefined {
+    const { top, hasEnds } = this.#how;
     const sheet = this.#sheet;
     const holed = this.#holed();
-    const isCut = openings.length > 0 || top !== undefined;
-    if (!isCut && holed === undefined && !hasEnds) return undefined;
+    if (top === undefined && holed === undefined && !hasEnds) return undefined;
     const ending = (t: number, v: number): number =>
       hasEnds ? Math.min(t, 1 - t) * sheet.long(v) - 0.02 : Infinity;
     return (t, v) => {
-      let d = Math.min(top === undefined ? 9 : top(t) - v, ending(t, v));
-      if (holed !== undefined && v > 1.2) d = Math.min(d, holed(t, v));
+      const d = Math.min(top === undefined ? 9 : top(t) - v, ending(t, v));
+      return holed !== undefined && v > 1.2 ? Math.min(d, holed(t, v)) : d;
+    };
+  }
+
+  #fieldOf(): Field | undefined {
+    const { openings } = this.#how;
+    const sheet = this.#sheet;
+    const standing = this.#standing;
+    if (openings.length === 0) return standing;
+    return (t, v) => {
+      let d = standing === undefined ? 9 : standing(t, v);
       for (const opening of openings) {
         if (d <= -0.3) break;
         const grow = opening.hasPortal === true ? 0.24 : 0.05;
@@ -269,7 +282,8 @@ class Building {
     if (hasInside && this.#isStone) this.#inside(shades, clear);
     if (this.#isBroken) this.#edges(laid, clear);
     this.#grow(laid, clear);
-    return { sheet, field, clear, shade: shades.shade };
+    const standing = this.#standing;
+    return { sheet, field, standing, clear, shade: shades.shade };
   }
 
   /** The stones, the boards or the limewash of its face. */
