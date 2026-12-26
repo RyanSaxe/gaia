@@ -336,7 +336,11 @@ void main() {${cornersOf(touch)}
     // It lies as its parent does by the time it has become it.
     vec3 pT = pW - N*dot(pW, N);
     pT = parentDir == 65535u ? cross(vec3(0., 1., 0.), N) : pT;
-    if (dot(pT, T) < 0.) pT = -pT;
+    // The two may point opposite ways. It keeps to the way of the one whose brush it has, or the brush would turn round as it parts from its parent.
+    if (dot(pT, T) < 0.) {
+      if (look == mw) pT = -pT;
+      else T = -T;
+    }
     T = normalize(mix(pT/max(length(pT), 1e-4), T, eased) + 1e-5*T);
   }
   vec3 B = cross(N, T);${
