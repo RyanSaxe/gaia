@@ -130,6 +130,14 @@ written into the world's files. The page hands them to a worker
 names to where they are defined, colors lines and looks for what somebody types,
 so even a large codebase never holds up a frame.
 
+A chalkboard on an easel shows the code and the search
+([`board`](../../app/renderer/painted/board)). The easel draws its slate, and
+the letters over it are the page's own, so they are sharp on any screen and
+moving them costs the graphics chip nothing. A piece that hangs on the easel
+only fills its space ([`piece.ts`](../../app/renderer/painted/easel/piece.ts)).
+It asks the easel's owner for everything else, and nothing shows it in the world
+yet.
+
 The same code has to give the same files on every machine. The packages
 therefore paint from seeds alone, and the builder runs without V8's Maglev
 compiler, which has been seen to mix up numbers.
