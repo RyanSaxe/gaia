@@ -117,7 +117,9 @@ export function laid(record: WorldRecord): LaidRecord {
   }
   const { placements, ...look } = record.look;
   const out = laidOut({ ...record, look });
-  return { name, print: printOf([out, placements]), ...out, placements };
+  // The print is of what a file holds. With all digits it would differ from system to system.
+  const print = printOf([out, laidOut({ placements })]);
+  return { name, print, ...out, placements };
 }
 
 /** The record with what is drawn of shared parts, now by their numbers. */
