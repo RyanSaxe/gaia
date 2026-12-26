@@ -78,22 +78,26 @@ function reeds(
       seed: draw(),
       flex: 0.01,
     });
+    const seed = draw();
+    const hasMace = fine < 2 && draw() < 0.03 * far;
+    // One that carries a mace stands straight, or its tip would bend away from under it.
+    const [over, bend] = hasMace ? [0.72, 1] : [0.85, 2.6];
     grass.add({
-      p: [px + bx * h * 0.85, level + h * 0.72, pz + bz * h * 0.85],
+      p: [px + bx * h * over, level + h * 0.72, pz + bz * h * over],
       n: normalized([0.1, 0.9, 0.3]),
-      dir: [bx * 2.6, 1, bz * 2.6],
+      dir: [bx * bend, 1, bz * bend],
       w: h * 0.36,
       h: broad * 0.95,
       mark: MARK.streak,
       row,
       tone,
       face: 0.95,
-      seed: draw(),
+      seed,
       flex: 0.05,
     });
-    if (fine === 2 || draw() >= 0.03 * far) continue;
+    if (!hasMace) continue;
     solids.add({
-      p: [px + bx * h, level + h * 1.02, pz + bz * h],
+      p: [px + bx * h, level + h, pz + bz * h],
       n: [0, 0.3, 1],
       dir: [bx, 1, bz],
       w: 0.075,
@@ -103,6 +107,7 @@ function reeds(
       tone: -0.2,
       face: 0.95,
       seed: draw(),
+      flex: 0.05,
     });
   }
   // Their own dark standing in the water under them.
