@@ -19,6 +19,7 @@ import type { DyedGlimpse, Painter, Rings } from "./painter.ts";
 import type { HeldKeys } from "./easel/held.ts";
 import type { Owner } from "./easel/owner.ts";
 import { Person, type Place } from "./person/person.ts";
+import type { Moment, Walks } from "./sound/moment.ts";
 import type { Ring } from "./walk/rings.ts";
 import type { Underfoot } from "./walk/underfoot.ts";
 
@@ -61,6 +62,8 @@ export interface StrollOptions {
   readonly keys: HeldKeys;
   /** Asks whether the person wants an eye that never sways. */
   readonly isCalm: () => boolean;
+  /** Is told of every beat, for the ear. */
+  readonly heard: (moment: Moment) => void;
 }
 
 export class Stroll {
@@ -69,6 +72,8 @@ export class Stroll {
   readonly #painter: Painter;
   readonly #screen: Screen;
   readonly #line: Line;
+  readonly #ground: Underfoot;
+  readonly #heard: (moment: Moment) => void;
   readonly #wake = new Wake();
   #owner: Pick<Owner, "frame" | "is" | "resize"> | undefined;
   readonly #day = new Day(hourOf(new Date()));
@@ -83,9 +88,11 @@ export class Stroll {
   #painted = 0;
 
   constructor(options: StrollOptions) {
-    const { gl, canvas, painter, ground, keys, isCalm } = options;
+    const { gl, canvas, painter, ground, keys, isCalm, heard } = options;
     this.#canvas = canvas;
     this.#painter = painter;
+    this.#ground = ground;
+    this.#heard = heard;
     this.#screen = new Screen(() => sizeOf(canvas));
     this.#line = new Line(gl);
     const { start } = painter.world.land;
@@ -229,10 +236,36 @@ export class Stroll {
     // The hour goes on behind the easel too.
     this.#day.advance(seconds);
     this.#day.set(this.#hour ?? hourOf(new Date()));
-    if (this.isWalking) this.#walk(now, seconds);
-    else this.#rest(now);
+    if (this.isWalking) {
+      const was = this.person.walker;
+      this.#walk(now, seconds);
+      this.#listen(was, this.person.walker, seconds);
+    } else {
+      this.#rest(now);
+      const stands = { ...this.person.walker, pace: [0, 0], rise: 0 } as const;
+      this.#listen(stands, stands, seconds);
+    }
     this.#beat = requestAnimationFrame(this.#goOn);
   };
+
+  /** The land is heard behind the easel too, by somebody who stands still. */
+  #listen(was: Walks, now: Walks, seconds: number): void {
+    const { yaw } = this.person;
+    const { x, z } = now;
+    this.#heard({
+      was,
+      now,
+      yaw,
+      time: this.#time,
+      hour: this.#day.clock,
+      dt: seconds,
+      deep: () => {
+        const floor = this.#ground.floor(x, z);
+        const level = this.#ground.water(x, z, floor) ?? floor;
+        return Math.max(0, level - floor);
+      },
+    });
+  }
 
   #rest(now: number): void {
     if (!this.#line.hasRoom(now, false)) return;

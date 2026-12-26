@@ -4,7 +4,6 @@
 
 import { cameraOf, contextOf, prepared } from "@gaia/draw";
 import { Day } from "@gaia/palettes";
-import type { LandRecord } from "../../builder/records.ts";
 import type { PaintedWorld } from "../../world-service/protocol.ts";
 import { type WorldService, worldService } from "../service.ts";
 import { offerKey } from "./key.ts";
@@ -20,6 +19,7 @@ import { rest } from "./beat/rest.ts";
 import { openGiven } from "./given.ts";
 import { Guide } from "./go/guide.ts";
 import { Targets } from "./go/targets.ts";
+import type { Target } from "./go/pick.ts";
 import { OpenedLand } from "./opened-land.ts";
 import { Painter } from "./painter.ts";
 import { listen } from "./person/hands.ts";
@@ -31,6 +31,7 @@ import { LENS, Stroll, hourOf } from "./stroll.ts";
 import { Obstacles, Underfoot } from "./walk/underfoot.ts";
 import { BrokenWorld, type Pace } from "./world/opening.ts";
 import { Reader } from "./world/reader.ts";
+import { type Heard, heardIn, placesIn } from "./heard.ts";
 
 /** Milliseconds of loading between two pictures while the world opens, and while a check waits for a place. */
 const TURN = 8;
@@ -77,9 +78,11 @@ const NO_PAINTER: Cover = {
   }),
 };
 
-async function hangBoards(owner: Owner, { plan }: LandRecord): Promise<void> {
+async function hangBoards(
+  owner: Owner,
+  nameOf: Known["nameOf"],
+): Promise<void> {
   const boards = await bringBoards();
-  const nameOf = namesIn(plan);
   owner.plug("code", new CodeBoard(code, nameOf, boards));
   owner.plug("search", new SearchBoard(code, nameOf, boards));
 }
@@ -94,6 +97,7 @@ interface Loaded {
   readonly painter: Painter;
   readonly obstacles: Obstacles;
   readonly sizes: Targets;
+  readonly heard: Heard;
 }
 
 async function load(
@@ -125,20 +129,38 @@ async function load(
     broken,
   });
   obstacles.place(painter.world.land.things);
-  return { painter, obstacles, sizes };
+  const places = await placesIn(files.land, (file) => reader.records(file));
+  const heard = heardIn(places, painter.gusts, sky.seed);
+  return { painter, obstacles, sizes, heard };
+}
+
+/** What is made of a world for whoever walks in it. */
+interface Known {
+  readonly ground: Underfoot;
+  readonly targets: readonly Target[];
+  readonly nameOf: ReturnType<typeof namesIn>;
+}
+function knownOf({ painter, obstacles, sizes }: Loaded): Known {
+  const { land, world, floor } = painter;
+  return {
+    ground: new Underfoot(land, floor, obstacles),
+    targets: sizes.all(world.land),
+    nameOf: namesIn(world.land.plan),
+  };
 }
 
 async function opened(canvas: HTMLCanvasElement): Promise<Opened> {
   const gl = contextOf(canvas);
-  const { painter, obstacles, sizes } = await openGiven(connected(), {
+  const given = await openGiven(connected(), {
     load: (world, broken) => load(gl, world, broken),
     mended: ({ painter: { world } }): void => world.mend(),
   });
-  const { land, world } = painter;
+  const { painter, heard } = given;
+  const { world } = painter;
+  const { ground, targets, nameOf } = knownOf(given);
   const keys = new HeldKeys();
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const isCalm = (): boolean => calm.matches;
-  const ground = new Underfoot(land, painter.floor, obstacles);
   const stroll = new Stroll({
     gl,
     canvas,
@@ -146,9 +168,9 @@ async function opened(canvas: HTMLCanvasElement): Promise<Opened> {
     ground,
     keys,
     isCalm,
+    heard: heard.frame,
   });
   const { person } = stroll;
-  const targets = sizes.all(world.land);
   const guide = new Guide(person, ground, { land: world.land, targets });
   const easel = new WoodenEasel({ gl, lens: (): number => LENS.upright });
   const owner = new Owner({
@@ -161,6 +183,7 @@ async function opened(canvas: HTMLCanvasElement): Promise<Opened> {
       targets,
       keys,
       isCalm,
+      silence: heard.silence,
     }),
     easel,
     cover: (): Cover => NO_PAINTER,
@@ -169,9 +192,10 @@ async function opened(canvas: HTMLCanvasElement): Promise<Opened> {
     stroll.arrive(world.land.start),
     prepared(easel.programs),
   ]);
+  heard.enter();
   stroll.open(owner);
   listen({ canvas, owner, person, keys });
-  hangBoards(owner, world.land).catch((error: Error) => {
+  hangBoards(owner, nameOf).catch((error: Error) => {
     console.error(`gaia: there are no boards: ${error.message}`);
   });
   // The world takes a second or two to load again. Nothing else can bring back what the chip has lost.

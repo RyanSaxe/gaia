@@ -288,6 +288,11 @@ export class Painter {
     });
   }
 
+  /** The wind of the pictures, for whoever wants to hear it (`Light.gusts`). */
+  get gusts(): Uint8Array {
+    return this.#parts.light.gusts;
+  }
+
   /** Makes the shadows round a place ready, a slice a call, and says whether they are. */
   approach(eye: Vec3, moment: WindTime): boolean {
     return this.#walker.shadows.approach(eye, this.#lighting(eye, moment));
