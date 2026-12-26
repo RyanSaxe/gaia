@@ -125,6 +125,22 @@ it("writes the same file on systems whose last digits differ", async () => {
   expect(mine).toEqual(theirs);
 });
 
+it("the print of a record is the same on systems whose last digits differ", () => {
+  const { look } = shrubOf();
+  const placements = look.placements as Placements;
+  const [x, y, z] = placements.low;
+  const [mine, theirs] = [-1.1499952438950358, -1.1499952438950354].map((up) =>
+    laid(
+      shrubRecord(
+        { ...look, placements: { ...placements, low: [x, y + up, z] } },
+        "a",
+      ),
+    ),
+  );
+  expect(mine?.placements?.low).not.toEqual(theirs?.placements?.low);
+  expect(mine?.print).toEqual(theirs?.print);
+});
+
 it("the print of a record changes with all that is in it, and not with the numbers of its parts", () => {
   const { look } = shrubOf();
   const record = laid(shrubRecord(look, "a"));
