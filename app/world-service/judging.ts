@@ -28,8 +28,10 @@ export function filesJudged(graph: CodeGraph): Pick<Judging, "files" | "of"> {
   return { files: judged.length, of: files.length };
 }
 
-const usd = (amount: number): string =>
-  Number.isInteger(amount) ? `$${amount}` : `$${amount.toFixed(2)}`;
+function usd(amount: number): string {
+  if (amount > 0 && amount < 0.01) return "less than a cent";
+  return Number.isInteger(amount) ? `$${amount}` : `$${amount.toFixed(2)}`;
+}
 const count = (n: number): string => n.toLocaleString("en-US");
 
 const BECAUSE: Readonly<Record<Unjudged, string>> = {
@@ -53,7 +55,9 @@ export function sentenceOf(judging: Judging): string {
       : `, for ${usd(spentUsd)} of at most ${usd(limitUsd)} this month`;
   const missing = [
     ...(files < of ? [`the other ${count(of - files)} are not judged`] : []),
-    ...(isGuessed ? ["what stands for the code is partly guessed"] : []),
+    ...(isGuessed
+      ? ["what stands for the code is guessed where he has not chosen it"]
+      : []),
   ];
   if (missing.length === 0) return `${judged}${cost}.`;
   const rest = missing.join(", and ");
