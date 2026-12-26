@@ -130,6 +130,7 @@ export class Shadows {
   }
 
   #shading(sun: Vec3): Shading {
+    this.#maps.bind();
     const turn = this.#back.is === "turning" ? this.#back.done : 0;
     return { values: this.#maps.valuesAt(turn), shaded: shadedUnder(sun) };
   }

@@ -58,6 +58,9 @@ export class PaperChip {
   readonly written: Float32Array[] = [];
   /** What is on the chip, each with its bytes. */
   readonly held = new Map<object, number>();
+  /** The picture that lies in each texture unit. */
+  readonly pictures = new Map<string, object | null>();
+  #unit = "";
   #program: Program | undefined;
   readonly #bound = new Map<string, object | null>();
 
@@ -96,6 +99,9 @@ export class PaperChip {
       deleteBuffer: drop,
       deleteVertexArray: drop,
       deleteTexture: drop,
+      activeTexture: (unit: string) => void (this.#unit = unit),
+      bindTexture: (_target: string, picture: object | null) =>
+        void this.pictures.set(this.#unit, picture),
       bindBuffer: (target: string, buffer: object) =>
         void this.#bound.set(target, buffer),
       bufferData: (target: string, data: ArrayBufferView | number): void => {

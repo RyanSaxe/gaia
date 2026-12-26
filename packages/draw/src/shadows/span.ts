@@ -90,6 +90,13 @@ export class ShadeSpan {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
+  /** Lays it where shaders read it. */
+  bind(): void {
+    const gl = this.#gl;
+    gl.activeTexture(gl.TEXTURE0 + UNITS.uShadeSpan);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.#spans);
+  }
+
   #step(): Step {
     const gl = this.#gl;
     const picture = textureOn(gl, 0, gl.TEXTURE_2D, bare(gl));

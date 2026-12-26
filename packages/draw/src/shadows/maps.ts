@@ -53,15 +53,17 @@ export class ShadowMaps {
     this.#chips = [chipOf(gl), chipOf(gl)];
     this.#span = new ShadeSpan(gl, 2);
     this.programs = this.#span.programs;
-    this.#bind();
+    this.bind();
   }
 
   #chip(map: Number): Chip {
     return this.#chips[map];
   }
 
-  #bind(): void {
+  /** Lays the maps where shaders read them. Another pair of maps may have lain there meanwhile. */
+  bind(): void {
     const gl = this.#gl;
+    this.#span.bind();
     for (const [unit, map] of [
       [UNITS.uShadow, this.#front],
       [UNITS.uShadowB, other(this.#front)],
@@ -104,13 +106,13 @@ export class ShadowMaps {
       this.#seen = undefined;
       withBareDepth(gl, depth, () => this.#span.draw(depth, map));
     }
-    this.#bind();
+    this.bind();
   }
 
   /** Brings the map behind to the front. */
   swap(): void {
     this.#front = other(this.#front);
-    this.#bind();
+    this.bind();
   }
 
   /** What shaders need, with the light turned so far from the front map to the one behind, 0 to 1. */
