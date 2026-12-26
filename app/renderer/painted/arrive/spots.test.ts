@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { DyedGlimpse } from "../painter.ts";
 import { KINDS, MATERIALS, type Seen, type SpotKind } from "./seen.ts";
-import { seenIn } from "./spots.ts";
+import {
+  type Glimpsed,
+  type Surroundings,
+  seenIn,
+  seenSlowly,
+} from "./spots.ts";
 
 const [WIDTH, HEIGHT] = [80, 60];
 const UPRIGHT = 0.6;
@@ -33,15 +38,21 @@ function glimpseOf({ far, high }: Wall): DyedGlimpse {
   return { width: WIDTH, height: HEIGHT, colors, distances, dyes };
 }
 
-function seenOf(wall: Wall, isHouse: boolean): Seen {
-  const whole = { left: 0, right: 1, top: 0, bottom: 1 };
-  const from = { eye: EYE, upright: UPRIGHT, form: FORM, part: whole };
-  const standing = [
-    { x: 0, z: -wall.far, radius: 6, isHouse },
-    { x: 60, z: -wall.far, radius: 6, isHouse: !isHouse },
-  ];
-  return seenIn(glimpseOf(wall), from, { ground: () => 0, standing });
-}
+const FROM: Glimpsed = {
+  eye: EYE,
+  upright: UPRIGHT,
+  form: FORM,
+  part: { left: 0, right: 1, top: 0, bottom: 1 },
+};
+const roundOf = ({ far }: Wall, isHouse: boolean): Surroundings => ({
+  ground: () => 0,
+  standing: [
+    { x: 0, z: -far, radius: 6, isHouse },
+    { x: 60, z: -far, radius: 6, isHouse: !isHouse },
+  ],
+});
+const seenOf = (wall: Wall, isHouse: boolean): Seen =>
+  seenIn(glimpseOf(wall), FROM, roundOf(wall, isHouse));
 
 /** The kinds from the bottom of the picture to its top, a quarter in from a side. */
 function kindsUp(
@@ -80,6 +91,17 @@ describe("what the painter is told of a place", () => {
     expect([...(materials ?? [])].map((own) => own === TIMBER)).toEqual(
       isAir.map((is) => !is),
     );
+  });
+
+  it("is the same a few rows at a time, with a pause between them", async () => {
+    const wall = { far: 20, high: 5 };
+    let pauses = 0;
+    const slowly = await seenSlowly(glimpseOf(wall), FROM, {
+      surroundings: roundOf(wall, true),
+      pause: async () => void pauses++,
+    });
+    expect(slowly).toEqual(seenOf(wall, true));
+    expect(pauses).toBeGreaterThan(5);
   });
 
   it("is only a shape where something is far off", () => {

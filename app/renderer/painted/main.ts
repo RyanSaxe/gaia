@@ -291,10 +291,10 @@ async function entered(
   keepLastView({
     where: () =>
       stroll.isWalking && !document.hidden ? person.place : undefined,
-    take: async () => {
+    take: (isStill) => {
       const window = { width: innerWidth, height: innerHeight };
       const frame = frameIn(window, LENS.upright);
-      return { frame, looks: await land.remember(here(), frame) };
+      return land.remember(here(), frame, isStill);
     },
     keep: (bytes) => {
       const { world: name } = given.world;

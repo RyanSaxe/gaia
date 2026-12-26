@@ -157,6 +157,17 @@ interface Aside {
   readonly film: Film;
 }
 
+/** The same view at several hours. */
+export interface DayOrder {
+  readonly hours: readonly number[];
+  /** The moment of the walk, whose shadows lie there. */
+  readonly now: WindTime;
+  readonly dyes: Dyes;
+  readonly isWanted: () => boolean;
+}
+/** Milliseconds between two steps of such a view. */
+const RESTING = 120;
+
 /** Lights a picture. The walk is painted at its own hour in between, so it is asked again for each part. */
 type Surrounding = () => Scenery;
 
@@ -170,6 +181,7 @@ interface Puzzle {
 
 /** The whole of a view. */
 const ALL: Part = { left: 0, right: 1, top: 0, bottom: 1 };
+const NOON = 12;
 
 /** The moment of a picture at an hour, with nothing in it that comes and goes with a person. */
 const stillAt = (hour: number): Pick<Shot, "hasNear" | "moment" | "time"> => ({
@@ -180,7 +192,7 @@ const stillAt = (hour: number): Pick<Shot, "hasNear" | "moment" | "time"> => ({
 
 /** Its marks are as wide as on a screen of its drawn size, and become finer with it. */
 const pictureCamera = (
-  { eye, lens, width, height, fine }: Omit<PictureOrder, "hour">,
+  { eye, lens, width, height, fine }: ViewOrder,
   { isTurned }: Film,
 ): Camera =>
   cameraOf(
@@ -188,6 +200,25 @@ const pictureCamera = (
     { ...lens, width: width * fine, height: height * fine, far: FAR, fine: 1 },
     isTurned,
   );
+
+/** From where a picture is taken and how large it is. */
+type ViewOrder = Pick<
+  PictureOrder,
+  "eye" | "fine" | "height" | "lens" | "width"
+>;
+
+/** The camera for a view that is read back whole, which has to fit on one part of a picture. */
+function surveyed(
+  order: ViewOrder,
+  film: Film,
+): { readonly camera: Camera; readonly spots: Spots } {
+  const { width, height, fine } = order;
+  const camera = pictureCamera(order, film);
+  if (partsOf(camera.film).length > 1) {
+    throw new Error(`${width * fine} by ${height * fine} is too large.`);
+  }
+  return { camera, spots: { part: ALL, width, height } };
+}
 
 /** What one who looks round has of their own: lists of what they see, and shadows round where they are. */
 class Onlooker {
@@ -442,7 +473,7 @@ export class Painter {
   ): Promise<Uint8Array> {
     // Neither a low sun nor lamps nor air are to change the dyes.
     const { seconds, pace } = shot.moment;
-    const noon = { clock: 12, seconds, pace };
+    const noon = { clock: NOON, seconds, pace };
     const lit = withAir(this.#lighting(shot.camera.eye.at, noon), 0);
     this.#parts.light.dyed(dyes, () =>
       this.#expose(shot, { ...around, lit }, this.#onFilm(film)),
@@ -495,38 +526,66 @@ export class Painter {
   }
 
   /** What `glimpse` tells, of the view of a picture. The order is that of `picture`, and has to fit on one part of it. */
-  async survey(order: PictureOrder, dyes: Dyes): Promise<DyedGlimpse> {
-    const [glimpse] = await this.surveyDay(order, [order.hour], dyes);
-    return glimpse as DyedGlimpse;
-  }
-  /** The same at several hours, one after the other. */
-  surveyDay(
-    order: Omit<PictureOrder, "hour">,
-    hours: readonly number[],
-    dyes: Dyes,
-  ): Promise<DyedGlimpse[]> {
-    const { width, height, fine } = order;
+  survey(order: PictureOrder, dyes: Dyes): Promise<DyedGlimpse> {
     return this.#aside(async ({ by, film }) => {
-      const camera = pictureCamera(order, film);
-      const [part, ...more] = partsOf(camera.film);
-      if (part === undefined || more.length > 0) {
-        throw new Error(`${width * fine} by ${height * fine} is too large.`);
-      }
-      const spots = { part: ALL, width, height };
-      const glimpses: Glimpse[] = [];
-      let own: Uint8Array | undefined;
-      for (const hour of hours) {
-        const surrounding = await this.#surrounding(by, { ...order, hour });
-        const view = { film, shot: { ...stillAt(hour), camera }, spots };
-        glimpses.push(await this.#colorsOf({ ...view, around: surrounding() }));
-        await this.#pause();
-        own ??= await this.#dyesOf({ ...view, around: surrounding() }, dyes);
-      }
-      return glimpses.map((glimpse) => ({
+      const surrounding = await this.#surrounding(by, order);
+      const { camera, spots } = surveyed(order, film);
+      const view = { film, shot: { ...stillAt(order.hour), camera }, spots };
+      const glimpse = await this.#colorsOf({ ...view, around: surrounding() });
+      await this.#pause();
+      const around = surrounding();
+      return {
         ...glimpse,
-        dyes: own as Uint8Array,
-      }));
+        dyes: await this.#dyesOf({ ...view, around }, dyes),
+      };
     });
+  }
+
+  /**
+   * The same at several hours, for somebody who stands there. It takes the shadows that lie
+   * there now, whatever the hour, and rests after every step, so that no picture of the
+   * walk is late for it. It fails as soon as it isn't wanted any more.
+   */
+  surveyDay(
+    order: ViewOrder,
+    { hours, now, dyes, isWanted }: DayOrder,
+  ): Promise<DyedGlimpse[]> {
+    const made = this.#pictures.then(async () => {
+      const { world } = this;
+      const film = new Film(this.#gl);
+      const { camera, spots } = surveyed(order, film);
+      const at = order.eye.at;
+      const rested = async (): Promise<void> => {
+        await this.#pause();
+        await new Promise((resolve) => {
+          setTimeout(resolve, RESTING);
+        });
+        this.#mustHave(world);
+        if (!isWanted()) throw new Error("Nobody wants the picture any more.");
+      };
+      const viewAt = (hour: number): Glimpsed => {
+        const shot = { ...stillAt(hour), camera };
+        const { by, shading } = this.#walking({ ...shot, moment: now }, 0);
+        const lit = this.#lighting(at, shot.moment, true);
+        const clouds = this.#parts.clouds.at(shot.moment);
+        return { film, shot, around: { by, lit, shading, clouds }, spots };
+      };
+      try {
+        await rested();
+        const own = await this.#dyesOf(viewAt(NOON), dyes);
+        const glimpses: DyedGlimpse[] = [];
+        for (const hour of hours) {
+          await rested();
+          const glimpse = await this.#colorsOf(viewAt(hour));
+          glimpses.push({ ...glimpse, dyes: own });
+        }
+        return glimpses;
+      } finally {
+        film.drop();
+      }
+    });
+    this.#pictures = made.catch(() => {});
+    return made;
   }
 
   /** Has something drawn that is no part of the walk, once all orders before it are done. */
@@ -562,8 +621,7 @@ export class Painter {
     }
     return () => {
       this.#mustHave(world);
-      const own = this.#lighting(at, moment, true);
-      const lit = air === undefined ? own : withAir(own, air);
+      const lit = withAir(this.#lighting(at, moment, true), air);
       return { by, lit, shading: by.shadows.step(at, lit, 0), clouds };
     };
   }
