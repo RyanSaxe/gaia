@@ -175,6 +175,28 @@ describe("homes", () => {
   );
 
   it(
+    "paint no mark of endless size, even where a climber has a stem without a leaf",
+    () => {
+      const falls = { height: (x: number): number => -0.7 * Math.abs(x) };
+      const { paints } = built(
+        {
+          tradition: "shingle",
+          growth: "strung",
+          climber: "wisteria",
+          weight: 0,
+          age: 1,
+          land: falls,
+        },
+        "another",
+      );
+      const bags = paints.flatMap((paint) => Object.values(paint.bags));
+      const numbers = bags.flatMap((bag) => bag.numbers);
+      expect(numbers.every(Number.isFinite)).toBe(true);
+    },
+    SLOW,
+  );
+
+  it(
     "go dark and stand open once they are ruins",
     () => {
       const ruin = built({ ...COTTAGE, age: 4 }, "a home");
