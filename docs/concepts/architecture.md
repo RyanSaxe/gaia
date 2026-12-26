@@ -254,6 +254,17 @@ into a `Pyramid` ([`pyramid.ts`](../../packages/draw/src/seen/pyramid.ts)): the
 depth of the same picture, small, with coarser and coarser levels that keep what
 is farthest away.
 
+[`Marks`](../../packages/draw/src/marks/index.ts) draws every stroke that is no
+surface: leaves, blades of grass, tiles, stones and the soft washes over them. A
+stroke is an opaque dab of one color, lit once. Most of them belong to shared
+parts, and a few large ones, the clumps, stand for them from afar. Four marks
+join into one as they become too small to be told apart. On the way they move
+there, so nobody sees a level begin. Each thing keeps what it chose until a
+person has walked so far that some of it would be chosen otherwise, so a picture
+only asks what is in view, and all marks of a picture take some tens of draws.
+The clumps of a tree lie on the chip once. Every cell that uses them has a small
+table that says where, so they have to be there before the cell and go after it.
+
 The world, terrain, kinds, primitives, realize, numbers, palettes, plan, forms,
 land, pieces and sky packages stay pure: no DOM, clock, filesystem,
 `Math.random` or Three.js. Only `forms` borrows Three.js's vectors, matrices,

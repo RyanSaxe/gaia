@@ -54,6 +54,8 @@ function tell(
 
 export class PaperChip {
   readonly drawn: Drawn[] = [];
+  /** The numbers that were last written into each buffer that is written anew for every picture, in the order of the draws. */
+  readonly written: Float32Array[] = [];
   /** What is on the chip, each with its bytes. */
   readonly held = new Map<object, number>();
   #program: Program | undefined;
@@ -100,6 +102,15 @@ export class PaperChip {
         const bytes = typeof data === "number" ? data : data.byteLength;
         this.held.set(this.#bound.get(target) as object, bytes);
       },
+      bufferSubData: (
+        _target: string,
+        _to: number,
+        data: Float32Array,
+        from: number,
+        count: number,
+      ) => void this.written.push(data.slice(from, from + count)),
+      getParameter: () => [1, 511],
+      checkFramebufferStatus: () => "FRAMEBUFFER_COMPLETE",
       createProgram: (): Program => ({ text: "", told: {} }),
       createShader: () => ({ text: "" }),
       shaderSource: (shader: { text: string }, text: string) =>
@@ -121,6 +132,12 @@ export class PaperChip {
       uniform1i: tell,
       uniform3fv: tell,
       uniform4fv: tell,
+      drawArraysInstanced: (
+        _mode: string,
+        _first: number,
+        corners: number,
+        things: number,
+      ) => draw(corners, things),
       drawElements: (_mode: string, corners: number) => draw(corners),
       drawElementsInstanced: (
         _mode: string,
