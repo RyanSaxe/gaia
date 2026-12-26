@@ -1,5 +1,5 @@
-// The decks on which a way passes over water: where their boards lie, for whoever
-// builds them and for whoever walks on them.
+// What a way passes over water on: where the boards of a bridge lie, for whoever builds
+// them and for whoever walks on them, and how a row of stones is walked.
 
 import { clamp, lerp } from "@gaia/numbers";
 import type { MeasuredLand } from "../../held.ts";
@@ -8,7 +8,7 @@ import type { Crossing } from "./tracks.ts";
 /** How far a deck runs onto dry earth past the water, in meters. */
 export const ASHORE = 0.95;
 
-/** The boards of a bridge, in meters. */
+/** What one walks on over water, in meters: the boards of a bridge, or a row of stones as if it had no gaps. */
 export interface Deck {
   readonly x: number;
   readonly z: number;
@@ -63,6 +63,24 @@ export function deckOf(
   };
 }
 
+/** How far a row of stones runs onto dry earth, how wide it is walked, and how far the stones stand out of the water, in meters. */
+const STONES = { ashore: 0.35, wide: 0.45, clear: 0.095 } as const;
+
+/** A row of stepping stones, walked on the level from one to the next. */
+function rowOf(
+  { x, z, turn, half, level }: Crossing,
+  height: (x: number, z: number) => number,
+): Deck {
+  const reach = half + STONES.ashore;
+  const end = (e: number): number =>
+    Math.max(
+      height(x + Math.sin(turn) * e * reach, z + Math.cos(turn) * e * reach),
+      level + STONES.clear,
+    );
+  const ends = [end(-1), end(1)] as const;
+  return { x, z, turn, reach, wide: STONES.wide, ends, camber: 0 };
+}
+
 /** The top of a deck, so many meters along it. */
 export function topAt({ reach, ends, camber }: Deck, along: number): number {
   const u = clamp(along / reach, -1, 1);
@@ -76,8 +94,8 @@ export function onDeck(deck: Deck, x: number, z: number): number | undefined {
   return topAt(deck, u);
 }
 
-/** All decks of a land. */
+/** What one walks on at all crossings of a land. */
 export const decksOf = ({ held, height }: MeasuredLand): Deck[] =>
-  held.tracks.crossings
-    .filter(({ by }) => by === "planks")
-    .map((crossing) => deckOf(crossing, height));
+  held.tracks.crossings.map((crossing) =>
+    (crossing.by === "planks" ? deckOf : rowOf)(crossing, height),
+  );

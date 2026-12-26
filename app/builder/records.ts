@@ -40,7 +40,7 @@ export interface LandRecord extends LandMaps {
   }[];
   readonly index: RecordIndex;
   readonly yards: readonly YardShape[];
-  /** The boards on which ways pass over water. */
+  /** What ways pass over water on: boards, and rows of stones. */
   readonly decks: readonly Deck[];
   /** Where a person first stands. */
   readonly start: Start;
