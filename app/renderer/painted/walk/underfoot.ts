@@ -1,0 +1,138 @@
+// The ground of an opened world as a walker meets it: the painted floor, water, rock,
+// and all that was built or grew there.
+
+import type { Land } from "@gaia/land";
+import type { Stand } from "@gaia/pieces";
+import type {
+  LandRecord,
+  ThingRecord,
+  WorldRecord,
+} from "../../../builder/records.ts";
+import type { Heights } from "../world/heights.ts";
+import {
+  AFLOAT,
+  BODY,
+  EYE,
+  type Flat,
+  type Free,
+  type Ground,
+  LOW,
+  STEP,
+  type Way,
+} from "./ground.ts";
+import { Rocks } from "./rocks.ts";
+import { Solids } from "./solids.ts";
+import { stonesIn } from "./stones.ts";
+
+/** Meters beside the way ahead in which something counts as being on it. */
+const BESIDE = 1.3;
+
+/** Yards are told in the world's own meters. */
+const AS_IT_IS: Stand = { at: [0, 0, 0], yaw: 0, scale: 1, lean: [0, 0] };
+
+/** Gathers what stops a walker while a world is loaded. */
+export class Obstacles {
+  readonly solids = new Solids();
+  readonly rocks = new Rocks();
+  readonly #builds = new Map<string, ThingRecord["solids"]>();
+
+  take(record: WorldRecord): void {
+    if (record.type === "thing") this.#builds.set(record.build, record.solids);
+    if (record.type === "yard") this.solids.add(record.solids, AS_IT_IS);
+    if (record.type === "square") {
+      this.rocks.lay(record.i, record.j, stonesIn(record.look));
+    }
+  }
+
+  /** Sets everything up where it stands, once all of it is known. */
+  place(things: LandRecord["things"]): void {
+    for (const { build, stand } of things) {
+      this.solids.add(this.#builds.get(build) ?? [], stand);
+    }
+    this.#builds.clear();
+  }
+}
+
+export class Underfoot implements Ground {
+  readonly #land: Land;
+  readonly #heights: Heights;
+  readonly #obstacles: Obstacles;
+
+  constructor(land: Land, heights: Heights, obstacles: Obstacles) {
+    this.#land = land;
+    this.#heights = heights;
+    this.#obstacles = obstacles;
+  }
+
+  /** A walker may come to where no square was painted. */
+  floor(x: number, z: number): number {
+    const height = this.#heights.at(x, z);
+    return Number.isNaN(height) ? this.#land.rough(x, z) : height;
+  }
+
+  water(x: number, z: number, floor: number): number | undefined {
+    return this.#land.water(x, z, floor)?.level;
+  }
+
+  adrift(x: number, z: number): number {
+    return this.#land.wild.adrift(x, z);
+  }
+
+  #built(x: number, z: number, feet: number): Flat & { readonly top: number } {
+    return this.#obstacles.solids.clear(x, z, {
+      feet,
+      reach: BODY,
+      step: STEP,
+    });
+  }
+
+  clear(x: number, z: number, feet: number, eye: number): Free {
+    const solid = this.#built(x, z, feet);
+    // Rock is met at the height where a body is, which for a swimmer is not the bottom.
+    const level = this.water(x, z, this.floor(x, z)) ?? -Infinity;
+    const rock = this.#obstacles.rocks.clear(solid.x, solid.z, {
+      feet: Math.max(feet, level + AFLOAT - EYE),
+      eye,
+    });
+    const top = Math.max(solid.top, rock.top);
+    const lift = Math.max(0, top - this.floor(rock.x, rock.z));
+    return { x: rock.x, z: rock.z, lift };
+  }
+
+  wall(x: number, z: number, feet: number): Flat {
+    // Only what nobody climbs over, and only where it also stands in a body's way, unlike the beam of a gate.
+    const high = this.#built(x, z, feet + LOW - STEP);
+    if (high.x === x && high.z === z) return high;
+    const low = this.#built(x, z, feet);
+    const [byLow, byHigh] = [low, high].map((at) =>
+      Math.hypot(at.x - x, at.z - z),
+    ) as [number, number];
+    return byLow < byHigh ? low : high;
+  }
+
+  isWalled(
+    { x, z, feet }: Flat & { readonly feet: number },
+    { dx, dz }: Way,
+    reach: number,
+  ): boolean {
+    const stance = { feet: feet + LOW - STEP, reach, step: STEP };
+    const { bumps } = this.#obstacles.solids.met(x, z, stance);
+    return bumps.some(({ x: px, z: pz, deep }) => {
+      if (deep >= reach) return true;
+      // The push away from a thing points from its nearest place to the body, and is as long as that place lies within reach.
+      const far = (reach - deep) / (deep || 1);
+      const ahead = -(px * dx + pz * dz) * far;
+      return ahead > 0 && Math.abs(pz * dx - px * dz) * far < BESIDE;
+    });
+  }
+
+  /** Goes on for a moment with working out the rock round a walker, always ahead of them. */
+  prepare(x: number, z: number): void {
+    this.#obstacles.rocks.prepare(x, z);
+  }
+
+  /** Works out all rock round a place at once, for somebody who is set down there. */
+  ready(x: number, z: number): void {
+    this.#obstacles.rocks.ready(x, z);
+  }
+}
