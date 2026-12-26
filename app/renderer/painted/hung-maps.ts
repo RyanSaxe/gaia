@@ -10,6 +10,7 @@ import { MAPS, type MapForm, mapFor, roomFor } from "./easel/furniture.ts";
 import { ComingMap } from "./easel/map/coming.ts";
 import { Maps } from "./easel/map/maps.ts";
 import { MapPage, type PaintedMap } from "./easel/map/page.ts";
+import { Sides } from "./easel/map/sides.ts";
 import type { Standing } from "./easel/map/studio.ts";
 import MapWorker from "./easel/map/worker.ts?worker";
 import type { CoverWith, Land, Owner, Place } from "./easel/owner.ts";
@@ -48,9 +49,18 @@ function formNow(): MapForm {
   return mapFor(roomFor({ width: innerWidth, height: innerHeight, lens }));
 }
 
+/** Keeps something that was made of a world. */
+const keptFor =
+  (world: string) =>
+  (name: string, bytes: Uint8Array): void => {
+    worldService()?.send({ type: "world.picture", world, name, bytes });
+  };
+
 export class HungMaps {
   readonly #hanging: Hanging;
   readonly #coming: ComingMap;
+  /** They belong to the project, and so to every world of it. */
+  readonly #sides: Sides;
   #maps: Maps;
   #names: NameOf;
   /** What hangs there now, or leans. */
@@ -63,6 +73,8 @@ export class HungMaps {
       ...hanging,
       form: (): number => MAPS[formNow()],
     });
+    const { world, pictures } = shown.built;
+    this.#sides = new Sides({ kept: pictures, keep: keptFor(world) });
     this.#maps = this.#mapsOf(shown);
     hanging.owner.wait(this.#coming);
     // Whoever turns the window gets the other map.
@@ -106,10 +118,9 @@ export class HungMaps {
         seen.catch(this.#told(maps, "the painter can't see the map"));
         this.#coming.begin(form, seen);
       },
+      sides: this.#sides,
       kept: pictures,
-      keep: (name, bytes): void => {
-        worldService()?.send({ type: "world.picture", world, name, bytes });
-      },
+      keep: keptFor(world),
       hang: (map): void => {
         // The one of a world that is gone meanwhile comes too late.
         if (maps !== this.#maps) return;
