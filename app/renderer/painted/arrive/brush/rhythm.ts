@@ -45,7 +45,6 @@ const BEYOND = 0.01;
 
 export class Rhythm implements Planned {
   readonly marks: Record<Stage, number>;
-  readonly dips: number[] = [];
   /** Up to where the strokes are planned, in seconds. */
   time = 0;
   readonly #width: number;
@@ -75,7 +74,6 @@ export class Rhythm implements Planned {
     this.#dip = stroke.dip;
     const palette = isDipped ? rest * this.#about() : 0;
     this.time += (palette + gap * this.#about()) * beat;
-    if (isDipped) this.dips.push(this.time);
     const begins = this.time;
     const ends = Math.max(begins + cost * beat * seen, this.#end + 1e-4);
     this.#end = ends;

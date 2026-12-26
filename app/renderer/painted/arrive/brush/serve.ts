@@ -83,10 +83,12 @@ const AHEAD = [1.2, 7.2] as const;
 const THINKING = [11, 7] as const;
 /** Strokes that are planned before the first one is laid. */
 const FIRST = { over: 8, empty: 40 } as const;
+/** Milliseconds between two pictures of him while one waits in his room. The world needs the chip and the threads more than he does. */
+const CALM = 32;
 /** The longest step of the brush, in seconds, however long a frame took. */
 const LONGEST = 0.05;
 /** How fast at least the strokes in hand are finished once the brush is dry. */
-const FINISHING = 2;
+const FINISHING = 5;
 const USUAL = 1984 * 1116;
 const SEED = 9;
 /** Seconds in which he primes a bare canvas for a place. The clock of the picture begins after it. */
@@ -255,6 +257,8 @@ class Painter {
   /** The picture that was asked for last. */
   #id = 0;
   #framed = 0;
+  /** Whether nobody can go anywhere before the world is there. */
+  #isInRoom = false;
 
   constructor(port: Port) {
     this.#port = port;
@@ -302,6 +306,9 @@ class Painter {
     this.#say({ type: "failed", reason: error.message });
   }
 
+  get #isCalm(): boolean {
+    return this.#isInRoom && !this.#told.isReady;
+  }
   async #resize(size: Size): Promise<void> {
     this.#size = size;
     const sheet = await this.#sheet;
@@ -313,6 +320,7 @@ class Painter {
     this.#id = id;
     this.#painting = undefined;
     this.#told = { share: 0, isReady: false, isEager: false };
+    this.#isInRoom = order.onto !== "picture";
     const sheet = await this.#sheet;
     if (sheet === undefined || id !== this.#id) return;
     sheet.size = this.#size;
@@ -322,7 +330,7 @@ class Painter {
         : new PlacePainting(sheet, order);
     this.#framed = performance.now();
     this.#say({ type: "begun", id });
-    this.#frame(id, this.#framed + 16);
+    this.#frame(id, this.#framed + CALM);
   }
   async #rest(): Promise<void> {
     this.#id = 0;
@@ -331,6 +339,10 @@ class Painter {
   }
   #frame(id: number, now: number): void {
     if (id !== this.#id || this.#painting === undefined) return;
+    if (this.#isCalm && now - this.#framed < CALM) {
+      requestAnimationFrame((next) => this.#frame(id, next));
+      return;
+    }
     const passed = Math.max(0, Math.min(LONGEST, (now - this.#framed) / 1000));
     this.#framed = now;
     if (this.#painting.step(passed, this.#told)) {
