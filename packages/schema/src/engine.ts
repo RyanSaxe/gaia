@@ -143,12 +143,27 @@ export interface EngineMethods {
 /**
  * Why Gaia can't open a GitHub address. `address` means it is not a
  * repository's address, `missing` that no public repository is there, `offline`
- * that GitHub could not be reached, and `large` or `slow` that the repository
- * is past the size or time cap.
+ * that GitHub could not be reached, `large` or `slow` that the repository
+ * is past the size or time cap, `git` that this computer has no git, and `room`
+ * that its disk is full.
  */
-export type Unreachable = "address" | "missing" | "offline" | "large" | "slow";
+export type Unreachable =
+  | "address"
+  | "missing"
+  | "offline"
+  | "large"
+  | "slow"
+  | "git"
+  | "room";
 
-/** Where a GitHub address leads (`project.locate`). `kept` is true when Gaia already has a copy. */
+/** Gaia's own copy of a GitHub repository. */
+export interface Copy {
+  readonly owner: string;
+  readonly repo: string;
+  readonly root: string;
+}
+
+/** Where a GitHub address leads (`project.locate`). `kept` is true when Gaia already has a copy. When GitHub can't be reached, `copy` is that copy. */
 export type Located =
   | {
       readonly found: true;
@@ -157,7 +172,17 @@ export type Located =
       readonly root: string;
       readonly kept: boolean;
     }
-  | { readonly found: false; readonly why: Unreachable };
+  | {
+      readonly found: false;
+      readonly why: Unreachable;
+      readonly copy?: Copy;
+    };
+
+/** What the engine writes while a call still works, as JSON-RPC without an ID. */
+export interface EngineNotes {
+  /** How far `project.clone` is with an address: a share from 0 to 1 that never falls. */
+  "project.cloning": { readonly address: string; readonly share: number };
+}
 
 /** A clone or an update (`project.clone`). `fetched` is true when a copy already there was updated rather than cloned anew. */
 export type Cloned =

@@ -40,6 +40,24 @@ describe("the engine client", () => {
     await expect(open).rejects.toThrow("Unknown method project.graph");
   });
 
+  it("passes a note on to whoever listens, until they stop", () => {
+    const client = createEngineClient(() => {});
+    const heard: number[] = [];
+    const stop = client.on("project.cloning", ({ share }) => heard.push(share));
+    const note = (share: number): void =>
+      client.receive(
+        JSON.stringify({
+          jsonrpc: "2.0",
+          method: "project.cloning",
+          params: { address: "github.com/a/b", share },
+        }),
+      );
+    note(0.5);
+    stop();
+    note(1);
+    expect(heard).toEqual([0.5]);
+  });
+
   it("fails calls in flight when the engine goes down, and ignores late answers", async () => {
     const sent: { id: number }[] = [];
     const client = createEngineClient((line) =>

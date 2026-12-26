@@ -30,6 +30,8 @@ export const REFUSALS: Readonly<
     "The way there can't be reached just now. Try again in a little while.",
   large: "That place is too vast to walk yet.",
   slow: "That place is too far to reach today. Try again in a little while.",
+  git: "Gaia needs Git to fetch a place, and this computer has none. Install Git, then try again.",
+  room: "There is no room on this computer for that place. Free some space, then try again.",
 };
 
 /** The choice that reopens a recent world. A GitHub world reopens through its address, so its clone is updated first. */

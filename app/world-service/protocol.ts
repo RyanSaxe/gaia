@@ -137,6 +137,17 @@ export type FilePatch = Omit<PatchPlace, "vitality">;
 export type Opening =
   | { readonly stage: "reading"; readonly root: string }
   /**
+   * A GitHub repository is on its way, or with `isNew` false only what is new in it. `share` goes from 0 to 1 and never
+   * falls. The first comes with 0 as soon as the address is known to lead somewhere, before anything is built.
+   */
+  | {
+      readonly stage: "fetching";
+      /** "owner/repo". */
+      readonly name: string;
+      readonly isNew: boolean;
+      readonly share: number;
+    }
+  /**
    * The divided land, sent once before any judging. It has every area's
    * outline as the finished map draws it (`outlinesOf`), every file's patch
    * and every entity's lot. These match the finished world because the

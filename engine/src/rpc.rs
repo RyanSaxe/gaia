@@ -30,8 +30,9 @@ const FAILED: i64 = -32000;
 /// which holds about 500 MB, and the escapes of JSON can double a text.
 const MOST_TEXT: usize = 200 * 1024 * 1024;
 
-/// Turns one request line into one response line.
-pub fn handle(line: &str) -> Value {
+/// Turns one request line into one response line. A method that takes long can write lines without an ID with `note`
+/// before that, which say how far it is.
+pub fn handle(line: &str, note: &mut dyn FnMut(&Value)) -> Value {
     let request: Request = match serde_json::from_str(line) {
         Ok(request) => request,
         Err(error) => {
@@ -43,23 +44,36 @@ pub fn handle(line: &str) -> Value {
         }
     };
     let id = request.id;
-    let outcome = dispatch(request.method.as_str(), &request.params);
+    let outcome = dispatch(request.method.as_str(), &request.params, note);
     match outcome {
         Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
         Err((code, message)) => failure(&id, code, &message),
     }
 }
 
-fn dispatch(method: &str, p: &Value) -> Result<Value, (i64, String)> {
+fn dispatch(method: &str, p: &Value, note: &mut dyn FnMut(&Value)) -> Result<Value, (i64, String)> {
     match method {
         "engine.ping" => Ok(json!({ "version": crate::VERSION })),
         "project.graph" | "project.source" | "project.texts" | "project.commit"
-        | "project.commits" | "project.locate" | "project.clone" => dispatch_project(method, p),
+        | "project.commits" | "project.locate" => dispatch_project(method, p),
+        "project.clone" => clone(p, note),
         "understanding.plan" | "understanding.next" => dispatch_understanding(method, p),
         "jev.status" | "jev.estimate" | "jev.batch" => dispatch_jev(method, p),
         "store.get" | "store.read" | "store.put" => dispatch_store(method, p),
         other => Err((METHOD_NOT_FOUND, format!("Unknown method {other}"))),
     }
+}
+
+fn clone(p: &Value, note: &mut dyn FnMut(&Value)) -> Result<Value, (i64, String)> {
+    let address = req_str(p, "address", "project.clone needs an address.")?;
+    crate::clone::clone(address, &mut |share| {
+        note(&json!({
+            "jsonrpc": "2.0",
+            "method": "project.cloning",
+            "params": { "address": address, "share": share },
+        }));
+    })
+    .map_err(|e| (FAILED, e))
 }
 
 fn dispatch_project(method: &str, p: &Value) -> Result<Value, (i64, String)> {
@@ -129,10 +143,6 @@ fn dispatch_project(method: &str, p: &Value) -> Result<Value, (i64, String)> {
         "project.locate" => {
             let address = req_str(p, "address", "project.locate needs an address.")?;
             crate::clone::locate(address).map_err(|e| (FAILED, e))
-        }
-        "project.clone" => {
-            let address = req_str(p, "address", "project.clone needs an address.")?;
-            crate::clone::clone(address).map_err(|e| (FAILED, e))
         }
         other => Err((METHOD_NOT_FOUND, format!("Unknown method {other}"))),
     }
