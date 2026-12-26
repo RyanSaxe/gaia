@@ -3,7 +3,7 @@
 import type { Sky } from "@gaia/sky";
 import type { WorldRecord } from "../../../builder/records.ts";
 import type { Loaded, Order } from "../load.ts";
-import type { Stretch } from "./near.ts";
+import type { Stretch } from "./lying.ts";
 
 interface Asked {
   readonly order: Order;
@@ -33,14 +33,14 @@ export class Reader {
     throw new Error(`There is no sky in ${address}.`);
   }
 
-  /** The records of a file, or of a stretch of it that is zipped by itself. */
+  /** The records of a file, or of some stretches of it that are zipped by themselves. */
   async records(
     address: string,
-    stretch?: Stretch,
+    stretches?: readonly Stretch[],
   ): Promise<readonly WorldRecord[]> {
     const loaded = await this.#ask({
       records: address,
-      ...(stretch && { stretch }),
+      ...(stretches && { stretches }),
     });
     if ("records" in loaded) return loaded.records;
     throw new Error(`There are no records in ${address}.`);

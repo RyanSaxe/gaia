@@ -120,7 +120,7 @@ async function load(
   const painter = await Painter.open(gl, {
     sky,
     files: files.land,
-    read: (address, stretch) => reader.records(address, stretch),
+    read: (address, stretches) => reader.records(address, stretches),
     met: (record) => {
       obstacles.take(record);
       sizes.take(record);

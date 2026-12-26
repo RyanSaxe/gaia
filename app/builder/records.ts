@@ -37,25 +37,28 @@ export interface LandRecord extends LandMaps {
     readonly build: string;
     readonly stand: Stand;
   }[];
-  readonly close: CloseIndex;
+  readonly index: RecordIndex;
   readonly yards: readonly YardShape[];
   /** Where a person first stands. */
   readonly start: Start;
 }
 
-/** Where the records lie that are only read when a person comes near. Each of them is zipped by itself, one after another in `close.*`, so that the page reads and unzips no other. */
-export interface CloseIndex {
+/** Where the records lie that hold something to draw. Each of them is zipped by itself, one after another: in `land.*` those that the page reads before it opens, and in `close.*` those that it only reads when a person comes near. So it can read any of them alone. */
+export interface RecordIndex {
+  readonly files: readonly string[];
+  /** The name of each record (`nameOfRecord`). */
   readonly names: readonly string[];
-  /** Four numbers for each name: which of the files has it, its first byte there, how many bytes it has there, and how many its arrays have. */
+  /** Six numbers for each name: its file, its first byte there, how many bytes it has there, how many its arrays have, and two that make its print. */
   readonly places: Uint32Array;
 }
+/** How many numbers tell of one record. */
+export const PLACE = 6;
 
-/** The names of those records. */
-export const CLOSE = {
-  near: (build: string): string => `near ${build}`,
-  clumps: (range: "own" | "fine", build: string): string => `${range} ${build}`,
-  fine: (i: number, j: number): string => `fine ${i},${j}`,
-} as const;
+/**
+ * Tells whether a record is the same in two worlds. It is taken over all that is in it, with the shared parts by their
+ * names, since their numbers move with every new part. That of a cell covers its finer clumps too.
+ */
+export type Print = readonly [number, number];
 
 /** One build of the plan. It is drawn wherever a thing with its name stands. */
 export interface ThingRecord {
@@ -200,6 +203,8 @@ export interface FineRecord {
 /** The shared parts that all placements name by number. */
 export interface PartsRecord {
   readonly type: "parts";
+  /** Their names, in the order of their numbers. */
+  readonly ids: readonly string[];
   readonly marks: Uint32Array;
   readonly heads: Float32Array;
 }

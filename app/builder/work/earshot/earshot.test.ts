@@ -108,7 +108,7 @@ it("comes back from its file as it was", async () => {
   const folder = await mkdtemp(join(tmpdir(), "gaia-earshot-"));
   try {
     const shelf = new Shelf(folder);
-    await shelf.put(laid(record), "earshot");
+    shelf.putApart(laid(record), "earshot");
     const [file] = (await shelf.done()) as [string];
     const bytes = gunzipSync(await readFile(join(folder, file)));
     expect(recordsIn(bytes)).toEqual([record]);

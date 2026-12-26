@@ -88,7 +88,8 @@ it("a thing comes once, when it is finished or when it is asked for later, with 
       (look.placements?.parts ?? []).map((id) => [id, parts.all.get(id) ?? []]),
     ),
   );
-  expect(library).toEqual({ type: "parts", marks, heads });
+  const ids = look.placements?.parts;
+  expect(library).toEqual({ type: "parts", ids, marks, heads });
   expect(thing).toMatchObject({ type: "thing", look: { shapes: look.shapes } });
 });
 

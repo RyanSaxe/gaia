@@ -17,8 +17,8 @@ import { type Placed, buildOf } from "@gaia/plan";
 import { EARSHOT } from "./earshot.ts";
 import { type Job, job } from "./pool.ts";
 import type { ClosePiece } from "./close.ts";
-import { type LaidRecord, laid, withPlacements } from "./laid.ts";
-import { CELL, type CloseIndex } from "./records.ts";
+import { type LaidRecord, laid, printOf, withPlacements } from "./laid.ts";
+import { CELL, type RecordIndex } from "./records.ts";
 import type { Afar, CellMade, CellOrder } from "./work/afar.ts";
 import type {
   CoverCell,
@@ -59,12 +59,14 @@ export interface Stood {
 
 /** Where the records go. */
 export interface Files {
-  /** Puts a record into a file. `FIRST` and `land` hold what the page reads before it opens. */
-  readonly put: (record: LaidRecord, file?: string) => Promise<void>;
+  /** Puts away what the page reads before it opens. */
+  readonly put: (record: LaidRecord) => Promise<void>;
   /** Puts away what it reads when a person comes near. */
   readonly putClose: (piece: ClosePiece) => Promise<void>;
-  /** Where all of that lies. */
-  readonly index: () => CloseIndex;
+  /** Puts a record into a file that is read whole. */
+  readonly putApart: (record: LaidRecord, file: string) => void;
+  /** Where all lies that is not in such a file. */
+  readonly index: () => Promise<RecordIndex>;
 }
 
 /** About how long each piece takes, in tenths of a second. The page paints a picture by these while a person waits, so they only have to be right to each other. */
@@ -115,7 +117,8 @@ class Parts {
 
   record(): LaidRecord {
     const { marks, heads } = this.#library.library;
-    return laid({ type: "parts", marks, heads });
+    const ids = [...this.#painted.keys()];
+    return laid({ type: "parts", ids, marks, heads });
   }
 }
 
@@ -388,7 +391,7 @@ function waterJobs(
     for (const { record } of made) {
       const { sheet, ...water } = record.list as { readonly sheet: object };
       const list = { ...water, sheet: { ...sheet, palette } };
-      await put({ ...record, list });
+      await put({ ...record, list, print: printOf([record.print, palette]) });
     }
   };
   return Array.from({ length: count }, (_, number) =>
@@ -496,12 +499,12 @@ export function worldJobs(
         tables,
         ...maps,
         things,
-        close: files.index(),
+        index: await files.index(),
         yards: shapesOf(held.yards),
       });
-      await files.put(heard as LaidRecord, EARSHOT);
-      await files.put(land, FIRST);
-      await files.put(parts.record(), FIRST);
+      files.putApart(heard as LaidRecord, EARSHOT);
+      files.putApart(land, FIRST);
+      files.putApart(parts.record(), FIRST);
     },
   };
 }

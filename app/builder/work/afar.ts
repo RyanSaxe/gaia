@@ -29,15 +29,15 @@ import {
 } from "@gaia/pieces";
 import {
   CELL,
-  CLOSE,
   type CellRecord,
   type ClumpsRecord,
   RANGES,
   type Range,
 } from "../records.ts";
-import { type ClosePiece, type CloseRecord, closeRecord } from "../close.ts";
+import { type ClosePiece, closeRecord } from "../close.ts";
 import type { WithClose } from "../keep.ts";
-import { type LaidRecord, laid } from "../laid.ts";
+import { type LaidRecord, laid, printOf } from "../laid.ts";
+import type { ZippedRecord } from "../stretches.ts";
 import { shared, sharedBytes } from "./memory.ts";
 import type { NewPart, Site } from "./site.ts";
 
@@ -110,7 +110,7 @@ export function ownClumps(
 ): {
   /** The coarse ones are read before the page opens. */
   readonly records: readonly LaidRecord[];
-  readonly close: readonly CloseRecord[];
+  readonly close: readonly ZippedRecord[];
   readonly own: Required<Pick<Afar, "roots" | "reach">>;
 } {
   const clumps = cut(uses, site, sort);
@@ -120,8 +120,8 @@ export function ownClumps(
     range: "own" | "fine",
     own: Clumps,
     more?: Pick<ClumpsRecord, "uses">,
-  ): CloseRecord =>
-    closeRecord(CLOSE.clumps(range, build), {
+  ): ZippedRecord =>
+    closeRecord({
       type: "clumps",
       build,
       range,
@@ -334,9 +334,7 @@ function joinedFor(
       wood: shaped(joinedSkins(wood), { isStill: true }),
       ...(coarse && { clumps: coarse }),
     },
-    close: fine
-      ? [closeRecord(CLOSE.fine(i, j), { type: "fine", i, j, clumps: fine })]
-      : [],
+    close: fine ? [closeRecord({ type: "fine", i, j, clumps: fine })] : [],
   };
 }
 
@@ -348,5 +346,11 @@ export function makeCell(order: CellOrder, site: Site): CellMade {
     () => joinedFor(order, site),
   );
   const colors = cellColors(middle(i), middle(j), CELL, site.blendAt);
-  return { records: [laid({ type: "cell", i, j, colors, ...own })], close };
+  const cell = laid({ type: "cell", i, j, colors, ...own });
+  // Whoever has the same cell has the same finer clumps.
+  const prints = close.records.map(({ print }) => print);
+  return {
+    records: [{ ...cell, print: printOf([cell.print, prints]) }],
+    close,
+  };
 }

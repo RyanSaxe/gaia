@@ -4,13 +4,20 @@ import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { Parts, shrub } from "@gaia/forms";
 import { streamOf } from "@gaia/numbers";
-import { type Library, type Look, factsOf, packLibrary } from "@gaia/pieces";
+import {
+  type Library,
+  type Look,
+  type Placements,
+  factsOf,
+  packLibrary,
+} from "@gaia/pieces";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { closeRecord, closeRecordsIn } from "./close.ts";
-import { laidOut } from "./laid.ts";
-import { CLOSE, type WorldRecord } from "./records.ts";
+import { closeRecord } from "./close.ts";
+import { laid, withPlacements } from "./laid.ts";
+import { PLACE, type WorldRecord } from "./records.ts";
 import { Shelf } from "./shelf.ts";
 import { recordsIn } from "./shelved.ts";
+import { indexedIn } from "./stretches.ts";
 import { lookOf } from "./work/looks.ts";
 
 let folder = "";
@@ -50,58 +57,86 @@ function inFile(value: unknown): unknown {
   );
 }
 
-it("finds single records among all that are read from close by", async () => {
-  const { look } = shrubOf();
-  const recordOf = (build: string): WorldRecord => ({
+const shrubRecord = (look: Look, build: string): WorldRecord => ({
+  type: "thing",
+  build,
+  kind: "shrub",
+  radius: 1,
+  height: 1,
+  front: 0,
+  isSoftNear: false,
+  look,
+  solids: [],
+  lamps: [],
+});
+
+it("finds every record among all in the files", async () => {
+  const { look, library } = shrubOf();
+  const near = (build: string): WorldRecord => ({
     type: "near",
     build,
     bags: look.bags,
   });
   const shelf = new Shelf(folder);
+  const { low, high } = look;
+  // A long one and a short one are zipped at the same time.
+  await shelf.put(laid(shrubRecord(look, "a")));
+  await shelf.put(
+    laid({ type: "tile", i: 0, j: 0, cells: [], low, high, surfaces: [] }),
+  );
   for (const build of ["a", "b"]) {
-    const records = [closeRecord(CLOSE.near(build), recordOf(build))];
+    const records = [closeRecord(near(build))];
     await shelf.putClose({ piece: build, records });
   }
-  const index = shelf.index();
-  expect(await shelf.done()).toEqual(["close.0.bin"]);
-  expect(index.names).toEqual(["near a", "near b"]);
-  const [file, from = 0, length = 0, bytes] = index.places.subarray(4);
-  expect(file).toBe(0);
+  const index = await shelf.index();
+  const { marks, heads } = library;
+  const ids = [...library.parts.keys()];
+  shelf.putApart(laid({ type: "parts", ids, marks, heads }), "first");
+  expect(await shelf.done()).toEqual([
+    "first.0.bin.gz",
+    "land.0.bin",
+    "close.0.bin",
+  ]);
+  expect(index.files).toEqual(["land.0.bin", "close.0.bin"]);
+  expect(index.names).toEqual(["a", "tile 0,0", "near a", "near b"]);
+  const last = index.places.subarray(3 * PLACE);
+  const [file, from = 0, length = 0, bytes] = last;
+  expect(file).toBe(1);
   expect(bytes).toBeGreaterThan(length);
   const all = await readFile(join(folder, "close.0.bin"));
   const own = gunzipSync(all.subarray(from, from + length));
-  expect(recordsIn(own)).toEqual([inFile(recordOf("b"))]);
-  expect(closeRecordsIn(folder, index)).toEqual(
-    ["a", "b"].map((build) => inFile(recordOf(build))),
-  );
-});
-
-it("gives back what a shrub and its parts are drawn from", async () => {
-  const { look, library } = shrubOf();
-  const { marks, heads } = library;
-  const shelf = new Shelf(folder);
-  await shelf.put(laidOut({ type: "thing", look }));
-  await shelf.put(laidOut({ type: "parts", marks, heads }));
-  const files = await shelf.done();
-  expect(files).toHaveLength(1);
-  const [first] = files as [string];
-  const file = gunzipSync(await readFile(join(folder, first)));
-  expect(recordsIn(file)).toEqual([
-    { type: "thing", look: inFile(look) },
-    { type: "parts", marks, heads },
+  expect(recordsIn(own)).toEqual([inFile(near("b"))]);
+  const { placements: _, ...drawn } = look;
+  expect(indexedIn(folder, index)).toMatchObject([
+    inFile({ type: "thing", build: "a", look: drawn }),
+    { type: "tile" },
+    inFile(near("a")),
+    inFile(near("b")),
   ]);
+  const first = gunzipSync(await readFile(join(folder, "first.0.bin.gz")));
+  expect(recordsIn(first)).toEqual([{ type: "parts", ids, marks, heads }]);
 });
 
 it("writes the same file on systems whose last digits differ", async () => {
-  const [mine, theirs] = [1.1499952438950358, 1.1499952438950354];
-  const seed = 2 ** 31 + 1;
-  const written = async (radius: number): Promise<unknown> => {
-    const shelf = new Shelf(folder);
-    await shelf.put(laidOut({ type: "thing", ball: [0, 0, 0, radius], seed }));
-    const [first] = (await shelf.done()) as [string];
-    return recordsIn(gunzipSync(await readFile(join(folder, first))));
-  };
-  const record = await written(mine);
-  expect(record).toEqual(await written(theirs));
-  expect(record).toMatchObject([{ seed }]);
+  const { look } = shrubOf();
+  const [mine, theirs] = [1.1499952438950358, 1.1499952438950354].map(
+    (radius) => laid({ ...shrubRecord(look, "a"), radius } as WorldRecord),
+  );
+  expect(mine).toEqual(theirs);
+});
+
+it("the print of a record changes with all that is in it, and not with the numbers of its parts", () => {
+  const { look } = shrubOf();
+  const record = laid(shrubRecord(look, "a"));
+  const placements = look.placements as Placements;
+  const renamed = { ...placements, parts: placements.parts.toReversed() };
+  const others = [
+    shrubRecord(look, "b"),
+    shrubRecord({ ...look, low: [0, 0, 0.5] }, "a"),
+    shrubRecord({ ...look, placements: renamed }, "a"),
+  ];
+  const prints = others.map((other) => laid(other).print);
+  expect(prints).not.toContainEqual(record.print);
+  expect(laid(shrubRecord(shrubOf().look, "a")).print).toEqual(record.print);
+  expect(withPlacements(record, renamed).print).toEqual(record.print);
 });

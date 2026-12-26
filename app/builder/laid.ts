@@ -8,10 +8,14 @@ import {
   Planes,
   type StreamsOf,
 } from "@gaia/pieces";
-import type { WorldRecord } from "./records.ts";
+import { digestOf } from "./digest.ts";
+import { nameOfRecord } from "./record-names.ts";
+import type { Print, WorldRecord } from "./records.ts";
 import type { Laid } from "./shelved.ts";
 
 export interface LaidRecord {
+  readonly name: string;
+  readonly print: Print;
   readonly list: object;
   readonly streams: StreamsOf;
   /** The bytes of its arrays. */
@@ -90,25 +94,35 @@ class Laying {
   }
 }
 
-/** Lays out any part of a record. */
-export function laidOut(value: object): LaidRecord {
+type LaidOut = Pick<LaidRecord, "list" | "streams" | "bytes">;
+
+function laidOut(value: object): LaidOut {
   const laying = new Laying();
   const list = laying.listed(value) as object;
   return { list, streams: laying.streams, bytes: laying.bytes };
 }
 
+/** The print of anything that a record is made of. */
+export function printOf(value: unknown): Print {
+  const digest = Buffer.from(digestOf(value), "hex");
+  return [digest.readUInt32LE(0), digest.readUInt32LE(4)];
+}
+
 /** Lays out a record. What it draws of shared parts is set aside until they have numbers. */
 export function laid(record: WorldRecord): LaidRecord {
+  const name = nameOfRecord(record);
   if (!("look" in record) || record.look.placements === undefined) {
-    return laidOut(record);
+    const out = laidOut(record);
+    return { name, print: printOf(out), ...out };
   }
   const { placements, ...look } = record.look;
-  return { ...laidOut({ ...record, look }), placements };
+  const out = laidOut({ ...record, look });
+  return { name, print: printOf([out, placements]), ...out, placements };
 }
 
 /** The record with what is drawn of shared parts, now by their numbers. */
 export function withPlacements(
-  { list, streams, bytes }: LaidRecord,
+  { name, print, list, streams, bytes }: LaidRecord,
   placements: Placements,
 ): LaidRecord {
   const drawn = laidOut({ placements });
@@ -116,6 +130,8 @@ export function withPlacements(
   const planes = new Planes();
   for (const own of [streams, drawn.streams]) planes.join(own);
   return {
+    name,
+    print,
     list: { ...list, look: { ...look, ...drawn.list } },
     streams: planes.streams,
     bytes: bytes + drawn.bytes,

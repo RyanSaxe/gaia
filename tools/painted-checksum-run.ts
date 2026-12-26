@@ -12,9 +12,9 @@ import type { CodeGraph, GraphNode } from "@gaia/schema";
 import { type Sky, readSky, skySeedOf } from "@gaia/sky";
 import { buildWorld } from "../app/builder/build.ts";
 import type { BuiltWorld } from "../app/builder/protocol.ts";
-import { closeRecordsIn } from "../app/builder/close.ts";
 import type { LandRecord, WorldRecord } from "../app/builder/records.ts";
 import { recordsIn } from "../app/builder/shelved.ts";
+import { indexedIn } from "../app/builder/stretches.ts";
 import { Watched } from "../app/builder/watched.ts";
 import { worldsOf } from "../app/world-service/world-files.ts";
 import { snapshotGraphOf } from "../app/renderer/terrain/snapshot-facts.ts";
@@ -128,10 +128,10 @@ const built = join(worlds, world.name);
 const records = world.land
   .filter((name) => name.endsWith(".gz"))
   .flatMap((name) => recordsIn(gunzipSync(readFileSync(join(built, name)))));
-const { close } = records.find(
+const { index } = records.find(
   (record) => record.type === "land",
 ) as LandRecord;
-const land = [...records, ...closeRecordsIn(built, close)].map(
+const land = [...records, ...indexedIn(built, index)].map(
   (record) => `${record.type} ${nameOf(record)} ${checksumOf(record)}`,
 );
 const file = gunzipSync(readFileSync(join(built, world.sky)));
