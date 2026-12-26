@@ -5,6 +5,7 @@ import {
   Parts,
   boxOf,
   curve,
+  gridOf,
   limbOf,
 } from "@gaia/forms";
 import { type Vec3, drawsFrom } from "@gaia/numbers";
@@ -122,6 +123,19 @@ describe("surfaces", () => {
     const skins = skinsOf([paint]);
     expect(skins.map(({ count }) => count)).toEqual([48, 24]);
     expect(skins.map(({ style }) => style.patch)).toEqual([1, 2]);
+  });
+
+  it("of a wide land are joined tile by tile", () => {
+    const paint = new Paint(new Parts());
+    for (const x of [10, 90, 150]) {
+      const mesh = gridOf((u, v) => [x + v, 0, u], 1, 1);
+      paint.washes.push({ mesh, row: 3, patch: 1, rough: 0.2 });
+    }
+    const skins = skinsOf([paint], { tile: 128 });
+    expect(skins.map(({ low, high }) => [low[0], high[0]])).toEqual([
+      [10, 91],
+      [150, 151],
+    ]);
   });
 });
 

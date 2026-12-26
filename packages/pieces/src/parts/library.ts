@@ -15,9 +15,9 @@
 import { TINT, hashOf } from "@gaia/forms";
 import type { Vec3 } from "@gaia/numbers";
 import { Box } from "../box.ts";
-import { sizeCode, stepsOf, wayCode } from "../codes.ts";
-import { type PartFacts, bladeOf } from "../placements.ts";
-import { type Nest, type Nested, nestOf } from "./nest.ts";
+import { nearestIn, sizeCode, stepsOf, wayCode } from "../codes.ts";
+import { type PartFacts, bladeOf, named } from "../placements.ts";
+import { type Nested, nestOf } from "./nest.ts";
 
 /** A part in the library. */
 export interface PackedPart extends PartFacts {
@@ -38,26 +38,20 @@ export interface Library {
 }
 
 const WORDS = 4;
-const HEAD = 12;
+/** Numbers in the head of a part. */
+export const HEAD = 12;
 /** Numbers in a row of the pictures that the page reads both from. */
 const ROW = 8192;
 
 /** What can be said in two or three bits. */
-const FACES = [0, 0.35, 0.5, 0.6, 0.65, 0.7, 0.85, 1] as const;
-const SWAYS = [0, 0.012, 0.04, 0.08] as const;
-const LIFTS = [0, 0.008, 0.025, 0.06] as const;
-const OPENS = [0.25, 0.5, 0.75, 1] as const;
+export const FACES = [0, 0.35, 0.5, 0.6, 0.65, 0.7, 0.85, 1] as const;
+export const SWAYS = [0, 0.012, 0.04, 0.08] as const;
+export const LIFTS = [0, 0.008, 0.025, 0.06] as const;
+export const OPENS = [0.25, 0.5, 0.75, 1] as const;
 /** A ramp that the use of a part decides. */
-const TINTED = 60;
+export const TINTED = 60;
 /** A mark without a way of its own, which stands upright in the picture. Straight down has other codes. */
-const UPRIGHT = 0xffff;
-
-const nearestIn = (steps: readonly number[], v: number): number =>
-  steps.reduce(
-    (best, step, i) =>
-      Math.abs(step - v) < Math.abs((steps[best] as number) - v) ? i : best,
-    0,
-  );
+export const UPRIGHT = 0xffff;
 
 /** The box of a part's painted marks, with a centimeter to spare. */
 function boxOf(leaves: readonly Nested[]): {
@@ -89,7 +83,7 @@ function usualOf(
   };
 }
 
-function wordsOf(
+export function wordsOf(
   { numbers, from, code }: Nested,
   low: Vec3,
   size: Vec3,
@@ -121,37 +115,67 @@ function wordsOf(
 const rowsFor = (numbers: number): number =>
   Math.max(1, Math.ceil(numbers / ROW)) * ROW;
 
-/** Packs the parts of a world, painted marks by name, in the order in which they come. */
-export function packLibrary(
-  painted: ReadonlyMap<string, readonly number[]>,
-): Library {
-  const nests = [...painted].map(([id, numbers]): readonly [string, Nest] => [
-    id,
-    nestOf(numbers),
-  ]);
-  const count = nests.reduce(
-    (n, [, { parents, leaves }]) => n + parents.length + leaves.length,
-    0,
-  );
-  const words = new Uint32Array(rowsFor(count * WORDS));
-  const heads = new Float32Array(rowsFor(nests.length * HEAD));
-  const parts = new Map<string, PackedPart>();
-  let first = 0;
-  for (const [number, [id, nest]] of nests.entries()) {
-    const { levels, parents, leaves, shrink } = nest;
+/** A library that grows. Parts are numbered in the order in which they come. */
+export class Growing {
+  readonly #parts = new Map<string, PackedPart>();
+  readonly #list: PackedPart[] = [];
+  readonly #marks: Uint32Array[] = [];
+  readonly #heads: number[] = [];
+  #first = 0;
+
+  get(id: string): PackedPart | undefined {
+    return this.#parts.get(id);
+  }
+
+  /** The part with a number. */
+  at(number: number): PackedPart {
+    const part = this.#list[number];
+    if (part === undefined) throw new Error(`There is no part ${number}.`);
+    return part;
+  }
+
+  /** Packs a part, unless it is there already. */
+  add(id: string, painted: ArrayLike<number>): PackedPart {
+    const had = this.#parts.get(id);
+    if (had !== undefined) return had;
+    const { levels, parents, leaves, shrink } = nestOf(painted);
     const marks = [...parents, ...leaves];
     const usual = usualOf(leaves, shrink);
     const { low, size } = boxOf(leaves);
+    const words = new Uint32Array(marks.length * WORDS);
     for (const [i, mark] of marks.entries()) {
-      if (mark !== undefined) {
-        words.set(wordsOf(mark, low, size), (first + i) * WORDS);
-      }
+      if (mark !== undefined) words.set(wordsOf(mark, low, size), i * WORDS);
     }
-    const head = [...low, first, ...size, levels, usual.radius];
-    head.push(leaves.length, hashOf(id) / 2 ** 32, usual.blade);
-    heads.set(head, number * HEAD);
-    parts.set(id, { number, levels, shrink, marks: leaves.length, ...usual });
-    first += marks.length;
+    this.#marks.push(words);
+    this.#heads.push(...low, this.#first, ...size, levels, usual.radius);
+    this.#heads.push(leaves.length, hashOf(id) / 2 ** 32, usual.blade);
+    this.#first += marks.length;
+    const number = named(this.#parts.size);
+    const part = { number, levels, shrink, marks: leaves.length, ...usual };
+    this.#parts.set(id, part);
+    this.#list.push(part);
+    return part;
   }
-  return { parts, marks: words, heads };
+
+  /** All that is there by now, packed. */
+  get library(): Library {
+    const marks = new Uint32Array(rowsFor(this.#first * WORDS));
+    const heads = new Float32Array(rowsFor(this.#heads.length));
+    heads.set(this.#heads);
+    let first = 0;
+    for (const words of this.#marks) {
+      marks.set(words, first);
+      first += words.length;
+    }
+    return { parts: this.#parts, marks, heads };
+  }
+}
+
+/** Packs some parts, painted marks by name, in the order in which they come. */
+export function packLibrary(
+  painted: ReadonlyMap<string, ArrayLike<number>>,
+): Library {
+  const growing = new Growing();
+  for (const [id, numbers] of painted) growing.add(id, numbers);
+  return growing.library;
 }

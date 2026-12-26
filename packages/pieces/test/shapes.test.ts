@@ -6,6 +6,7 @@ import {
   type Pool,
   type Shape,
   type Shapes,
+  farther,
   shaped,
   skinsOf,
 } from "@gaia/pieces";
@@ -62,6 +63,12 @@ const rimOf = (places: readonly Place[]): Place[] =>
   places
     .filter(([x]) => Math.abs(x - 4) < 1e-3)
     .toSorted((a, b) => a[2] - b[2]);
+
+/** The heights and depths of the corners at x = 0. */
+const leftRimOf = (pool: Pool): ReadonlySet<string> =>
+  new Set(
+    placesOf(pool).flatMap(([x, y, z]) => (x === 0 ? [`${y},${z}`] : [])),
+  );
 
 /** One ball at every level, which the tests only read. */
 const ball = shapedPaint(
@@ -126,5 +133,26 @@ describe("surfaces", () => {
     );
     const [land, twig] = pools.map(({ step }) => step);
     expect(twig).toBeLessThan((land as number) / 100);
+  });
+
+  it("of a wide land get a coarser step with the same rim", () => {
+    const wide = 16;
+    const mesh = gridOf(
+      (u, v) => [v * wide, Math.sin(v * 5 + u * 3), u * wide],
+      30,
+      30,
+    );
+    const near = shapedPaint(({ washes }) => washes.push({ ...PLAIN, mesh }), {
+      isStill: true,
+      lockRim: true,
+      levels: [DOORSTEP],
+    });
+    const { shapes, pools } = farther(near, 0.25);
+    expect(shapes.map(strayOf)).toEqual([0, 0.25]);
+    const [fine, coarse] = shapes as [Shape, Shape];
+    expect(coarse.index.length).toBeLessThan(fine.index.length / 2);
+    const rims = pools.map(leftRimOf);
+    expect(rims[0]?.size).toBeGreaterThan(20);
+    expect(rims[1]).toEqual(rims[0]);
   });
 });

@@ -6,6 +6,10 @@
 //   3  size 8, size of its marks 8, tone 8, how full it is 8
 //   4  the way it takes the sun 16, how far its marks keep their own 4, sag 8, 4 free
 //   5  ramp 6, second ramp 6, share of that 8, how thick its twig is 8, 4 free
+//
+// One that brings colors of its own, as in a cell of the land, has the share of its
+// second palette in the free bits of word 4, and in word 5 instead of the twig: first
+// palette 4, second 4, a bit that says so 1, how thick its twig is 3.
 
 import {
   type Bag,
@@ -15,9 +19,10 @@ import {
   rankOf,
 } from "@gaia/forms";
 import { type Vec3, clamp } from "@gaia/numbers";
+import type { Blend } from "./countries.ts";
 import { type Ball, ballOf } from "./skins.ts";
 import { Box } from "./box.ts";
-import { sizeCode, toByte, toSigned, wayCode } from "./codes.ts";
+import { nearestIn, sizeCode, toByte, toSigned, wayCode } from "./codes.ts";
 import { listIn } from "./lists.ts";
 import { levelsOf } from "./parts/nest.ts";
 
@@ -28,6 +33,16 @@ export interface PartFacts {
   /** How large its usual mark is, and how thick a blade of it. */
   readonly radius: number;
   readonly blade: number;
+  /** How often its marks are put together, if that doesn't follow from how many there are. */
+  readonly levels?: number;
+  /** So many times smaller its marks are packed. A use says as many times larger ones. */
+  readonly shrink?: number;
+}
+
+/** A use of a part, as it is packed. */
+export interface Use extends Placed {
+  /** The colors it takes, where they are not those of whatever it belongs to. */
+  readonly colors?: Blend;
 }
 
 /** A run of placements that one draw takes. */
@@ -56,7 +71,7 @@ export interface Placements {
   readonly parts: readonly string[];
 }
 
-const WORDS = 6;
+export const WORDS = 6;
 const ROW = 256;
 /** The most a part may hang, in meters at a meter from its middle. */
 const SAG = 12;
@@ -65,9 +80,18 @@ const nearest = (v: number, most: number): number => stepped(v, 0, most);
 const stepped = (v: number, low: number, high: number): number =>
   clamp(Math.round(v), low, high);
 
-/** A size of a part, 20 steps to a doubling, from a centimeter. */
+/** Sizes of parts are told in so many steps to a doubling, from a centimeter. */
+export const PART_STEPS = 20;
 const partCode = (size: number): number =>
-  toByte(20 * Math.log2(Math.max(size, 1e-6) / 0.01));
+  toByte(PART_STEPS * Math.log2(Math.max(size, 1e-6) / 0.01));
+export const partSize = (code: number): number =>
+  0.01 * 2 ** (code / PART_STEPS);
+
+/** Makes sure that a use of a part has room for the part's number. */
+export function named(number: number): number {
+  if (number > 0xffff) throw new Error("There are too many parts to number.");
+  return number;
+}
 
 function turnWord(turn: Place["turn"]): number {
   const q =
@@ -78,7 +102,7 @@ function turnWord(turn: Place["turn"]): number {
 }
 
 /** How many of a part's marks show when it is so full. */
-function showing(marks: number, full: number): number {
+export function showing(marks: number, full: number): number {
   const share = toByte(full * 255) / 255;
   if (share >= 0.999) return marks;
   let count = 0;
@@ -93,7 +117,7 @@ export const bladeOf = (wide: number, high: number): number =>
   0.25 * Math.min(wide, high);
 
 /** What a painted part tells of itself. */
-export function factsOf(numbers: readonly number[]): PartFacts {
+export function factsOf(numbers: ArrayLike<number>): PartFacts {
   const marks = numbers.length / PER_MARK;
   const blades: number[] = [];
   let sum = 0;
@@ -118,11 +142,13 @@ export type Gathering =
   /** What covers the ground: by how many show, and how thick its blades are. */
   | "cover"
   /** From afar: only by how large the marks are. */
-  | "far";
+  | "far"
+  /** By what somebody else says of them, in the order in which they come. */
+  | ((use: Use) => string);
 
-/** One placement and what is known of its part. */
-interface Use {
-  readonly at: Placed;
+/** One use and what is known of its part. */
+interface Known {
+  readonly at: Use;
   readonly part: number;
   readonly facts: PartFacts;
   readonly mark: number;
@@ -134,16 +160,19 @@ const band = (v: number, small: number, large: number): 0 | 1 | 2 => {
 };
 
 /** Groups by a number, from the least group to the largest. */
-function groupsBy(uses: readonly Use[], of: (use: Use) => number): Use[][] {
-  const groups = new Map<number, Use[]>();
+function groupsBy(
+  uses: readonly Known[],
+  of: (use: Known) => number,
+): Known[][] {
+  const groups = new Map<number, Known[]>();
   for (const use of uses) listIn(groups, of(use)).push(use);
   return [...groups].toSorted(([a], [b]) => a - b).map(([, group]) => group);
 }
 
 /** Cuts a large group of a high thing into its lower and its upper half. */
-function halved(uses: readonly Use[]): readonly (readonly Use[])[] {
+function halved(uses: readonly Known[]): readonly (readonly Known[])[] {
   if (uses.length <= 350) return [uses];
-  const height = ({ at }: Use): number => at.p[1];
+  const height = ({ at }: Known): number => at.p[1];
   const heights = uses.map(height);
   const [low, high] = [
     heights.reduce((a, b) => Math.min(a, b)),
@@ -156,31 +185,36 @@ function halved(uses: readonly Use[]): readonly (readonly Use[])[] {
 }
 
 function gathered(
-  uses: readonly Use[],
+  uses: readonly Known[],
   how: Gathering,
-): readonly (readonly Use[])[] {
-  const size = ({ facts, mark }: Use): number =>
+): readonly (readonly Known[])[] {
+  const size = ({ facts, mark }: Known): number =>
     band(facts.radius * mark, 0.09, 0.16);
   if (how === "far") return groupsBy(uses, size);
-  const shown = ({ at, facts }: Use): number =>
+  if (typeof how === "function") {
+    const groups = new Map<string, Known[]>();
+    for (const use of uses) listIn(groups, how(use.at)).push(use);
+    return [...groups.values()];
+  }
+  const shown = ({ at, facts }: Known): number =>
     showing(facts.marks, at.full ?? 1);
   const seen = uses.filter((use) => shown(use) > 0);
-  const many = (use: Use): number => (shown(use) <= 16 ? 0 : 1);
+  const many = (use: Known): number => (shown(use) <= 16 ? 0 : 1);
   if (how === "cover") {
-    const thick = ({ facts, mark }: Use): number =>
+    const thick = ({ facts, mark }: Known): number =>
       band(facts.blade * mark, 0.022, 0.045);
     return groupsBy(seen, (use) => many(use) + thick(use) * 2);
   }
   return groupsBy(seen, (use) => many(use) + size(use) * 2).flatMap(halved);
 }
 
-function runOf(uses: readonly Use[], bag: Bag, start: number): Run {
+function runOf(uses: readonly Known[], bag: Bag, start: number): Run {
   const box = new Box();
   let [levels, most, radius, blade, size] = [0, 1, 0.02, 0.005, 0.2];
   for (const { at, facts, mark } of uses) {
     box.hold(...at.p, at.size);
     size = Math.max(size, at.size);
-    levels = Math.max(levels, levelsOf(facts.marks));
+    levels = Math.max(levels, facts.levels ?? levelsOf(facts.marks));
     most = Math.max(most, showing(facts.marks, at.full ?? 1));
     radius = Math.max(radius, facts.radius * mark);
     blade = Math.max(blade, facts.blade * mark);
@@ -211,26 +245,44 @@ function rampWord({ row = 0, into, share = 0 }: Placed): number {
   return ramp | (nearest(into, 63) << 6) | (toByte(clamp(share) * 255) << 12);
 }
 
+/** How thick a twig can be told beside colors, in meters. */
+const STEMS = [0, 0.03, 0.05, 0.08, 0.12, 0.18, 0.28, 0.45] as const;
+
+/** The last bits of words 4 and 5: colors of its own, and how thick its twig is. */
+function endsOf({ colors, stem = 0 }: Use): readonly [number, number] {
+  if (colors === undefined) return [0, sizeCode(Math.max(0, stem)) << 20];
+  const [first, second, share] = colors;
+  const thick = stem > 0 ? Math.max(1, nearestIn(STEMS, stem)) : 0;
+  return [
+    nearest(share * 15, 15),
+    (nearest(first, 15) << 20) |
+      (nearest(second, 15) << 24) |
+      (1 << 28) |
+      (thick << 29),
+  ];
+}
+
 /** The six words of a placement. */
 function wordsOf(
-  { at, part, mark }: Use,
+  { at, part, mark, facts }: Known,
   low: Vec3,
   size: Vec3,
 ): readonly number[] {
-  const { p, tone = 0, full = 1, sag = 0, stem = 0 } = at;
+  const { p, tone = 0, full = 1, sag = 0 } = at;
   const along = (a: 0 | 1 | 2): number =>
     nearest(((p[a] - low[a]) / size[a]) * 65_535, 65_535);
+  const [share, ends] = endsOf(at);
   const hangs = Math.sqrt(clamp(sag, 0, SAG) / SAG);
   return [
     along(0) | (along(1) << 16),
     along(2) | (part << 16),
     turnWord(at.turn),
     partCode(at.size) |
-      (partCode(mark) << 8) |
+      (partCode(mark * (facts.shrink ?? 1)) << 8) |
       (nearest(((tone + 0.64) / 1.28) * 255, 255) << 16) |
       (toByte(full * 255) << 24),
-    sunWord(at) | (toByte(hangs * 255) << 20),
-    rampWord(at) | (sizeCode(Math.max(0, stem)) << 20),
+    sunWord(at) | (toByte(hangs * 255) << 20) | (share << 28),
+    rampWord(at) | ends,
   ];
 }
 
@@ -273,11 +325,12 @@ function sortByPlace(
   }
 }
 
-/** Packs uses of parts. `factsFor` tells of the part that is used. */
+/** Packs uses of parts. `factsFor` tells of the part that is used. Parts are numbered as they come, unless `known` numbers them all. */
 export function packPlacements(
-  placed: readonly Placed[],
-  factsFor: (at: Placed) => PartFacts,
+  placed: readonly Use[],
+  factsFor: (at: Use) => PartFacts,
   how: Gathering,
+  known?: ReadonlyMap<string, number>,
 ): Placements | undefined {
   const shown = placed.filter(({ full = 1 }) => full > 0.0001);
   if (shown.length === 0) return undefined;
@@ -287,18 +340,18 @@ export function packPlacements(
   const size = box.high.map((v, a) =>
     Math.max(0.1, v - (box.low[a] as number) + 0.1),
   ) as unknown as Vec3;
-  const numbers = new Map<string, number>();
-  const useOf = (at: Placed): Use => {
-    const part = numbers.get(at.id) ?? numbers.size;
+  const numbers = new Map(known);
+  const knownOf = (at: Use): Known => {
+    const part = named(numbers.get(at.id) ?? numbers.size);
     numbers.set(at.id, part);
     return { at, part, facts: factsFor(at), mark: at.mark ?? at.size };
   };
-  const bags = new Map<Bag, Placed[]>();
+  const bags = new Map<Bag, Use[]>();
   for (const at of shown) listIn(bags, at.bag).push(at);
-  const ordered: Use[] = [];
+  const ordered: Known[] = [];
   const runs: Run[] = [];
   for (const [bag, list] of bags) {
-    for (const uses of gathered(list.map(useOf), how)) {
+    for (const uses of gathered(list.map(knownOf), how)) {
       runs.push(runOf(uses, bag, ordered.length));
       ordered.push(...uses);
     }

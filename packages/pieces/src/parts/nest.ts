@@ -33,7 +33,7 @@ export interface Nest {
 }
 
 /** The share of its square that each brush shape paints, by its number, counted on the sheet. The page's shader has the same. Merged marks go by the rougher numbers in merge.ts. */
-const FILL = [
+export const FILL = [
   0.4, 0.39, 0.18, 0.23, 0.09, 0.24, 0.34, 0.38, 0.25, 0.17, 0.35, 0.15, 0.42,
   0.21, 0.2, 0.28,
 ] as const;
@@ -42,16 +42,16 @@ const BLENDED = [0, 1, 2, 4, 5, 6, 15] as const;
 /** A mark seen from every side. */
 const ROUND = 1;
 
-const at = (d: Numbers, mark: number, k: number): number =>
+export const at = (d: Numbers, mark: number, k: number): number =>
   d[mark * PER_MARK + k] as number;
-const fillOf = (d: Numbers, mark: number): number =>
+export const fillOf = (d: Numbers, mark: number): number =>
   FILL[at(d, mark, 12) & 15] as number;
 /** The surface that a mark paints. */
-const areaOf = (d: Numbers, mark: number): number =>
+export const areaOf = (d: Numbers, mark: number): number =>
   4 * at(d, mark, 3) * at(d, mark, 7) * fillOf(d, mark);
 
 /** A mirrored mark has a width below zero. Sizes are packed without a sign, so its brush is turned round instead. */
-function withoutMirrors(painted: readonly number[]): Numbers {
+function withoutMirrors(painted: ArrayLike<number>): Numbers {
   const d = Float32Array.from(painted);
   for (let o = 0; o < d.length; o += PER_MARK) {
     if ((d[o + 3] as number) >= 0) continue;
@@ -163,8 +163,17 @@ class Colors {
   }
 }
 
+/**
+ * Half the side of a parent's mark. Strewn marks hide one another the more, the
+ * denser they lie: with `spread` it would cover all of the outline its leaves lie
+ * in, and with `paint` it would paint as much as they do if none hid another. The
+ * page's shader has the same.
+ */
+export const parentHalf = (spread: number, paint: number): number =>
+  spread * Math.sqrt(1 - Math.exp(-((paint / Math.max(1e-6, spread)) ** 2)));
+
 /** Decides which marks of a tinted part take the second color of a placement. The page's shader has the same. */
-const colorRank = (i: number): number => (i * 0.7548776662 + 0.25) % 1;
+export const colorRank = (i: number): number => (i * 0.7548776662 + 0.25) % 1;
 
 /** The leaf that a parent takes its brush from: the one that paints most in its color, or, where a placement may give the marks a second color, the one whose turn it is. */
 function modelFor(
@@ -179,7 +188,8 @@ function modelFor(
 }
 
 /** 0 for a few strewn marks, whose outline says nothing, to 1 for marks that fill theirs well enough for one mark to take its shape. */
-const shapeliness = (filled: number): number => clamp((filled - 0.1) / 0.3);
+export const shapeliness = (filled: number): number =>
+  clamp((filled - 0.1) / 0.3);
 
 /** The mark that stands for some leaves, the `k`th of its level. */
 function parentOf(
@@ -229,12 +239,16 @@ function parentOf(
   return { numbers, from, code };
 }
 
+/** The most levels of marks over marks. */
+export const DEEP = 3;
 /** How often marks can be put together, four to one, until one is left. */
 export const levelsOf = (marks: number): number =>
-  marks <= 1 ? 0 : Math.min(3, Math.ceil(Math.log(marks) / Math.log(4) - 1e-9));
+  marks <= 1
+    ? 0
+    : Math.min(DEEP, Math.ceil(Math.log(marks) / Math.log(4) - 1e-9));
 
 /** Puts parents over the marks of a part. */
-export function nestOf(painted: readonly number[]): Nest {
+export function nestOf(painted: ArrayLike<number>): Nest {
   const d = withoutMirrors(painted);
   const count = d.length / PER_MARK;
   const levels = levelsOf(count);

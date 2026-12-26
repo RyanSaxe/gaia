@@ -32,6 +32,8 @@ export interface Packing {
   readonly gathering?: Gathering;
   /** Whether its surfaces are going to be joined with those of others, as those of a yard are. Its limbs are then triangles like the rest. */
   readonly isJoined?: boolean;
+  /** For what reaches over a wide land: the side of the tiles its surfaces are joined in, in meters, so that the page can leave out those behind it. */
+  readonly tile?: number;
 }
 
 /** The marks of a bag, as painted and for afar. A bag of few marks has one level, which is for every distance. */
@@ -182,9 +184,15 @@ function packBags(
 }
 
 export function packed(paints: readonly Paint[], packing: Packing): Packed {
-  const { body, factsFor, gathering = "thing", isJoined = false } = packing;
+  const {
+    body,
+    factsFor,
+    gathering = "thing",
+    isJoined = false,
+    tile,
+  } = packing;
   const box = new Box();
-  const skins = skinsOf(paints, isJoined ? "cut" : "left");
+  const skins = skinsOf(paints, { hasLimbs: isJoined, tile });
   const sweeps = isJoined ? [] : packSweepsOf(paints);
   for (const { low, high } of [...skins, ...sweeps.map((s) => s.packed)]) {
     box.hold(low[0], low[1], low[2]);

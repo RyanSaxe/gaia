@@ -68,8 +68,29 @@ export function wayCode([x, y, z]: Vec3): number {
   return toByte((a * 0.5 + 0.5) * 255) | (toByte((b * 0.5 + 0.5) * 255) << 8);
 }
 
+/** The way that two signed bytes say, at unit length: a place on an octahedron whose lower half is folded up. */
+export function wayFrom(a: number, b: number): Vec3 {
+  let x = Math.max(-1, a / 127);
+  let z = Math.max(-1, b / 127);
+  const y = 1 - Math.abs(x) - Math.abs(z);
+  if (y < 0) {
+    x += x >= 0 ? y : -y;
+    z += z >= 0 ? y : -y;
+  }
+  const long = Math.hypot(x, y, z) || 1;
+  return [x / long, y / long, z / long];
+}
+
 /** A size in a byte, 24 steps to a doubling, from two millimeters. */
 export const sizeCode = (size: number): number =>
   size <= 0 ? 0 : clamp(Math.round(24 * Math.log2(size / 0.002)), 1, 255);
 /** The largest size that can be said so. */
 export const LARGEST = 0.002 * 2 ** (255 / 24);
+
+/** Which of some steps lies nearest to a number. */
+export const nearestIn = (steps: readonly number[], v: number): number =>
+  steps.reduce(
+    (best, step, i) =>
+      Math.abs(step - v) < Math.abs((steps[best] as number) - v) ? i : best,
+    0,
+  );
