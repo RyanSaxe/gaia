@@ -3,7 +3,8 @@
 // on the one and white on the other is empty, so the edges are exactly those that the
 // thing has in a whole picture, and its shaders know nothing of it.
 
-import { Program, drawn } from "../gl/program.ts";
+import { fetched } from "../gl/fetched.ts";
+import { Program } from "../gl/program.ts";
 import { VERSION } from "../light/text/index.ts";
 import { TONED } from "../paper/paper.ts";
 
@@ -59,7 +60,7 @@ export class Spots {
   }
 
   /** Four bytes for each spot, row by row from the lower left. It waits for the chip without holding up its thread. */
-  async of(
+  of(
     { onBlack, onWhite }: Films,
     { width, height }: { readonly width: number; readonly height: number },
     fine: number,
@@ -80,22 +81,12 @@ export class Spots {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.enable(gl.DEPTH_TEST);
 
-    const kind = gl.PIXEL_PACK_BUFFER;
     const bytes = new Uint8Array(width * height * 4);
-    const fetched = gl.createBuffer();
-    gl.bindBuffer(kind, fetched);
-    gl.bufferData(kind, bytes.length, gl.STREAM_READ);
-    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, 0);
-    gl.bindBuffer(kind, null);
+    const coming = fetched(gl, { width, height }, bytes);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.deleteFramebuffer(target);
     gl.deleteRenderbuffer(paper);
-    await drawn(gl);
-    gl.bindBuffer(kind, fetched);
-    gl.getBufferSubData(kind, 0, bytes);
-    gl.bindBuffer(kind, null);
-    gl.deleteBuffer(fetched);
-    return bytes;
+    return coming;
   }
 
   drop(): void {

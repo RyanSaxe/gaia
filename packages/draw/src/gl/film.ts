@@ -45,8 +45,12 @@ export class Film {
   readonly #clip: ClipControl | null;
   #sheet: Sheet | undefined;
 
-  constructor(gl: Gl) {
+  readonly #samples: number;
+
+  /** With 0 samples a pixel has what lies at its middle, and nothing of what lies beside it. */
+  constructor(gl: Gl, samples: number = SAMPLES) {
     this.#gl = gl;
+    this.#samples = samples;
     this.#clip = gl.getExtension("EXT_clip_control") as ClipControl | null;
   }
 
@@ -78,7 +82,7 @@ export class Film {
       gl.bindRenderbuffer(gl.RENDERBUFFER, made);
       gl.renderbufferStorageMultisample(
         gl.RENDERBUFFER,
-        SAMPLES,
+        this.#samples,
         format,
         width,
         height,

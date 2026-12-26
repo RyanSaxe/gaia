@@ -37,6 +37,12 @@ export class Surfaces implements Drawn {
     ];
   }
 
+  /** What it draws parts with, for whoever asks for them (`Frame.isOfParts`). */
+  get parting(): readonly Program[] {
+    const own = [this.#stills, this.#things, this.#limbs];
+    return own.flatMap(({ parting }) => parting);
+  }
+
   /** Puts a build on the chip in the place of what had its name, and says how many bytes it takes there. */
   holdThing(build: string, thing: Thing): number {
     this.release(build);

@@ -2,10 +2,15 @@
 // it from three sides, so no surface needs a place of its own on a picture.
 
 import { VERSION, lightOfPixels } from "../../light/text/index.ts";
+import { RAMPS } from "@gaia/palettes";
+import { PART_OF_ROW, numberOf } from "../parts.ts";
 import { STYLE } from "./corner.ts";
 
 export type Paint = "ramps" | "shares" | "limb";
 export type Countries = "given" | "four";
+
+/** Patches wider than so many meters are those of a wall, of a roof, and of any roof where a lawn would have narrower ones: a roof of turf. */
+const WIDE = { wall: "2.", turf: "1.3", roof: "1.15" } as const;
 
 /** What the corners tell every pixel. `vWM` holds its palettes at 4 bits each, and more by its kind. */
 interface Told {
@@ -126,6 +131,44 @@ void main() {${TOLD[paint].read}
   float v = turfed(value(vP, n, vAo) + drift(vTone, n) + ((a.r + a.g)*.5 - .5)*rough*1.6 + (b.g - .5)*rough*.7, n);${COLOR[paint]}
   c *= 1. + (b.b - .5)*.05;
   fragColor = vec4(airy(c, vP), ${paint === "limb" ? COVER : "1."});
+}
+`;
+
+/** What is long and round is wood, whatever its paint. */
+const BEAM = `if (part != ${numberOf("leaves")}) part = ${numberOf("wood")};`;
+/** Only whole walls and roofs have so wide patches, and the rest is built of pieces. What would be a roof and stands upright is a chimney or a wall. */
+const LYING = `if (patch_ > ${WIDE.wall}) part = ${numberOf("wall")};
+  else if (patch_ > (part == ${numberOf("ground")} ? ${WIDE.turf} : ${WIDE.roof}) && row != ${RAMPS.indexOf("bark")}) part = ${numberOf("roof")};
+  if (part == ${numberOf("roof")} && abs(n.y) < .2) part = ${numberOf("wall")};`;
+
+/** The row that rules a pixel. */
+const RULING: Readonly<Record<Paint, string>> = {
+  ramps: "vMix > .5 ? int(row2 + .5) : int(vRow + .5)",
+  // Where four ramps meet it is a wall with its climbers, or ground.
+  shares: "int(uRows4.x + .5)",
+  limb: "int(vRow + .5)",
+};
+
+/** Instead of its color a pixel gives the number of its part (`parts.ts`), and then how it faces, each from -1 to 1 as 0 to 1. */
+export const partedPixels = (paint: Paint): string => /* glsl */ `${VERSION}
+in vec3 vP, vN;
+flat in uint vWM;
+${TOLD[paint].declared}
+uniform vec3 uEye;
+out vec4 fragColor;
+const int PART[${PART_OF_ROW.length}] = int[](${PART_OF_ROW.join(",")});
+
+int partOf(int row, float patch_, vec3 n) {
+  int part = PART[row];
+  ${paint === "limb" ? BEAM : LYING}
+  return part;
+}
+
+void main() {${TOLD[paint].read}
+  vec3 n = normalize(vN), face = cross(dFdx(vP), dFdy(vP));
+  // One sees its back.
+  if (dot(n, face)*dot(uEye - vP, face) < 0.) n = -n;
+  fragColor = vec4(float(partOf(${RULING[paint]}, patch_, n))/255., n*.5 + .5);
 }
 `;
 

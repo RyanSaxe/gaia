@@ -72,6 +72,10 @@ export class Things {
     return [...this.#painter.programs, this.#depth];
   }
 
+  get parting(): readonly Program[] {
+    return this.#painter.parting;
+  }
+
   hold(build: string, { look, radius, drape = AS_A_WHOLE }: Thing): number {
     const shapes = holdShapes(this.#gl, look, { hasStands: true });
     this.#held.set(build, { shapes, radius, drape });
@@ -101,7 +105,8 @@ export class Things {
     const { away, wide, stray } = sizeOf(frame, group, held);
     if (wide < LEAST) return;
     const { drape } = held;
-    const drawing = { values: frame.values, isShaded: away < frame.shaded };
+    const { values, shaded, isOfParts } = frame;
+    const drawing = { values, isShaded: away < shaded, isOfParts };
     this.#drawRuns(levelFor(held.shapes, stray)?.shapes ?? [], group, (shape) =>
       this.#painter.prepare(shape, drawing, { drape }),
     );
@@ -156,6 +161,7 @@ export class Things {
 
   drop(): void {
     for (const build of this.#held.keys()) this.release(build);
-    for (const program of this.programs) program.drop();
+    const all = [...this.programs, ...this.parting];
+    for (const program of all) program.drop();
   }
 }

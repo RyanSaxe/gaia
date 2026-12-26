@@ -8,7 +8,7 @@ import type { ProgramText } from "../../gl/program.ts";
 import { HIDDEN } from "../../light/text/hidden.ts";
 import { VERSION } from "../../light/text/index.ts";
 import { FAINT, FLAT, HOW, LEAVES, STRAY } from "../limbs/measure.ts";
-import { NO_PIXELS, paintedPixels } from "./paint.ts";
+import { NO_PIXELS, paintedPixels, partedPixels } from "./paint.ts";
 import { STAND, TURN_STAND, placeStand, readStand } from "./stand.ts";
 import { WORDS } from "./words.ts";
 
@@ -342,6 +342,13 @@ export const LIMB_TEXT: ProgramText = {
   label: "limbs",
   vertex: HEAD + HIDDEN + SEEN,
   fragment: paintedPixels("limb"),
+};
+
+/** Which parts limbs are, in the place of their colors. */
+export const LIMB_PART_TEXT: ProgramText = {
+  ...LIMB_TEXT,
+  label: "the parts of limbs",
+  fragment: partedPixels("limb"),
 };
 
 /** The shadow of limbs, as the sun sees them. */
