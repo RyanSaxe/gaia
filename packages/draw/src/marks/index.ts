@@ -25,7 +25,7 @@ import type { Moment } from "./parts/kept.ts";
 import { WIDE as PARTS_WIDE } from "./parts/library.ts";
 import { type Country, type Patch, countryOf } from "./patch.ts";
 import { PlainMarks, bagsOfCell } from "./plain/index.ts";
-import { type Sizes, sizesOf } from "./sizes.ts";
+import { type Sizes, joinsOf, sizesOf } from "./sizes.ts";
 import { type Sort, type Touch, textOf } from "./text/index.ts";
 
 type Gl = WebGL2RenderingContext;
@@ -462,8 +462,8 @@ export class Marks implements Drawn {
 
   #preparePart(frame: Frame, call: Call): void {
     const program = this.#prepare(frame, "part", call);
-    const { joins } = this.#sizes as Sizes;
-    program.set("uPartThreshPx", call.isClumps ? joins.clumps : joins.parts);
+    const joins = joinsOf(this.#sizes as Sizes, call.look, call.isClumps);
+    program.set("uPartThreshPx", joins);
     this.#bindParts(program, call);
   }
 
