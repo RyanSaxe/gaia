@@ -31,12 +31,14 @@ export interface WrittenName {
 
 /** The height of an x as a share of the height of a wide and of an upright painting. */
 const SIZES = { wide: 0.027, tall: 0.03 } as const;
-/** What a village may do for its name, one after the other: write it smaller, touch a roof with a share of it, and come closer to the next name. No village goes without one. */
+/** What a village may do for its name, one after the other: write it smaller, touch a roof with a share of it, and come closer to the next name. Only then may its landmark not be the nearest one. The last way always finds a place, since no village goes without a name. */
 const WAYS = [
-  { small: 1, touch: 0.01, apart: 3 },
-  { small: 0.9, touch: 0.01, apart: 2.2 },
-  { small: 0.82, touch: 0.015, apart: 1.4 },
-  { small: 0.82, touch: 0.08, apart: 0.8 },
+  { small: 1, touch: 0.01, apart: 3, isNearest: true },
+  { small: 0.9, touch: 0.01, apart: 2.2, isNearest: true },
+  { small: 0.82, touch: 0.015, apart: 1.4, isNearest: true },
+  { small: 0.82, touch: 0.08, apart: 0.8, isNearest: true },
+  { small: 0.82, touch: 0.08, apart: 0.8, isNearest: false },
+  { small: 0.75, touch: 1, apart: 0, isNearest: false },
 ] as const;
 type Way = (typeof WAYS)[number];
 /** A picture that is slimmer than this has smaller names, or they would find no room. */
@@ -168,12 +170,15 @@ function bestFor(
   ground: MapGround,
   taken: readonly Box[],
 ): Spot | undefined {
-  const spots = [...spotsFor(seeking)].filter(({ box }) =>
-    hasRoom(box, seeking, ground, taken),
+  const { mark, others, own, foreign, way } = seeking;
+  const spots = [...spotsFor(seeking)].filter(
+    (spot) =>
+      hasRoom(spot.box, seeking, ground, taken) &&
+      (!way.isNearest ||
+        gapTo(spot, seeking, [mark]) <= gapTo(spot, seeking, others)),
   );
   const best = leastOf(spots, (spot) => costOf(spot, seeking, ground));
   if (best === undefined || ground.water.mean(best.box) === 0) return best;
-  const { mark, own, foreign } = seeking;
   const far = gapTo(best, seeking, [mark]);
   const near = spots.filter(
     (spot) =>
