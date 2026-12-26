@@ -52,6 +52,13 @@ it("as many threads work as there is memory for, and no more than are offered", 
   expect(last(worked({ all: 128 * GB, offered: 3 }))).toBe(3);
 });
 
+it("threads that begin on what others left behind have only the rest", () => {
+  const counts = worked({ all: 128 * GB, shared: 2.8 * GB });
+  expect(counts[0]).toBe(1);
+  // 2.8 and twice 0.3 are 3.4.
+  expect(Math.max(...counts)).toBe(2);
+});
+
 it("a small computer has fewer", () => {
   expect(last(worked({ all: 8 * GB }))).toBe(4);
   expect(new Set(worked({ all: GB }))).toEqual(new Set([1]));
