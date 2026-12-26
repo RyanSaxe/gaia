@@ -22,7 +22,7 @@ import type { Destination, Entry, Opening } from "./easel/piece.ts";
 import type { Country, Sign, Thing } from "./easel/stand/land.ts";
 import { type Sight, findPlace } from "./easel/stand/standpoint.ts";
 import type { Guide } from "./go/guide.ts";
-import { type Target, pick } from "./go/pick.ts";
+import { type Target, freeShare, pick } from "./go/pick.ts";
 import { rayThrough } from "./go/ray.ts";
 import type { DyedGlimpse } from "./painter.ts";
 import { LENS, type Stroll } from "./stroll.ts";
@@ -217,6 +217,12 @@ export class OpenedLand implements Land {
         const targets = [...among.keys()].filter((own) => own !== undefined);
         const met = pick(ray, targets, ground.floor, { reach });
         return met && among.get(met);
+      },
+      freeShare: ({ x, y, z }, thing, things) => {
+        const target = targetOf(thing);
+        if (target === undefined) return 0;
+        const targets = things.flatMap((one) => targetOf(one) ?? []);
+        return freeShare([x, y, z], target, targets, ground.floor);
       },
     };
     const found = yield* findPlace(this.#known.country, to, sight);

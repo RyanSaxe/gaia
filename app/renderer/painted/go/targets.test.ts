@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LandRecord, ThingRecord } from "../../../builder/records.ts";
-import { type Target, meant, pick } from "./pick.ts";
+import { type Target, freeShare, meant, pick } from "./pick.ts";
 import { Targets } from "./targets.ts";
 
 /** A house at the middle, and the board with its name 14 meters south of it, facing south. */
@@ -85,6 +85,44 @@ describe("a castle", () => {
     // Whoever looks for a place before the castle asks with `pick`. The house ends for it at its walls, and its roof hides the tower all the same.
     const house = { ...CASTLE, id: "file:a.ts", kind: "home", z: 25 };
     expect(pick(toward(22), [house, CASTLE], () => 0)).toBeUndefined();
+  });
+});
+
+describe("how much one sees of a castle", () => {
+  const from = [0, 1.7, 55] as const;
+  const share = (...others: readonly Target[]): number =>
+    freeShare(from, CASTLE, [CASTLE, ...others], () => 0);
+  /** A house 20 meters before it, with walls of 4 meters and a roof up to 7. */
+  const house = {
+    ...CASTLE,
+    id: "file:a.ts",
+    kind: "home",
+    z: 20,
+    radius: 9,
+    height: 7,
+    solids: [{ at: [0, 2, 0], half: [8, 2, 4], turn: 0 }],
+  } satisfies Target;
+
+  it("is all of it if nothing stands before it", () => {
+    expect(share()).toBe(1);
+    expect(share({ ...house, z: -40 }, { ...house, x: 40 })).toBe(1);
+  });
+
+  it("is less behind a house, whose roof hides as well, and behind trees", () => {
+    const roofless = { ...house, height: 4 };
+    expect(share(roofless)).toBeGreaterThan(0.2);
+    expect(share(house)).toBeLessThan(share(roofless) - 0.2);
+    const tree = {
+      ...house,
+      stature: "crown",
+      height: 14,
+      solids: [],
+    } as const;
+    expect(share(tree)).toBeLessThan(0.7);
+  });
+
+  it("isn't changed by flowers, however close they are", () => {
+    expect(share({ ...house, stature: "low", solids: [] })).toBe(1);
   });
 });
 

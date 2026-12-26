@@ -424,6 +424,11 @@ The owner alone decides what is open, and gets every key and click first. What
 it asks of the world is in
 [`opened-land.ts`](../../app/renderer/painted/opened-land.ts).
 
+Whoever goes to a thing should see it from where they end up. The search for
+that place prefers the way to the door. If much of the thing is hidden there, it
+takes the place from which most is free, about as far away
+([`standpoint.ts`](../../app/renderer/painted/easel/stand/standpoint.ts)).
+
 The painted world has a sound of its own
 ([`sound`](../../app/renderer/painted/sound)). The builder works out once what
 lies under foot at every place, how closed the crowns are, how well the land is

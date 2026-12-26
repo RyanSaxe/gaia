@@ -34,6 +34,11 @@ const HARDLY = 0.3;
 /** Places that are looked at with rays, the most promising first, and the share of the thing that is enough. */
 const TRIES = 40;
 const CLEAR = 0.7;
+/** The share of it that has to be free, or one looks for a better place, and how much freer that has to be. */
+const FREE = 0.75;
+const FREER = 0.05;
+/** The share by which the better place may be nearer or farther. */
+const ABOUT = 0.3;
 /** The share of the world's width to which a spot is moved that one chose beyond. */
 const EDGE = 0.43;
 
@@ -53,6 +58,12 @@ export interface Sight {
     things: readonly Thing[],
     reach: number,
   ) => Thing | undefined;
+  /** How much of a thing is free from there, from 0 to 1, with these things about. */
+  readonly freeShare: (
+    eye: Eye,
+    thing: Thing,
+    things: readonly Thing[],
+  ) => number;
 }
 
 type Stand = Omit<Place, "y">;
@@ -268,18 +279,25 @@ function* standAt(
   return best;
 }
 
-/** A place before a thing. What the rule thinks good is looked at, and only if one doesn't see the thing from any of these places does one stand farther off. If all is closed, it is the best of the open places. */
-function* standBefore(
+/** What a search for a place goes by. */
+interface Seeking {
+  readonly aim: Aim;
+  readonly order: {
+    readonly aim: Aim;
+    readonly around: Around;
+    readonly lens: number;
+  };
+  /** What stands round the thing, itself among it. */
+  readonly near: readonly Thing[];
+}
+
+/** The usual place before a thing. What the rule thinks good is looked at, and only if one doesn't see the thing from any of these places does one stand farther off. If all is closed, it is the best of the open places. */
+function* usualBefore(
   country: Country,
-  thing: Thing,
+  { aim, order, near }: Seeking,
   sight: Sight,
 ): Generator<void, Stand | undefined> {
-  const aim = aimAt(thing, sight);
-  const order = { aim, around: aroundOf(country, aim), lens: sight.lens };
   const { height } = country;
-  const near = country.placed.filter(
-    ({ x, z }) => Math.hypot(x - thing.x, z - thing.z) < RAYS,
-  );
   let first: { readonly place: Stand; readonly seen: number } | undefined;
   for (const reach of WIDER) {
     const places = yield* placesRound(country, order, reach);
@@ -291,6 +309,47 @@ function* standBefore(
     }
   }
   return first?.place;
+}
+
+/** The usual place before a thing, or if much of it is hidden from there the one as far off from where most is free. The most promising come first, which lie before its door, and the others only if it is hidden from all of these. */
+function* standBefore(
+  country: Country,
+  thing: Thing,
+  sight: Sight,
+): Generator<void, Stand | undefined> {
+  const aim = aimAt(thing, sight);
+  const order = { aim, around: aroundOf(country, aim), lens: sight.lens };
+  const { height } = country;
+  const near = country.placed.filter(
+    ({ x, z }) => Math.hypot(x - thing.x, z - thing.z) < RAYS,
+  );
+  const usual = yield* usualBefore(country, { aim, order, near }, sight);
+  if (usual === undefined) return undefined;
+  const freeFrom = (place: Stand): number =>
+    sight.freeShare(
+      { ...placeOf(place, height), lens: sight.lens },
+      thing,
+      near,
+    );
+  let best = { place: usual, free: freeFrom(usual) };
+  if (best.free >= FREE) return usual;
+  const farFrom = (place: Stand): number =>
+    Math.hypot(place.x - thing.x, place.z - thing.z);
+  const places: Weighed[] = [];
+  for (const reach of WIDER) {
+    places.push(...(yield* placesRound(country, order, reach)));
+  }
+  const hopeful = places
+    .filter((place) => Math.abs(farFrom(place) / farFrom(usual) - 1) < ABOUT)
+    .toSorted((a, b) => b.score - a.score);
+  for (const [i, place] of hopeful.entries()) {
+    const isEnough = i >= TRIES && best.free >= FREE;
+    if (isEnough || best.free > 1 - FREER) break;
+    yield;
+    const free = freeFrom(place);
+    if (free > best.free + FREER) best = { place, free };
+  }
+  return best.place;
 }
 
 /** Looks for the place where one stands before something, in small steps, while a brush begins. It gives nothing where nobody can stand, or if there is no such thing. */
