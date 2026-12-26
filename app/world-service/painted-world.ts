@@ -9,15 +9,16 @@ import { skySeedOf } from "@gaia/sky";
 import type { BuiltWorld } from "../builder/protocol.ts";
 import {
   type JudgedGraph,
-  type ProjectJev,
   judgedByJev,
   readGraph,
-  tellJudged,
+  spentOn,
 } from "./ask-jev.ts";
 import type { BuildOrder, BuilderClient } from "./builder-client.ts";
 import { followCommits } from "./commits.ts";
 import { limitOf, setLimit } from "./jev-terms.ts";
+import { dialogSays } from "./judging.ts";
 import { rememberedLand } from "./land-memory.ts";
+import { Pace } from "./pace.ts";
 import { pageWorld } from "./page-world.ts";
 import { keepPicture } from "./pictures.ts";
 import type { PlannedCode } from "./plan-thread.ts";
@@ -117,6 +118,10 @@ export class PaintedPage {
   /** The last build that was ordered. One that comes later stops it. */
   #builds = 0;
   #stopFollowing = (): void => {};
+  /** How often Jev is asked for the worlds that are built in the background. */
+  readonly #pace = new Pace();
+  /** What builds the world once more when enough time has passed to ask what is open. */
+  #later: NodeJS.Timeout | undefined;
 
   constructor(options: PaintedOptions) {
     this.#options = options;
@@ -167,13 +172,12 @@ export class PaintedPage {
     const { engine, root } = this.#options;
     const { commit } = await engine.call("project.commit", { root });
     if (commit === null) return false;
-    const limitUsd = await limitOf(engine, this.#projectId);
     const last = await this.#lastIfAny();
     if (last === undefined || this.#isClosed) return this.#isClosed;
     this.#isBehind = true;
     this.#giveLast(last, false);
     this.#follow(commit);
-    this.#tellJev({ project: this.#projectId, says: null, limitUsd });
+    await this.#tellJev(null);
     return true;
   }
 
@@ -277,11 +281,16 @@ export class PaintedPage {
   #follow(commit: string | undefined): void {
     if (commit === undefined || this.#isClosed) return;
     const { engine, root } = this.#options;
-    this.#stopFollowing = followCommits(engine, root, commit, () => {
-      // Another commit may come long before this is done.
-      if (this.#isShown) void this.#catchUp();
-      else this.#isBehind = true;
-    });
+    // Another commit may come long before this is done.
+    this.#stopFollowing = followCommits(engine, root, commit, () =>
+      this.#fallBehind(),
+    );
+  }
+
+  /** The world the page has is no longer that of the code. */
+  #fallBehind(): void {
+    if (this.#isShown) void this.#catchUp();
+    else this.#isBehind = true;
   }
 
   async #catchUp(broken?: string): Promise<void> {
@@ -382,7 +391,7 @@ export class PaintedPage {
     }
   }
 
-  async #limit(usd: number): Promise<void> {
+  async #limit(usd: number | null): Promise<void> {
     if (this.#projectHere === "") return;
     try {
       await setLimit(this.#options.engine, this.#projectHere, usd);
@@ -397,6 +406,7 @@ export class PaintedPage {
   close(): void {
     this.#isClosed = true;
     this.#stopFollowing();
+    clearTimeout(this.#later);
     this.#options.builder.cancel();
   }
 
@@ -422,8 +432,12 @@ export class PaintedPage {
     return join(this.#worlds, world);
   }
 
-  readonly #tellJev = ({ says, limitUsd }: ProjectJev): void =>
-    this.#options.tell({ type: "world.jev", says, limitUsd });
+  /** Tells the page what a person needs to know of Jev and can set for the project. */
+  async #tellJev(says: string | null): Promise<void> {
+    const { engine, tell } = this.#options;
+    const limitUsd = await limitOf(engine, this.#projectId);
+    tell({ type: "world.jev", says, limitUsd });
+  }
 
   /** The world of some code, if it is there and nothing was left to ask when it was built. */
   async #found(
@@ -439,12 +453,13 @@ export class PaintedPage {
       inBackground,
     });
     if (world !== null) {
-      await tellJudged({ engine, tell: this.#tellJev }, graph);
+      const spentUsd = await spentOn(engine, graph.projectId);
+      await this.#tellJev(dialogSays({ why: null, spentUsd }));
     }
     return world;
   }
 
-  /** Has Jev judge what he has not judged before. In the background the page doesn't hear how far he is. */
+  /** Has Jev judge what he has not judged before. In the background he is asked less and less often, and the page doesn't hear how far he is. */
   async #judged(
     graph: CodeGraph,
     { inBackground = false }: How,
@@ -463,6 +478,7 @@ export class PaintedPage {
           asking: [],
         },
       });
+    const wait = inBackground ? this.#pace.wait(Date.now()) : 0;
     const judged = await judgedByJev(
       {
         engine,
@@ -470,13 +486,18 @@ export class PaintedPage {
         ready,
         planner,
         memory,
+        mayAsk: wait === 0,
         check,
         progress: inBackground ? (): void => {} : progress,
-        tell: this.#tellJev,
       },
       graph,
     );
+    if (inBackground) this.#pace.asked(judged.sent, Date.now());
     check();
+    await this.#tellJev(dialogSays(judged.judging));
+    if (judged.judging.why === "later") {
+      this.#later = setTimeout(() => this.#fallBehind(), wait);
+    }
     return judged;
   }
 
@@ -508,6 +529,7 @@ export class PaintedPage {
     how: How,
   ): Promise<{ readonly world: PaintedWorld; readonly graph: CodeGraph }> {
     this.#builds++;
+    clearTimeout(this.#later);
     const own = this.#builds;
     const check = (): void => {
       if (own !== this.#builds || this.#isClosed) {
@@ -519,6 +541,7 @@ export class PaintedPage {
     const { projectId, name } = read;
     this.#projectId = projectId;
     this.#commit = read.commit;
+    await this.#tellJev(null);
     const found = await this.#found(read, how);
     const memory = found
       ? undefined

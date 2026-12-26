@@ -44,6 +44,7 @@ interface Settings extends Partial<Pick<PaintedOptions, "project" | "start">> {
   /** The project whose code lies in the folder. */
   readonly owner?: string;
   readonly quality?: number | null;
+  readonly hasKey?: boolean;
 }
 
 /** A page whose builder makes an empty world at once, and what both were told. A commit's first letter names the world that comes of it. */
@@ -54,6 +55,7 @@ function pageOf({
   last,
   owner = "p1",
   quality = null,
+  hasKey = false,
   ...own
 }: Settings = {}): {
   readonly page: PaintedPage;
@@ -64,11 +66,14 @@ function pageOf({
   readonly reads: () => number;
   readonly opened: (string | undefined)[];
   readonly failed: Why[];
+  /** How often Jev was asked to judge something. */
+  readonly asked: () => number;
 } {
   const told: ToRenderer[] = [];
   const ordered: ToBuilder[] = [];
   const opened: (string | undefined)[] = [];
   const failed: Why[] = [];
+  let asked = 0;
   let commit = "w1";
   const file = {
     kind: "file",
@@ -79,7 +84,7 @@ function pageOf({
   const nodes = isEmpty ? [] : [file];
   const graph = { projectId: owner, name: "code", nodes, edges: [] };
   let reads = 0;
-  /** An engine without a key for Jev. */
+  /** An engine with an answer to everything about each commit, or without a key for Jev. */
   const answers: Readonly<Record<string, () => unknown>> = {
     "project.graph": () => {
       reads++;
@@ -89,8 +94,13 @@ function pageOf({
     "project.texts": () => ({ texts: { "a.ts": `as of ${commit}` } }),
     "store.get": () => null,
     "store.read": () => ({ records: {} }),
-    "jev.status": () => ({ key: false, live: false }),
+    "jev.status": () => ({ key: hasKey, live: hasKey }),
     "jev.batch": () => ({ responses: [], spentUsd: 0 }),
+    "jev.estimate": () => ({ mostUsd: 0 }),
+    "understanding.next": () => {
+      asked++;
+      return { sent: 1, failed: 0, left: 0, settled: [] };
+    },
   };
   const engine = {
     call: (method: string): Promise<unknown> =>
@@ -161,6 +171,7 @@ function pageOf({
     opened,
     failed,
     commit: commits,
+    asked: () => asked,
   };
 }
 
@@ -389,6 +400,34 @@ it("a page gets the world of a new commit only if it looks different, and says w
   const count = ordered.length;
   await commit("w4");
   expect(ordered).toHaveLength(count);
+});
+
+it("Jev is not asked about every one of many commits, and about the last one in the end", async () => {
+  vi.useFakeTimers({
+    toFake: [
+      "setInterval",
+      "clearInterval",
+      "setTimeout",
+      "clearTimeout",
+      "Date",
+    ],
+  });
+  const { page, ordered, asked, commit } = pageOf({ hasKey: true });
+  await page.open();
+  expect(asked()).toBe(1);
+  // The first may be asked about at once. The others come within a minute.
+  for (const next of ["w1 b", "w1 c", "w1 d"]) {
+    // oxlint-disable-next-line no-await-in-loop -- one commit comes after the other
+    await commit(next);
+  }
+  expect(asked()).toBe(2);
+  expect(ordered).toHaveLength(4);
+  await vi.advanceTimersByTimeAsync(2 * 60_000);
+  await sleep(50);
+  expect(asked()).toBe(3);
+  await vi.advanceTimersByTimeAsync(60 * 60_000);
+  await sleep(50);
+  expect(asked()).toBe(3);
 });
 
 it("a world whose code was judged completely comes without judging or building", async () => {

@@ -222,15 +222,29 @@ are, and what is answered later waits for the next build.
   it changed. The words of a question are not part of its key, so better words
   keep every answer that is paid for. Asking anew is a decision, taken by
   raising the question's number in `ASKED_ANEW`.
-- **The engine holds the limit of cost.** It writes down what a project spends
-  in `spent.json` beside its store
-  ([`spend.rs`](../../engine/src/jev/spend.rs)). Before it sends anything it
-  sets aside the most that can cost, so a crash leaves the sum too high and not
-  too low. The limit, which a person can change for each project, and the
-  longest wait are in [`jev-terms.ts`](../../app/world-service/jev-terms.ts).
-  When not everything can be asked, the share of the choices is set aside first.
-  Quality is then asked for files that nobody ever judged, the most important
-  first, and last for those whose judgment is only renewed.
+- **A file is judged once for what it holds**, and a folder once for its files,
+  their definitions and its folders. A request also tells of the README, the
+  folders above and the files around, and all of that changes with nearly every
+  commit. So the store's `judged` table keeps what a file or folder held when it
+  was judged and which questions it was asked, and only a question that is new
+  for that content goes out ([`runner.rs`](../../engine/src/jev/runner.rs)). The
+  price is that a judgment can rest on an older view of its surroundings.
+- **Nothing is asked in vain forever.** A try is written down before the request
+  goes out and forgotten when a usable answer is there, so broken answers, lost
+  connections and a Gaia that ends in the middle all come to an end
+  ([`tries.rs`](../../engine/src/jev/tries.rs)). A world that follows its folder
+  by itself has Jev asked less and less often the more he was asked within a day
+  ([`pace.ts`](../../app/world-service/pace.ts)). A person who opens a project
+  never waits for that.
+- **The engine writes down what a project spends**, in `spent.json` beside its
+  store ([`spend.rs`](../../engine/src/jev/spend.rs)). There is no limit until a
+  person sets one for the project. Before anything is sent, the most that it can
+  cost is set aside, so a crash leaves the sum too high and not too low. The
+  limit and the longest wait are in
+  [`jev-terms.ts`](../../app/world-service/jev-terms.ts). When not everything
+  can be asked, the share of the choices is set aside first. Quality is then
+  asked for files that nobody ever judged, the most important first, and last
+  for those whose judgment is only renewed.
 - **A world never fails for want of an answer.** Without a key, a network or
   money the plan's stand-in chooses. An entity carries what Jev judged of it
   apart from the numbers it is painted by (`Entity.judged`), and null there

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
-import { type Unjudged, dialogSays } from "./judging.ts";
+import { type LeftOpen, dialogSays } from "./judging.ts";
 
-const says = (why: Unjudged | null, spentUsd: number): string | null =>
+const says = (why: LeftOpen | null, spentUsd: number): string | null =>
   dialogSays({ why, spentUsd });
 
 it("the dialog says what a project has cost and what a person can mend, and nothing else", () => {
