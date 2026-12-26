@@ -14,7 +14,7 @@ import type { Files } from "./world.ts";
 const zipped = promisify(gzip);
 
 /** One file that is being filled. */
-class Filling {
+export class Filling {
   readonly #records: unknown[] = [];
   readonly #planes = new Planes();
   bytes = 0;

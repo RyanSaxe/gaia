@@ -14,6 +14,7 @@ import { buildWorld } from "../app/builder/build.ts";
 import type { BuiltWorld } from "../app/builder/protocol.ts";
 import type { WorldRecord } from "../app/builder/records.ts";
 import { recordsIn } from "../app/builder/shelved.ts";
+import { Watched } from "../app/builder/watched.ts";
 import { worldsOf } from "../app/world-service/world-files.ts";
 import { snapshotGraphOf } from "../app/renderer/terrain/snapshot-facts.ts";
 
@@ -101,6 +102,7 @@ const build = (own: CodeGraph, progress: () => void): Promise<BuiltWorld> =>
       signal: new AbortController().signal,
       progress,
       laid: () => {},
+      watched: new Watched(() => {}),
     },
   );
 if (kept !== undefined) {

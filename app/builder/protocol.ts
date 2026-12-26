@@ -3,8 +3,10 @@
 // over a MessagePort that the main process hands to both.
 
 import type { CodeGraph } from "@gaia/schema";
+import type { FinishedThing } from "./watched.ts";
 import type { Overview } from "./work/overview.ts";
 
+export type { FinishedThing } from "./watched.ts";
 export type { Overview } from "./work/overview.ts";
 
 /** What a world is made of. The same always gives the same files. */
@@ -36,6 +38,12 @@ export type ToBuilder =
     }
   /** The page shows this world from now on, and reads no file of any other. */
   | { readonly type: "shown"; readonly worlds: string; readonly name: string }
+  /** Asks for things of a build as soon as each is finished, by the ids of their code. More may be asked for later. */
+  | {
+      readonly type: "watch";
+      readonly id: number;
+      readonly things: readonly string[];
+    }
   /** Stops a build. Nothing happens when it has already ended. */
   | { readonly type: "cancel"; readonly id: number };
 
@@ -50,6 +58,12 @@ export type FromBuilder =
     }
   /** The land is laid out and measured. It comes before the first progress, and not at all when the world is there already. */
   | { readonly type: "laid"; readonly id: number; readonly land: Overview }
+  /** A thing that was asked for is finished (`watch`). */
+  | {
+      readonly type: "thing";
+      readonly id: number;
+      readonly thing: FinishedThing;
+    }
   /** Every file of the world is written. */
   | { readonly type: "built"; readonly id: number; readonly world: BuiltWorld }
   /** The world could not be made or put in its place. The last one is still there. */
