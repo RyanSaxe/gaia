@@ -9,7 +9,9 @@ import {
   Scene,
   type SceneFacts,
   type Sight,
+  Sunward,
   cameraOf,
+  planesOf,
 } from "@gaia/draw";
 
 const build = (name: string, own: Partial<BuildFacts> = {}): BuildFacts => ({
@@ -207,4 +209,33 @@ it("two eyes on one scene don't disturb each other", () => {
   const behind = new Lookout(scene).see(looking(Math.PI));
   expect(names(ahead.near)).toEqual(["oak"]);
   expect(names(behind.near)).toEqual(["house"]);
+});
+
+it("what throws a shadow into a map goes by the map alone", () => {
+  const scene = new Scene({
+    size: 800,
+    cell: 64,
+    height: level,
+    things: [
+      { build: "oak", stand: { ...at(20, 0, 10), lean: [0.2, 0] } },
+      { build: "daisies", stand: at(5, 0, 5) },
+      { build: "house", stand: at(300, 0, 0) },
+    ],
+    builds: [OAK, HOUSE, DAISIES],
+    pieces: [],
+    cells: [],
+  });
+  /** The sun stands straight above a map that reaches 50 meters each way. */
+  const columns = [
+    [1 / 50, 0, 0, 0],
+    [0, 0, -1 / 200, 0],
+    [0, 1 / 50, 0, 0],
+    [0, 0, 0, 1],
+  ];
+  const { near, stands } = new Sunward(scene).see(planesOf(columns.flat()));
+  // Flowers are too low for a shadow of their own.
+  expect(names(near)).toEqual(["oak"]);
+  // It stands upright in the map.
+  expect(Array.from(stands.slice(0, 3))).toEqual([20, 0, 10]);
+  expect(stands[6]).toBe(0);
 });

@@ -92,6 +92,8 @@ export class Scene {
   readonly places: Float64Array;
   /** `PER_STAND` numbers for each thing. */
   readonly stands: Float32Array;
+  /** The same for shadow maps, in which things stand upright and turned as the plan says. */
+  readonly castingStands: Float32Array;
   readonly blocks: readonly FieldBlock[];
   readonly #fields: (Filling | undefined)[] = Array.from({
     length: FIELDS ** 2,
@@ -112,6 +114,7 @@ export class Scene {
     this.cellOf = new Int32Array(things.length);
     this.places = new Float64Array(things.length * PER_PLACE);
     this.stands = new Float32Array(things.length * PER_STAND);
+    this.castingStands = new Float32Array(things.length * PER_STAND);
     for (const [thing, { build: name, stand }] of things.entries()) {
       const number = buildNumbers.get(name);
       if (number === undefined) throw new Error(`Nobody knows ${name}.`);
@@ -148,6 +151,8 @@ export class Scene {
     const height = build.height * stand.scale;
     this.places.set([x, y, z, stand.scale, radius, height], thing * PER_PLACE);
     writeStand(this.stands, thing, stand, build.front);
+    const { at, yaw, scale } = stand;
+    writeStand(this.castingStands, thing, { at, yaw, scale, lean: [0, 0] });
     const field = this.fieldAt(z) * FIELDS + this.fieldAt(x);
     const into = (this.#fields[field] ??= {
       box: new Box(),
