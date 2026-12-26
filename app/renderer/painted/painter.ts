@@ -17,6 +17,7 @@ import {
   Mosaic,
   Paper,
   type Program,
+  type Part,
   Pyramid,
   RINGS,
   type Shading,
@@ -136,12 +137,39 @@ export interface PainterOptions extends Omit<WorldOptions, "drawers"> {
 /** What `uOccInfo` says without a pyramid. */
 const NOTHING_HIDDEN = new Float32Array(4);
 
-/** What a finished picture is made with. It has all for itself, so nothing is left in it of a walk or of another picture. */
-interface Tools {
-  readonly by: Onlooker;
+/** What a picture is drawn with that is no part of the walk. It has all for itself, so nothing is left in it of a walk or of another picture. */
+interface Aside {
   readonly film: Film;
-  readonly smaller: Program;
+  /** Lights it. The walk is painted at its own hour in between, so it is asked again for each part. */
+  readonly surrounding: () => Scenery;
 }
+
+interface Puzzle extends Aside {
+  readonly smaller: Program;
+  readonly isBare: boolean;
+  readonly take: (strip: PictureStrip) => void;
+}
+
+/** The whole of a view. */
+const ALL: Part = { left: 0, right: 1, top: 0, bottom: 1 };
+
+/** The moment of a picture at an hour, with nothing in it that comes and goes with a person. */
+const stillAt = (hour: number): Pick<Shot, "hasNear" | "moment" | "time"> => ({
+  moment: { clock: hour, seconds: 0, pace: 0 },
+  time: STILL,
+  hasNear: false,
+});
+
+/** Its marks are as wide as on a screen of its drawn size, and become finer with it. */
+const pictureCamera = (
+  { eye, lens, width, height, fine }: PictureOrder,
+  { isTurned }: Film,
+): Camera =>
+  cameraOf(
+    eye,
+    { ...lens, width: width * fine, height: height * fine, far: FAR, fine: 1 },
+    isTurned,
+  );
 
 /** What one who looks round has of their own: lists of what they see, and shadows round where they are. */
 class Onlooker {
@@ -319,9 +347,22 @@ export class Painter {
    * is drawn twice, the second time to learn by `dyes` which ramps the spots have.
    */
   glimpse(shot: Shot, spots: Spots, dyes: Dyes): DyedGlimpse {
-    const { film, light } = this.#parts;
-    const around = this.#walking(shot, 0);
-    this.#expose(shot, around);
+    const { film } = this.#parts;
+    return this.#glimpseOn(film, shot, this.#walking(shot, 0), { spots, dyes });
+  }
+
+  #glimpseOn(
+    film: Film,
+    shot: Shot,
+    around: Scenery,
+    { spots, dyes }: { readonly spots: Spots; readonly dyes: Dyes },
+  ): DyedGlimpse {
+    const { light } = this.#parts;
+    const on = {
+      film,
+      ...(film === this.film && { pyramid: this.#pyramid }),
+    };
+    this.#expose(shot, around, on);
     const { eye, film: size, lens } = shot.camera;
     const [paper, glimpser] = [this.#paper, this.#glimpser];
     const glimpse = glimpser.take({ film, paper, size, lens, ...spots });
@@ -329,7 +370,7 @@ export class Painter {
     const { seconds, pace } = shot.moment;
     const noon = { clock: 12, seconds, pace };
     const lit = withAir(this.#lighting(eye.at, noon), 0);
-    light.dyed(dyes, () => this.#expose(shot, { ...around, lit }));
+    light.dyed(dyes, () => this.#expose(shot, { ...around, lit }, on));
     return { ...glimpse, dyes: glimpser.dyes(film, spots) };
   }
 
@@ -356,50 +397,68 @@ export class Painter {
     order: PictureOrder,
     take: (strip: PictureStrip) => void,
   ): Promise<void> {
-    const taken = this.#pictures.then(() => this.#take(order, take));
-    this.#pictures = taken.catch(() => {});
-    return taken;
+    return this.#aside(order, async (aside) => {
+      const smaller = smallerOn(this.#gl);
+      try {
+        await prepared([smaller]);
+        for (const isBare of order.isBareToo ? [false, true] : [false]) {
+          await this.#puzzle(order, { ...aside, smaller, isBare, take });
+        }
+      } finally {
+        smaller.drop();
+      }
+    });
   }
 
-  async #take(
-    order: PictureOrder,
-    take: (strip: PictureStrip) => void,
-  ): Promise<void> {
-    const gl = this.#gl;
-    const tools = {
-      by: this.#onlooker(),
-      film: new Film(gl),
-      smaller: smallerOn(gl),
-    };
-    try {
-      await prepared([...tools.by.shadows.programs, tools.smaller]);
-      await this.#makeWith(tools, order, take);
-    } finally {
-      for (const tool of Object.values(tools)) tool.drop();
-    }
+  /** What `glimpse` tells, of the view of a picture. The order is that of `picture`, and has to fit on one part of it. */
+  survey(order: PictureOrder, dyes: Dyes): Promise<DyedGlimpse> {
+    const { width, height, fine } = order;
+    return this.#aside(order, async ({ film, surrounding }) => {
+      const camera = pictureCamera(order, film);
+      const shot = { ...stillAt(order.hour), camera };
+      const [part, ...more] = partsOf(camera.film);
+      if (part === undefined || more.length > 0) {
+        throw new Error(`${width * fine} by ${height * fine} is too large.`);
+      }
+      const spots = { part: ALL, width, height };
+      return this.#glimpseOn(film, shot, surrounding(), { spots, dyes });
+    });
   }
 
-  async #makeWith(
-    tools: Tools,
+  /** Has something drawn that is no part of the walk, once all orders before it are done. */
+  #aside<Made>(
     order: PictureOrder,
-    take: (strip: PictureStrip) => void,
-  ): Promise<void> {
-    const { by } = tools;
-    const { x, z } = order.about;
+    make: (aside: Aside) => Promise<Made>,
+  ): Promise<Made> {
+    const made = this.#pictures.then(async () => {
+      const [by, film] = [this.#onlooker(), new Film(this.#gl)];
+      try {
+        await prepared(by.shadows.programs);
+        const surrounding = await this.#surrounding(by, order);
+        return await make({ film, surrounding });
+      } finally {
+        by.drop();
+        film.drop();
+      }
+    });
+    this.#pictures = made.catch(() => {});
+    return made;
+  }
+
+  async #surrounding(
+    by: Onlooker,
+    { about: { x, z }, hour, air }: PictureOrder,
+  ): Promise<Aside["surrounding"]> {
     const at: Vec3 = [x, this.floor(x, z), z];
-    const moment = { clock: order.hour, seconds: 0, pace: 0 };
+    const { moment } = stillAt(hour);
     const clouds = this.#parts.clouds.at(moment);
     while (!by.shadows.approach(at, this.#lighting(at, moment))) {
       await this.#pause();
     }
-    // The walk is painted at its own hour in between, so each part is lit anew.
-    const surrounding = (): Scenery => {
-      const lit = withAir(this.#lighting(at, moment, true), order.air);
+    return () => {
+      const lit = withAir(this.#lighting(at, moment, true), air);
       return { by, lit, shading: by.shadows.step(at, lit, 0), clouds };
     };
-    for (const isBare of order.isBareToo ? [false, true] : [false]) {
-      await this.#puzzle(tools, order, { surrounding, isBare, take });
-    }
   }
 
   /** Waits until the chip is done, so that whoever walks never waits for more than one part. */
@@ -410,34 +469,15 @@ export class Painter {
 
   /** Draws a picture part by part. */
   async #puzzle(
-    { film, smaller }: Tools,
-    { eye, lens, hour, width, height, fine }: PictureOrder,
-    {
-      surrounding,
-      isBare,
-      take,
-    }: {
-      readonly surrounding: () => Scenery;
-      readonly isBare: boolean;
-      readonly take: (strip: PictureStrip) => void;
-    },
+    order: PictureOrder,
+    { film, surrounding, smaller, isBare, take }: Puzzle,
   ): Promise<void> {
-    const size = { width: width * fine, height: height * fine };
-    // Its marks are as wide as on a screen of that size, and become finer with it.
-    const whole = { ...lens, ...size, far: FAR, fine: 1 };
-    const camera = cameraOf(eye, whole, film.isTurned);
-    const moment = { clock: hour, seconds: 0, pace: 0 };
-    const mosaic = new Mosaic(this.#gl, smaller, { width, height, fine });
+    const camera = pictureCamera(order, film);
+    const mosaic = new Mosaic(this.#gl, smaller, order);
     try {
-      for (const part of partsOf(size)) {
+      for (const part of partsOf(camera.film)) {
         const cut = cutOut(camera, part);
-        const shot = {
-          camera: cut,
-          moment,
-          time: STILL,
-          isBare,
-          hasNear: false,
-        };
+        const shot = { ...stillAt(order.hour), camera: cut, isBare };
         this.#expose(shot, surrounding(), { film });
         mosaic.lay(film, part);
         await this.#pause();
