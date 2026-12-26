@@ -18,6 +18,7 @@ export default defineConfig({
         input: {
           index: resolve(here, "main/index.ts"),
           "world-service": resolve(here, "world-service/index.ts"),
+          "plan-thread": resolve(here, "world-service/plan-thread.ts"),
           builder: resolve(here, "builder/index.ts"),
           "builder-thread": resolve(here, "builder/thread.ts"),
         },

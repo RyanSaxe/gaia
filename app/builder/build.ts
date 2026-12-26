@@ -210,7 +210,7 @@ export async function buildWorld(
   if (last !== undefined) {
     return reopen(join(worlds, last.world.name), last, order);
   }
-  const { sky, graph } = ordered;
+  const { sky, graph, says } = ordered;
   const pieces = piecesIn(dataDir);
   const pool: Threads = {
     ...offered,
@@ -218,7 +218,7 @@ export async function buildWorld(
   };
   const planned: Planned = {
     sky,
-    plan: await answered<Plan>({ type: "plan", graph }, pool),
+    plan: await answered<Plan>({ type: "plan", graph, says }, pool),
   };
   const name = nameOf([version, planned]);
   const folder = join(worlds, name);

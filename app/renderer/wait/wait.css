@@ -394,6 +394,12 @@
     Menlo,
     monospace;
 }
+.wait-key-limit {
+  display: block;
+}
+.wait-key-limit .wait-key-input {
+  margin-top: 6px;
+}
 .wait-key-input:focus-visible {
   outline: none;
   border-color: #56803a;

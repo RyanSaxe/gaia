@@ -21,12 +21,54 @@ function statusCopy(status: JevKeyStatus): string {
   return "Paste your OpenRouter API key so Jev can judge your code. Keys stay encrypted on this computer.";
 }
 
+/** What the dialog shows of the open project, and what a person can decide for it. */
+export interface ProjectLimit {
+  /** What Jev has judged of it and what that cost. Null while he is not done. */
+  readonly says: string | null;
+  /** The most he may cost it in a month, in US dollars. */
+  readonly usd: number;
+  readonly set: (usd: number) => void;
+}
+
+/** The part of the dialog about one project, and its limit as it is typed now, or null when that is none. */
+function limitPart({ says, usd }: ProjectLimit): {
+  readonly elements: readonly HTMLElement[];
+  readonly typed: () => number | null;
+} {
+  const note = document.createElement("p");
+  note.className = "wait-key-note";
+  note.textContent = says ?? "";
+  note.hidden = says === null;
+  const label = document.createElement("label");
+  label.className = "wait-key-note wait-key-limit";
+  const input = document.createElement("input");
+  input.type = "number";
+  input.min = "0";
+  input.step = "any";
+  input.required = true;
+  input.className = "wait-key-input";
+  input.value = String(usd);
+  label.append(
+    "At most this many dollars a month for this project, from the next time you open it",
+    input,
+  );
+  return {
+    elements: [note, label],
+    typed: (): number | null => {
+      const value = input.valueAsNumber;
+      return Number.isFinite(value) && value >= 0 ? value : null;
+    },
+  };
+}
+
 /**
- * Opens the paper-slip dialog for saving or clearing the OpenRouter key.
- * Resolves true when a key was saved or cleared, false when dismissed.
+ * Opens the paper-slip dialog for saving or clearing the OpenRouter key, and
+ * with `limit` for what the open project may cost. Resolves true when a key was
+ * saved or cleared, and false otherwise.
  */
 export async function openKeySlip(
   host: HTMLElement = document.body,
+  limit?: ProjectLimit,
 ): Promise<boolean> {
   const shell = window.gaiaShell;
   if (shell === undefined) return false;
@@ -71,8 +113,8 @@ export async function openKeySlip(
     const saveBtn = document.createElement("button");
     saveBtn.type = "submit";
     saveBtn.dataset.answer = "true";
-    saveBtn.textContent = "Save key";
-    saveBtn.disabled = !status.canSave;
+    saveBtn.textContent = limit === undefined ? "Save key" : "Save";
+    saveBtn.disabled = !status.canSave && limit === undefined;
 
     const cancelBtn = document.createElement("button");
     cancelBtn.type = "button";
@@ -84,7 +126,15 @@ export async function openKeySlip(
     clearBtn.hidden = status.source !== "saved";
 
     choices.append(saveBtn, clearBtn, cancelBtn);
-    slip.append(title, note, input, errorEl, choices);
+    const project = limit === undefined ? undefined : limitPart(limit);
+    slip.append(
+      title,
+      note,
+      input,
+      ...(project?.elements ?? []),
+      errorEl,
+      choices,
+    );
     host.append(slip);
 
     let done = false;
@@ -123,6 +173,14 @@ export async function openKeySlip(
     slip.addEventListener("submit", (event) => {
       event.preventDefault();
       const value = input.value.trim();
+      const usd = project?.typed() ?? null;
+      if (limit !== undefined && usd !== null) {
+        if (usd !== limit.usd) limit.set(usd);
+        if (value.length === 0) {
+          close(false);
+          return;
+        }
+      }
       if (value.length === 0) {
         errorEl.textContent = "Paste an OpenRouter API key first.";
         errorEl.hidden = false;
