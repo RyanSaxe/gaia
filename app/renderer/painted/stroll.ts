@@ -1,7 +1,15 @@
 // The walk through an opened world: a person who goes on with every beat of the screen,
 // and pictures of what they see as fast as the graphics chip keeps up.
 
-import { type Camera, type Eye, type Lens, RINGS, cameraOf } from "@gaia/draw";
+import {
+  type Camera,
+  type Eye,
+  type Glimpse,
+  type Lens,
+  type Part,
+  RINGS,
+  cameraOf,
+} from "@gaia/draw";
 import { Day } from "@gaia/palettes";
 import { Arrival } from "./arrival.ts";
 import { Line } from "./beat/line.ts";
@@ -180,6 +188,29 @@ export class Stroll {
   /** Paints the land from somewhere, while nobody walks. */
   paintFrom(eye: Eye): void {
     this.#show(this.#cameraFrom(eye), 0);
+  }
+
+  /** Reads back a part of what one sees from somewhere, about so many spots of it. */
+  glimpseFrom(
+    eye: Eye,
+    part: Part,
+    spots: number,
+  ): { readonly glimpse: Glimpse; readonly form: number } {
+    const { width, height } = this.#canvas;
+    const [wide, high] = [part.right - part.left, part.bottom - part.top];
+    const form = (wide * width) / (high * height);
+    const across = Math.round(Math.sqrt(spots * form));
+    const size = { width: across, height: Math.round(across / form) };
+    const film = {
+      width: Math.round((2 * size.width) / wide),
+      height: Math.round((2 * size.height) / high),
+      fine: 1,
+    };
+    const { isTurned } = this.#painter.film;
+    const camera = cameraOf(eye, { ...LENS, ...film }, isTurned);
+    const shot = { camera, moment: this.#day, time: this.#time };
+    const glimpse = this.#painter.glimpse(shot, part, size);
+    return { glimpse, form: film.width / film.height };
   }
 
   /** Goes on with what comes near, and says whether the shadows are those of the hour. */

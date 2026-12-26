@@ -24,6 +24,12 @@ export {
   type LitLand,
   type ShadowValues,
 } from "./light/light.ts";
+export {
+  type Glimpse,
+  type GlimpseOrder,
+  Glimpser,
+  type Part,
+} from "./glimpse/glimpse.ts";
 export { Paper, type Sheet } from "./paper/paper.ts";
 export type { Casters } from "./shadows/maps.ts";
 export { Shadows, type Shading } from "./shadows/shadows.ts";

@@ -9,11 +9,12 @@ import type { LandRecord } from "../../builder/records.ts";
 import type { Arrival } from "./arrival.ts";
 import { lightAt } from "./arrive/room/hours.ts";
 import type { Seen } from "./arrive/seen.ts";
+import { seenIn } from "./arrive/spots.ts";
 import { viewOf } from "./board/code-board.ts";
 import type { Ground as Furnished } from "./easel/furniture.ts";
 import type { HeldKey, HeldKeys } from "./easel/held.ts";
 import type { HourLight, Land, Place } from "./easel/owner.ts";
-import type { Destination, Entry } from "./easel/piece.ts";
+import type { Destination, Entry, Opening } from "./easel/piece.ts";
 import type { Country, Sign, Thing } from "./easel/stand/land.ts";
 import { type Sight, findPlace } from "./easel/stand/standpoint.ts";
 import type { Guide } from "./go/guide.ts";
@@ -28,6 +29,12 @@ const PITCH = [-0.3, 0.06] as const;
 const GARDEN = 1.2;
 /** Water less deep than this in meters doesn't count. */
 const FILM = 0.02;
+/** Spots that a painter looks at. His wide brushes need no more. */
+const SPOTS = 42_000;
+/** Meters within which he tells houses from trees. */
+const IN_VIEW = 150;
+const isLarge = ({ kind, stature, names }: Target): boolean =>
+  kind === "tree" || (stature === "walls" && names === undefined);
 /** Milliseconds between two looks at what the pointer rests on, and the longest that one waits for the page to have time. */
 const HOVER = { every: 120, most: 300 } as const;
 
@@ -204,8 +211,21 @@ export class OpenedLand implements Land {
     this.#options.stroll.paintFrom(eye);
   }
 
-  look(): Seen {
-    throw new Error("Nobody paints a place yet.");
+  look(place: Place, opening: Opening): Seen {
+    const { stroll, ground, targets } = this.#options;
+    const eye = eyeOf(place);
+    const { glimpse, form } = stroll.glimpseFrom(eye, opening, SPOTS);
+    const standing = targets
+      .filter(isLarge)
+      .filter(({ x, z }) => Math.hypot(x - place.x, z - place.z) < IN_VIEW)
+      .map(({ x, z, radius, scale, stature }) => ({
+        x,
+        z,
+        radius: radius * scale,
+        isHouse: stature === "walls",
+      }));
+    const from = { eye, upright: LENS.upright, form, part: opening };
+    return seenIn(glimpse, from, { ground: ground.floor, standing });
   }
 
   arrive({ x, z, yaw, pitch }: Place): void {
