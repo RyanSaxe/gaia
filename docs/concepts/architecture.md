@@ -172,8 +172,9 @@ soon as the land is measured it gets the plan, the heights and colors as they
 look from high above, and when each cell will be done
 ([`overview.ts`](../../app/builder/work/overview.ts)). Progress counts work and
 not pieces, so it goes evenly. The page can also ask for single things, such as
-a large house, and gets each as soon as it is finished, with a library of the
-shared parts it uses ([`watched.ts`](../../app/builder/watched.ts)).
+a large house, and gets each as soon as it is finished, with its yard and a
+library of the shared parts it uses
+([`watched.ts`](../../app/builder/watched.ts)).
 
 Before a world is built, Jev judges it
 ([`ask-jev.ts`](../../app/world-service/ask-jev.ts)). The understanding pass

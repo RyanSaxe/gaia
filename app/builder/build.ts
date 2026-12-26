@@ -159,9 +159,10 @@ async function buildInto(
   const first = effortOf(world.jobs);
   const total = first + effortOf(sky.jobs);
   const data = { ...pool.data, world: { plan: land.plan, held: land.held } };
-  watched.begin(land.stood, (one) => {
+  const yards = new Set(land.yards.map(({ id }) => id));
+  watched.begin(land.stood, yards, (stood) => {
     const once = { ...pool, data, threads: 1, progress: (): void => {} };
-    runJobs([world.again(one)], once).catch((error: unknown) => {
+    runJobs(world.again(stood), once).catch((error: unknown) => {
       if (pool.signal.aborted) return;
       // The world comes all the same, only this picture lacks a thing.
       console.error("gaia: could not show a thing before its world:", error);
