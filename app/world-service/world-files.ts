@@ -3,6 +3,8 @@
 // beside the engine's store, and main serves them under a scheme of its own
 // (`app/main/world-scheme.ts`).
 
+import { existsSync } from "node:fs";
+import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 
 export const WORLD_SCHEME = "gaia-world";
@@ -14,12 +16,25 @@ const PROJECT_ID = /^[A-Za-z0-9_-]{1,128}$/;
 /** A plain file name. No folder and no dot at its start can pass. */
 const FILE = /^[a-z0-9_-][a-z0-9._-]*$/;
 
+const PROJECTS = "projects";
+const WORLD = "world";
+
 /** The folder of a project's built world. */
 export function worldFolder(dataDir: string, projectId: string): string {
   if (!PROJECT_ID.test(projectId)) {
     throw new Error(`Not a project ID: ${projectId}`);
   }
-  return join(dataDir, "projects", projectId, "world");
+  return join(dataDir, PROJECTS, projectId, WORLD);
+}
+
+/** The folders of all built worlds. */
+export async function worldFolders(
+  dataDir: string,
+): Promise<readonly string[]> {
+  const projects = join(dataDir, PROJECTS);
+  return (await readdir(projects))
+    .map((id) => join(projects, id, WORLD))
+    .filter((folder) => existsSync(folder));
 }
 
 export const worldUrl = (projectId: string, file: string): string =>

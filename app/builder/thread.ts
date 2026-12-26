@@ -21,7 +21,12 @@ import {
   makeWater,
 } from "./work/ground.ts";
 import { Site } from "./work/site.ts";
-import { type SurveyOrder, survey } from "./work/survey.ts";
+import {
+  type PlanOrder,
+  type SurveyOrder,
+  planned,
+  survey,
+} from "./work/survey.ts";
 import type { ThingOrder } from "./work/form.ts";
 import { makeThing } from "./work/thing.ts";
 import { type YardOrder, makeYard } from "./work/yard.ts";
@@ -33,6 +38,7 @@ type Order =
   | CloudOrder
   | CoverOrder
   | HillsOrder
+  | PlanOrder
   | SquareOrder
   | SurveyOrder
   | ThingOrder
@@ -45,7 +51,9 @@ let site: Site | undefined;
 const here = (): Site => (site ??= new Site(workerData as WorldData));
 
 /** A piece of the world that all threads share. */
-function pieceOf(order: Exclude<Order, CloudOrder | SurveyOrder>): unknown {
+function pieceOf(
+  order: Exclude<Order, CloudOrder | PlanOrder | SurveyOrder>,
+): unknown {
   switch (order.type) {
     case "cell":
       return makeCell(order, here());
@@ -70,6 +78,7 @@ function pieceOf(order: Exclude<Order, CloudOrder | SurveyOrder>): unknown {
 
 function make(order: Order): unknown {
   if (order.type === "cloud") return makeCloud(order);
+  if (order.type === "plan") return planned(order);
   return order.type === "survey" ? survey(order) : pieceOf(order);
 }
 

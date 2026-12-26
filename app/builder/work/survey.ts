@@ -1,5 +1,5 @@
-// The first look at a world: it is laid out from the code, its land is measured, and
-// everything finds its foot.
+// The first look at a world: it is laid out from the code, and then its land is
+// measured and everything finds its foot.
 
 import { Parts } from "@gaia/forms";
 import {
@@ -19,9 +19,16 @@ import type { Stood } from "../world.ts";
 import { COVER, type CoverCell } from "./cover.ts";
 import { standOf } from "./standing.ts";
 
+export interface PlanOrder {
+  readonly type: "plan";
+  readonly graph: CodeGraph;
+}
+
+export const planned = ({ graph }: PlanOrder): Plan => compose(graph, CATALOG);
+
 export interface SurveyOrder {
   readonly type: "survey";
-  readonly graph: CodeGraph;
+  readonly plan: Plan;
 }
 
 export interface Surveyed {
@@ -58,8 +65,7 @@ function coverCells(land: MeasuredLand): CoverCell[] {
   ];
 }
 
-export function survey({ graph }: SurveyOrder): Surveyed {
-  const plan = compose(graph, CATALOG);
+export function survey({ plan }: SurveyOrder): Surveyed {
   const held = measured(plan);
   const light = lighter(plan);
   const land = landOf(light, held);

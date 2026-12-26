@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { clearLeftovers, replacing, scratchIn } from "./scratch.ts";
+import { clearLeftovers, replacing } from "./scratch.ts";
 
 let dataDir = "";
 beforeEach(async () => {
@@ -21,7 +21,7 @@ afterEach(() => rm(dataDir, { recursive: true }));
 
 /** Builds a world of one file, over whatever is there. */
 const build = (name: string, fails = false): Promise<void> =>
-  replacing(join(dataDir, "a", "world"), scratchIn(dataDir), async (into) => {
+  replacing(join(dataDir, "a", "world"), dataDir, async (into) => {
     await writeFile(join(into, name), name);
     if (fails) throw new Error("no world");
   });
@@ -60,10 +60,8 @@ describe("a new world", () => {
 
   it("that cannot take its place leaves the last one there", async () => {
     await build("one");
-    const lost = replacing(
-      join(dataDir, "a", "world"),
-      scratchIn(dataDir),
-      (fresh) => rm(fresh, { recursive: true }),
+    const lost = replacing(join(dataDir, "a", "world"), dataDir, (fresh) =>
+      rm(fresh, { recursive: true }),
     );
     await expect(lost).rejects.toThrow("ENOENT");
     expect(await filesIn("a/world")).toEqual(["one"]);
