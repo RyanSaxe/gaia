@@ -25,6 +25,10 @@ const INVALID_PARAMS: i64 = -32602;
 /// Error code for a method that ran and failed, such as on a root that is not a directory or with Jev off.
 const FAILED: i64 = -32000;
 
+/// The most bytes of text in one answer. The app reads an answer as one string,
+/// which holds about 500 MB, and the escapes of JSON can double a text.
+const MOST_TEXT: usize = 200 * 1024 * 1024;
+
 /// Turns one request line into one response line.
 pub fn handle(line: &str) -> Value {
     let request: Request = match serde_json::from_str(line) {
@@ -85,13 +89,23 @@ fn dispatch_project(method: &str, p: &Value) -> Result<Value, (i64, String)> {
         }
         "project.texts" => {
             let root = req_str(p, "root", "project.texts needs a root.")?;
-            let texts = snapshot_in(root, p).map(|s| {
-                let texts = s.texts();
-                texts
-                    .iter()
-                    .map(|(path, text)| (path.clone(), json!(text.as_deref())))
-                    .collect::<serde_json::Map<_, _>>()
-            });
+            if !Path::new(root).is_dir() {
+                return Err((FAILED, format!("{root} is not a directory.")));
+            }
+            let Some(texts) = snapshot_in(root, p).map(|s| s.texts()) else {
+                return Ok(json!({ "texts": null }));
+            };
+            let bytes: usize = texts.values().flatten().map(|text| text.len()).sum();
+            if bytes > MOST_TEXT {
+                return Err((
+                    FAILED,
+                    format!("{root} holds more text than can be read at once."),
+                ));
+            }
+            let texts: serde_json::Map<String, Value> = texts
+                .iter()
+                .map(|(path, text)| (path.clone(), json!(text.as_deref())))
+                .collect();
             Ok(json!({ "texts": texts }))
         }
         "project.commit" => {
