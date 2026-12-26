@@ -19,6 +19,7 @@ import { layRoof } from "./roof.ts";
 import type { Roofing } from "./roofing.ts";
 import type { RoofSheet } from "./roofsheet.ts";
 import { placeIn, steps } from "./space.ts";
+import { strayEave } from "./strays.ts";
 import { SIDES, type Side, type Slope, type Span } from "./volumes.ts";
 
 interface SlopesAsked {
@@ -70,7 +71,9 @@ class Slopes {
     const isOpen = gone > 0.05;
     for (const s of v.sides) {
       const { reach, eave } = this.#slope(s);
+      const leftOut = isSmall ? undefined : strayEave(this.#roofing.site, v, s);
       const sheet = layRoof(this.#roofing, {
+        ...(leftOut && { leftOut }),
         at: (t, k) =>
           this.#joiner.at(...mix(this.#edge(s, -1, k), this.#edge(s, 1, k), t)),
         uv: (p) => {
@@ -144,8 +147,14 @@ class Slopes {
   #reaching(s: Side): { readonly only?: (p: Vec3) => boolean } {
     const { isOvergrown, site } = this.#roofing;
     const sheet = this.sheets.get(s);
-    if (isOvergrown || site.care.broken > 0.2 || sheet === undefined) return {};
-    return { only: (p) => sheet.grown(...sheet.asked.uv(p)) > 0.42 };
+    if (sheet === undefined) return {};
+    const { uv, leftOut } = sheet.asked;
+    if (isOvergrown || site.care.broken > 0.2) {
+      return leftOut ? { only: (p) => !sheet.leavesOut(p) } : {};
+    }
+    return {
+      only: (p) => !sheet.leavesOut(p) && sheet.grown(...uv(p)) > 0.42,
+    };
   }
 
   /** The verge boards, or a coping of stone, and what grows on them. */
@@ -163,7 +172,7 @@ class Slopes {
   #verge(s: Side, e: Side): Vec3[] {
     const v = this.#v;
     const { coping } = this.#roofing.site.t;
-    const { reach, eave } = this.#slope(s);
+    const { reach } = this.#slope(s);
     const past = e * (v.l / 2 + v.oz + 0.03);
     const rim = steps(12, (share): Vec3 => {
       const k = lerp(v.hip[e], 1, share);
@@ -172,21 +181,33 @@ class Slopes {
     const isCoped = coping && !this.#how.isSmall;
     for (const [i, b] of rim.entries()) {
       const a = rim[i - 1];
-      if (a === undefined || this.#isVergeGone(b)) continue;
+      if (a === undefined || this.#isVergeGone(s, b)) continue;
       if (isCoped) this.#coping(a, b, s, e, i);
       else if (!this.#roofing.isBulky) this.#board(a, b, s, e, i);
     }
-    if (isCoped && this.#gone < 0.3) {
-      const at: Vec3 = [s * reach, eave - 0.02, e * (v.l / 2 + v.oz - 0.1)];
-      this.#joiner.box(at, [0.34, 0.26, 0.4], R.stone);
-    }
+    if (isCoped) this.#kneeler(s, e);
     const up = 0.16 + (coping ? 0.12 : 0);
     return rim.map((b) => this.#joiner.at(...add(b, [0, up, e * 0.05])));
   }
 
-  #isVergeGone(p: Vec3): boolean {
+  /** Whether a slope is left out at a place in the frame of the span. */
+  #isOut(s: Side, p: Vec3): boolean {
+    return this.sheets.get(s)?.leavesOut(this.#joiner.at(...p)) === true;
+  }
+
+  #isVergeGone(s: Side, p: Vec3): boolean {
     const { site } = this.#roofing;
-    return this.#gone > 0.3 || site.hides(this.#joiner.at(...p), this.#v);
+    if (this.#gone > 0.3 || this.#isOut(s, p)) return true;
+    return site.hides(this.#joiner.at(...p), this.#v);
+  }
+
+  /** The stone at the foot of a coping. */
+  #kneeler(s: Side, e: Side): void {
+    const { l, oz } = this.#v;
+    const { reach, eave } = this.#slope(s);
+    const at: Vec3 = [s * reach, eave - 0.02, e * (l / 2 + oz - 0.1)];
+    if (this.#gone >= 0.3 || this.#isOut(s, at)) return;
+    this.#joiner.box(at, [0.34, 0.26, 0.4], R.stone);
   }
 
   /** Slates run in under a raised coping of long stones, each a little out of line. */

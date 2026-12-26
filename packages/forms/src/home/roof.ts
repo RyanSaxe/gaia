@@ -108,11 +108,13 @@ function pierced(
   surface: Surface,
   values: readonly Values[],
 ): Clipped {
-  if (!sheet.isOpen) {
+  const { uv, leftOut } = sheet.asked;
+  if (!sheet.isOpen && leftOut === undefined) {
     return { surface, values: values.map(({ of }) => of), rim: [] };
   }
-  const { uv } = sheet.asked;
-  return clipped(surface, values, (p) => sheet.lost(...uv(p)) - 0.02);
+  return clipped(surface, values, (p) =>
+    Math.max(sheet.lost(...uv(p)) - 0.02, leftOut?.(p) ?? -1),
+  );
 }
 
 function roughOf({ isReed, isHard }: Roofing): number {

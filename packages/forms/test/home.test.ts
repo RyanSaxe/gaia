@@ -13,6 +13,7 @@ import {
   type Post,
   R,
   TRADITIONS,
+  type Volume,
   type Weight,
   home,
   planHome,
@@ -189,6 +190,13 @@ function overTurf({ paints }: Form, places: readonly Vec3[]): number {
   });
   return over.reduce((p, q) => Math.max(p, q), 0);
 }
+
+/** Every corner that a triangle of a mesh uses. */
+const cornersOf = ({ positions, index }: Mesh): Vec3[] =>
+  Array.from(index, (i) => vertexOf(positions, i));
+
+const placesIn = (of: ArrayLike<number>): Vec3[] =>
+  Array.from({ length: of.length / 3 }, (_, i) => vertexOf(of, i));
 
 /** The corners of everything that was built in one color. */
 const cornersIn = ({ paints }: Form, color: number): Vec3[] =>
@@ -379,6 +387,33 @@ describe("homes", () => {
           expect(gap).toBeLessThan(0.15);
         }
       }
+    },
+    SLOW,
+  );
+
+  // On slate only the trim of the eave reaches far, on thatch the roof itself.
+  it.each(["slate", "thatch"] as const)(
+    "let no eave of a wing come out through the gable of the main house: %s",
+    (tradition) => {
+      const growth = "gathered";
+      const draw = streamOf("a").fork("plan");
+      const { volumes } = planHome(draw, 1, growth, TRADITIONS[tradition]);
+      const main = volumes[0] as Volume;
+      if (main.round) throw new Error("The main house is round");
+      const [a, , b, , , , , , c, , d, , e, , f] = main.back.elements;
+      const winged = built({ ...COTTAGE, tradition, growth }, "a");
+      const { washes, built: solids } = winged.paints[0] as Paint;
+      const sheets = washes.flatMap(({ mesh }) => cornersOf(mesh));
+      const out = [...sheets, ...placesIn(solids.positions)].filter(
+        ([x, y, z]) => {
+          const across = a * x + c * z + e;
+          const past = Math.abs(b * x + d * z + f) - main.l / 2;
+          const isBeside = Math.abs(across) < main.w / 2 - 0.6;
+          const isAtEave = y > main.h - 0.6 && y < main.h - 0.1;
+          return isBeside && isAtEave && past > 0.2 && past < 1;
+        },
+      );
+      expect(out).toEqual([]);
     },
     SLOW,
   );
