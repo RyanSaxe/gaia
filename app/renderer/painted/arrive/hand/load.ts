@@ -284,7 +284,8 @@ export class Load {
     const x = i % eyes.seen.width;
     const y = Math.floor(i / eyes.seen.width);
     const radius = this.#radiusAt(i);
-    const isLong = LONG.has(this.#on) || width > 17 || name === "post";
+    const isLine = name === "post" || name === "small";
+    const isLong = LONG.has(this.#on) || width > 17 || isLine;
     const share = 0.5 + 0.5 * draw();
     const steps = Math.trunc((share * (isLong ? how.long : 1.6)) / 0.8);
     const most = Math.max(1, steps);
@@ -306,13 +307,14 @@ export class Load {
     this.#compare();
     const sum = this.#want(this.#color);
     if (sum <= 1e-3) return undefined;
-    const { width, how } = this.#order;
+    const { width, how, name } = this.#order;
     let best = this.#alongEdges(edges);
     let tries = width > 60 ? 18 : 34;
     if (how.fit !== undefined) tries = 16;
     for (let k = 0; k < tries; k++) {
       const { way, radius } = this.#alongForm(sum);
-      if (width >= 30 && lengthOf(way) <= 2.2 * radius) continue;
+      const isStroke = width >= 30 || name === "small";
+      if (isStroke && lengthOf(way) <= 2.2 * radius) continue;
       best = this.#weigh(best, way, radius);
     }
     return best;

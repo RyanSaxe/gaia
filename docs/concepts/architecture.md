@@ -364,9 +364,10 @@ every stroke himself. There are two places where he paints:
   When there is nothing new he goes on over what is there, so the picture never
   stands still. Once one can walk, he paints the first view over the map. A
   world that somebody has seen before he paints from the first second on, as
-  they left it. When a person has stood still for a while, the page keeps a
-  small view of that place in each settled light of a day. It takes it in small
-  steps and drops it once they walk on, so that the walk goes on smoothly
+  they left it. As long as it loads he goes on with thinner brushes, down to the
+  blades of the grass. When a person has stood still for a while, the page keeps
+  a small view of that place in each settled light of a day. It takes it in
+  small steps and drops it once they walk on, so that the walk goes on smoothly
   ([`last-view.ts`](../../app/renderer/painted/last-view.ts)). The service hands
   it over before it reads the code (`world.remembered`), and it is mixed for the
   hour that it is now

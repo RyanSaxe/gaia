@@ -13,6 +13,7 @@ const WALL: Color = [0.9, 0.8, 0.6];
 const ROOF: Color = [0.55, 0.25, 0.2];
 const LEAF: Color = [0.25, 0.5, 0.2];
 const GRASS: Color = [0.45, 0.65, 0.3];
+const BLADE: Color = [0.8, 0.85, 0.35];
 
 type Spot = readonly [kind: SpotKind, color: Color, far: number];
 const isWithin = (x: number, y: number, far: number): boolean =>
@@ -42,14 +43,29 @@ function place(): Seen {
   }
   return { width: WIDTH, height: HEIGHT, colors, kinds, distances };
 }
-/** All until sky and land are closed. */
-function planned(isOver: boolean): Step[] {
+/** All until a stage, usually until sky and land are closed. */
+function planned(
+  isOver: boolean,
+  seen = place(),
+  until: Stage = "closed",
+): Step[] {
   const steps: Step[] = [];
-  for (const step of plan(place(), { canvas: CANVAS, isOver })) {
+  for (const step of plan(seen, { canvas: CANVAS, isOver })) {
     steps.push(step);
-    if (step.is === "reached" && step.stage === "closed") break;
+    if (step.is === "reached" && step.stage === until) break;
   }
   return steps;
+}
+/** The same place, with light blades of grass that stand in the meadow. */
+function grown(): Seen {
+  const seen = place();
+  for (let x = 4; x < WIDTH; x += 9) {
+    for (let y = 63; y < 73; y++) {
+      seen.colors.set(BLADE, (y * WIDTH + x) * 3);
+      seen.colors.set(BLADE, (y * WIDTH + x + 1) * 3);
+    }
+  }
+  return seen;
 }
 const onLinen = planned(false);
 const overPicture = planned(true);
@@ -130,6 +146,23 @@ describe("what the painter does with a place", () => {
     expect(roof.some(({ from }) => isLike(from, ROOF))).toBe(true);
     expect(wall.some(({ from }) => isLike(from, WALL))).toBe(true);
   });
+  it("sets the blades of a meadow while somebody still waits, as strokes that stand", () => {
+    const steps = planned(false, grown(), "refined");
+    const painted = steps.findIndex(
+      (step) => step.is === "reached" && step.stage === "painted",
+    );
+    const blades = steps
+      .slice(painted)
+      .flatMap((step) => (step.is === "stroke" ? [step.stroke] : []))
+      .filter(({ on, from }) => on === "ground" && isLike(from, BLADE));
+    expect(blades.length).toBeGreaterThan(8);
+    const standing = blades.filter(({ way }) => {
+      const [[ax, ay], [bx, by]] = [way[0], way.at(-1)] as [Point, Point];
+      return Math.abs(by - ay) > 2 * Math.abs(bx - ax);
+    });
+    expect(standing.length).toBeGreaterThan(blades.length * 0.7);
+    // The whole picture is thought out here, which takes long on a busy machine.
+  }, 30_000);
   it("lays a tree in dark, and its light on top", () => {
     const crown = strokesUntil("covered", true).filter((stroke) => {
       const [x, y] = spotOf(stroke);

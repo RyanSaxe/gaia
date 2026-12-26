@@ -8,6 +8,7 @@ const LOADING = {
   covered: 12,
   closed: 20,
   painted: 90,
+  refined: 180,
   ended: 280,
 };
 const OVER = {
@@ -16,6 +17,7 @@ const OVER = {
   covered: 7.6,
   closed: 13.6,
   painted: 61.6,
+  refined: 191.6,
   ended: 400,
 };
 
@@ -126,7 +128,7 @@ describe("while a world loads", () => {
     );
     expect(again.at(-1)?.turn).toBeGreaterThan(1);
     again.forEach(({ from, to, turn }, i) => {
-      expect(from).toBeGreaterThanOrEqual(LOADING.painted);
+      expect(from).toBeGreaterThanOrEqual(LOADING.refined);
       expect(to).toBeGreaterThan(from);
       const before = again[i - 1];
       if (before?.turn === turn) expect(from).toBeCloseTo(before.to, 6);
