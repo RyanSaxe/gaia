@@ -27,6 +27,8 @@ interface Wheel {
   /** Which of its arms are left, and how many it had. */
   readonly arms: readonly number[];
   readonly of: number;
+  /** The arm that a fallen wheel stands on. It is whole, or the wheel would hang in the air. */
+  readonly foot?: number;
 }
 
 /** One arm: its frame, how long it is, how much of that is left, and how wide its sail. */
@@ -51,6 +53,8 @@ function lattice(
   const joiner = site.joiner(frame);
   const top: Vec3 = [0, long * left, 0];
   joiner.bar([0, -0.1, 0], top, beam * 1.2, R.timber, 0.04, beam);
+  /** The bars across that are left: how far up each is, and from where to where it reaches. */
+  const bars: (readonly [y: number, low: number, high: number])[] = [];
   const n = Math.round((long - from) / 0.42);
   for (let k = 0; k <= n; k++) {
     const y = lerp(from, long * 0.985, k / n);
@@ -58,6 +62,7 @@ function lattice(
     const share = draw() < decay * 0.4 ? 0.6 : 1;
     const size: Vec3 = [wide * 1.32 * share, 0.055, 0.05];
     joiner.box([wide * 0.36, y, 0.05], size, R.timber, 0.1);
+    bars.push([y, wide * 0.36 - size[0] / 2, wide * 0.36 + size[0] / 2]);
   }
   for (const [x, share] of [
     [-wide * 0.28, 0.8],
@@ -66,7 +71,10 @@ function lattice(
   ] as const) {
     const lost = decay * share * draw() * 0.7;
     const end = long * 0.985 * Math.min(left, 1 - lost);
-    if (end <= from + 0.4) continue;
+    const isHeld = bars.some(
+      ([y, low, high]) => y < end && low < x && x < high,
+    );
+    if (end <= from + 0.4 || !isHeld) continue;
     const [a, b]: [Vec3, Vec3] = [
       [x, from, 0.07],
       [x, end, 0.07],
@@ -146,17 +154,18 @@ function canvas(
 export function sails(
   site: Site,
   frame: Matrix4,
-  { long, start, arms, of }: Wheel,
+  { long, start, arms, of, foot }: Wheel,
   draw: Draw,
 ): void {
   const beam = 0.13 + long * 0.012;
   for (const i of arms) {
     const turn = new Matrix4().makeRotationZ(start + (i * TAU) / of);
-    const isShort = site.isDerelict && draw() < 0.5;
+    const isBroken = site.isDerelict && draw() < 0.5;
+    const left = isBroken ? range(draw, 0.45, 0.8) : 1;
     const arm = {
       frame: within(frame, turn),
       long,
-      left: isShort ? range(draw, 0.45, 0.8) : 1,
+      left: i === foot ? 1 : left,
       from: long * 0.17,
       wide: long * (of > 4 ? 0.155 : 0.2),
       beam,

@@ -327,7 +327,8 @@ class Mill {
       ),
       new Matrix4().makeRotationX(-0.42),
     );
-    const wheel = { long: long * 0.92, start: 0.35, arms: [0, 1, 2], of: 4 };
+    const left = { arms: [0, 1, 2], of: 4, foot: 2 };
+    const wheel = { long: long * 0.92, start: 0.35, ...left };
     sails(site, lies, wheel, site.draws("sails"));
   }
 
