@@ -58,7 +58,7 @@ const PAINTED: Steps = [
   ],
   [
     "for the world to be built and loaded",
-    'window.__painted.sky.then((sky) => "a sky of " + sky.bodies.length + " clouds")',
+    'window.__painted.ready.then(() => "the world is open")',
   ],
 ];
 

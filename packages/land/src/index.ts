@@ -15,5 +15,6 @@ export {
 export type { Bank, Water } from "./relief/sheets.ts";
 export type { Fine, Near } from "./relief/stones.ts";
 export type { Signs } from "./signs/places.ts";
+export { type Start, startOf } from "./start.ts";
 export { type Footing, footingOf, groundUnder } from "./stands.ts";
 export type { YardPlace } from "./yards/packed.ts";

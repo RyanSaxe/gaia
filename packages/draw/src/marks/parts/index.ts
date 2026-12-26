@@ -242,11 +242,13 @@ export class PartMarks {
     if (!held) return;
     const { uses, stand } = held;
     const rows = this.#rows;
+    // What lies in it is reckoned from another distance once it is whole.
+    const how = Number(cell.isEarly);
     for (const run of uses.runs) {
       const { kept, isFollowing } = run;
       if (cell.isEarly && !isFollowing) continue;
-      if (!rows.holds(kept, now, stand, 0, uses, undefined, 0)) {
-        const chooser = rows.open(kept, now, stand, 0, uses, undefined, 0);
+      if (!rows.holds(kept, now, stand, 0, uses, undefined, how)) {
+        const chooser = rows.open(kept, now, stand, 0, uses, undefined, how);
         addJoined(chooser, now, { uses, run, stand }, cell, early);
         rows.close(kept);
       }

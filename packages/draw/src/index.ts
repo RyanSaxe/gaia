@@ -9,7 +9,11 @@ export {
 } from "./gl/program.ts";
 export { OWN, UNITS } from "./gl/units.ts";
 export { HIDDEN } from "./light/text/hidden.ts";
-export type { CountryMap, Extent } from "./light/country-map.ts";
+export {
+  type CountryMap,
+  type Extent,
+  crossroadsIn,
+} from "./light/country-map.ts";
 export type { DryMap } from "./light/dry-land.ts";
 export { type Glade, gladeOf } from "./light/glades.ts";
 export { type StandingLamp, lampsAt } from "./light/lamps.ts";

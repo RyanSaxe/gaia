@@ -216,6 +216,13 @@ const QUICKEST = 1 / 90;
 /** Seconds of the wind between two looks at where the clouds stand. In that time none moves by a tenth of a pixel. */
 const A_LOOK = 1 / 8;
 
+/** A moment as it is now. Whoever tells the time may go on. */
+const momentOf = ({ clock, seconds, pace }: WindTime): WindTime => ({
+  clock,
+  seconds,
+  pace,
+});
+
 /** What somebody who walks under the sky saw last. */
 interface Look {
   readonly course: Course;
@@ -263,7 +270,10 @@ export class Clouds {
   }
 
   #courseFrom(time: WindTime): Course {
-    return new Course(this.#sky, { ...time, clock: cloudHour(time.clock) });
+    return new Course(this.#sky, {
+      ...momentOf(time),
+      clock: cloudHour(time.clock),
+    });
   }
 
   /** Those that can be seen, the farthest first. */
@@ -293,7 +303,7 @@ export class Clouds {
       const course = this.#courseFrom(time);
       const shown = this.#ordered(course.at(seconds));
       const clouds = new Map(shown.map((cloud) => [cloud.body.key, cloud]));
-      this.#last = { course, since: time, seconds, clouds, shown };
+      this.#last = { course, since: momentOf(time), seconds, clouds, shown };
       return shown;
     }
     const isUsual = goesOn(last.since, time);
@@ -302,7 +312,7 @@ export class Clouds {
     const most = Math.max(0, seconds - last.seconds) * QUICKEST;
     const clouds = changed(last.clouds, course.at(seconds), most);
     const shown = this.#ordered(clouds.values());
-    const since = isUsual ? last.since : time;
+    const since = isUsual ? last.since : momentOf(time);
     this.#last = { course, since, seconds, clouds, shown };
     return shown;
   }

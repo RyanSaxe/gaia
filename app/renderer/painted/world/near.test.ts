@@ -13,8 +13,7 @@ const tree = (build: string, ...ahead: readonly number[]): Item => ({
   bytes: MB,
   places: ahead.map((z) => ({ x: 0, z: -z })),
   wide: 10,
-  shows: [0, 110],
-  from: 200,
+  until: 110,
   needs: [],
 });
 
@@ -82,8 +81,8 @@ describe("what is near", () => {
 
   it("stays while somebody walks to and fro at its edge", async () => {
     const { held, pass } = stage([tree("oak", 300)]);
-    await pass(looking(105));
-    await pass(looking(90));
+    await pass(looking(165));
+    await pass(looking(140));
     expect(held).toEqual(["near oak"]);
   });
 
@@ -92,6 +91,17 @@ describe("what is near", () => {
     await pass(looking(0));
     expect(held).toEqual([]);
     await pass(looking(0, true));
+    expect(held).toEqual(["near oak"]);
+  });
+
+  it("doesn't change a far tree before somebody's eyes either, until its cell is drawn in its place", async () => {
+    const oak = tree("oak", 150);
+    // The cell reaches from 100 to 164 meters.
+    const places = [{ x: 0, z: -150, cell: { x: -32, z: -164 } }];
+    const { held, pass } = stage([{ ...oak, places }]);
+    await pass(looking(0));
+    expect(held).toEqual([]);
+    await pass(looking(-20));
     expect(held).toEqual(["near oak"]);
   });
 

@@ -2,7 +2,7 @@
 // with typed arrays in it. The builder writes them and the page reads them.
 
 import type { Bag, Block, Lamp, Post } from "@gaia/forms";
-import type { LandMaps, LandPlan, LandTables } from "@gaia/land";
+import type { LandMaps, LandPlan, LandTables, Start } from "@gaia/land";
 import type { Vec3 } from "@gaia/numbers";
 import type {
   CellClumps,
@@ -31,6 +31,8 @@ export interface LandRecord extends LandMaps {
     readonly stand: Stand;
   }[];
   readonly builds: readonly BuiltIn[];
+  /** Where a person first stands. */
+  readonly start: Start;
 }
 
 /** A build that has near marks or clumps, and the cell whose files (`near_I_J`, `trees_I_J`, `fine_I_J`) hold them. Every other cell in which it stands needs them too. */

@@ -1,22 +1,22 @@
 // What comes and goes with the person, by the index in the record of the land.
 
+import { WHOLE } from "@gaia/draw";
 import {
   CELL,
   type CellRecord,
   type LandRecord,
+  RANGES,
 } from "../../../builder/records.ts";
 import { nameOf } from "./names.ts";
-import type { Item } from "./near.ts";
-import type { Place } from "./sight.ts";
+import { AHEAD, type Item, nearestOf } from "./near.ts";
+import type { Place, Spot } from "./sight.ts";
 
-/** Meters at which something makes a difference, and from which it is asked for. A person runs 9 meters in a second, so it has several seconds to come. */
+/** Up to where something makes a difference. */
 const RULES = {
-  /** The marks of a tree as they were painted. */
-  near: { shows: [0, 110], from: 200, wide: 10 },
-  /** Its own clumps, until a cell stands for it. */
-  own: { shows: [52, 120], from: 180, wide: 10 },
+  /** What a tree is drawn with until its cell is drawn as a whole: its marks as they were painted, and its own clumps. */
+  tree: { until: WHOLE, wide: 10 },
   /** The finer clumps of a cell, from its middle on. */
-  fine: { shows: [40, 225], from: 270, wide: 45 },
+  fine: { until: RANGES.coarse, wide: 45 },
 } as const;
 
 const middleOf = (i: number, j: number): Place => ({
@@ -24,12 +24,18 @@ const middleOf = (i: number, j: number): Place => ({
   z: (j + 0.5) * CELL,
 });
 
-function placesOf(land: LandRecord): ReadonlyMap<string, readonly Place[]> {
-  const places = new Map<string, Place[]>();
+const cellRound = ({ x, z }: Place): Place => ({
+  x: Math.floor(x / CELL) * CELL,
+  z: Math.floor(z / CELL) * CELL,
+});
+
+function placesOf(land: LandRecord): ReadonlyMap<string, readonly Spot[]> {
+  const places = new Map<string, Spot[]>();
   for (const { build, stand } of land.things) {
     const own = places.get(build) ?? [];
     places.set(build, own);
-    own.push({ x: stand.at[0], z: stand.at[2] });
+    const at = { x: stand.at[0], z: stand.at[2] };
+    own.push({ ...at, cell: cellRound(at) });
   }
   return places;
 }
@@ -48,14 +54,14 @@ export function itemsOf(
     return [
       near && {
         ...common,
-        ...RULES.near,
+        ...RULES.tree,
         name: nameOf.near({ build }),
         file: `near_${i}_${j}`,
         bytes: near,
       },
       own && {
         ...common,
-        ...RULES.own,
+        ...RULES.tree,
         name: clumps("own"),
         file: `trees_${i}_${j}`,
         bytes: own,
@@ -98,10 +104,7 @@ export function clumpBytes(items: readonly Item[], size: number): number {
   const at = (x: number, z: number): number => {
     const near = new Set<Item>();
     for (const item of clumps) {
-      const isNear = item.places.some(
-        (place) => Math.hypot(place.x - x, place.z - z) < item.from + CELL,
-      );
-      if (!isNear) continue;
+      if (nearestOf(item, { x, z }) >= item.until + AHEAD + CELL) continue;
       near.add(item);
       for (const name of item.needs) near.add(byName.get(name) as Item);
     }

@@ -19,13 +19,7 @@ import type { Program } from "../gl/program.ts";
 import { UNITS } from "../gl/units.ts";
 import type { LightValues } from "../view/frame.ts";
 import { type Blown, CloudShade } from "./cloud-shade.ts";
-import {
-  type CountryMap,
-  type Extent,
-  countryPicture,
-  crossroadsIn,
-  layersOf,
-} from "./country-map.ts";
+import { type CountryMap, countryPicture, layersOf } from "./country-map.ts";
 import { type DryMap, dryPicture, failureRound } from "./dry-land.ts";
 import { type Glade, gladesNear } from "./glades.ts";
 import { Lamps, type StandingLamp } from "./lamps.ts";
@@ -98,8 +92,6 @@ const countryOf = (number: number): Country => COUNTRIES[number] as Country;
 export class Light {
   /** All it may draw with. */
   readonly programs: readonly Program[];
-  /** Whether more than two countries meet in a piece of land, so that each pixel there has to look its colors up. */
-  readonly isCrossroads: (extent: Extent) => boolean;
   readonly #gl: WebGL2RenderingContext;
   readonly #land: LitLand;
   readonly #failed: (x: number, z: number) => number;
@@ -112,7 +104,6 @@ export class Light {
     this.#gl = gl;
     this.#land = land;
     this.#failed = failureRound(land.dry);
-    this.isCrossroads = crossroadsIn(land.countries);
     this.#still = [
       noiseOn(gl),
       dryPicture(gl, land.dry),

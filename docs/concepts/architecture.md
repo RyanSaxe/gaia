@@ -85,8 +85,8 @@ Audio graph renders a recorded walk offline.
 ### The painted world
 
 Gaia is getting a new world, painted in brush strokes, whose files the app makes
-itself. `GAIA_WORLD=painted` switches it on. The app builds the whole of it, but
-the page draws nothing yet.
+itself. `GAIA_WORLD=painted` switches it on. The app builds the whole of it, and
+the page lets a person walk through it. It has no map, journal or sound yet.
 
 Main forks one more utility process than the diagram above shows, the builder
 (`app/builder`), and hands it and the world service a `MessagePort` to each
@@ -127,9 +127,10 @@ all that stands in it is there. After that its paint is let go
 each thread takes, so fewer of them build it. A build also checks that the disk
 has room for its world ([`limits.ts`](../../app/builder/limits.ts)). A thing
 that stands in many places is stored once, and so are its clumps, the few large
-marks that stand for it from afar. A cell only names them. `land.*` holds what
-the page reads before it opens, and each cell has files of its own for what is
-read when a person comes near. The record of the land says in which of them a
+marks that stand for it from afar. A cell only names them. `first.*` holds the
+record of the land and the parts that all marks point at, `land.*` the rest of
+what the page reads before it opens, and each cell has files of its own for what
+is read when a person comes near. The record of the land says in which of them a
 build lies, and holds the plan with all that was measured, so the page has the
 same land the builder painted.
 

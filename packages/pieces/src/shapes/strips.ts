@@ -165,3 +165,30 @@ export function stripsOf(index: readonly number[]): number[] {
     laying.take(takes);
   }
 }
+
+/** The triangles of a draw, three corners each, in the order they were laid. */
+export function trianglesOf({
+  index,
+  isStrip,
+}: {
+  readonly index: Index;
+  readonly isStrip: boolean;
+}): ArrayLike<number> {
+  if (!isStrip) return index;
+  const cut = index instanceof Uint16Array ? 0xffff : CUT;
+  const all: number[] = [];
+  let first = 0;
+  for (const [i, corner] of index.entries()) {
+    if (corner === cut) {
+      first = i + 1;
+      continue;
+    }
+    if (i - first < 2) continue;
+    // Every other triangle of a strip runs the other way round.
+    const odd = (i - first) % 2;
+    const a = index[i - 2 + odd] as number;
+    const b = index[i - 1 - odd] as number;
+    if (a !== b && b !== corner && a !== corner) all.push(a, b, corner);
+  }
+  return all;
+}

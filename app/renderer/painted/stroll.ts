@@ -1,0 +1,191 @@
+// The walk through an opened world: a person who goes on with every beat of the screen,
+// and pictures of what they see as fast as the graphics chip keeps up.
+
+import { type Camera, type Eye, type Lens, RINGS, cameraOf } from "@gaia/draw";
+import { Day } from "@gaia/palettes";
+import { Arrival } from "./arrival.ts";
+import { Line } from "./beat/line.ts";
+import { rest } from "./beat/rest.ts";
+import { Screen, sizeOf } from "./beat/screen.ts";
+import type { Painter, Rings } from "./painter.ts";
+import type { HeldKeys } from "./easel/held.ts";
+import { Person, type Place } from "./person/person.ts";
+import type { Ring } from "./walk/rings.ts";
+import type { Underfoot } from "./walk/underfoot.ts";
+
+/** What the eye sees through: the upright angle of the lens, and how near and far it reaches in meters. */
+export const LENS: Pick<Lens, "far" | "near" | "upright"> = {
+  upright: (34 * Math.PI) / 180,
+  near: 0.08,
+  far: 20_000,
+};
+/** The longest moment of a walk in seconds, however late a beat comes. */
+const LONGEST = 0.05;
+/** Milliseconds in which near things may be put on the chip: in a picture of a walk, and between two pictures while somebody waits to be set down. */
+const LOADING = { walking: 2, waiting: 20 } as const;
+
+const hourOf = (now: Date): number =>
+  now.getHours() + now.getMinutes() / 60 + now.getSeconds() / 3600;
+
+/** The last rings that a person made in the water, the newest first. */
+class Wake {
+  readonly #at = new Float32Array(RINGS * 4);
+  #count = 0;
+
+  add({ x, z, strength }: Ring, time: number): void {
+    this.#at.copyWithin(4, 0);
+    this.#at.set([x, z, time, strength]);
+    this.#count = Math.min(RINGS, this.#count + 1);
+  }
+
+  get rings(): Rings {
+    return { uRing: this.#at, uRings: this.#count };
+  }
+}
+
+export interface StrollOptions {
+  readonly gl: WebGL2RenderingContext;
+  readonly canvas: HTMLCanvasElement;
+  readonly painter: Painter;
+  readonly ground: Underfoot;
+  readonly keys: HeldKeys;
+  /** Asks whether the person wants an eye that never sways. */
+  readonly isCalm: () => boolean;
+}
+
+export class Stroll {
+  readonly person: Person;
+  readonly #canvas: HTMLCanvasElement;
+  readonly #painter: Painter;
+  readonly #screen: Screen;
+  readonly #line: Line;
+  readonly #wake = new Wake();
+  readonly #day = new Day(hourOf(new Date()));
+  /** The hour at which the clock is held, for a picture that has to come out the same. */
+  #hour: number | undefined;
+  /** Seconds that leaves and water have moved, and those by the last picture. */
+  #time = 0;
+  #paintedAt = 0;
+  /** The next beat, and when the last one was. */
+  #beat = 0;
+  #last = 0;
+  #painted = 0;
+
+  constructor(options: StrollOptions) {
+    const { gl, canvas, painter, ground, keys, isCalm } = options;
+    this.#canvas = canvas;
+    this.#painter = painter;
+    this.#screen = new Screen(() => sizeOf(canvas));
+    this.#line = new Line(gl);
+    const { start } = painter.world.land;
+    this.person = new Person(ground, start, { keys, isCalm });
+    this.#fit();
+  }
+
+  #fit(): void {
+    const { width, height, fine } = this.#screen.size;
+    this.#canvas.width = Math.max(1, Math.round(width * fine));
+    this.#canvas.height = Math.max(1, Math.round(height * fine));
+  }
+
+  #cameraFrom(eye: Eye, upright = LENS.upright): Camera {
+    const { width, height } = this.#canvas;
+    const { fine } = this.#screen.size;
+    const lens = { ...LENS, upright, width, height, fine };
+    return cameraOf(eye, lens, this.#painter.film.isTurned);
+  }
+
+  /** How many pictures were painted so far. */
+  get painted(): number {
+    return this.#painted;
+  }
+
+  /** Gets a place ready for somebody who comes there from afar. */
+  arrivalAt(place: Place): Arrival {
+    const { x, z } = place;
+    const { width, height } = this.#canvas;
+    return new Arrival({
+      eye: this.person.eyeAt(place),
+      load: () => this.#painter.world.ready({ x, z }, LOADING.waiting),
+      shade: (eye) => this.#painter.approach(eye.at, this.#day),
+      rehearse: (eye, { upright }): void => {
+        this.#show(this.#cameraFrom(eye, upright), 0);
+      },
+      lens: { ...LENS, width, height },
+    });
+  }
+
+  /** Sets the person down at a place once all is ready there, and walks on. False when another place was asked for meanwhile. */
+  async arrive(place: Place): Promise<boolean> {
+    this.leave();
+    const { style } = this.#canvas;
+    style.visibility = "hidden";
+    const arrival = this.arrivalAt(place);
+    let isReady = arrival.step();
+    while (isReady === undefined) {
+      await rest();
+      isReady = arrival.step();
+    }
+    if (!isReady) return false;
+    this.person.standAt(place);
+    style.visibility = "";
+    this.begin();
+    return true;
+  }
+
+  /** Walks on until `leave`. */
+  begin(): void {
+    this.leave();
+    this.#last = performance.now();
+    this.#beat = requestAnimationFrame(this.#goOn);
+  }
+
+  leave(): void {
+    cancelAnimationFrame(this.#beat);
+  }
+
+  /** Holds the clock at an hour, or lets it follow that of this computer again. */
+  holdAt(hour: number | undefined): void {
+    this.#hour = hour;
+    this.#day.set(hour ?? hourOf(new Date()));
+  }
+
+  readonly #goOn = (now: number): void => {
+    // The first beat may be dated before the walk began.
+    const passed = Math.max(0, (now - this.#last) / 1000);
+    const seconds = Math.min(LONGEST, passed);
+    this.#last = now;
+    this.#time += seconds;
+    this.#day.advance(seconds);
+    this.#day.set(this.#hour ?? hourOf(new Date()));
+    const ring = this.person.goOn(seconds);
+    if (ring) this.#wake.add(ring, this.#time);
+    // The walk goes on by the clock. Only its picture is left out where the chip is behind.
+    if (this.#line.hasRoom(now)) this.#paint(now);
+    this.#beat = requestAnimationFrame(this.#goOn);
+  };
+
+  #paint(now: number): void {
+    if (this.#screen.hasChanged(now)) this.#fit();
+    const camera = this.#cameraFrom(this.person.eye);
+    this.#painter.world.follow(camera, LOADING.walking);
+    this.#show(camera, this.#time - this.#paintedAt);
+    this.#paintedAt = this.#time;
+    this.#painted++;
+    this.#line.sent(now);
+  }
+
+  #show(camera: Camera, seconds: number): void {
+    const { width, height } = this.#canvas;
+    this.#painter.paint(
+      {
+        camera,
+        moment: this.#day,
+        time: this.#time,
+        rings: this.#wake.rings,
+      },
+      seconds,
+      { target: null, width, height },
+    );
+  }
+}
