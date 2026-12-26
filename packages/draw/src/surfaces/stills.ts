@@ -77,7 +77,7 @@ const isLast = ({ kind }: Piece): boolean =>
 const isSeen = (planes: Planes, ball: Ball | undefined): boolean => {
   if (ball === undefined) return true;
   const [x, y, z, radius] = ball;
-  return isInside(planes, [x, y, z], radius);
+  return isInside(planes, x, y, z, radius);
 };
 
 export class Stills {

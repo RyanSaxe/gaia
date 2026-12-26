@@ -64,10 +64,10 @@ describe("a camera", () => {
   it("knows which balls may be in the picture, whichever way the depth runs", () => {
     for (const isTurned of [true, false]) {
       const { planes } = cameraOf(EYE, LENS, isTurned);
-      expect(isInside(planes, ahead(40), 1)).toBe(true);
-      expect(isInside(planes, ahead(-5), 1)).toBe(false);
-      expect(isInside(planes, ahead(-5), 6)).toBe(true);
-      expect(isInside(planes, ahead(1200), 1)).toBe(false);
+      expect(isInside(planes, ...ahead(40), 1)).toBe(true);
+      expect(isInside(planes, ...ahead(-5), 1)).toBe(false);
+      expect(isInside(planes, ...ahead(-5), 6)).toBe(true);
+      expect(isInside(planes, ...ahead(1200), 1)).toBe(false);
     }
   });
 });
@@ -96,9 +96,9 @@ describe("a part cut out of a picture", () => {
   it("knows which balls may be in it", () => {
     const left = cutOut(camera, { x: 0, y: 0, width: 400, height: 900 });
     const middle = cutOut(camera, { x: 700, y: 350, width: 200, height: 200 });
-    expect(isInside(left.planes, ahead(40), 1)).toBe(false);
-    expect(isInside(middle.planes, ahead(40), 1)).toBe(true);
-    expect(isInside(middle.planes, ahead(1200), 1)).toBe(false);
+    expect(isInside(left.planes, ...ahead(40), 1)).toBe(false);
+    expect(isInside(middle.planes, ...ahead(40), 1)).toBe(true);
+    expect(isInside(middle.planes, ...ahead(1200), 1)).toBe(false);
   });
 
   it("tells shaders where it lies, and how much farther things reach in it", () => {

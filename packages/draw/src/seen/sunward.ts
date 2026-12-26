@@ -52,7 +52,7 @@ export class Sunward {
     this.#pieces.length = 0;
     for (const { own, ball } of this.#yards) {
       const { x, y, z, radius } = ball;
-      if (isInside(planes, [x, y, z], radius + SPARE)) this.#pieces.push(own);
+      if (isInside(planes, x, y, z, radius + SPARE)) this.#pieces.push(own);
     }
     return {
       stands: this.#stands.numbers,
@@ -72,7 +72,7 @@ export class Sunward {
     const at = (k: number): number => places[thing * PER_PLACE + k] as number;
     const half = at(5) * 0.5;
     const ball = Math.hypot(at(4), half) + SPARE;
-    if (!isInside(planes, [at(0), at(1) + half, at(2)], ball)) return;
-    this.#groups.add(build, { thing, off: 0, scale: at(3), isShared: false });
+    if (!isInside(planes, at(0), at(1) + half, at(2), ball)) return;
+    this.#groups.add(build, thing, 0, at(3), false);
   }
 }

@@ -39,12 +39,13 @@ export class StillPieces {
   }
 
   find(view: View): void {
-    const [x, , z] = view.camera.eye.at;
+    const { at } = view.camera.eye;
     this.#seen.length = 0;
     for (const still of this.#all) {
       const { own, ball } = still;
       if (!isBallSeen(view, ball)) continue;
-      const [dx, dz] = [ball.x - x, ball.z - z];
+      const dx = ball.x - at[0];
+      const dz = ball.z - at[2];
       own.middle = Math.sqrt(dx * dx + dz * dz);
       own.edge = own.middle - ball.radius;
       this.#seen.push(still);

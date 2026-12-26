@@ -147,7 +147,8 @@ export class Horizon {
 
   /** Whether an upright thing about (x, z) is hidden, with all that is lower than `top`. */
   hides(x: number, top: number, z: number, radius: number): boolean {
-    const [dx, dz] = [x - this.#x, z - this.#z];
+    const dx = x - this.#x;
+    const dz = z - this.#z;
     const ahead = this.#ahead(dx, dz);
     if (ahead <= radius + LEAST.ahead) return false;
     const off = Math.sqrt(dx * dx + dz * dz) - radius;

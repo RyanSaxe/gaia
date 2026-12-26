@@ -4,15 +4,6 @@
 import type { Group } from "../view/seen.ts";
 import type { BuildFacts } from "./facts.ts";
 
-/** A thing that is seen. */
-interface Found {
-  readonly thing: number;
-  /** Meters from the eye. */
-  readonly off: number;
-  readonly scale: number;
-  readonly isShared: boolean;
-}
-
 class Gathered implements Group {
   readonly build: string;
   readonly kind: string;
@@ -36,7 +27,7 @@ class Gathered implements Group {
     this.largest = 0;
   }
 
-  add({ thing, off, scale, isShared }: Found): void {
+  add(thing: number, off: number, scale: number, isShared: boolean): void {
     this.things[this.count] = thing;
     this.shared[this.count] = isShared ? 1 : 0;
     this.count++;
@@ -62,8 +53,14 @@ export class Groups {
     this.list.length = 0;
   }
 
-  /** Puts a thing into the group of its build, which is given by its number. */
-  add(build: number, found: Found): void {
+  /** Puts a thing into the group of its build, which is given by its number. `off` is how many meters it is from the eye. */
+  add(
+    build: number,
+    thing: number,
+    off: number,
+    scale: number,
+    isShared: boolean,
+  ): void {
     const group = (this.#all[build] ??= new Gathered(
       this.#builds[build] as BuildFacts,
     ));
@@ -71,7 +68,7 @@ export class Groups {
       group.begin();
       this.list.push(group);
     }
-    group.add(found);
+    group.add(thing, off, scale, isShared);
   }
 
   /** Puts the nearest first. */

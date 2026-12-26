@@ -215,13 +215,15 @@ export class CloudDrawer {
 function ballOf(
   { azimuth, elevation, wide }: StandingCloud,
   [left, low, right, high]: Stored["box"],
-): readonly [at: Vec3, radius: number] {
+): readonly [x: number, y: number, z: number, radius: number] {
   const across = wide / Math.cos(elevation);
   const az = azimuth + ((left + right) / 2 - 0.5) * across;
   const el = elevation + ((low + high) / 2) * wide;
   const flat = Math.cos(el);
   return [
-    [Math.cos(az) * flat, Math.sin(el), Math.sin(az) * flat],
+    Math.cos(az) * flat,
+    Math.sin(el),
+    Math.sin(az) * flat,
     clamp(Math.hypot((right - left) * across, (high - low) * wide) / 2, 0, 2),
   ];
 }

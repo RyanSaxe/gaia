@@ -111,7 +111,9 @@ export function planesOf(matrix: ArrayLike<number>): Planes {
 /** Whether any of a ball may be in the picture. */
 export function isInside(
   planes: Planes,
-  [x, y, z]: Vec3,
+  x: number,
+  y: number,
+  z: number,
   radius: number,
 ): boolean {
   for (let i = 0; i < planes.length; i += 4) {
