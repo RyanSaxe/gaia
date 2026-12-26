@@ -3,11 +3,10 @@
 
 import type { Camera } from "../view/camera.ts";
 import type { Seen } from "../view/seen.ts";
-import { PER_STAND } from "../view/stand.ts";
 import { Cells } from "./cells.ts";
-import type { Groups } from "./groups.ts";
 import { Horizon } from "./horizon.ts";
 import type { Scene } from "./scene.ts";
+import { Stands } from "./stands.ts";
 import { StillPieces } from "./still.ts";
 import { Things } from "./things.ts";
 
@@ -24,7 +23,7 @@ export class Lookout {
   readonly #cells: Cells;
   readonly #pieces: StillPieces;
   readonly #things: Things;
-  #stands = new Float32Array(1024 * PER_STAND);
+  readonly #stands = new Stands();
 
   constructor(scene: Scene) {
     this.#scene = scene;
@@ -41,42 +40,15 @@ export class Lookout {
     this.#pieces.find(view);
     this.#things.find(view, this.#cells.isWhole);
     const { near, far, limbs } = this.#things;
-    let count = 0;
-    for (const groups of [near, far, limbs]) count = this.#lay(groups, count);
+    this.#stands.lay([near, far, limbs], this.#scene.stands);
     return {
-      stands: this.#stands,
-      count,
+      stands: this.#stands.numbers,
+      count: this.#stands.count,
       near: near.list,
       far: far.list,
       limbs: limbs.list,
       pieces: this.#pieces.list,
       cells: this.#cells.list,
     };
-  }
-
-  /** Lays the stands of all groups one after another, from number `first` on, and returns the next free number. */
-  #lay({ list }: Groups, first: number): number {
-    const from = this.#scene.stands;
-    let next = first;
-    for (const group of list) {
-      group.first = next;
-      this.#makeRoom(next + group.count);
-      const into = this.#stands;
-      for (let i = 0; i < group.count; i++, next++) {
-        const thing = group.things[i] as number;
-        for (let k = 0; k < PER_STAND; k++) {
-          into[next * PER_STAND + k] = from[thing * PER_STAND + k] as number;
-        }
-      }
-    }
-    return next;
-  }
-
-  #makeRoom(count: number): void {
-    const had = this.#stands;
-    const needed = count * PER_STAND;
-    if (needed <= had.length) return;
-    this.#stands = new Float32Array(Math.max(had.length * 2, needed));
-    this.#stands.set(had);
   }
 }
