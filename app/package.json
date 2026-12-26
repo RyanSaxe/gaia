@@ -12,6 +12,7 @@
     "package": "electron-vite build && electron-builder"
   },
   "dependencies": {
+    "@gaia/draw": "workspace:*",
     "@gaia/forms": "workspace:*",
     "@gaia/kinds": "workspace:*",
     "@gaia/land": "workspace:*",

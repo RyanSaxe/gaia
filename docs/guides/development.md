@@ -18,8 +18,9 @@ Set `GAIA_PROJECT` to a local project path to skip the start page, or to
 
 Set `GAIA_WORLD=painted` to open a folder as the
 [painted world](../concepts/architecture.md#the-painted-world), which is still
-being made and draws nothing yet. Name the folder in `GAIA_PROJECT` or choose it
-with File > Open Folder. It has no bundled worlds, and it asks Jev nothing.
+being made: it can be walked through, and has no map, journal or sound yet. Name
+the folder in `GAIA_PROJECT` or choose it with File > Open Folder. It has no
+bundled worlds, and it asks Jev nothing.
 
 To test requests without spending money or sending code to OpenRouter, use the
 local stand-in described in
@@ -204,8 +205,8 @@ Electron's main process, the world service and the engine binary, with Jev off.
 It fails unless the world opens, the engine connects, and nothing reports an
 error ([`app-opens.ts`](../../tools/app-opens.ts)). With `--painted` it opens
 the folder `v1` of the showcase's code as the painted world instead, and fails
-unless the app builds the world's files and the page loads its sky. CI does that
-on macOS when a change touches the painted world.
+unless the app builds the world's files and the page opens them. CI does that on
+macOS when a change touches the painted world.
 
 `pnpm painted-checksum` plans the showcase as a painted world, builds its sky
 and the land of its folder `v1`, all in the app's Electron, and prints a

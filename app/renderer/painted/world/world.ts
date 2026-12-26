@@ -66,6 +66,8 @@ export class World {
   #camera: Camera | undefined;
   /** Where somebody is going to be. It is kept until they are there. */
   #goal: Place | undefined;
+  /** The place that was asked for last. */
+  #asked: Place | undefined;
   #looked = -Infinity;
 
   private constructor(
@@ -174,11 +176,12 @@ export class World {
   /** Waits until all is there that makes a difference to somebody at a place, and works on it for so many milliseconds at a time. It says false when another place was asked for meanwhile, or the world was left. */
   async ready(place: Place, ms: number): Promise<boolean> {
     this.#goal = place;
+    this.#asked = place;
     this.#looked = -Infinity;
     this.#work(ms);
     while (this.#near.lacks(place, this.#camera)) {
       await this.#options.pace.rest();
-      if (this.#isLeft || (this.#goal && this.#goal !== place)) return false;
+      if (this.#isLeft || this.#asked !== place) return false;
       this.#work(ms);
     }
     return true;

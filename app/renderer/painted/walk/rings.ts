@@ -15,9 +15,9 @@ export interface Ring {
 /** Shallower water than this shows no ring, in meters. */
 const FILM = 0.06;
 /** The part of a stroke after which the hand goes in. */
-const DIPS_IN = 0.12;
+export const DIPS_IN = 0.12;
 /** Somebody who floats and does nothing still stirs the water every so many seconds. */
-const BOBS = 3.1;
+export const BOBS = 3.1;
 
 /** Whether a count has come to its next whole number. */
 const isNext = (before: number, after: number): boolean =>

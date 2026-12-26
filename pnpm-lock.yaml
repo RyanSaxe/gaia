@@ -65,6 +65,9 @@ importers:
 
   app:
     dependencies:
+      '@gaia/draw':
+        specifier: workspace:*
+        version: link:../packages/draw
       '@gaia/forms':
         specifier: workspace:*
         version: link:../packages/forms
