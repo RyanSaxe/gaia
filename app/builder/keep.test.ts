@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { type Ask, Keep, trim } from "./keep.ts";
+import { type Ask, Keep, freePieces, trim } from "./keep.ts";
 import { memoryOf } from "./work/memory.ts";
 
 let folder = "";
@@ -27,14 +27,9 @@ const stoneOf = (y: number): object => ({
 });
 
 /** Asks for a stone and says whether it had to be made. */
-function isMade(
-  from: readonly unknown[],
-  version = "1",
-  ask?: Ask,
-  takesNew = true,
-): boolean {
+function isMade(from: readonly unknown[], version = "1", ask?: Ask): boolean {
   let made = false;
-  const stone = new Keep({ folder, version, takesNew }).piece(
+  const stone = new Keep({ folder, version }).piece(
     from,
     (height) => {
       made = true;
@@ -66,12 +61,6 @@ describe("a piece", () => {
     expect(isMade(["stone", { seed: seed.slice() }])).toBe(false);
     expect(isMade(["stone", { seed: Float32Array.of(1, 3) }])).toBe(true);
     expect(isMade(["stone", { seed }], "2")).toBe(true);
-  });
-
-  it("isn't kept where there is no room for it, but those that are there are used", () => {
-    expect(isMade(["stone"], "1", undefined, false)).toBe(true);
-    expect(isMade(["stone"])).toBe(true);
-    expect(isMade(["stone"], "1", undefined, false)).toBe(false);
   });
 
   it("is made anew where the ground answers something else", () => {
@@ -110,4 +99,7 @@ it("the pieces that were used longest ago go when there are too many", async () 
   await trim(folder, size * 2 - 1);
   expect(isMade(["used again"])).toBe(false);
   expect(isMade(["old"])).toBe(true);
+  expect(await freePieces(folder, 1)).toBe(size);
+  expect(await freePieces(folder, size * 2)).toBe(size);
+  expect(await readdir(folder)).toEqual([]);
 });
