@@ -64,10 +64,6 @@ export class ComingMap implements ComingPiece {
   /** Another map is made, in this form. `seen` is the land from its eye, in the light and dark that the map will have. */
   begin(form: number, seen: Promise<Seen>): void {
     this.#sight = { form, seen };
-    seen.catch(({ message }: Error) =>
-      // The map itself may come all the same.
-      console.warn(`gaia: the painter can't see the map: ${message}`),
-    );
     if (this.#view !== undefined) this.#start();
   }
 
