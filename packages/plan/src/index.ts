@@ -20,6 +20,7 @@ export {
   type LandRasters,
   type Planned,
   type Reach,
+  ENDS,
   SKIRT,
   SPURS,
   Sheet,

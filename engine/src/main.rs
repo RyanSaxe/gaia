@@ -44,16 +44,19 @@ fn on_one_line(response: &serde_json::Value) -> String {
 }
 
 /// Reads one JSON-RPC request per input line and writes one response per
-/// output line.
+/// output line, after the notes that a method may write while it works.
 fn serve(input: impl BufRead, mut output: impl Write) -> io::Result<()> {
     for line in input.lines() {
         let line = line?;
         if line.trim().is_empty() {
             continue;
         }
-        let response = rpc::handle(&line);
-        writeln!(output, "{}", on_one_line(&response))?;
-        output.flush()?;
+        let mut write = |message: &serde_json::Value| {
+            writeln!(output, "{}", on_one_line(message)).and_then(|()| output.flush())
+        };
+        // Nobody misses a note. If the reader is gone, writing the response fails too.
+        let response = rpc::handle(&line, &mut |note| drop(write(note)));
+        write(&response)?;
     }
     Ok(())
 }

@@ -7,7 +7,7 @@
 import type { EngineClient } from "@gaia/schema";
 import type { LastSpot } from "@gaia/terrain";
 import { APP_STORE } from "./open-world.ts";
-import type { RecentWorld } from "./protocol.ts";
+import type { RecentWorld, Standing } from "./protocol.ts";
 
 /** A recent world as it is stored. */
 export interface KeptWorld extends Omit<
@@ -16,6 +16,8 @@ export interface KeptWorld extends Omit<
 > {
   /** The ID of a painted world's project, whose painting hangs on the wall. */
   readonly project?: string;
+  /** Where the person stood last in the painted world. */
+  readonly standing?: Standing;
 }
 
 /** The key of the recent worlds in the `APP_STORE` `settings` table. */
@@ -41,6 +43,12 @@ const isSpotAnchor = (by: unknown): boolean => {
   return typeof path === "string" && finite(x) && finite(z);
 };
 
+const isStanding = (s: unknown): s is Standing => {
+  if (typeof s !== "object" || s === null) return false;
+  const { x, z, yaw, pitch } = s as Partial<Record<keyof Standing, unknown>>;
+  return [x, z, yaw, pitch].every(finite);
+};
+
 /** Whether a value is a valid `LastSpot`. */
 const isLastSpot = (s: unknown): s is LastSpot => {
   if (typeof s !== "object" || s === null) return false;
@@ -55,6 +63,16 @@ const isLastSpot = (s: unknown): s is LastSpot => {
     isSpotAnchor(by)
   );
 };
+
+const isText = (v: unknown): v is string => typeof v === "string";
+
+/** A field with its value, or none when the value isn't what it has to be. */
+const only = <K extends string, T>(
+  key: K,
+  value: unknown,
+  is: (value: unknown) => value is T,
+): { readonly [P in K]?: T } =>
+  (is(value) ? { [key]: value } : {}) as { readonly [P in K]?: T };
 
 /**
  * Reads the stored recent worlds and drops fields the start page does not
@@ -77,12 +95,13 @@ export async function recentWorlds(engine: EngineClient): Promise<KeptWorld[]> {
         {
           root: r.root,
           name: r.name,
-          ...(typeof r.github === "string" ? { github: r.github } : {}),
+          ...only("github", r.github, isText),
           at: typeof r.at === "number" ? r.at : 0,
-          ...(typeof r.commit === "string" ? { commit: r.commit } : {}),
-          ...(typeof r.project === "string" ? { project: r.project } : {}),
-          ...(isLastSpot(r.stood) ? { stood: r.stood } : {}),
-          ...(isPainting(r.painting) ? { painting: r.painting } : {}),
+          ...only("commit", r.commit, isText),
+          ...only("project", r.project, isText),
+          ...only("standing", r.standing, isStanding),
+          ...only("stood", r.stood, isLastSpot),
+          ...only("painting", r.painting, isPainting),
         },
       ];
     },
@@ -103,7 +122,7 @@ export async function offeredWorlds(
 ): Promise<RecentWorld[]> {
   return Promise.all(
     (await recentWorlds(engine)).map(async (kept) => {
-      const { commit, stood: _, project, ...rest } = kept;
+      const { commit, stood: _, standing: __, project, ...rest } = kept;
       const paintings = project === undefined ? {} : await paintingsOf(project);
       const world = { ...rest, ...paintings };
       if (commit === undefined) return world;
@@ -141,16 +160,17 @@ async function keep(
 
 /**
  * Puts `world` first among the recent worlds and replaces any earlier record of the same folder. The earlier record's
- * `stood` and `painting` carry over until the page sends new ones.
+ * `stood`, `standing` and `painting` carry over until the page sends new ones.
  */
 export async function keepRecent(
   engine: EngineClient,
-  world: Omit<KeptWorld, "painting" | "stood">,
+  world: Omit<KeptWorld, "painting" | "stood" | "standing">,
 ): Promise<void> {
   const kept = await recentWorlds(engine);
   const earlier = kept.find((r) => r.root === world.root);
   const stays = {
     ...(earlier?.stood === undefined ? {} : { stood: earlier.stood }),
+    ...(earlier?.standing === undefined ? {} : { standing: earlier.standing }),
     ...(earlier?.painting === undefined ? {} : { painting: earlier.painting }),
   };
   await keep(engine, [
@@ -177,6 +197,29 @@ export async function lastSpotIn(
   root: string,
 ): Promise<LastSpot | undefined> {
   return (await recentWorlds(engine)).find((r) => r.root === root)?.stood;
+}
+
+/** Returns where the person stood last in the painted world of `root`, if stored. */
+export async function standingIn(
+  engine: EngineClient,
+  root: string,
+): Promise<Standing | undefined> {
+  return (await recentWorlds(engine)).find((r) => r.root === root)?.standing;
+}
+
+/** Stores `standing` with the recent world of `root`. Drops it when it is malformed or `root` is no longer a recent world. */
+export async function keepStanding(
+  engine: EngineClient,
+  root: string,
+  standing: unknown,
+): Promise<void> {
+  if (!isStanding(standing)) return;
+  const kept = await recentWorlds(engine);
+  if (!kept.some((r) => r.root === root)) return;
+  await keep(
+    engine,
+    kept.map((r) => (r.root === root ? { ...r, standing } : r)),
+  );
 }
 
 /** Stores `stood` with the recent world of `root`. Drops it when it is malformed or `root` is no longer a recent world. */

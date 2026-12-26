@@ -235,7 +235,23 @@ The start page lists the worlds that were opened last
 a painting, which the page makes from the finished map. It lies beside the
 project's worlds and not in one of them
 ([`wall.ts`](../../app/world-service/wall.ts)), so it still hangs there when a
-new commit has another world or the old ones had to make room.
+new commit has another world or the old ones had to make room. With the world is
+kept where the person stood last, so they begin there the next time. The app
+waits with its end until that is written, for a second at the most.
+
+A GitHub repository is cloned by the engine
+([`clone.rs`](../../engine/src/clone.rs)) in two downloads, the history and then
+the files, because git can say of each how far it is. The engine passes that on
+as notes without an ID while the call still works. When GitHub can't be reached,
+the painted world opens the copy that is already here, and the service brings it
+up to date later ([`fetching.ts`](../../app/world-service/fetching.ts)). Its new
+commits then come into the world like any others.
+
+The engine can end at any time, and main starts it again. The painted world's
+service then asks once more what was not answered
+([`patient.ts`](../../app/world-service/patient.ts)), so a build or a clone goes
+on by itself. Only what Jev answers for money is not asked twice. The page knows
+of it from `engine.status`.
 
 Threads of the page fetch and unpack them, and the page hands every record to
 whoever draws it ([`world.ts`](../../app/renderer/painted/world/world.ts)).

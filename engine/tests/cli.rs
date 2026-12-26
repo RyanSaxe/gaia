@@ -585,3 +585,86 @@ esac
     assert!(kept() > 0);
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+/// GitHub's part is taken by a folder, to which git's own settings lead.
+#[test]
+fn a_clone_tells_how_far_it_is_is_updated_later_and_is_there_when_github_is_not() {
+    use serde_json::json;
+    use std::path::Path;
+    let dir = std::env::temp_dir().join(format!("gaia-clone-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let hub = dir.join("hub");
+    let thing = hub.join("someone").join("thing.git");
+    std::fs::create_dir_all(&thing).unwrap();
+    let git = |args: &[&str]| {
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(&thing)
+            .args(["-c", "user.name=A", "-c", "user.email=a@example.com"])
+            .args(args)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", dir.join("no-settings"))
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{args:?}: {out:?}");
+    };
+    let commit = |text: &str| {
+        std::fs::write(thing.join("a.txt"), text).unwrap();
+        git(&["add", "."]);
+        git(&["commit", "-qm", text]);
+    };
+    git(&["init", "-q"]);
+    git(&["config", "uploadpack.allowFilter", "true"]);
+    git(&["config", "uploadpack.allowAnySHA1InWant", "true"]);
+    commit("one");
+
+    let data = dir.join("data");
+    let ask = |method: &str, github: &str| {
+        let params = json!({ "address": "github.com/someone/thing" });
+        let request = json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params });
+        let leads = format!("url.{github}.insteadOf");
+        let env = [
+            ("GAIA_DATA_DIR", data.to_str().unwrap()),
+            ("GIT_CONFIG_COUNT", "2"),
+            ("GIT_CONFIG_KEY_0", "protocol.file.allow"),
+            ("GIT_CONFIG_VALUE_0", "always"),
+            ("GIT_CONFIG_KEY_1", &leads),
+            ("GIT_CONFIG_VALUE_1", "https://github.com/"),
+        ];
+        let mut lines = rpc(&env, &[request]);
+        let answer = lines.pop().unwrap()["result"].clone();
+        let shares: Vec<f64> = lines
+            .iter()
+            .inspect(|line| assert_eq!(line["method"], "project.cloning"))
+            .map(|line| line["params"]["share"].as_f64().unwrap())
+            .collect();
+        (answer, shares)
+    };
+    // A path on Windows begins with a letter and not with a slash.
+    let path = hub.to_str().unwrap().replace('\\', "/");
+    let here = format!("file:///{}/", path.trim_start_matches('/'));
+
+    let left = data.join("clones/someone/thing.partial-1");
+    std::fs::create_dir_all(&left).unwrap();
+    let (answer, shares) = ask("project.clone", &here);
+    assert!(!left.exists());
+    assert_eq!(answer["cloned"], true, "{answer}");
+    assert_eq!(answer["fetched"], false);
+    let file = Path::new(answer["root"].as_str().unwrap()).join("a.txt");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "one");
+    assert!(
+        shares.is_sorted() && shares.last() > Some(&0.9),
+        "{shares:?}"
+    );
+
+    commit("two");
+    assert_eq!(ask("project.clone", &here).0["fetched"], true);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "two");
+
+    // Nobody listens there.
+    let (away, _) = ask("project.locate", "https://127.0.0.1:9/");
+    assert_eq!(away["found"], false);
+    assert_eq!(away["why"], "offline");
+    assert_eq!(away["copy"]["root"], answer["root"]);
+    std::fs::remove_dir_all(&dir).unwrap();
+}

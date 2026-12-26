@@ -5,11 +5,13 @@
 // and sends each thing's new vitality from `refreshWorld`.
 
 import { existsSync } from "node:fs";
+import type { EngineClient } from "@gaia/schema";
 import type { MessagePortMain } from "electron";
 import type { FromBuilder } from "../builder/protocol.ts";
 import { type BuilderClient, createBuilderClient } from "./builder-client.ts";
 import { followCommits } from "./commits.ts";
 import { createEngineClient } from "./engine-client.ts";
+import { catchUpLater, fetchFrom } from "./fetching.ts";
 import { refreshWorld, openWorld } from "./open-world.ts";
 import {
   type FromPainted,
@@ -17,6 +19,7 @@ import {
   PaintedPage,
   isFromPainted,
 } from "./painted-world.ts";
+import { patient } from "./patient.ts";
 import { type Planner, startPlanner } from "./planner.ts";
 import type {
   EngineStatus,
@@ -24,6 +27,7 @@ import type {
   FromRenderer,
   StartChoice,
   StartOffer,
+  Standing,
   ToMain,
   ToRenderer,
   WorldDocument,
@@ -33,9 +37,11 @@ import {
   keepPainting,
   keepRecent,
   keepLastSpot,
+  keepStanding,
   offeredWorlds,
   lastSpotIn,
   recentWorlds,
+  standingIn,
 } from "./recent.ts";
 import { paintingsOf, takeDown } from "./wall.ts";
 
@@ -44,15 +50,20 @@ const toMain = (message: ToMain): void =>
   // oxlint-disable-next-line unicorn/require-post-message-target-origin -- Electron ParentPort.postMessage takes a single message argument (not Window.postMessage)
   parent.postMessage(message);
 
-const engine = createEngineClient((line) =>
+/** The way to the engine that runs right now. */
+const wire = createEngineClient((line) =>
   toMain({ type: "engine.send", line }),
 );
+/** Whom everything here asks. For painted worlds it asks again when the engine ends (`patient.ts`). */
+let engine: EngineClient = wire;
 /** The builder of painted worlds. Null unless `GAIA_WORLD=painted`. */
 let builder: BuilderClient | null = null;
 /** The painted world of the page that is open, if it shows one. */
 let painted: PaintedPage | null = null;
 let status: EngineStatus = { state: "starting" };
 let renderer: MessagePortMain | null = null;
+/** Resolves when the page is gone and all it sent has been heard. */
+let rendererGone: Promise<void> = Promise.resolve();
 let root: string | null = null;
 
 const noop = (): void => {};
@@ -118,7 +129,7 @@ function report(next: EngineStatus): void {
 
 async function connect(): Promise<void> {
   try {
-    const { version } = await engine.call("engine.ping", {});
+    const { version } = await wire.call("engine.ping", {});
     report({ state: "connected", version });
     connected.resolve();
   } catch (error) {
@@ -127,8 +138,9 @@ async function connect(): Promise<void> {
   }
 }
 
-/** Waits for an engine, for at most 20 seconds. */
+/** Waits for an engine, for at most 20 seconds. The page of a painted world says itself that it waits, and goes on whenever the engine is there. */
 async function engineUp(): Promise<void> {
+  if (builder !== null) return connected.promise;
   const up = await Promise.race([
     connected.promise.then(() => true),
     new Promise<false>((r) => setTimeout(() => r(false), 20_000)),
@@ -186,6 +198,9 @@ let watching: {
   readonly port: MessagePortMain;
   readonly stop: () => void;
 } | null = null;
+
+/** Stops fetching the page's repository, which could not be reached as it opened. */
+let stopCatchingUp = noop;
 
 function stopWatching(): void {
   watching?.stop();
@@ -257,6 +272,11 @@ async function paint(
     root: folder,
     dataDir: appData(),
     opened,
+    standing: async (): Promise<Standing | undefined> => {
+      // A page that is loaded again has just sent it.
+      await keeping;
+      return standingIn(engine, folder);
+    },
     tell,
   });
   painted = page;
@@ -317,7 +337,7 @@ async function open(
  * Opens the place chosen on the start page. The engine checks an address with
  * GitHub while the start page still shows, so a bad address is reported there.
  * The wait then shows the clone, or the fetch into an earlier clone, as the
- * reading stage.
+ * reading stage, and the painted world's page as the fetching stage.
  */
 async function choose(
   port: MessagePortMain,
@@ -330,36 +350,32 @@ async function choose(
       : open(port, folder);
   }
   const started = Date.now();
+  const { address } = place;
   try {
     await engineUp();
-    const located = await engine.call("project.locate", {
-      address: place.address,
+    const fetched = await fetchFrom({
+      engine,
+      notes: wire,
+      address,
+      takesCopy: builder !== null,
+      progress: (opening) => send(port, { type: "world.progress", opening }),
     });
-    if (!located.found) {
-      const { why } = located;
-      return offerStart(port, { refused: { address: place.address, why } });
+    if ("why" in fetched) {
+      return offerStart(port, { refused: { address, why: fetched.why } });
     }
-    send(port, {
-      type: "world.progress",
-      opening: { stage: "reading", root: located.root },
-    });
-    const cloned = await engine.call("project.clone", {
-      address: place.address,
-    });
-    if (!cloned.cloned) {
-      const { why } = cloned;
-      return offerStart(port, { refused: { address: place.address, why } });
-    }
+    const { root: folder, github, isBehind } = fetched;
     console.log(
-      `gaia: ${cloned.fetched ? "fetched into" : "cloned"} ${cloned.owner}/${cloned.repo} in ${Date.now() - started} ms`,
+      `gaia: ${isBehind ? "opens its copy of" : "fetched"} ${github} after ${Date.now() - started} ms`,
     );
-    return open(port, cloned.root, `${cloned.owner}/${cloned.repo}`);
+    await open(port, folder, github);
+    if (isBehind && builder !== null && port === renderer) {
+      stopCatchingUp = catchUpLater(engine, address);
+    }
   } catch (error) {
     console.error(
-      `gaia: could not reach ${place.address}: ${(error as Error).message}`,
+      `gaia: could not reach ${address}: ${(error as Error).message}`,
     );
-    const refused = { address: place.address, why: "offline" } as const;
-    return offerStart(port, { refused });
+    return offerStart(port, { refused: { address, why: "offline" } });
   }
 }
 
@@ -371,9 +387,48 @@ function keepForPort(
   if (opened !== undefined) void keep(() => write(opened.folder));
 }
 
+type ForRecent = Extract<
+  FromRenderer,
+  {
+    type: "world.painting" | "world.standing" | "world.stood" | "world.forget";
+  }
+>;
+
+const FOR_RECENT: ReadonlySet<string> = new Set<ForRecent["type"]>([
+  "world.painting",
+  "world.standing",
+  "world.stood",
+  "world.forget",
+]);
+const isForRecent = (message: FromRenderer): message is ForRecent =>
+  FOR_RECENT.has(message.type);
+
+/** Keeps or drops what the recent worlds hold. */
+function changeRecent(port: MessagePortMain, m: ForRecent): void {
+  switch (m.type) {
+    case "world.painting":
+      keepForPort(port, (folder) => keepPainting(engine, folder, m.painting));
+      break;
+    case "world.standing":
+      keepForPort(port, (folder) => keepStanding(engine, folder, m.standing));
+      break;
+    case "world.stood":
+      keepForPort(port, (folder) => keepLastSpot(engine, folder, m.stood));
+      break;
+    case "world.forget":
+      void keep(async () => {
+        const gone = await forgetRecent(engine, m.root);
+        if (gone !== undefined) await takeDown(appData(), gone);
+      });
+      break;
+    default:
+      m satisfies never;
+  }
+}
+
 function handleRendererMessage(
   port: MessagePortMain,
-  m: Exclude<FromRenderer, FromPainted>,
+  m: Exclude<FromRenderer, FromPainted | ForRecent>,
 ): void {
   switch (m.type) {
     case "world.open":
@@ -382,20 +437,8 @@ function handleRendererMessage(
     case "world.choose":
       void choose(port, m.place);
       break;
-    case "world.forget":
-      void keep(async () => {
-        const gone = await forgetRecent(engine, m.root);
-        if (gone !== undefined) await takeDown(appData(), gone);
-      });
-      break;
     case "world.source":
       void sendSource(port, m.path);
-      break;
-    case "world.painting":
-      keepForPort(port, (folder) => keepPainting(engine, folder, m.painting));
-      break;
-    case "world.stood":
-      keepForPort(port, (folder) => keepLastSpot(engine, folder, m.stood));
       break;
     case "world.consent":
       consenting?.resolve(m.approve);
@@ -410,6 +453,7 @@ function attachRendererPort(
 ): void {
   renderer?.close();
   stopWatching();
+  stopCatchingUp();
   painted?.close();
   painted = null;
   // The old page can no longer answer the consent question. The next page's opening asks again.
@@ -417,13 +461,25 @@ function attachRendererPort(
   consenting = null;
   root = nextRoot;
   renderer = port;
+  rendererGone = new Promise((resolve) => {
+    if (port === null) resolve();
+    else port.once("close", resolve);
+  });
   port?.on("message", (e) => {
     const message = e.data as FromRenderer;
     if (isFromPainted(message)) void painted?.hear(message);
+    else if (isForRecent(message)) changeRecent(port, message);
     else handleRendererMessage(port, message);
   });
   port?.start();
   report(status);
+}
+
+/** Keeps what the last page said as it went away. */
+async function settle(): Promise<void> {
+  await rendererGone;
+  await keeping;
+  toMain({ type: "service.settled" });
 }
 
 function attachBuilder(port: MessagePortMain | undefined): void {
@@ -432,30 +488,56 @@ function attachBuilder(port: MessagePortMain | undefined): void {
   port.on("message", (event) => client.receive(event.data as FromBuilder));
   port.start();
   builder = client;
+  engine = patient(wire, engineUp);
 }
 
-parent.on("message", (event) => {
-  const message = event.data as FromMain;
+type OfEngine = Extract<
+  FromMain,
+  { type: "engine.up" | "engine.down" | "engine.line" }
+>;
+const isOfEngine = (message: FromMain): message is OfEngine =>
+  message.type.startsWith("engine.");
+
+function hearEngine(message: OfEngine): void {
   switch (message.type) {
     case "engine.up":
       void connect();
       break;
     case "engine.down":
-      engine.disconnect(`The engine ${message.reason}.`);
+      wire.disconnect(`The engine ${message.reason}.`);
       if (connected.settled) connected = settleable();
       report({ state: "restarting" });
       break;
     case "engine.line":
-      engine.receive(message.line);
+      wire.receive(message.line);
       break;
+    default:
+      message satisfies never;
+  }
+}
+
+function hearMain(
+  message: Exclude<FromMain, OfEngine>,
+  ports: readonly MessagePortMain[],
+): void {
+  switch (message.type) {
     case "builder.port":
-      attachBuilder(event.ports[0]);
+      attachBuilder(ports[0]);
       break;
     case "builder.down":
       builder?.disconnect(`The builder ${message.reason}.`);
       break;
+    case "app.closing":
+      void settle();
+      break;
     case "renderer.port":
-      attachRendererPort(message.root, event.ports[0] ?? null);
+      attachRendererPort(message.root, ports[0] ?? null);
       break;
   }
+}
+
+parent.on("message", (event) => {
+  const message = event.data as FromMain;
+  if (isOfEngine(message)) hearEngine(message);
+  else hearMain(message, event.ports);
 });
