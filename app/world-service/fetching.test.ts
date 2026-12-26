@@ -22,7 +22,7 @@ const nobody: Hear = () => {};
 
 /** An engine that answers with what was given last, and tells two notes with every clone. */
 function engineOf(answers: { located: Located; cloned?: Cloned }): {
-  readonly engine: FetchOptions["engine"];
+  readonly engine: FetchOptions["engine"] & FetchOptions["notes"];
   readonly asked: string[];
 } {
   const asked: string[] = [];
@@ -33,6 +33,8 @@ function engineOf(answers: { located: Located; cloned?: Cloned }): {
       if (method === "project.locate") return answers.located;
       hear({ address: "github.com/else/where", share: 0.9 });
       hear({ address: ADDRESS, share: 0.4 });
+      // An engine that was started again begins anew.
+      hear({ address: ADDRESS, share: 0.1 });
       return answers.cloned;
     },
     on: (_: string, listener: Hear): (() => void) => {
@@ -48,10 +50,12 @@ const fetchWith = async (
   takesCopy = true,
 ): Promise<{ readonly end: Fetched; readonly told: Opening[] }> => {
   const { engine } = engineOf(answers);
+  const notes = engine;
   const told: Opening[] = [];
   const progress = (opening: Opening): void => void told.push(opening);
   const end = await fetchFrom({
     engine,
+    notes,
     address: ADDRESS,
     takesCopy,
     progress,

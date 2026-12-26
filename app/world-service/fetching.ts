@@ -10,7 +10,9 @@ import type { Opening } from "./protocol.ts";
 export const RETRY_EVERY_MS = 60_000;
 
 export interface FetchOptions {
-  readonly engine: Pick<LineClient, "call" | "on">;
+  readonly engine: EngineClient;
+  /** Where the engine says how far it is. */
+  readonly notes: Pick<LineClient, "on">;
   readonly address: string;
   /** Whether a copy may be opened as it is when GitHub can't be reached. */
   readonly takesCopy: boolean;
@@ -30,6 +32,7 @@ export type Fetched =
 
 export async function fetchFrom({
   engine,
+  notes,
   address,
   takesCopy,
   progress,
@@ -46,9 +49,12 @@ export async function fetchFrom({
   progress({ stage: "reading", root });
   const tell = (share: number): void =>
     progress({ stage: "fetching", name: github, isNew: !kept, share });
-  tell(0);
-  const stop = engine.on("project.cloning", (note) => {
-    if (note.address === address) tell(note.share);
+  let most = 0;
+  tell(most);
+  const stop = notes.on("project.cloning", (note) => {
+    if (note.address !== address || note.share <= most) return;
+    most = note.share;
+    tell(most);
   });
   try {
     const cloned = await engine.call("project.clone", { address });

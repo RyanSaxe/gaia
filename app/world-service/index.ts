@@ -5,6 +5,7 @@
 // and sends each thing's new vitality from `refreshWorld`.
 
 import { existsSync } from "node:fs";
+import type { EngineClient } from "@gaia/schema";
 import type { MessagePortMain } from "electron";
 import type { FromBuilder } from "../builder/protocol.ts";
 import { type BuilderClient, createBuilderClient } from "./builder-client.ts";
@@ -18,6 +19,7 @@ import {
   PaintedPage,
   isFromPainted,
 } from "./painted-world.ts";
+import { patient } from "./patient.ts";
 import { type Planner, startPlanner } from "./planner.ts";
 import type {
   EngineStatus,
@@ -48,9 +50,12 @@ const toMain = (message: ToMain): void =>
   // oxlint-disable-next-line unicorn/require-post-message-target-origin -- Electron ParentPort.postMessage takes a single message argument (not Window.postMessage)
   parent.postMessage(message);
 
-const engine = createEngineClient((line) =>
+/** The way to the engine that runs right now. */
+const wire = createEngineClient((line) =>
   toMain({ type: "engine.send", line }),
 );
+/** Whom everything here asks. For painted worlds it asks again when the engine ends (`patient.ts`). */
+let engine: EngineClient = wire;
 /** The builder of painted worlds. Null unless `GAIA_WORLD=painted`. */
 let builder: BuilderClient | null = null;
 /** The painted world of the page that is open, if it shows one. */
@@ -124,7 +129,7 @@ function report(next: EngineStatus): void {
 
 async function connect(): Promise<void> {
   try {
-    const { version } = await engine.call("engine.ping", {});
+    const { version } = await wire.call("engine.ping", {});
     report({ state: "connected", version });
     connected.resolve();
   } catch (error) {
@@ -133,8 +138,9 @@ async function connect(): Promise<void> {
   }
 }
 
-/** Waits for an engine, for at most 20 seconds. */
+/** Waits for an engine, for at most 20 seconds. The page of a painted world says itself that it waits, and goes on whenever the engine is there. */
 async function engineUp(): Promise<void> {
+  if (builder !== null) return connected.promise;
   const up = await Promise.race([
     connected.promise.then(() => true),
     new Promise<false>((r) => setTimeout(() => r(false), 20_000)),
@@ -349,6 +355,7 @@ async function choose(
     await engineUp();
     const fetched = await fetchFrom({
       engine,
+      notes: wire,
       address,
       takesCopy: builder !== null,
       progress: (opening) => send(port, { type: "world.progress", opening }),
@@ -481,6 +488,7 @@ function attachBuilder(port: MessagePortMain | undefined): void {
   port.on("message", (event) => client.receive(event.data as FromBuilder));
   port.start();
   builder = client;
+  engine = patient(wire, engineUp);
 }
 
 type OfEngine = Extract<
@@ -496,12 +504,12 @@ function hearEngine(message: OfEngine): void {
       void connect();
       break;
     case "engine.down":
-      engine.disconnect(`The engine ${message.reason}.`);
+      wire.disconnect(`The engine ${message.reason}.`);
       if (connected.settled) connected = settleable();
       report({ state: "restarting" });
       break;
     case "engine.line":
-      engine.receive(message.line);
+      wire.receive(message.line);
       break;
     default:
       message satisfies never;
