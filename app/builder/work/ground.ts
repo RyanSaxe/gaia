@@ -5,9 +5,11 @@ import { CHUNK, type Water } from "@gaia/land";
 import {
   Box,
   DOORSTEP,
+  type Look,
   type Packing,
   type Shaping,
   type Use,
+  type WaterSheet,
   colored,
   farther,
   indexOf,
@@ -15,10 +17,8 @@ import {
 import {
   HEIGHTS,
   type HillsRecord,
-  type Look,
   type SquareRecord,
   type WaterRecord,
-  type WaterSheet,
 } from "../records.ts";
 import { farUses } from "./afar.ts";
 import { lookOf } from "./looks.ts";

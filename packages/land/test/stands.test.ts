@@ -1,4 +1,5 @@
-import { footingOf, groundUnder, leanOf } from "@gaia/land";
+import { footingOf, groundUnder } from "@gaia/land";
+import { slopeOf } from "@gaia/numbers";
 import type { Placed } from "@gaia/plan";
 import { describe, expect, it } from "vitest";
 
@@ -25,8 +26,8 @@ describe("things on a slope", () => {
   it("lean with it, all but houses", () => {
     const { y, lean } = footingOf(SLOPE, thing({}));
     expect(y).toBeCloseTo(11);
-    expect(leanOf(lean)[0]).toBeCloseTo(0.2, 2);
-    expect(leanOf(lean)[1]).toBeCloseTo(0, 2);
+    expect(slopeOf(lean)[0]).toBeCloseTo(0.2, 2);
+    expect(slopeOf(lean)[1]).toBeCloseTo(0, 2);
     expect(footingOf(SLOPE, thing({ stature: "walls" })).lean).toBe(0);
   });
 

@@ -2,6 +2,7 @@ export * from "./clumps/index.ts";
 export { type TileSurface, tiled } from "./tiles.ts";
 export { coarsened, together } from "./joined.ts";
 export { type Kept, Planes, PlanesReader } from "./planes.ts";
+export type { CellClumps, Look, WaterSheet } from "./look.ts";
 export { Move, type Stand } from "./stands.ts";
 export {
   type Blend,

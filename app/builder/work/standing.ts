@@ -1,8 +1,8 @@
 // How a thing of the plan stands: turned, leaning, and in the colors of a country.
 
 import { hashOf } from "@gaia/forms";
-import { type Footing, type Land, type LandPlan, leanOf } from "@gaia/land";
-import { clamp } from "@gaia/numbers";
+import type { Footing, Land, LandPlan } from "@gaia/land";
+import { clamp, slopeOf } from "@gaia/numbers";
 import type { Blend, Stand } from "@gaia/pieces";
 import type { Placed } from "@gaia/plan";
 import { paletteNumber, regionPalette } from "./palettes.ts";
@@ -46,6 +46,6 @@ export const standOf = (
   at: [thing.x, y, thing.z],
   yaw: yawOf(thing),
   scale: thing.scale,
-  lean: leanOf(lean),
+  lean: slopeOf(lean),
   colors: colorsOf(land, plan, thing),
 });
