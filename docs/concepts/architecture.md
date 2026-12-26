@@ -123,7 +123,13 @@ reading.
 
 The same code has to give the same files on every machine. The packages
 therefore paint from seeds alone, and the builder runs without V8's Maglev
-compiler, which has been seen to mix up numbers.
+compiler, which has been seen to mix up numbers. One difference stays: Electron
+takes `**`, `Math.pow` and `Math.tanh` from the system's own math library, and
+their last digit is not the same on every system. The shelf therefore rounds
+single numbers to 32 bits as it writes a record, unless they are whole
+([`shelf.ts`](../../app/builder/shelf.ts)). Where a value may lie exactly at a
+limit, so that the last digit would decide, take `power` instead of `**`
+([`power.ts`](../../packages/numbers/src/power.ts)).
 
 ## Packages
 

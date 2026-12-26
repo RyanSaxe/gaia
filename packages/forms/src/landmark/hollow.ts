@@ -14,6 +14,7 @@ import {
   lerp,
   noise,
   oneOf,
+  power,
   scale,
   smooth,
   sub,
@@ -134,7 +135,7 @@ class Shell {
   fold(a: number, y: number): number {
     const turn = a + (this.wind * y) / this.#size;
     const wave = 0.5 * Math.sin(a * 2 + this.#seed);
-    return Math.abs(Math.sin((turn * this.#folds) / 2 + wave)) ** 0.8;
+    return power(Math.abs(Math.sin((turn * this.#folds) / 2 + wave)), 0.8);
   }
 
   /** How far it is from its axis at an angle and a height. */
@@ -144,8 +145,10 @@ class Shell {
     const { wind, tall } = this;
     const u = Math.max(0, y) / size;
     const swing = 1.2 * Math.sin(a + seed);
-    const toe =
-      (0.5 + 0.5 * Math.cos(a * this.#toes + seed + swing + wind * u)) ** 1.7;
+    const toe = power(
+      0.5 + 0.5 * Math.cos(a * this.#toes + seed + swing + wind * u),
+      1.7,
+    );
     const thread = a * this.#folds * 1.5 + (wind * y * 9) / size + seed;
     const uneven = noise(Math.cos(a) * 2 + seed, Math.sin(a) * 2 + y * 0.3);
     return (

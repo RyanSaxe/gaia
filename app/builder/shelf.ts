@@ -34,6 +34,10 @@ function strideOf(key: string, owner: object): number {
   return STRIDES[key] ?? 4;
 }
 
+/** A single number as a file holds it: in 32 bits, unless it is whole. The digits past those are not the same on every system. */
+const rounded = (value: number): number =>
+  Number.isInteger(value) ? value : Math.fround(value);
+
 type Numbers = Parameters<Planes["add"]>[1];
 
 const isIndex = (
@@ -54,6 +58,7 @@ class Filling {
 
   /** The record with its arrays laid into streams. */
   #listed(value: unknown, key = "", owner: object = {}): unknown {
+    if (typeof value === "number") return rounded(value);
     if (typeof value !== "object" || value === null) return value;
     if (Array.isArray(value)) {
       return value.map((one) => this.#listed(one, key, owner));

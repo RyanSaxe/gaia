@@ -35,6 +35,19 @@ function shrubOf(): { readonly look: Look; readonly library: Library } {
   return { look, library: packLibrary(parts.all) };
 }
 
+/** What a file holds of a record: single numbers in 32 bits, unless they are whole. */
+function inFile(value: unknown): unknown {
+  if (typeof value === "number") {
+    return Number.isInteger(value) ? value : Math.fround(value);
+  }
+  if (typeof value !== "object" || value === null) return value;
+  if (ArrayBuffer.isView(value)) return value;
+  if (Array.isArray(value)) return value.map(inFile);
+  return Object.fromEntries(
+    Object.entries(value).map(([key, one]) => [key, inFile(one)]),
+  );
+}
+
 it("gives back what a shrub and its parts are drawn from", async () => {
   const { look, library } = shrubOf();
   const { marks, heads } = library;
@@ -46,7 +59,21 @@ it("gives back what a shrub and its parts are drawn from", async () => {
   const [first] = files as [string];
   const file = gunzipSync(await readFile(join(folder, first)));
   expect(recordsIn(file)).toEqual([
-    { type: "thing", look },
+    { type: "thing", look: inFile(look) },
     { type: "parts", marks, heads },
   ]);
+});
+
+it("writes the same file on systems whose last digits differ", async () => {
+  const [mine, theirs] = [1.1499952438950358, 1.1499952438950354];
+  const seed = 2 ** 31 + 1;
+  const written = async (radius: number): Promise<unknown> => {
+    const shelf = new Shelf(folder);
+    await shelf.put({ type: "thing", ball: [0, 0, 0, radius], seed });
+    const [first] = (await shelf.done()) as [string];
+    return recordsIn(gunzipSync(await readFile(join(folder, first))));
+  };
+  const record = await written(mine);
+  expect(record).toEqual(await written(theirs));
+  expect(record).toMatchObject([{ seed }]);
 });

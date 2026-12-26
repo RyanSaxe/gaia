@@ -1,7 +1,7 @@
 // The outline of a yard: a rounded oblong round the walls, drawn in wherever a way,
 // water or a neighbor is nearer.
 
-import { TAU } from "@gaia/numbers";
+import { TAU, power } from "@gaia/numbers";
 import type { Site } from "./site.ts";
 import { rimAt } from "./yard.ts";
 
@@ -76,11 +76,9 @@ export function outlineOf(site: Site): Outline {
     const a = angleOf(i);
     const sx = Math.sin(a);
     const cz = Math.cos(a);
-    const want =
-      1 /
-      (Math.abs(sx / (sx > 0 ? right : left)) ** 3.6 +
-        Math.abs(cz / (cz > 0 ? front : back)) ** 3.6) **
-        (1 / 3.6);
+    const across = power(Math.abs(sx / (sx > 0 ? right : left)), 3.6);
+    const along = power(Math.abs(cz / (cz > 0 ? front : back)), 3.6);
+    const want = 1 / power(across + along, 1 / 3.6);
     const [dx, dz] = site.wayAt(a);
     let t = from + 0.6;
     while (t < want && !site.isClosed(p.x + dx * t, p.z + dz * t)) t += 0.6;
