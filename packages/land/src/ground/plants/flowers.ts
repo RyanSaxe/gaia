@@ -304,6 +304,7 @@ function posyOf(draw: Draw, f: Flower): Posy {
         lean: [lx, lz],
         tone: -0.03,
         thin: 0.02,
+        flex,
       });
       continue;
     }
