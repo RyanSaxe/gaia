@@ -12,7 +12,6 @@ import type { Owner, Place } from "./easel/owner.ts";
 import type { WoodenEasel } from "./easel/wood/easel.ts";
 import type { Target } from "./go/pick.ts";
 import type { Painter } from "./painter.ts";
-import type { Pictures } from "./picture.ts";
 import type { Person } from "./person/person.ts";
 import { LENS } from "./stroll.ts";
 
@@ -54,7 +53,7 @@ export function hangMaps({
   const maps = new Maps({
     world: { plan, tables, dry, crowns: crownsOf(targets) },
     studio: (): Worker => new MapWorker(),
-    take: async (order): Promise<Pictures> => painter.picture(order),
+    take: async (order, each): Promise<void> => painter.picture(order, each),
     kept: pictures,
     keep: (name, bytes): void => {
       worldService()?.send({ type: "world.picture", world, name, bytes });
