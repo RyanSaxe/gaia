@@ -203,7 +203,7 @@ export class Player implements Instrument {
 
   gate({ begins, slot }: Creak): void {
     if (begins === undefined) {
-      if (slot !== undefined) this.#gate.move(slot);
+      this.#gate.move(slot);
       return;
     }
     this.#gate.begin(slot);
