@@ -8,7 +8,7 @@ import type { Flat } from "../walk/ground.ts";
 import type { Underfoot } from "../walk/underfoot.ts";
 import { Chart } from "./chart.ts";
 import type { Surroundings } from "./front.ts";
-import { type Target, pick } from "./pick.ts";
+import { type Target, meant } from "./pick.ts";
 import { type PictureSpot, pointAt, rayThrough, toGround } from "./ray.ts";
 import { doorsOf } from "./targets.ts";
 import { Trip } from "./trip.ts";
@@ -50,7 +50,7 @@ export class Guide {
   /** The first thing at a spot of the picture. A board with a name counts as what it names. */
   meets(camera: Camera, spot: PictureSpot): Target | undefined {
     const { targets, floor } = this.#land;
-    const met = pick(rayThrough(camera, spot), targets, floor);
+    const met = meant(rayThrough(camera, spot), targets, floor);
     return met?.names ?? met;
   }
 

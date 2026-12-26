@@ -205,11 +205,21 @@ export function pick(
   { reach = REACH, slack = SLACK }: Reach = {},
 ): Target | undefined {
   const land = toGround(ray, ground, reach);
-  const first = firstOf(ray, targets, ground, { land, slack, into });
-  if (first !== undefined || land < reach) return first;
-  // The walls one walks round end below the towers over them. Before the sky those belong to nothing else.
+  return firstOf(ray, targets, ground, { land, slack, into });
+}
+
+/** What somebody means who clicks there. The walls one walks round end below the towers over them, so before the sky the rough outline of a landmark counts as well. It says nothing of what one sees: a roof may stand before it. */
+export function meant(
+  ray: Ray,
+  targets: Iterable<Target>,
+  ground: (x: number, z: number) => number,
+): Target | undefined {
+  const met = pick(ray, targets, ground);
+  const land = toGround(ray, ground, REACH);
+  if (met !== undefined || land < REACH) return met;
   const tall = [...targets].filter(({ kind }) => kind === "landmark");
-  return firstOf(ray, tall, ground, { land, slack, into: intoOutline });
+  const order = { land, slack: SLACK, into: intoOutline };
+  return firstOf(ray, tall, ground, order);
 }
 
 function firstOf(
