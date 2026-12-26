@@ -1,8 +1,9 @@
 // Runs the engine binary and restarts it whenever it exits. The restart delay
-// doubles with each quick exit, from `BACKOFF.first` up to `BACKOFF.max`.
+// doubles with each quick exit (`backoff.ts`).
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { createInterface } from "node:readline";
+import { backoff } from "./backoff.ts";
 
 export interface EngineEvents {
   /** A new engine process started. */
@@ -27,14 +28,6 @@ export interface EngineOptions {
   readonly env?: () => NodeJS.ProcessEnv;
 }
 
-const BACKOFF = {
-  /** Delay before the first restart, in milliseconds. */
-  first: 250,
-  max: 4000,
-  /** A run of at least this many milliseconds resets the backoff. */
-  stable: 10_000,
-};
-
 export function superviseEngine(
   command: string,
   args: readonly string[],
@@ -42,8 +35,7 @@ export function superviseEngine(
   options?: EngineOptions,
 ): Engine {
   let child: ChildProcess | null = null;
-  /** Consecutive exits. A run that lasted `BACKOFF.stable` resets the count to 1. */
-  let failures = 0;
+  let delayAfter = backoff();
   let generation = 0;
   let stopped = false;
   let timer: NodeJS.Timeout | undefined;
@@ -74,8 +66,7 @@ export function superviseEngine(
       if (child === proc) child = null;
       on.down(reason);
       if (stopped) return;
-      failures = Date.now() - startedAt >= BACKOFF.stable ? 1 : failures + 1;
-      const delay = Math.min(BACKOFF.max, BACKOFF.first * 2 ** (failures - 1));
+      const delay = delayAfter(Date.now() - startedAt);
       console.error(`gaia: the engine ${reason}; restarting in ${delay} ms`);
       timer = setTimeout(start, delay);
     };
@@ -103,7 +94,7 @@ export function superviseEngine(
     restart(): void {
       clearTimeout(timer);
       timer = undefined;
-      failures = 0;
+      delayAfter = backoff();
       stopped = false;
       const previous = child;
       child = null;
