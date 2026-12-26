@@ -40,19 +40,15 @@ const FILES: Readonly<Record<string, readonly WorldRecord[]>> = {
         { id: "a", build: "oak", stand: at(0, -50) },
         { id: "b", build: "ash", stand: at(0, 390) },
       ],
-      builds: [
-        { build: "oak", i: 0, j: -1, near: 10 },
-        { build: "ash", i: 0, j: 6, near: 10 },
-      ],
+      close: {
+        names: ["near oak", "near ash"],
+        places: Uint32Array.of(0, 0, 9, 10, 1, 0, 9, 10),
+      },
     }),
     record({ type: "parts" }),
   ],
-  "world/a/near_0_-1.0.bin.gz": [
-    record({ type: "near", build: "oak", bags: {} }),
-  ],
-  "world/a/near_0_6.0.bin.gz": [
-    record({ type: "near", build: "ash", bags: {} }),
-  ],
+  "world/a/close.0.bin": [record({ type: "near", build: "oak", bags: {} })],
+  "world/a/close.1.bin": [record({ type: "near", build: "ash", bags: {} })],
 };
 
 const eyeAt = (z: number): Camera =>
@@ -74,10 +70,9 @@ function stage(cut: readonly string[] = []): Stage {
   const [held, shares, broken]: [string[], number[], string[]] = [[], [], []];
   const options: WorldOptions = {
     files: Object.keys(FILES),
-    read: async (address, only): Promise<readonly WorldRecord[]> => {
+    read: async (address): Promise<readonly WorldRecord[]> => {
       if (cut.some((name) => address.includes(name))) throw new Error("cut");
-      const records = FILES[address] ?? [];
-      return records.filter((own) => only?.has(nameOfRecord(own)) ?? true);
+      return FILES[address] ?? [];
     },
     drawers: () => ({
       hold: (own): number => held.push(nameOfRecord(own)) && 1,
@@ -122,11 +117,11 @@ describe("a world", () => {
   });
 
   it("goes on when a file breaks while somebody walks, and says so once", async () => {
-    const { broken, options } = stage(["near_"]);
+    const { broken, options } = stage(["close."]);
     const world = await World.open(options);
     expect(await world.ready({ x: 0, z: 0 }, 2)).toBe(true);
     expect(await world.ready({ x: 0, z: 380 }, 2)).toBe(true);
-    expect(broken).toEqual(["world/a/near_0_-1.0.bin.gz"]);
+    expect(broken).toEqual(["world/a/close.0.bin"]);
   });
 
   it("keeps the place where somebody goes ready until they are there", async () => {

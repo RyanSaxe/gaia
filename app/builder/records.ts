@@ -31,21 +31,24 @@ export interface LandRecord extends LandMaps {
     readonly build: string;
     readonly stand: Stand;
   }[];
-  readonly builds: readonly BuiltIn[];
+  readonly close: CloseIndex;
   /** Where a person first stands. */
   readonly start: Start;
 }
 
-/** A build that has near marks or clumps, and the cell whose files (`near_I_J`, `trees_I_J`, `fine_I_J`) hold them. Every other cell in which it stands needs them too. */
-export interface BuiltIn {
-  readonly build: string;
-  readonly i: number;
-  readonly j: number;
-  /** The bytes of the arrays in its near marks, in its own clumps and in those for the fine lists of cells, where it has any. */
-  readonly near?: number;
-  readonly own?: number;
-  readonly fine?: number;
+/** Where the records lie that are only read when a person comes near. Each of them is zipped by itself, one after another in `close.*`, so that the page reads and unzips no other. */
+export interface CloseIndex {
+  readonly names: readonly string[];
+  /** Four numbers for each name: which of the files has it, its first byte there, how many bytes it has there, and how many its arrays have. */
+  readonly places: Uint32Array;
 }
+
+/** The names of those records. */
+export const CLOSE = {
+  near: (build: string): string => `near ${build}`,
+  clumps: (range: "own" | "fine", build: string): string => `${range} ${build}`,
+  fine: (i: number, j: number): string => `fine ${i},${j}`,
+} as const;
 
 /** One build of the plan. It is drawn wherever a thing with its name stands. */
 export interface ThingRecord {
@@ -176,8 +179,6 @@ export interface CellRecord {
   readonly wood: Shapes;
   /** Its coarse list. */
   readonly clumps?: CellClumps;
-  /** The bytes of the arrays in its fine list, if it has one. */
-  readonly fine?: number;
 }
 export const CELL = 64;
 

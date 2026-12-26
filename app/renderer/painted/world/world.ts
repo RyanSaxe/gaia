@@ -9,7 +9,7 @@ import {
 } from "../../../builder/records.ts";
 import type { Heights } from "./heights.ts";
 import { clumpBytes, itemsOf } from "./items.ts";
-import { Near } from "./near.ts";
+import { Near, type Stretch } from "./near.ts";
 import {
   BrokenWorld,
   type Opened,
@@ -28,10 +28,10 @@ const ARRIVED = 50;
 export interface WorldOptions extends Omit<OpeningOptions, "read"> {
   /** The addresses of the files, as the world service names them. */
   readonly files: readonly string[];
-  /** Reads the records of a file, or only those with these names. */
+  /** Reads the records of a file, or of a stretch of it that is zipped by itself. */
   readonly read: (
     address: string,
-    only?: ReadonlySet<string>,
+    stretch?: Stretch,
   ) => Promise<readonly WorldRecord[]>;
   /** Is told once when a file can't be read any more while somebody walks. All that was there stays. */
   readonly broken: (error: BrokenWorld) => void;
@@ -51,6 +51,11 @@ function partsOf(files: readonly string[]): ReadonlyMap<string, string[]> {
   }
   return parts;
 }
+
+/** The address of the file with a number, which its name says. */
+const addressIn = (files: readonly string[], number: number): string =>
+  files.find((address) => address.endsWith(`/close.${number}.bin`)) ??
+  `close.${number}.bin`;
 
 export class World {
   readonly land: LandRecord;
@@ -85,18 +90,18 @@ export class World {
       height: heights.at,
       things: land.things,
     });
-    const items = itemsOf(land, cells);
+    const { marks, clumps } = itemsOf(land, cells);
     const most = options.most ?? NEAR_MOST;
-    drawers.makeRoom(Math.min(most, clumpBytes(items, land.plan.size)));
-    const parts = partsOf(options.files);
+    drawers.makeRoom(Math.min(most, clumpBytes(clumps, land.plan.size)));
+    const close = partsOf(options.files).get("close") ?? [];
     const { hold, release } = drawers;
-    this.#near = new Near(items, {
+    this.#near = new Near([...marks, ...clumps], {
       most,
-      read: (file, names): Promise<readonly WorldRecord[]> =>
-        this.#read(parts.get(file) ?? [], names),
+      read: (stretch): Promise<WorldRecord> =>
+        this.#read(addressIn(close, stretch.file), stretch),
       hold,
       release,
-      lost: (names, error): void => this.#lost(names, error),
+      lost: (name, error): void => this.#lost(name, error),
       clock: options.pace.clock,
     });
   }
@@ -113,26 +118,18 @@ export class World {
     return this.#afar + this.#near.bytes;
   }
 
-  async #read(
-    addresses: readonly string[],
-    names: ReadonlySet<string>,
-  ): Promise<readonly WorldRecord[]> {
-    const records: WorldRecord[] = [];
-    for (const address of addresses) {
-      try {
-        records.push(...(await this.#options.read(address, names)));
-      } catch (error) {
-        throw new BrokenWorld(address, error);
-      }
+  async #read(address: string, stretch: Stretch): Promise<WorldRecord> {
+    try {
+      const [record] = await this.#options.read(address, stretch);
+      if (record === undefined) throw new Error("Nothing lies there.");
+      return record;
+    } catch (error) {
+      throw new BrokenWorld(address, error);
     }
-    if (records.length < names.size) {
-      throw new BrokenWorld(addresses.at(-1) ?? "", "Some of it is missing.");
-    }
-    return records;
   }
 
-  #lost(names: readonly string[], error: Error): void {
-    console.error(`gaia: lost ${names.join(", ")}: ${error.message}`);
+  #lost(name: string, error: Error): void {
+    console.error(`gaia: lost ${name}: ${error.message}`);
     if (!(error instanceof BrokenWorld) || this.#isBroken) return;
     this.#isBroken = true;
     this.#options.broken(error);

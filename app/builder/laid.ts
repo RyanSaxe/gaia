@@ -11,9 +11,6 @@ import {
 import type { WorldRecord } from "./records.ts";
 import type { Laid } from "./shelved.ts";
 
-/** What a person has to come near for, by the file of the cell that has it. */
-export type Near = "near" | "trees" | "fine";
-
 export interface LaidRecord {
   readonly list: object;
   readonly streams: StreamsOf;
@@ -21,8 +18,6 @@ export interface LaidRecord {
   readonly bytes: number;
   /** The shared parts that are drawn of it, while they still go by their names. */
   readonly placements?: Placements;
-  /** The file it goes into. Left out, it is read before the page opens. */
-  readonly near?: Near;
 }
 
 /** The bytes that a record of an array has, by what the array is called. Lists of corners say it themselves, and all else are single numbers, or four bytes of small ones. */
@@ -103,18 +98,17 @@ export function laidOut(value: object): LaidRecord {
 }
 
 /** Lays out a record. What it draws of shared parts is set aside until they have numbers. */
-export function laid(record: WorldRecord, near?: Near): LaidRecord {
-  const into = near && { near };
+export function laid(record: WorldRecord): LaidRecord {
   if (!("look" in record) || record.look.placements === undefined) {
-    return { ...laidOut(record), ...into };
+    return laidOut(record);
   }
   const { placements, ...look } = record.look;
-  return { ...laidOut({ ...record, look }), placements, ...into };
+  return { ...laidOut({ ...record, look }), placements };
 }
 
 /** The record with what is drawn of shared parts, now by their numbers. */
 export function withPlacements(
-  { list, streams, bytes, near }: LaidRecord,
+  { list, streams, bytes }: LaidRecord,
   placements: Placements,
 ): LaidRecord {
   const drawn = laidOut({ placements });
@@ -125,6 +119,5 @@ export function withPlacements(
     list: { ...list, look: { ...look, ...drawn.list } },
     streams: planes.streams,
     bytes: bytes + drawn.bytes,
-    ...(near && { near }),
   };
 }

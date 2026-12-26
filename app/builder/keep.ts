@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { deserialize, serialize } from "node:v8";
 import { threadId } from "node:worker_threads";
 import { constants, zstdCompressSync, zstdDecompressSync } from "node:zlib";
+import { type ClosePiece, type CloseRecord, Lent } from "./close.ts";
 
 /** Height of the ground at a point, or whatever else a piece asks of the place it is made for. */
 export type Ask = (u: number, v: number) => number;
@@ -26,10 +27,22 @@ interface Stored<Made> {
   readonly made: Made;
 }
 
+/** A piece with records that are only read from close by. Those lie apart from it. */
+export interface WithClose<Made> {
+  readonly made: Made;
+  readonly close: readonly CloseRecord[];
+}
+interface Apart<Made> {
+  readonly made: Made;
+  readonly close: readonly Omit<CloseRecord, "zipped">[];
+}
+
 export interface KeepOptions {
   readonly folder: string;
   /** Names the code that makes the pieces (`codeVersion`). */
   readonly version: string;
+  /** The folder of the project's last world, which has the close records of its pieces. */
+  readonly last?: string | undefined;
 }
 
 const PACKING = {
@@ -47,8 +60,10 @@ const NOTHING: Ask = () => {
 export class Keep {
   readonly #folder: string;
   readonly #version: string;
+  readonly #last: Lent | undefined;
 
-  constructor({ folder, version }: KeepOptions) {
+  constructor({ folder, version, last }: KeepOptions) {
+    this.#last = last === undefined ? undefined : new Lent(last);
     this.#folder = folder;
     this.#version = version;
     mkdirSync(folder, { recursive: true });
@@ -60,44 +75,101 @@ export class Keep {
     make: (ask: Ask) => Made,
     ask: Ask = NOTHING,
   ): Made {
-    const name = createHash("sha256")
-      .update(this.#version)
-      .update(serialize(from))
-      .digest("hex");
-    const path = join(this.#folder, name);
-    const had = this.#read<Made>(path);
+    const path = join(this.#folder, this.#nameOf(from));
+    const had = this.#read(path) as Stored<Made> | undefined;
     if (had !== undefined && isAnswered(had.asked, ask)) return had.made;
-    const asked: number[] = [];
-    const made = make((u, v) => {
-      const answer = ask(u, v);
-      asked.push(u, v, answer);
-      return answer;
-    });
-    this.#write(path, { asked: Float64Array.from(asked), made });
+    const { asked, made } = answeredBy(ask, make);
+    this.#write(path, zstdCompressSync(serialize({ asked, made }), PACKING));
     return made;
   }
 
-  #read<Made>(path: string): Stored<Made> | undefined {
+  /** The same for a piece with close records. They are taken from the last world if it has them, and lie beside the piece until its own world is finished. */
+  withClose<Made>(
+    from: readonly unknown[],
+    make: () => WithClose<Made>,
+  ): Made & { readonly close: ClosePiece } {
+    const piece = this.#nameOf(from);
+    const path = join(this.#folder, piece);
+    const had = this.#read(path) as Apart<Made> | undefined;
+    if (had !== undefined) {
+      const { made, close } = had;
+      const zipped = close.length === 0 ? [] : this.#zippedOf(piece);
+      if (zipped?.length === close.length) {
+        const records = close.map((own, k) => ({
+          ...own,
+          zipped: zipped[k] as Uint8Array,
+        }));
+        return { ...made, close: { piece, records } };
+      }
+    }
+    const { made, close: records } = make();
+    const close = records.map(({ name, bytes }) => ({ name, bytes }));
+    // Whoever finds the piece may count on what lies beside it.
+    if (records.length > 0) {
+      const zipped = serialize(records.map((record) => record.zipped));
+      this.#write(besides(path), zipped);
+    }
+    const stored: Apart<Made> = { made, close };
+    this.#write(path, zstdCompressSync(serialize(stored), PACKING));
+    return { ...made, close: { piece, records } };
+  }
+
+  #nameOf(from: readonly unknown[]): string {
+    return createHash("sha256")
+      .update(this.#version)
+      .update(serialize(from))
+      .digest("hex");
+  }
+
+  #zippedOf(piece: string): readonly Uint8Array[] | undefined {
+    const lent = this.#last?.of(piece);
+    if (lent !== undefined) return lent;
+    try {
+      const file = readFileSync(besides(join(this.#folder, piece)));
+      // Each has memory of its own, which can be handed on.
+      return (deserialize(file) as Uint8Array[]).map((one) =>
+        Uint8Array.from(one),
+      );
+    } catch {
+      return undefined;
+    }
+  }
+
+  #read(path: string): unknown {
     try {
       const file = readFileSync(path);
       const now = new Date();
       utimesSync(path, now, now);
-      return deserialize(zstdDecompressSync(file)) as Stored<Made>;
+      return deserialize(zstdDecompressSync(file));
     } catch {
       // It isn't there or it is broken, and is made anew either way.
       return undefined;
     }
   }
 
-  #write(path: string, stored: Stored<unknown>): void {
+  #write(path: string, bytes: Uint8Array): void {
     const fresh = `${path}.${process.pid}-${threadId}`;
     try {
-      writeFileSync(fresh, zstdCompressSync(serialize(stored), PACKING));
+      writeFileSync(fresh, bytes);
       renameSync(fresh, path);
     } catch {
       // It is only made anew another time. On Windows this happens when somebody else has the file open, and what is left goes with the pieces that nobody uses.
     }
   }
+}
+
+/** Where the close records of a piece lie until a finished world has them. */
+const besides = (path: string): string => `${path}.close`;
+
+/** Makes something and notes what it asks. */
+function answeredBy<Made>(ask: Ask, make: (ask: Ask) => Made): Stored<Made> {
+  const asked: number[] = [];
+  const made = make((u, v) => {
+    const answer = ask(u, v);
+    asked.push(u, v, answer);
+    return answer;
+  });
+  return { asked: Float64Array.from(asked), made };
 }
 
 /** Whether all that a piece had asked would be answered in the same way here. */
@@ -107,6 +179,16 @@ function isAnswered(asked: Float64Array, ask: Ask): boolean {
     if (!Object.is(answer, asked[i + 2])) return false;
   }
   return true;
+}
+
+/** Removes the close records of pieces, because a finished world has them. */
+export async function handOver(
+  folder: string,
+  pieces: readonly string[],
+): Promise<void> {
+  for (const piece of pieces) {
+    await rm(besides(join(folder, piece)), { force: true });
+  }
 }
 
 interface File {

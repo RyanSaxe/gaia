@@ -15,8 +15,9 @@ import { Box, Growing, type Stand, type Use, numbered } from "@gaia/pieces";
 import { type Placed, buildOf } from "@gaia/plan";
 import { EARSHOT } from "./earshot.ts";
 import { type Job, job } from "./pool.ts";
-import { type LaidRecord, type Near, laid, withPlacements } from "./laid.ts";
-import { type BuiltIn, CELL } from "./records.ts";
+import type { ClosePiece } from "./close.ts";
+import { type LaidRecord, laid, withPlacements } from "./laid.ts";
+import { CELL, type CloseIndex } from "./records.ts";
 import type { Afar, CellMade, CellOrder } from "./work/afar.ts";
 import type {
   CoverCell,
@@ -57,10 +58,12 @@ export interface Stood {
 
 /** Where the records go. */
 export interface Files {
-  /** Puts a record into a file. `FIRST` and `land` hold what the page reads before it opens, and the others what it reads when a person comes near. */
+  /** Puts a record into a file. `FIRST` and `land` hold what the page reads before it opens. */
   readonly put: (record: LaidRecord, file?: string) => Promise<void>;
-  /** Says that nothing more goes into these. */
-  readonly close: (files: readonly string[]) => Promise<void>;
+  /** Puts away what it reads when a person comes near. */
+  readonly putClose: (piece: ClosePiece) => Promise<void>;
+  /** Where all of that lies. */
+  readonly index: () => CloseIndex;
 }
 
 /** About how long each piece takes, in tenths of a second. The page paints a picture by these while a person waits, so they only have to be right to each other. */
@@ -154,19 +157,6 @@ class Build {
   }
 }
 
-/** What a build has in each file of its cell, as the land's record names it. */
-const FILED = { near: "near", trees: "own", fine: "fine" } as const;
-
-/** How much memory the parts of a build take that are read when a person comes near. */
-const sizes = (
-  records: readonly LaidRecord[],
-): Pick<BuiltIn, "near" | "own" | "fine"> =>
-  Object.fromEntries(
-    records.flatMap(({ near, bytes }) =>
-      near === undefined ? [] : [[FILED[near], bytes]],
-    ),
-  );
-
 /** Where all goes that is taken from the threads. */
 interface Taking {
   readonly parts: Parts;
@@ -183,8 +173,6 @@ class Cell {
   readonly #files: Files;
   readonly #things: { readonly build: Build; readonly stand: Stand }[] = [];
   readonly #jobs: Job[] = [];
-  /** The builds that have something in the files of this cell. */
-  readonly filed: BuiltIn[] = [];
   #ground: Use[] = [];
 
   constructor(i: number, j: number, { parts, files, watched }: Taking) {
@@ -195,16 +183,14 @@ class Cell {
     this.#files = files;
   }
 
-  /** The file of what is read when a person is so near. */
-  #file(near: Near): string {
-    return `${near}_${this.i}_${this.j}`;
-  }
-
-  async #put(records: readonly LaidRecord[]): Promise<void> {
+  async #put(
+    records: readonly LaidRecord[],
+    close?: ClosePiece,
+  ): Promise<void> {
     for (const record of records) {
-      const file = record.near && this.#file(record.near);
-      await this.#files.put(this.#parts.numbered(record), file);
+      await this.#files.put(this.#parts.numbered(record));
     }
+    if (close !== undefined) await this.#files.putClose(close);
   }
 
   readonly #partsOf = (names: readonly string[]): readonly NewPart[] =>
@@ -212,18 +198,10 @@ class Cell {
 
   /** The build of a thing, which is made in this cell. */
   make(name: string, first: Stood): Build {
-    const build = new Build(name, first, ({ parts, records }) => {
+    const build = new Build(name, first, ({ parts, records, close }) => {
       this.#parts.take(parts);
-      if (records.some(({ near }) => near)) {
-        this.filed.push({
-          build: name,
-          i: this.i,
-          j: this.j,
-          ...sizes(records),
-        });
-      }
       this.#watched.finish(name, records[0] as LaidRecord, this.#partsOf);
-      return this.#put(records);
+      return this.#put(records, close);
     });
     this.#jobs.push(build.job);
     return build;
@@ -306,11 +284,7 @@ class Cell {
       after,
       effort: EFFORT.cell,
       order: () => this.#order(),
-      take: async ({ records }) => {
-        await this.#put(records);
-        const all = ["near", "trees", "fine"] as const;
-        await this.#files.close(all.map((sort) => this.#file(sort)));
-      },
+      take: ({ records, close }) => this.#put(records, close),
     });
     return [...this.#jobs, own];
   }
@@ -510,7 +484,6 @@ export function worldJobs(
         build: buildOf(thing).name,
         stand,
       }));
-      const builds = cells.byRows.flatMap(({ filed }) => filed);
       const { rasters, palettes, calm, wild, floors, treads } = held;
       const tables = { rasters, palettes, calm, wild, floors, treads };
       const land = laid({
@@ -520,7 +493,7 @@ export function worldJobs(
         tables,
         ...maps,
         things,
-        builds,
+        close: files.index(),
       });
       await files.put(land, FIRST);
       await files.put(parts.record(), FIRST);

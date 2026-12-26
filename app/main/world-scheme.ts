@@ -26,9 +26,15 @@ export function serveWorlds(dataDir: string): void {
     const path = worldFileAt(dataDir, request.url);
     if (path === null) return new Response(null, { status: 404 });
     try {
-      const file = await net.fetch(pathToFileURL(path).href);
+      // The page asks for single records of a large file.
+      const range = request.headers.get("range");
+      const file = await net.fetch(
+        pathToFileURL(path).href,
+        range === null ? {} : { headers: { range } },
+      );
       // The page's own origin is opaque when it is loaded from a file, so the answer has to allow any.
       return new Response(file.body, {
+        status: range === null ? 200 : 206,
         headers: { "access-control-allow-origin": "*" },
       });
     } catch {

@@ -1,7 +1,11 @@
 // The name of every record that holds something to draw. Pieces are named as `Seen`
 // names them.
 
-import type { WorldRecord } from "../../../builder/records.ts";
+import {
+  CLOSE,
+  type Range,
+  type WorldRecord,
+} from "../../../builder/records.ts";
 
 interface InCells {
   readonly i: number;
@@ -14,7 +18,7 @@ export const nameOf = {
   tile: ({ i, j }: InCells): string => `tile ${i},${j}`,
   cell: ({ i, j }: InCells): string => `cell ${i},${j}`,
   /** The finer clumps of a cell. */
-  fine: ({ i, j }: InCells): string => `fine ${i},${j}`,
+  fine: ({ i, j }: InCells): string => CLOSE.fine(i, j),
   yard: ({ id }: { readonly id: string }): string => `yard ${id}`,
   water: ({ number }: { readonly number: number }): string => `water ${number}`,
   hills: (): string => "hills",
@@ -23,14 +27,16 @@ export const nameOf = {
   /** One slice of their canopy. */
   canopy: (slice: number): string => `woods ${slice}`,
   thing: ({ build }: { readonly build: string }): string => build,
-  near: ({ build }: { readonly build: string }): string => `near ${build}`,
+  near: ({ build }: { readonly build: string }): string => CLOSE.near(build),
   clumps: ({
     build,
     range,
   }: {
     readonly build: string;
-    readonly range: string;
-  }): string => `${range} ${build}`,
+    readonly range: Range | "own";
+  }): string =>
+    // The coarse ones are always there, and no index names them.
+    range === "coarse" ? `coarse ${build}` : CLOSE.clumps(range, build),
   land: (): string => "land",
   earshot: (): string => "earshot",
   parts: (): string => "parts",

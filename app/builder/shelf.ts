@@ -1,41 +1,18 @@
-// The files that hold a world's records. A file is the length of its list, the list
-// as JSON, and streams of bytes, all of it zipped. The list has the records, with an
-// object `Laid` for every array of numbers, and the table of the streams.
-// `shelved.ts` reads it.
+// The files that hold a world's records (`filling.ts`), all of them zipped.
 
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { gzip } from "node:zlib";
-import { Planes } from "@gaia/pieces";
+import { type ClosePiece, CloseShelf } from "./close.ts";
+import { Filling } from "./filling.ts";
 import type { LaidRecord } from "./laid.ts";
+import type { CloseIndex } from "./records.ts";
 import type { Files } from "./world.ts";
 
 const zipped = promisify(gzip);
 
-/** One file that is being filled. */
-export class Filling {
-  readonly #records: unknown[] = [];
-  readonly #planes = new Planes();
-  bytes = 0;
-
-  add({ list, streams, bytes }: LaidRecord): void {
-    this.#records.push(list);
-    this.#planes.join(streams);
-    this.bytes += bytes;
-  }
-
-  whole(): Uint8Array {
-    const { table, bytes } = this.#planes.streams;
-    const all = { records: this.#records, streams: table };
-    const list = Buffer.from(JSON.stringify(all));
-    const length = Buffer.alloc(4);
-    length.writeUInt32LE(list.length);
-    return Buffer.concat([length, list, ...bytes]);
-  }
-}
-
-/** A file is closed once it holds so many bytes, and another begun. */
+/** A file is written once it holds so many bytes, and another begun. */
 const FULL = 48 * 2 ** 20;
 /** So many files are zipped at the same time while others are filled. Each has to be held until it is written. */
 const AT_ONCE = 3;
@@ -50,8 +27,11 @@ export class Shelf implements Files {
   readonly #files: string[] = [];
   readonly #writing: Promise<void>[] = [];
 
+  readonly #close: CloseShelf;
+
   constructor(folder: string) {
     this.#folder = folder;
+    this.#close = new CloseShelf(folder);
   }
 
   readonly put = async (record: LaidRecord, file = USUAL): Promise<void> => {
@@ -61,9 +41,9 @@ export class Shelf implements Files {
     if (filling.bytes >= FULL) await this.#write(file);
   };
 
-  readonly close = async (files: readonly string[]): Promise<void> => {
-    for (const file of files) await this.#write(file);
-  };
+  readonly putClose = (piece: ClosePiece): Promise<void> =>
+    this.#close.put(piece);
+  readonly index = (): CloseIndex => this.#close.index;
 
   async #write(file: string): Promise<void> {
     const filling = this.#open.get(file);
@@ -86,13 +66,13 @@ export class Shelf implements Files {
 
   /** Writes what is left and names all files. */
   async done(): Promise<readonly string[]> {
-    await this.close([...this.#open.keys()]);
+    for (const file of this.#open.keys()) await this.#write(file);
     await Promise.all(this.#writing);
-    return this.#files;
+    return [...this.#files, ...(await this.#close.done())];
   }
 
   /** Waits until nothing more is written, whatever became of it. */
   async rest(): Promise<void> {
-    await Promise.allSettled(this.#writing);
+    await Promise.allSettled([...this.#writing, this.#close.rest()]);
   }
 }

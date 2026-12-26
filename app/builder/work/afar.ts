@@ -29,11 +29,14 @@ import {
 } from "@gaia/pieces";
 import {
   CELL,
+  CLOSE,
   type CellRecord,
   type ClumpsRecord,
   RANGES,
   type Range,
 } from "../records.ts";
+import { type ClosePiece, type CloseRecord, closeRecord } from "../close.ts";
+import type { WithClose } from "../keep.ts";
 import { type LaidRecord, laid } from "../laid.ts";
 import { shared, sharedBytes } from "./memory.ts";
 import type { NewPart, Site } from "./site.ts";
@@ -95,9 +98,6 @@ function cut(uses: readonly Use[], site: Site, sort: Sort): Clumps {
   return clumpsOf(seen, mark, sort);
 }
 
-/** The files of a cell that have clumps. The coarse ones are read before the page opens. */
-const FILES = { own: "trees", fine: "fine", coarse: undefined } as const;
-
 const forRange = (clumps: Clumps, range: Range): Clumps =>
   joined(clumps, (PIXELS * RANGES[range]) / METER, range === "fine");
 
@@ -108,29 +108,36 @@ export function ownClumps(
   site: Site,
   sort: Sort,
 ): {
+  /** The coarse ones are read before the page opens. */
   readonly records: readonly LaidRecord[];
+  readonly close: readonly CloseRecord[];
   readonly own: Required<Pick<Afar, "roots" | "reach">>;
 } {
   const clumps = cut(uses, site, sort);
   const fine = forRange(clumps, "fine");
   const coarse = forRange(clumps, "coarse");
-  const recordOf = (
-    range: ClumpsRecord["range"],
+  const closeOf = (
+    range: "own" | "fine",
     own: Clumps,
     more?: Pick<ClumpsRecord, "uses">,
-  ): LaidRecord =>
-    laid(
-      { type: "clumps", build, range, ...packSet(own), ...more },
-      FILES[range],
-    );
+  ): CloseRecord =>
+    closeRecord(CLOSE.clumps(range, build), {
+      type: "clumps",
+      build,
+      range,
+      ...packSet(own),
+      ...more,
+    });
   const alone = packUses([{ roots: rootsOf(clumps) }]);
   return {
     records: [
+      laid({ type: "clumps", build, range: "coarse", ...packSet(coarse) }),
+    ],
+    close: [
       ...(sort === "crown" && alone
-        ? [recordOf("own", clumps, { uses: alone })]
+        ? [closeOf("own", clumps, { uses: alone })]
         : []),
-      recordOf("fine", fine),
-      recordOf("coarse", coarse),
+      closeOf("fine", fine),
     ],
     own: {
       roots: { fine: rootsOf(fine), coarse: rootsOf(coarse) },
@@ -267,14 +274,17 @@ const middle = (at: number): number => (at + 0.5) * CELL;
 export interface CellMade {
   /** None where nothing of the cell is seen from afar. */
   readonly records: readonly LaidRecord[];
+  /** Its finer clumps. */
+  readonly close?: ClosePiece;
 }
 
 /** All of a cell but its colors, which are the ground's. */
-type Joined = Omit<CellRecord, "type" | "i" | "j" | "colors" | "fine"> & {
-  readonly fine?: CellClumps;
-};
+type Joined = Omit<CellRecord, "type" | "i" | "j" | "colors">;
 
-function joinedFor({ things, ground, parts }: CellOrder, site: Site): Joined {
+function joinedFor(
+  { i, j, things, ground, parts }: CellOrder,
+  site: Site,
+): WithClose<Joined> {
   site.learn(parts);
   const here = new Move(HERE);
   const uses = [
@@ -312,40 +322,31 @@ function joinedFor({ things, ground, parts }: CellOrder, site: Site): Joined {
   };
   const [fine, coarse] = [listFor("fine"), listFor("coarse")];
   return {
-    low,
-    high,
-    bags: Object.fromEntries(
-      [...strokes].map(([bag, list]) => [
-        bag,
-        packMarks(together(list), { by: "reach" }),
-      ]),
-    ),
-    wood: shaped(joinedSkins(wood), { isStill: true }),
-    ...(coarse && { clumps: coarse }),
-    ...(fine && { fine }),
+    made: {
+      low,
+      high,
+      bags: Object.fromEntries(
+        [...strokes].map(([bag, list]) => [
+          bag,
+          packMarks(together(list), { by: "reach" }),
+        ]),
+      ),
+      wood: shaped(joinedSkins(wood), { isStill: true }),
+      ...(coarse && { clumps: coarse }),
+    },
+    close: fine
+      ? [closeRecord(CLOSE.fine(i, j), { type: "fine", i, j, clumps: fine })]
+      : [],
   };
 }
 
 export function makeCell(order: CellOrder, site: Site): CellMade {
   const { i, j, things, ground } = order;
   if (things.length + ground.length === 0) return { records: [] };
-  const { fine: clumps, ...joinedHere } = site.keep.piece(
-    ["cell", things, ground],
+  const { close, ...own } = site.keep.withClose(
+    ["cell", i, j, things, ground],
     () => joinedFor(order, site),
   );
   const colors = cellColors(middle(i), middle(j), CELL, site.blendAt);
-  const fine = clumps && laid({ type: "fine", i, j, clumps }, "fine");
-  return {
-    records: [
-      laid({
-        type: "cell",
-        i,
-        j,
-        colors,
-        ...joinedHere,
-        ...(fine && { fine: fine.bytes }),
-      }),
-      ...(fine ? [fine] : []),
-    ],
-  };
+  return { records: [laid({ type: "cell", i, j, colors, ...own })], close };
 }
