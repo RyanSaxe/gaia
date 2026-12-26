@@ -52,3 +52,10 @@ export {
   packedColors,
   writeStand,
 } from "./view/stand.ts";
+export {
+  type IsCrowded,
+  RINGS,
+  type Still,
+  Surfaces,
+  type Thing,
+} from "./surfaces/index.ts";
