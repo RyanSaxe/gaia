@@ -1,3 +1,4 @@
+export * as beds from "./beds/index.ts";
 export {
   boxOf,
   coneOf,
@@ -8,6 +9,35 @@ export {
   torusOf,
   turnedOf,
 } from "./bodies.ts";
+export * as crowns from "./crowns/index.ts";
+export { type Heath, heath } from "./flowers/heath.ts";
+export { iris } from "./flowers/beside.ts";
+export { daisy, poppy } from "./flowers/heads.ts";
+export { type FlowersAsked, flowers } from "./flowers/index.ts";
+export { foxglove, spire } from "./flowers/spires.ts";
+export type { Flower, Flowering } from "./flowers/stems.ts";
+export { shoots } from "./flowers/young.ts";
+export { type Bush, bush as yardBush } from "./garden/bush.ts";
+export { type Fence, fence } from "./garden/fence.ts";
+export { type Gate, gate } from "./garden/gate.ts";
+export { type Hedge, hedge } from "./garden/hedge.ts";
+export { type GardenAsked, garden } from "./garden/index.ts";
+export { type Blades, blades } from "./garden/parts.ts";
+export { type Board, board } from "./garden/timber.ts";
+export { type Wall, wall } from "./garden/wall.ts";
+export { type Weed, wilds } from "./garden/wilds.ts";
+export {
+  Site,
+  type Spot,
+  type Stead,
+  type Turf,
+  type Yard,
+  spaced,
+  stand,
+  tangent,
+  turf,
+  wildAt,
+} from "./garden/yard.ts";
 export type { Age, Block, Form, Lamp, Post, Weight } from "./form.ts";
 export { type Limb, type Skin, bounce, limbOf } from "./limb.ts";
 export {
@@ -78,5 +108,22 @@ export { DRY } from "./rock/brush.ts";
 export { WORN } from "./rock/edges.ts";
 export { type RockAsked, rock } from "./rock/index.ts";
 export { scatter } from "./scatter.ts";
+export { type Blossom, type Bunch, blossom, bunch } from "./shrub/blossom.ts";
+export { type Care, careAt } from "./shrub/care.ts";
+export { type Fern, fern } from "./shrub/frond.ts";
+export {
+  type Bags,
+  Planter,
+  type Sheet,
+  type Stroke,
+  Strokes,
+  type Taker,
+  lit,
+  plan,
+  sheet,
+  yawed,
+} from "./shrub/sow.ts";
+export { type ShrubAsked, shrub } from "./shrub/index.ts";
 export { Surface, gridOf } from "./surface.ts";
+export { type TreeAsked, tree } from "./tree/index.ts";
 export { tubeOf } from "./tube.ts";
