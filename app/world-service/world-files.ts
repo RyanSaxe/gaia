@@ -19,11 +19,18 @@ const FILE = /^[a-z0-9_-][a-z0-9._-]*$/;
 
 const PROJECTS = "projects";
 const WORLDS = "worlds";
+/** Stands in an address where a world's name would. No world has it, since those are hashes. */
+const WALL = "wall";
 
 /** The folder that holds the worlds of a project, each in a folder of its own. */
 export function worldsOf(dataDir: string, projectId: string): string {
   if (!NAME.test(projectId)) throw new Error(`Not a project ID: ${projectId}`);
   return join(dataDir, PROJECTS, projectId, WORLDS);
+}
+
+/** The folder of the painting that hangs for a project on the start page (`wall.ts`). */
+export function wallOf(dataDir: string, projectId: string): string {
+  return join(worldsOf(dataDir, projectId), "..", WALL);
 }
 
 /** The names of the folders in one, or none where there is no such folder. */
@@ -32,6 +39,12 @@ async function foldersIn(folder: string): Promise<readonly string[]> {
   const all = await readdir(folder, { withFileTypes: true });
   return all.filter((one) => one.isDirectory()).map(({ name }) => name);
 }
+
+/** The names of a project's worlds. */
+export const worldsIn = (
+  dataDir: string,
+  projectId: string,
+): Promise<readonly string[]> => foldersIn(worldsOf(dataDir, projectId));
 
 /** The folders of all built worlds, whatever their project. */
 export async function worldFolders(
@@ -56,6 +69,9 @@ export const worldUrl = (
   file: string,
 ): string => `${WORLD_SCHEME}://${HOST}/${projectId}/${world}/${file}`;
 
+export const wallUrl = (projectId: string, file: string): string =>
+  worldUrl({ projectId, world: WALL }, file);
+
 /** The world and the file that an address names, or null when it names none. */
 export function placeAt(
   address: string,
@@ -72,5 +88,10 @@ export function placeAt(
 export function worldFileAt(dataDir: string, address: string): string | null {
   const place = placeAt(address);
   if (place === null) return null;
-  return join(worldsOf(dataDir, place.projectId), place.world, place.file);
+  const { projectId, world, file } = place;
+  const folder =
+    world === WALL
+      ? wallOf(dataDir, projectId)
+      : join(worldsOf(dataDir, projectId), world);
+  return join(folder, file);
 }

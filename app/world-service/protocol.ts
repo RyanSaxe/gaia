@@ -48,6 +48,10 @@ export interface RecentWorld {
    * the person left before stopping anywhere.
    */
   readonly painting?: string;
+  /** The address of the painting that hangs on the wall for a painted world: its finished map, which the page made small and sent as the `world.picture` named `wall`. Its own size tells whether it is wide or tall. Absent when the person left before a map was finished. */
+  readonly picture?: string;
+  /** The address of that map in full size, for whoever goes up to the painting. Absent when no world of the project is left that has one. It is the newest there is, so its form can differ from the painting's. */
+  readonly map?: string;
   /** The commit the world was built from when the person last opened it. Absent when the folder was read from disk. */
   readonly commit?: string;
   /**
@@ -67,6 +71,8 @@ export interface RecentWorld {
 export interface StartOffer {
   readonly recent: readonly RecentWorld[];
   readonly refused?: { readonly address: string; readonly why: Unreachable };
+  /** The `root` of the recent painted world that was just chosen, when its folder isn't on this computer. */
+  readonly gone?: string;
 }
 
 /** A choice on the start page: a local folder or a GitHub address. */
@@ -215,7 +221,7 @@ export type ToRenderer =
   | { readonly type: "world.progress"; readonly opening: Opening }
   /** Asks the person whether to send `plan` to Jev, only when its cost exceeds the spend limit. The renderer answers with `world.consent`. */
   | { readonly type: "world.consent"; readonly plan: ConsentPlan }
-  /** No folder is named, so the page shows the start page and answers with `world.choose`. Sent again with `refused` when a typed address fails. */
+  /** No folder is named, so the page shows the start page and answers with `world.choose`. Sent again with `refused` when a typed address fails, and with `gone` when the folder of a chosen painted world is gone. */
   | { readonly type: "world.start"; readonly offer: StartOffer }
   /** The laid-out world, and where the person was when they last left it, if they opened it before (`RecentWorld.stood`). */
   | {
@@ -302,7 +308,7 @@ export type FromRenderer =
   | { readonly type: "world.watch"; readonly things: readonly string[] }
   /** The page shows the painted world with this name now, and reads no file of any other, so those can go. Only needed after another `world.built`. */
   | { readonly type: "world.shown"; readonly world: string }
-  /** Keeps a picture that the page has made of a painted world, which comes back in `PaintedWorld.pictures` as long as that world is there. A name has small letters and digits only. */
+  /** Keeps a picture that the page has made of a painted world, which comes back in `PaintedWorld.pictures` as long as that world is there. The one named `wall` belongs to the project: it is what `RecentWorld.picture` shows, and it stays until the next one comes, whatever world is there. A name has small letters and digits only. */
   | {
       readonly type: "world.picture";
       readonly world: string;
@@ -315,6 +321,8 @@ export type FromRenderer =
   | { readonly type: "world.limit"; readonly usd: number }
   /** The place chosen on the start page. */
   | { readonly type: "world.choose"; readonly place: StartChoice }
+  /** Takes a recent world off the start page, with its `picture`. Its worlds and its code stay. No answer comes. */
+  | { readonly type: "world.forget"; readonly root: string }
   /** A painting of the view where the person stopped in this page's world. The world service stores it as `RecentWorld.painting`. */
   | { readonly type: "world.painting"; readonly painting: string }
   /** Asks for a file's text by project-relative path, for the journal's code pages. The service reads it at the world's commit, or the commit it refreshed onto (`world.vitality`). */
