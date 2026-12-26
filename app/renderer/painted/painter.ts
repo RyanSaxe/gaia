@@ -327,7 +327,10 @@ export class Painter {
   };
 
   /** Opens a world and makes all that draws it. */
-  static async open(gl: Gl, options: PainterOptions): Promise<Painter> {
+  static async open(
+    gl: Gl,
+    { sky, met, ...options }: PainterOptions,
+  ): Promise<Painter> {
     const crossroads = new Crossroads();
     let marks: Marks | undefined;
     let drawers: readonly Drawn[] = [];
@@ -340,21 +343,22 @@ export class Painter {
       return {
         ...hands,
         hold: (record): number => {
-          options.met(record);
+          met(record);
           return hands.hold(record);
         },
       };
     };
+    // The world keeps its options, and the sky's pictures are large and soon on the chip.
     const world = await World.open({ ...options, drawers: makeDrawers });
     const { plan, tables } = world.land;
     const land = landWith(plan, tables);
-    const { seed } = options.sky;
+    const { seed } = sky;
     const painter = new Painter(gl, {
       world,
       land,
       film: new Film(gl),
       light: lightOf(gl, world.land, world.shells),
-      sky: await Sky.of(gl, options.sky, {
+      sky: await Sky.of(gl, sky, {
         seed,
         open: Math.PI / 2 - land.wild.open,
       }),
