@@ -108,7 +108,9 @@ describe("judging a codebase for the painted world", () => {
       const again = await judged(engines.start(data, standIn.endpoint), root);
       expect(standIn.received.length).toBe(sent);
       expect(again.says).toEqual(first.says);
-      expect(again.judging).toEqual(first.judging);
+      // The answers come in any order, and so their costs are added up.
+      const cost = expect.closeTo(spentUsd ?? 0, 9) as number;
+      expect(again.judging).toEqual({ ...first.judging, spentUsd: cost });
 
       // The dialog says the same when nobody looks for open questions any more.
       expect(first.isComplete).toBe(true);
