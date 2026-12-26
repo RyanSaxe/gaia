@@ -1,0 +1,744 @@
+// What is open: the one owner of whether somebody walks, reads the map, searches,
+// reads code or steps into a painting. Nobody else listens for these keys, holds the
+// land still or decides what comes next.
+//
+// The map and a board are a pair: one of them hangs on the easel, the other leans in
+// the grass beside it, and a click on that one swaps them.
+
+import type { Seen } from "../arrive/seen.ts";
+import type { Ground } from "./furniture.ts";
+import { type HeldKey, HeldKeys } from "./held.ts";
+import type {
+  Destination,
+  Easel,
+  Entry,
+  Gesture,
+  Hand,
+  Light,
+  MapPiece,
+  Opening,
+  Piece,
+  PieceName,
+  SearchPiece,
+  SearchView,
+  Small,
+  Views,
+} from "./piece.ts";
+
+/** Where somebody stands and looks. */
+export interface Place {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly yaw: number;
+  readonly pitch: number;
+}
+/** Red, green and blue of the hour on canvas and wood. By day all are 1. */
+export type HourLight = readonly [number, number, number];
+
+/** What the owner needs of the world. A spot of the screen goes from 0 to 1 from the upper left. */
+export interface Land {
+  /** Still, nobody walks or looks round, and pressed keys are forgotten. Then all of it again, with the keys that are held down by now. */
+  hold(isStill: boolean, held?: readonly HeldKey[]): void;
+  /** What two clicks on a spot open. */
+  pick(x: number, y: number): Entry | undefined;
+  /** One goes to that spot, or stands before what is there. Gives what a second click right after it opens. */
+  touch(x: number, y: number): Entry | undefined;
+  /** A second click right after the first, where there is nothing to open: one goes there faster. */
+  hurry(): void;
+  /** The pointer rests on a spot, or on none any more. */
+  hover(spot?: { readonly x: number; readonly y: number }): void;
+  /** Looks for the place where one stands before something, in small steps. */
+  find(to: Destination): Iterator<void, Place | undefined>;
+  /** Loads a little of what a place needs. `since` are the milliseconds since this began. Gives the place as one will really stand there, once it can be seen. */
+  prepare(place: Place, since: number): Place | undefined;
+  /** Loads a little for the place where one stands, and says whether its light is that of the hour. */
+  tend(): boolean;
+  /** Draws one frame from a place, or from where one stands. */
+  draw(place?: Place): void;
+  /** A small picture for the painter, of the part of the view that lies in the opening. What the screen showed is lost. */
+  look(place: Place, opening: Opening): Seen;
+  /** One stands there now. */
+  arrive(place: Place): void;
+  /** How the land lies where the easel will stand. */
+  ground(): Ground;
+  light(): HourLight;
+  /** Whether somebody asked for less motion. */
+  isCalm(): boolean;
+  /** Turns the sound off, and on again. */
+  silence(): void;
+}
+
+/** The easel as only its owner uses it. */
+export interface OwnEasel extends Easel {
+  /** Whether something on it has changed since it was drawn. */
+  readonly isStale: boolean;
+  /** Keeps the frame that was just drawn as what stands around it. */
+  keep(ground: Ground): void;
+  /** Draws what it kept, itself and what hangs on it. `quiet` says from 0 to 1 how far the land has stepped back. */
+  stand(light: HourLight, quiet: number): void;
+  /** Leans a small picture in the grass, or takes it away. */
+  beside(picture?: HTMLCanvasElement): void;
+  /** Where that is on the screen. */
+  besideOpening(): Opening | undefined;
+  /** How far it has come up toward a pointer, from 0 to 1. */
+  lift(share: number): void;
+  /** Lets go of all pictures. */
+  rest(): void;
+}
+
+/** The painter's canvas over what hangs on the easel. */
+export interface Cover {
+  /** Whether no stroke is in hand any more. */
+  readonly isDry: boolean;
+  /** The place can be seen. */
+  ready(): void;
+  /** Somebody can't wait. */
+  hurry(): void;
+  /** As if he had never begun. */
+  drop(): void;
+  /** Carries the canvas away, right after the easel was drawn. From now on the world is drawn beneath. */
+  leave(how: {
+    readonly isCalm: boolean;
+    readonly isHurried: boolean;
+  }): Leaving;
+}
+export interface Leaving {
+  /** Whether nothing hides the place any more. */
+  readonly isAway: boolean;
+  hurry(): void;
+  finish(): void;
+}
+/** Begins to paint a place. */
+export type CoverWith = (
+  look: (opening: Opening) => Seen,
+  light: HourLight,
+) => Cover;
+
+export interface Pieces {
+  map?: MapPiece;
+  code?: Piece<"code">;
+  search?: SearchPiece;
+}
+export type State = PieceName | "walking" | "stepping";
+
+/** What may follow what, going forward. Going back is always one step along the way one came, and a finished step always ends walking. */
+const NEXT: Readonly<Record<State, readonly (PieceName | "stepping")[]>> = {
+  walking: ["map", "search", "code"],
+  map: ["search", "code", "stepping"],
+  search: ["search", "code", "map", "stepping"],
+  code: ["code", "search", "map", "stepping"],
+  stepping: [],
+};
+
+const OPENS = new Set([" ", "Enter"]);
+/** Without a pointer one opens what stands in the middle of the picture, or else what is nearest to it: a little below first, since the eye looks out over low things. */
+const MIDDLE = [
+  [0.5, 0.5],
+  [0.5, 0.58],
+  [0.46, 0.52],
+  [0.54, 0.52],
+  [0.5, 0.42],
+  [0.5, 0.7],
+] as const;
+
+/** Milliseconds in which the land steps back behind the easel, and in which what leans beside it comes most of the way up. */
+const SETTLE = 220;
+const RISE = 55;
+/** So often the land behind an open page is drawn anew. The hour goes on there, and in this time it changes less than anybody sees. */
+const ANEW = 20_000;
+/** Milliseconds of one frame for the search of a place to stand. Nothing moves then, so they may be many. */
+const SLICE = 12;
+/** A press that moves farther (in pixels, a finger is less exact) or lasts longer (in milliseconds) is a drag. */
+const CLICK = { far: 6, finger: 12, long: 500 } as const;
+/** A second press belongs to the first if it begins so soon after it and so near to it. */
+const TWICE = { soon: 360, near: 28 } as const;
+
+/** A spot of the screen from 0 to 1, and the window's size in pixels. */
+export interface ScreenSpot {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+const awayFrom = (
+  { x, y }: Pick<ScreenSpot, "x" | "y">,
+  spot: ScreenSpot,
+): number => Math.hypot((spot.x - x) * spot.width, (spot.y - y) * spot.height);
+const isIn = (
+  { left, right, top, bottom }: Opening,
+  { x, y }: ScreenSpot,
+): boolean => x >= left && x <= right && y >= top && y <= bottom;
+
+/** A piece on the way one came. */
+interface Step {
+  entry: Entry;
+  /** What was chosen on it. */
+  lights: readonly Light[];
+  /** A small picture of it as one left it. */
+  shot?: HTMLCanvasElement | undefined;
+}
+
+/** On the way into a painting. */
+interface Stepping {
+  readonly to: Destination;
+  /** The piece it began from. Another map may have come for the same window since. */
+  readonly from: AnyPiece;
+  readonly since: number;
+  readonly held: HeldKeys;
+  isHurried: boolean;
+  phase:
+    | {
+        readonly is: "seeking";
+        readonly search: Iterator<void, Place | undefined>;
+      }
+    | {
+        readonly is: "painting";
+        readonly place: Place;
+        readonly cover: Cover;
+        /** The place once it can be seen. */
+        there?: Place;
+      }
+    | {
+        readonly is: "leaving";
+        readonly there: Place;
+        readonly leaving: Leaving;
+      };
+}
+
+type AnyPiece = Piece<"map"> | Piece<"code"> | Piece<"search">;
+
+export interface OwnerOrder {
+  readonly land: Land;
+  readonly easel: OwnEasel;
+  readonly cover: CoverWith;
+  readonly clock?: () => number;
+}
+
+export class Owner implements Hand {
+  readonly #land: Land;
+  readonly #cover: CoverWith;
+  readonly #clock: () => number;
+  readonly easel: OwnEasel;
+  readonly #pieces: Pieces = {};
+  /** The way one came, the front one last. */
+  #way: Step[] = [];
+  #stepping: Stepping | undefined;
+  /** Whether somebody asked for the map before it was there. It opens as soon as it comes, unless they went on to something else or asked once more. */
+  #wantsMap = false;
+  /** The map that leans beside a board. */
+  #small: Small | undefined;
+  /** The board one read or searched on last. It leans beside the map until one opens it again. */
+  #last: Step | undefined;
+  /** Whether somebody points at what leans there, and how far it has come up for that. */
+  #isPointed = false;
+  #risen = 0;
+  /** The last click on the land. */
+  #first:
+    | (Pick<ScreenSpot, "x" | "y"> & {
+        readonly at: number;
+        readonly found: Entry | undefined;
+      })
+    | undefined;
+  /** The key that opened a page from the land, for as long as it is held on. */
+  #opener: string | undefined;
+  #press:
+    | (Pick<ScreenSpot, "x" | "y"> & {
+        readonly at: number;
+        readonly state: State;
+      })
+    | undefined;
+  /** When the first page opened, when the last frame was, and when the land behind the page was drawn. */
+  #since = 0;
+  #framed = 0;
+  #drawn = 0;
+
+  constructor({
+    land,
+    easel,
+    cover,
+    clock = (): number => performance.now(),
+  }: OwnerOrder) {
+    this.#land = land;
+    this.easel = easel;
+    this.#cover = cover;
+    this.#clock = clock;
+  }
+
+  get is(): State {
+    if (this.#stepping !== undefined) return "stepping";
+    return this.#way.at(-1)?.entry.is ?? "walking";
+  }
+  get trail(): readonly Entry[] {
+    return this.#way.slice(0, -1).map(({ entry }) => entry);
+  }
+
+  /** Brings a piece, or another one in its place. */
+  plug<P extends PieceName>(name: P, piece: Required<Pieces>[P]): void {
+    this.#pieces[name] = piece;
+    if (name === "map" && this.#wantsMap && this.#stepping === undefined) {
+      this.turn();
+    }
+  }
+
+  show<P extends PieceName>(is: P, view: Views[P]): void {
+    this.#show({ is, view } as Entry);
+  }
+  #show(entry: Entry): void {
+    this.#allow(entry.is);
+    if (this.#pieces[entry.is] === undefined) {
+      throw new Error(`There is no ${entry.is} to open.`);
+    }
+    this.#wantsMap = false;
+    const before = this.#front;
+    if (entry.is === "map") this.#remember();
+    else this.#leaveMark();
+    this.#way = [...this.#way, { entry, lights: [] }];
+    if (before === undefined) {
+      this.#land.hold(true);
+      this.#surround();
+      this.#since = this.#clock();
+      this.#framed = this.#since;
+    }
+    this.#bringUp(before);
+  }
+
+  /** More steps than there are lead back into the land. */
+  back(steps = 1): void {
+    if (this.#stepping?.phase.is === "leaving") return;
+    if (this.#stepping !== undefined) {
+      this.#endStepping();
+      return;
+    }
+    const before = this.#front;
+    const way = this.#way.slice(0, Math.max(0, this.#way.length - steps));
+    if ((way.at(-1)?.entry.is ?? "map") === "map") this.#remember();
+    this.#way = way;
+    this.#bringUp(before);
+  }
+  light(lights: readonly Light[]): void {
+    const front = this.#way.at(-1);
+    if (front !== undefined) front.lights = lights;
+    this.#small?.light(lights);
+  }
+  go(to: Destination): void {
+    this.#allow("stepping");
+    const from = this.#front;
+    if (from === undefined) return;
+    this.#remember();
+    this.#stepping = {
+      to,
+      from,
+      since: this.#clock(),
+      held: new HeldKeys(),
+      isHurried: false,
+      phase: { is: "seeking", search: this.#land.find(to) },
+    };
+  }
+
+  /** To the map with the light of what one chose, and from the map back to where one was. */
+  turn(): void {
+    const { is } = this;
+    if (this.#pieces.map === undefined) this.#wantsMap = !this.#wantsMap;
+    else if (is === "map") this.back();
+    else if (is !== "stepping") {
+      this.show("map", { lights: this.#way.at(-1)?.lights ?? [] });
+    }
+  }
+
+  /** Every key of the window comes here first. Says whether it was meant for what is open, and the land must not get it. */
+  key(event: KeyboardEvent): boolean {
+    const { key, code, repeat, isComposing } = event;
+    const isHeldOn = repeat && code !== "" && code === this.#opener;
+    if (isHeldOn) return true;
+    this.#opener = undefined;
+    if (key === "Escape" && !isComposing) return this.#escape(repeat);
+    if (this.#stepping === undefined) {
+      return this.#openPieceKey(event) || this.is !== "walking";
+    }
+    if (!repeat) {
+      this.#stepping.held.press(event);
+      this.#hurry(this.#stepping);
+    }
+    return true;
+  }
+  /** Tab is asked before the piece that hangs there, and all others only if that has no use for them. */
+  #openPieceKey(event: KeyboardEvent): boolean {
+    return (
+      this.#turnKey(event, "tab") ||
+      this.#front?.key(event) === true ||
+      this.#findKey(event) ||
+      this.#turnKey(event, "m") ||
+      this.#openKey(event) ||
+      this.#soundKey(event)
+    );
+  }
+  /** Every release of a key, so that one somebody still holds when they arrive walks on. */
+  release(event: KeyboardEvent): void {
+    this.#stepping?.held.release(event);
+  }
+
+  /** Whatever a pointer does comes here first, too. */
+  pointer(
+    gesture: Exclude<Gesture, "click">,
+    event: PointerEvent | WheelEvent,
+    spot: ScreenSpot,
+  ): boolean {
+    const begun = this.#follow(gesture, event, spot);
+    if (this.is === "walking") {
+      this.#hoverLand(gesture, spot);
+      return begun !== undefined && this.#clickLand(spot, begun);
+    }
+    if (this.#stepping === undefined) {
+      this.#pointAt(begun === undefined ? gesture : "click", event, spot);
+    } else if (gesture === "down") this.#hurry(this.#stepping);
+    return true;
+  }
+  /** Follows a press, and says when it began if it ends as a click. */
+  #follow(
+    gesture: Gesture,
+    event: PointerEvent | WheelEvent,
+    spot: ScreenSpot,
+  ): number | undefined {
+    const at = this.#clock();
+    const state = this.is;
+    if (gesture === "down") {
+      const { x, y } = spot;
+      this.#press = { x, y, at, state };
+    }
+    if (gesture !== "up") return undefined;
+    const press = this.#press;
+    this.#press = undefined;
+    if (press?.state !== state || at - press.at >= CLICK.long) return undefined;
+    const slack = isFinger(event) ? CLICK.finger : CLICK.far;
+    return awayFrom(press, spot) < slack ? press.at : undefined;
+  }
+
+  /** Comes first in every frame. Says whether something is open, so that the land is neither moved nor drawn. */
+  frame(now: number): boolean {
+    if (this.#stepping !== undefined) {
+      this.#stepOn(this.#stepping, now);
+      return true;
+    }
+    if (this.#way.length === 0) return false;
+    const passed = Math.max(0, now - this.#framed);
+    this.#framed = now;
+    this.#rise(passed);
+    const isLit = this.#land.tend();
+    if (isLit && now - this.#drawn > ANEW) this.#surround();
+    this.#front?.frame?.(passed);
+    this.#small?.frame(passed);
+    const quiet = Math.min(1, Math.max(0, (now - this.#since) / SETTLE));
+    if (this.easel.isStale || quiet < 1) {
+      this.easel.stand(this.#land.light(), quiet);
+    }
+    return true;
+  }
+
+  /** The window has another size. What is open begins anew in it, and so does the painter. If he is done, one is simply there. */
+  resize(): void {
+    const stepping = this.#stepping;
+    if (stepping?.phase.is === "leaving") {
+      stepping.phase.leaving.finish();
+      return;
+    }
+    if (stepping !== undefined) this.#endStepping();
+    if (this.#way.length === 0) return;
+    this.#leaveMark();
+    this.#surround();
+    this.#bringUp();
+    if (stepping !== undefined) this.go(stepping.to);
+  }
+
+  // What hangs there
+
+  get #front(): AnyPiece | undefined {
+    const front = this.#way.at(-1);
+    return front && this.#pieces[front.entry.is];
+  }
+  #allow(next: PieceName | "stepping"): void {
+    if (!NEXT[this.is].includes(next)) {
+      throw new Error(`${next} can't follow ${this.is}.`);
+    }
+  }
+  /** Draws what stays still around the easel, and keeps it. */
+  #surround(): void {
+    this.#land.draw();
+    this.easel.keep(this.#land.ground());
+    this.#drawn = this.#clock();
+  }
+  /** Keeps what the front piece shows, to open it again just so. */
+  #leaveMark(): void {
+    const front = this.#way.at(-1);
+    const view = this.#front?.view;
+    if (front === undefined || view === undefined) return;
+    front.entry = { is: front.entry.is, view } as Entry;
+  }
+  /** Keeps a board that goes with its picture, unless it shows nothing yet. */
+  #remember(): void {
+    this.#leaveMark();
+    const front = this.#way.at(-1);
+    if (front === undefined || front.entry.is === "map") return;
+    front.shot = this.#front?.shot();
+    if (front.shot !== undefined) this.#last = { ...front };
+  }
+  /** Puts the last of the way on the easel. `before` is the piece that hung there. */
+  #bringUp(before?: AnyPiece): void {
+    const front = this.#way.at(-1);
+    const piece = this.#front;
+    if (before !== piece) before?.close();
+    this.#small = undefined;
+    this.#isPointed = false;
+    this.#risen = 0;
+    this.easel.lift(0);
+    if (front === undefined || piece === undefined) {
+      this.easel.rest();
+      this.#land.hold(false);
+      return;
+    }
+    this.easel.beside();
+    if (front.entry.is !== "map") {
+      this.#small = this.#pieces.map?.lean();
+      this.#small?.light(front.lights);
+    }
+    this.#openPiece(front.entry);
+    if (front.entry.is === "map") this.easel.beside(this.#boardBeside());
+  }
+  #openPiece(entry: Entry): void {
+    const { map, code, search } = this.#pieces;
+    if (entry.is === "map") map?.open(entry.view, this);
+    else if (entry.is === "code") code?.open(entry.view, this);
+    else search?.open(entry.view, this);
+  }
+  /** What leans beside the map: the board one came from, or else the last one, or else a search that waits for its first word. */
+  #boardBeside(): HTMLCanvasElement | undefined {
+    const board = this.#way.at(-2) ?? this.#last;
+    return board?.shot ?? this.#pieces.search?.empty(this.easel);
+  }
+  #rise(passed: number): void {
+    const goal = this.#isPointed ? 1 : 0;
+    if (this.#risen === goal) return;
+    this.#risen += (goal - this.#risen) * (1 - Math.exp(-passed / RISE));
+    if (Math.abs(goal - this.#risen) < 0.01) this.#risen = goal;
+    this.easel.lift(this.#risen);
+  }
+
+  // Keys
+
+  /** One step back, or held down all of them. A page may have steps of its own, which come first. */
+  #escape(isHeldDown: boolean): boolean {
+    if (this.is === "walking") return false;
+    if (isHeldDown) this.back(Infinity);
+    else this.#stepBack();
+    return true;
+  }
+  #stepBack(): void {
+    const isWithin =
+      this.#stepping === undefined && this.#front?.back() === true;
+    if (!isWithin) this.back();
+  }
+  /** M turns to the map, and Tab does so too where M is a letter. */
+  #turnKey(event: KeyboardEvent, name: "m" | "tab"): boolean {
+    if (!isPlain(event) || event.key.toLowerCase() !== name) return false;
+    event.preventDefault();
+    this.turn();
+    return true;
+  }
+  /** A slash, or what looks for a word in a browser, begins a search. */
+  #findKey(event: KeyboardEvent): boolean {
+    const isCommand = (event.metaKey || event.ctrlKey) && !event.altKey;
+    const isFind = isCommand && event.key.toLowerCase() === "f";
+    if (!isFind && !(isPlain(event) && event.key === "/")) return false;
+    if (this.#pieces.search === undefined) return false;
+    event.preventDefault();
+    this.show("search", this.#newSearch());
+    return true;
+  }
+  /** A new search begins with the old words. Only going back finds the old one as one left it. */
+  #newSearch(): SearchView {
+    for (const { entry } of this.#way.toReversed()) {
+      if (entry.is !== "search" || entry.view.uses !== undefined) continue;
+      const { word } = entry.view;
+      return word === undefined ? {} : { word };
+    }
+    return {};
+  }
+  #openKey(event: KeyboardEvent): boolean {
+    const isMeant = isPlain(event) && OPENS.has(event.key);
+    if (!isMeant || this.is !== "walking") return false;
+    if (this.#pieces.code === undefined) return false;
+    event.preventDefault();
+    for (const [x, y] of MIDDLE) {
+      const found = this.#land.pick(x, y);
+      if (found === undefined) continue;
+      if (this.#pieces[found.is] !== undefined) {
+        this.#opener = event.code;
+        this.#show(found);
+      }
+      break;
+    }
+    return true;
+  }
+  #soundKey(event: KeyboardEvent): boolean {
+    if (!isPlain(event) || event.key.toLowerCase() !== "n") return false;
+    this.#land.silence();
+    return true;
+  }
+
+  // Pointers
+
+  #hoverLand(gesture: Gesture, { x, y }: ScreenSpot): void {
+    if (gesture === "move" && this.#press === undefined) {
+      this.#land.hover({ x, y });
+    } else if (gesture === "down") this.#land.hover();
+  }
+  /** One click always goes there and never opens anything. Only a second one right after it does: what the first one met, since one is already on the way and the picture has moved, or else what this one meets. */
+  #clickLand(spot: ScreenSpot, begun: number): boolean {
+    const { x, y } = spot;
+    const first = this.#first;
+    const isSecond =
+      first !== undefined &&
+      begun - first.at < TWICE.soon &&
+      awayFrom(first, spot) < TWICE.near;
+    if (!isSecond) {
+      const at = this.#clock();
+      this.#first = { x, y, at, found: this.#land.touch(x, y) };
+      return false;
+    }
+    this.#first = undefined;
+    const found = first.found ?? this.#land.pick(x, y);
+    if (found === undefined || this.#pieces[found.is] === undefined) {
+      this.#land.hurry();
+      return false;
+    }
+    this.#show(found);
+    return true;
+  }
+  #pointAt(
+    gesture: Gesture,
+    event: PointerEvent | WheelEvent,
+    spot: ScreenSpot,
+  ): void {
+    const opening = this.easel.opening();
+    const { left, right, top, bottom } = opening;
+    const isOnPicture = isIn(opening, spot);
+    const isOnSmall = !isOnPicture && this.#isOnSmall(spot);
+    const u = (spot.x - left) / (right - left);
+    const v = (spot.y - top) / (bottom - top);
+    const pointed = { u, v, isOnPicture, event };
+    const isUsed = this.#front?.pointer(gesture, pointed) === true;
+    this.#notePointing(gesture, event, isOnSmall);
+    if (gesture !== "click") return;
+    if (isOnSmall) this.#swap();
+    else if (!isUsed && !isOnPicture) this.#stepBack();
+  }
+  /** What leans there comes up toward a pointer. A finger only points while it is down. */
+  #notePointing(
+    gesture: Gesture,
+    event: PointerEvent | WheelEvent,
+    isOnSmall: boolean,
+  ): void {
+    if (gesture === "wheel") return;
+    const isLifted = gesture === "up" || gesture === "click";
+    this.#isPointed = isOnSmall && !(isLifted && isFinger(event));
+    if (gesture === "move" && isOnSmall) showHand(event);
+  }
+  #isOnSmall(spot: ScreenSpot): boolean {
+    const small = this.easel.besideOpening();
+    return small !== undefined && isIn(small, spot);
+  }
+  /** Opens what leans beside the easel. */
+  #swap(): void {
+    if (this.is !== "map" || this.#way.length > 1) this.turn();
+    else if (this.#last !== undefined) this.#show(this.#last.entry);
+    else if (this.#pieces.search !== undefined) this.show("search", {});
+  }
+
+  // Stepping into a painting
+
+  #endStepping(): void {
+    const stepping = this.#stepping;
+    this.#stepping = undefined;
+    if (stepping?.phase.is === "painting") stepping.phase.cover.drop();
+    this.#bringUp(stepping?.from);
+  }
+  #hurry(stepping: Stepping): void {
+    if (stepping.isHurried) return;
+    stepping.isHurried = true;
+    const { phase } = stepping;
+    if (phase.is === "painting") phase.cover.hurry();
+    if (phase.is === "leaving") phase.leaving.hurry();
+  }
+  #stepOn(stepping: Stepping, now: number): void {
+    const { phase } = stepping;
+    if (phase.is === "leaving") {
+      this.#land.draw(phase.there);
+      if (phase.leaving.isAway) this.#arrive(stepping);
+      return;
+    }
+    if (phase.is === "seeking") {
+      this.#seek(stepping, phase.search);
+      return;
+    }
+    const { place, cover } = phase;
+    if (phase.there === undefined) {
+      const there = this.#land.prepare(place, now - stepping.since);
+      if (there !== undefined) {
+        phase.there = there;
+        cover.ready();
+      }
+    }
+    // Whatever was drawn just now, one still stands before the easel.
+    this.easel.stand(this.#land.light(), 1);
+    if (phase.there === undefined || !cover.isDry) return;
+    const { there } = phase;
+    const leaving = cover.leave({
+      isCalm: this.#land.isCalm(),
+      isHurried: stepping.isHurried,
+    });
+    stepping.phase = { is: "leaving", there, leaving };
+    this.#land.arrive(there);
+    this.#land.draw(there);
+  }
+  /** Looks for the place for a while, and lets the painter begin once it is found. */
+  #seek(stepping: Stepping, search: Iterator<void, Place | undefined>): void {
+    const until = this.#clock() + SLICE;
+    let found = search.next();
+    while (found.done !== true && this.#clock() < until) found = search.next();
+    if (found.done !== true) return;
+    const place = found.value;
+    if (place === undefined) {
+      this.back();
+      return;
+    }
+    const light = this.#land.light();
+    const cover = this.#cover(
+      (opening) => this.#land.look(place, opening),
+      light,
+    );
+    if (stepping.isHurried) cover.hurry();
+    stepping.phase = { is: "painting", place, cover };
+    this.easel.stand(light, 1);
+  }
+  #arrive({ from, held }: Stepping): void {
+    from.close();
+    this.#way = [];
+    this.#stepping = undefined;
+    this.easel.rest();
+    this.#land.hold(false, held.all);
+  }
+}
+
+/** Shows that a click does something there. */
+function showHand({ target }: PointerEvent | WheelEvent): void {
+  (target as HTMLElement).style.cursor = "pointer";
+}
+const isFinger = (event: PointerEvent | WheelEvent): boolean =>
+  "pointerType" in event && event.pointerType === "touch";
+/** Whether a key was pressed once and alone. */
+const isPlain = ({
+  repeat,
+  metaKey,
+  ctrlKey,
+  altKey,
+}: KeyboardEvent): boolean => !repeat && !metaKey && !ctrlKey && !altKey;
