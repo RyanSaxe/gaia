@@ -1,8 +1,8 @@
 import { UNDERFOOT } from "@gaia/land";
 import { clamp, drawsFrom, fbm, totalOf } from "@gaia/numbers";
 import { describe, expect, it } from "vitest";
-import type { Sheet } from "../../../builder/earshot.ts";
-import { Birds, type Choir } from "./birds.ts";
+import { type Sheet, WIDE } from "../../../builder/earshot.ts";
+import { Birds, type Song } from "./birds.ts";
 import { type Beginning, Tunes } from "./tune.ts";
 import { Crowns } from "./leaves.ts";
 import { Ear, type Instrument } from "./ear.ts";
@@ -263,27 +263,38 @@ describe("birds", () => {
     ]).flat(),
   );
   const wood = { ...PLACES, lists: { ...PLACES.lists, trees } };
-  const songs = (hour: number, land = wood): (readonly [Choir, number])[] => {
+  /** The songs of ten minutes, and when each begins. */
+  const songs = (hour: number, land = wood): (Song & { t: number })[] => {
     const birds = new Birds(land, RECORDED.birds, drawsFrom(5));
     return clock(600, 10).flatMap((t) =>
       birds
         .at({ x: -30, z: 0, heading: 0 }, hour, t)
-        .begins.map(({ choir, cut }) => [choir, cut] as const),
+        .begins.map((song) => ({ ...song, t })),
     );
   };
 
   it("sing by day and at dusk, never at night, and not over ruined land", () => {
     const day = songs(12);
     expect(day.length).toBeGreaterThan(50);
-    expect(new Set(day.map(([choir]) => choir))).toEqual(new Set(["day"]));
+    expect(new Set(day.map(({ choir }) => choir))).toEqual(new Set(["day"]));
     const dusk = songs(19);
-    expect(new Set(dusk.map(([choir]) => choir))).toEqual(new Set(["dusk"]));
+    expect(new Set(dusk.map(({ choir }) => choir))).toEqual(new Set(["dusk"]));
     expect(songs(23.5)).toEqual([]);
     expect(songs(12, { ...wood, health: sheet(4, () => 0) })).toEqual([]);
   });
 
+  it("sing now and then for as long as one is near a single one", () => {
+    // Of the first six trees only one has a bird.
+    const lists = { ...wood.lists, trees: trees.subarray(0, 6 * WIDE.trees) };
+    const all = songs(12, { ...wood, lists });
+    const pauses = all.slice(1).map(({ t }, k) => t - (all[k]?.t ?? 0));
+    expect(all.at(-1)?.t).toBeGreaterThan(480);
+    expect(pauses.filter((pause) => pause > 25).length).toBeGreaterThan(4);
+    expect(Math.max(...pauses)).toBeLessThan(120);
+  });
+
   it("never sing the same song twice running", () => {
-    const cuts = songs(12).map(([, cut]) => cut);
+    const cuts = songs(12).map(({ cut }) => cut);
     for (const [k, cut] of cuts.entries()) {
       if (k > 0) expect(cut).not.toBe(cuts[k - 1]);
     }
