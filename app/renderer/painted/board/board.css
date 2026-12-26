@@ -1,0 +1,486 @@
+/* The board: real letters of the page over a slate that the easel shows. They are
+   sharp on any screen, and moving them costs the graphics chip nothing. */
+
+@font-face {
+  font-family: "Gaia Chalk";
+  src: url("./assets/chalk-code.woff2") format("woff2");
+}
+
+/* The letterer's looser hand, for comments. */
+@font-face {
+  font-family: "Gaia Chalk Hand";
+  src: url("./assets/chalk-hand.woff2") format("woff2");
+}
+
+/* The hour lies on what the page lays over the easel as it lies on its wood. The
+   easel says which light that is (--hour-r, -g and -b, by day all 1). */
+@function --lit(--color <color>) returns <color> {
+  result: color(
+    from var(--color) srgb calc(r * var(--light-r)) calc(g * var(--light-g))
+      calc(b * var(--light-b)) / alpha
+  );
+}
+
+/* Chalk takes the color of the light and stays as bright as by day, since small
+   letters have to be read at every hour. */
+.board-layer {
+  --mono:
+    "Gaia Chalk", menlo, ui-monospace, "DejaVu Sans Mono", consolas, monospace;
+  --hand:
+    "Gaia Chalk Hand", menlo, ui-monospace, "DejaVu Sans Mono", consolas,
+    monospace;
+  --bright: calc(
+    0.3 * var(--hour-r, 1) + 0.59 * var(--hour-g, 1) + 0.11 * var(--hour-b, 1)
+  );
+  --chalk-r: calc(var(--hour-r, 1) / var(--bright));
+  --chalk-g: calc(var(--hour-g, 1) / var(--bright));
+  --chalk-b: calc(var(--hour-b, 1) / var(--bright));
+  --light-r: var(--chalk-r);
+  --light-g: var(--chalk-g);
+  --light-b: var(--chalk-b);
+
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.board-layer.by-day {
+  --hour-r: 1;
+  --hour-g: 1;
+  --hour-b: 1;
+}
+
+.board-light {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.board-light feFlood {
+  flood-color: --lit(#fff);
+}
+
+.board-layer canvas,
+.board-layer img,
+.board-layer .hair {
+  filter: url("#board-light");
+}
+
+.board-page {
+  position: absolute;
+  overflow: hidden;
+  color: --lit(#efe7d4);
+  font-family: var(--mono);
+  font-variant-ligatures: contextual;
+  font-synthesis: none;
+  user-select: none;
+  contain: strict;
+  touch-action: none;
+  cursor: default;
+  pointer-events: auto;
+}
+
+.board-page canvas {
+  position: absolute;
+  pointer-events: none;
+}
+
+.board-page input {
+  position: absolute;
+  opacity: 0;
+  border: 0;
+  padding: 0;
+  font-size: 16px;
+}
+
+/* The rows of a file. */
+
+.board-page .rows {
+  position: absolute;
+  left: 0;
+  right: 0;
+  overflow: hidden;
+}
+
+.board-page .rows.moving {
+  mask: linear-gradient(
+    #0000,
+    #000 var(--lead),
+    #000 calc(100% - var(--lead)),
+    #0000
+  );
+}
+
+.board-page .roll {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  will-change: transform;
+}
+
+.board-page .row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: var(--lead);
+  line-height: var(--lead);
+  white-space: pre;
+  tab-size: 2;
+}
+
+.board-page .row > .number {
+  position: absolute;
+  left: 0;
+  width: calc(var(--num) - 1.6ch);
+  text-align: right;
+  font-size: 0.78em;
+  color: --lit(#7fa09c);
+  opacity: 0.62;
+}
+
+.board-page .row > .code {
+  position: absolute;
+  left: var(--num);
+}
+
+.board-page .row > img {
+  position: absolute;
+  left: var(--num);
+  top: calc(var(--lead) / 2);
+}
+
+.board-page .here {
+  background: linear-gradient(
+    90deg,
+    --lit(#efe7d400) calc(var(--num) - 1.4ch),
+    --lit(#efe7d41a) var(--num),
+    --lit(#efe7d412) 85%,
+    --lit(#efe7d400)
+  );
+}
+
+.board-page .comment {
+  color: --lit(#93b5ae);
+  font-family: var(--hand);
+}
+
+.board-page .text {
+  color: --lit(#bcd28e);
+}
+
+.board-page .literal {
+  color: --lit(#ebc873);
+}
+
+.board-page .key {
+  color: --lit(#f2a98a);
+}
+
+/* A name that leads somewhere, and one that is defined here. */
+
+.board-page .lead,
+.board-page .own,
+.board-search .mark {
+  border-radius: 0.55em 0.7em 0.6em 0.5em / 0.6em 0.5em 0.65em 0.55em;
+}
+
+.board-page .lead,
+.board-page .own {
+  cursor: pointer;
+}
+
+.board-page .lead {
+  background: --lit(#2f6a78d9);
+  box-shadow: 0 0 1.5px 1.5px --lit(#2f6a78d9);
+}
+
+.board-page .lead:hover {
+  background: --lit(#3d8394);
+  box-shadow: 0 0 1.5px 1.5px --lit(#3d8394);
+}
+
+.board-page .own:hover,
+.board-page .asked .own {
+  background: --lit(#e4d3ad4d);
+  box-shadow: 0 0 1.5px 1.5px --lit(#e4d3ad4d);
+}
+
+.board-page .hit {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  background: --lit(#8c6d2ca6);
+  border-radius: 3px;
+}
+
+.board-page .hit.now {
+  background: --lit(#8c6d2c);
+  box-shadow: 0 0 0 1.5px --lit(#ebc873);
+}
+
+/* What is found shows where a name leads as well. */
+.board-page .over-hit.over-hit {
+  background: none;
+  box-shadow: none;
+}
+
+/* What is known of a file and its parts. */
+
+.board-page .hair {
+  position: absolute;
+  pointer-events: none;
+  width: 4px;
+  mask: linear-gradient(#000 calc(100% - 26px), #0000);
+}
+
+.board-page .said {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+
+.board-page .facts,
+.board-page .folder {
+  position: absolute;
+  white-space: pre;
+  font-size: 0.86em;
+  color: --lit(#7fa09c);
+}
+
+.board-page .facts .score {
+  color: --lit(#d9d2bd);
+}
+
+.board-page .facts .low {
+  color: --lit(#d6a65a);
+}
+
+.board-page .facts .users {
+  cursor: pointer;
+  position: relative;
+}
+
+.board-page .facts .users::after {
+  content: "";
+  position: absolute;
+  inset: -20px -12px -8px;
+}
+
+.board-page .facts .users:hover {
+  color: --lit(#efe7d4);
+}
+
+.board-page .rail {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+/* The place where one writes. */
+
+.board-page .caret {
+  position: absolute;
+  width: 1.5px;
+  background: --lit(#f5cc73);
+  border-radius: 1px;
+}
+
+.board-page .typed.old canvas {
+  opacity: 0.45;
+}
+
+.board-page .count {
+  position: absolute;
+  color: --lit(#7fa09c);
+  font-size: 0.86em;
+}
+
+/* What stands behind the board. Wood takes the light as it is. */
+
+.board-behind {
+  position: absolute;
+  cursor: pointer;
+  touch-action: none;
+  pointer-events: auto;
+}
+
+.board-behind .strip,
+.board-behind .edge {
+  --light-r: var(--hour-r, 1);
+  --light-g: var(--hour-g, 1);
+  --light-b: var(--hour-b, 1);
+}
+
+.board-behind .strip {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      --lit(#d9b981),
+      --lit(#b98f5b) 9%,
+      --lit(#a57d4e) 24%,
+      --lit(#0000) 25%
+    ),
+    linear-gradient(
+      90deg,
+      --lit(#c9a56d),
+      --lit(#a57d4e) var(--frame),
+      --lit(#0000) 0,
+      --lit(#0000) calc(100% - var(--frame)),
+      --lit(#b48b58) 0,
+      --lit(#8f6a42)
+    ),
+    linear-gradient(--lit(#17292d), --lit(#1b3438) 45%, --lit(#152a2e));
+  border-radius: 2px 3px 0 0;
+  box-shadow: 0 1px 3px --lit(#0f211d66);
+}
+
+.board-behind:hover .strip {
+  filter: brightness(1.1);
+}
+
+.board-behind .edge {
+  position: absolute;
+  background: linear-gradient(
+    --lit(#cfae78),
+    --lit(#a07a4c) 70%,
+    --lit(#6e5336)
+  );
+  border-radius: 2px 2px 0 0;
+}
+
+.board-behind canvas,
+.board-trail canvas {
+  position: absolute;
+  pointer-events: none;
+}
+
+.board-behind .aside,
+.board-trail .aside {
+  --light-r: var(--chalk-r);
+  --light-g: var(--chalk-g);
+  --light-b: var(--chalk-b);
+
+  position: absolute;
+  color: --lit(#7fa09c);
+  font-family: var(--mono);
+  white-space: pre;
+}
+
+/* The way one came, as a list. */
+
+.board-trail .all {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  touch-action: pan-y;
+}
+
+.board-trail .step {
+  position: absolute;
+  left: 0;
+  right: 0;
+  cursor: pointer;
+}
+
+.board-trail .step:hover {
+  background: linear-gradient(
+    90deg,
+    --lit(#efe7d400),
+    --lit(#efe7d418) 6%,
+    --lit(#efe7d400)
+  );
+}
+
+/* The search's list. */
+
+.board-search .list {
+  position: absolute;
+  mask:
+    linear-gradient(270deg, #0000 8px, #000 44px),
+    linear-gradient(0deg, #0000 2px, #000 22px);
+  mask-composite: intersect;
+  overflow-y: auto;
+  scrollbar-width: none;
+  touch-action: pan-y;
+  line-height: 1.56;
+}
+
+.board-search .item {
+  --at: max(38px, 5.2ch);
+
+  position: relative;
+  z-index: 0;
+  white-space: pre;
+  overflow: hidden;
+  cursor: pointer;
+  padding-left: var(--at);
+}
+
+.board-search .item.file {
+  --at: max(20px, 2.4ch);
+
+  margin-top: 0.5em;
+  color: --lit(#efe7d4);
+}
+
+.board-search .item.file.name {
+  color: --lit(#e4d3ad);
+}
+
+.board-search .item.file.loose,
+.board-search .item.file.some {
+  color: --lit(#b9c4b4);
+}
+
+.board-search .item .folder {
+  --at: 0px;
+
+  position: relative;
+  z-index: 0;
+  display: inline-block;
+  margin-left: 1.2ch;
+}
+
+.board-search .item.line {
+  color: --lit(#cfcdb8);
+}
+
+.board-search .item.more {
+  color: --lit(#7fa09c);
+}
+
+.board-search .item > .number {
+  position: absolute;
+  left: 0;
+  width: max(31px, 4.2ch);
+  text-align: right;
+  color: --lit(#7fa09c);
+  opacity: 0.7;
+  font-size: 0.8em;
+  line-height: 1.95;
+}
+
+.board-search .item.on {
+  background: linear-gradient(
+    90deg,
+    --lit(#efe7d400),
+    --lit(#efe7d426) 5%,
+    --lit(#efe7d41c) 90%,
+    --lit(#efe7d400)
+  );
+  color: --lit(#efe7d4);
+}
+
+.board-search .mark {
+  position: absolute;
+  z-index: -1;
+  top: 0.12em;
+  bottom: 0.12em;
+  background: --lit(#8c6d2cd9);
+  box-shadow: 0 0 1.5px 1.5px --lit(#8c6d2cd9);
+}
