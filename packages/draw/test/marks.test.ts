@@ -125,10 +125,15 @@ const NOTHING = {
 };
 
 /** What an eye at a place sees, looking toward -z. */
-function frameFrom(at: Vec3, seen: Partial<Seen>, shaded = 100): Frame {
+function frameFrom(
+  at: Vec3,
+  seen: Partial<Seen>,
+  shaded = 100,
+  [yaw, pitch]: readonly [number, number] = [0, 0],
+): Frame {
   const lens = { upright: 0.9, near: 0.08, far: 20_000 };
   const film = { width: 2560, height: 1440, fine: 2 };
-  const camera = cameraOf({ at, yaw: 0, pitch: 0 }, { ...lens, ...film }, true);
+  const camera = cameraOf({ at, yaw, pitch }, { ...lens, ...film }, true);
   const all = { ...NOTHING, stands: STILL, ...seen };
   return frameOf(camera, { time: 0, shaded, seen: all }, LIGHT);
 }
@@ -255,6 +260,27 @@ describe("marks", () => {
     },
     SLOW,
   );
+
+  it("are left out past every edge of the picture", async () => {
+    const chip = new PaperChip();
+    const marks = await holding(chip, grown({ sprays: 600 }));
+    const drawnTo = (yaw: number, pitch: number): number => {
+      chip.drawn.length = 0;
+      marks.draw(frameFrom([3, 3, 14], rowOf(1, 0), 100, [yaw, pitch]));
+      return marksDrawn(chip);
+    };
+    const whole = drawnTo(0, 0);
+    const edges = [
+      [0.9, 0],
+      [-0.9, 0],
+      [0, 0.7],
+      [0, -0.7],
+    ] as const;
+    for (const [yaw, pitch] of edges) {
+      expect(drawnTo(yaw, pitch)).toBeGreaterThan(0);
+      expect(drawnTo(yaw, pitch)).toBeLessThan(whole);
+    }
+  });
 
   it("throw shadows of all that is solid, and none of washes", async () => {
     expect(await thrown({ leaves: 40 })).toBeGreaterThan(0);
