@@ -132,12 +132,17 @@ const SEEN = /* glsl */ `
   float occPad = (max(plSize, plMark)*1.15 + plSag*plSize*plSize + 0.25)*scInst + (abs(slopeX) + abs(slopeZ))*plSize*scInst;
   if (occHidden(occCentre, occPad)) ${GONE}`;
 
+/** A row shows the level that the largest of its uses needs. Each use goes by its own size, or a small one would skip a level when they change together, and a flower would vanish from one picture to the next. */
+const LEVEL = /* glsl */ `
+  float away = max(length(uEye - plCentre), 1e-5);
+  float seenSize = typicalR*plMark*scInst*uPx/(crown > 0. ? counted(away)*crown : away)/max(uPartThreshPx, 1e-5);
+  int own = finest - 1 + int(ceil(log2(max(seenSize, 1e-5))));
+  int effL = clamp(own, 0, min(int(aRun.w)&7, finest));`;
+
 /** Between two levels a mark comes out of the one above it. */
 const JOINED = /* glsl */ `
   if (effL > 0) {
-    float away = max(length(uEye - plCentre), 1e-5), m0 = typicalR*plMark*scInst*uPx/(crown > 0. ? counted(away) : away);
-    float thresh = uPartThreshPx*(crown > 0. ? crown : 1.)*exp2(float(effL - finest));
-    float t = smoothstep(1.0, 1.3, m0/max(thresh, 1e-5));
+    float t = smoothstep(1.0, 1.3, seenSize*exp2(float(finest - effL)));
     if (t < 1.0) {
       int pBase = (effL - 1) > 0 ? (((1<<(2*(effL - 1))) - 1)/3) : 0;
       int pSlot = isLeaf ? int(mw.x>>28u) : (k>>2);
@@ -236,8 +241,7 @@ void main() {${cornersOf(touch)}
   marksFrom = (told>>${Math.log2(LEVELS)})*${FAR_STEP};
   float typicalR = hdr2.x;
   int leafSlots = int(hdr2.y + 0.5);
-  float partHash = hdr2.z;
-  int effL = min(int(aRun.w)&7, finest);
+  float partHash = hdr2.z;${isCast ? "\n  int effL = min(int(aRun.w)&7, finest);" : LEVEL}
   int maxSlotsL = (effL == finest) ? leafSlots : (1<<(2*effL));
   if (k >= maxSlotsL) ${GONE}
   int levelBase = effL > 0 ? (((1<<(2*effL)) - 1)/3) : 0;
