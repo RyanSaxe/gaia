@@ -22,7 +22,8 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   vi.useRealTimers();
-  await rm(dataDir, { recursive: true });
+  // The page may still be keeping the code of its last world there.
+  await rm(dataDir, { recursive: true, maxRetries: 5 });
 });
 
 /** Finds nothing left to ask. */
