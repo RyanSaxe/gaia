@@ -345,8 +345,8 @@ limit, so that the last digit would decide, take `power` instead of `**`
 
 ## Packages
 
-The diagram lists each package's role and direct imports, except those of
-`numbers`, `palettes`, `plan`, `forms`, `land`, `pieces`, `sky` and `draw`.
+The diagram lists each package's role and direct imports, except those of and
+from `numbers`, `palettes`, `plan`, `forms`, `land`, `pieces`, `sky` and `draw`.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../images/architecture-packages-dark.svg">
@@ -364,8 +364,10 @@ turns blueprints into parts, and `render` draws them.
 `plan` lays out the painted world from the engine's code graph: the regions with
 their water and heights, where each piece of code stands and as what, and the
 ways between them. Jev chooses among closed options, and where he has not, a
-stand-in guesses. It also puts what is open into requests for him. It divides
-the land with functions of `world` and `terrain`.
+stand-in guesses. It also puts what is open into requests for him. How land is
+measured and divided lies apart in it
+([`ground`](../../packages/plan/src/ground/index.ts)), because `world` and
+`terrain` use it as well.
 
 A plan comes with a memory of where everything lies
 ([`memory.ts`](../../packages/plan/src/memory.ts)), and the next plan can start
@@ -556,14 +558,15 @@ complete `WorldDocument`.
 ## Laying out the land
 
 The land's division depends on the code alone, never on Jev's answers
-([`land.ts`](../../packages/world/src/land.ts)). A folder's land is divided
-among its subfolders and its own ground, which holds its files and its entity's
-lot. Each part's share is proportional to its ground, which comes from its lines
-and definitions. The division repeats down to every file and, within a file's
-patch, every definition. Each division is a power diagram on a raster of the
-land. Every part has a site and a weight. The site starts at a point seeded from
-the part's path and moves to the centroid of the part's cells, which makes the
-parts round. The weight is solved so the part's area matches its share.
+([`division.ts`](../../packages/plan/src/ground/division.ts)). A folder's land
+is divided among its subfolders and its own ground, which holds its files and
+its entity's lot. Each part's share is proportional to its ground, which comes
+from its lines and definitions. The division repeats down to every file and,
+within a file's patch, every definition. Each division is a power diagram on a
+raster of the land. Every part has a site and a weight. The site starts at a
+point seeded from the part's path and moves to the centroid of the part's cells,
+which makes the parts round. The weight is solved so the part's area matches its
+share.
 
 Placing the world stands each building and landmark on its own ground: its
 file's patch, or its entity's lot. It takes the spot nearest the thing's plot

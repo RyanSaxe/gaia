@@ -8,6 +8,7 @@
     "./testing": "./test/worlds.ts"
   },
   "dependencies": {
+    "@gaia/plan": "workspace:*",
     "@gaia/primitives": "workspace:*",
     "@gaia/realize": "workspace:*",
     "@gaia/schema": "workspace:*"

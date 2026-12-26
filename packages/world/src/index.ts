@@ -9,7 +9,7 @@ export {
   divideWithin,
   nearestRung,
   rung,
-} from "./land.ts";
+} from "@gaia/plan/ground";
 export * from "./definitions.ts";
 export * from "./journal.ts";
 export * from "./judging.ts";

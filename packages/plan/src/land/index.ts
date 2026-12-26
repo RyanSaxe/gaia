@@ -6,7 +6,7 @@
 // terraces, the passage into the wild, brooks and still water.
 
 import { streamOf } from "@gaia/numbers";
-import { pastTheEdge } from "@gaia/terrain";
+import { pastTheEdge } from "../ground/index.ts";
 import type { Landform, RegionChosen } from "../character.ts";
 import type { Divided } from "../divide.ts";
 import type { Field } from "../facing.ts";

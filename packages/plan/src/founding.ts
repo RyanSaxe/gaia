@@ -2,8 +2,12 @@
 // wide open ground inside, or the new coast where the land has become wider.
 
 import { clamp } from "@gaia/numbers";
-import { pastTheEdge, warpPoint } from "@gaia/terrain";
-import { type LandNode, divideWithin } from "@gaia/world";
+import {
+  pastTheEdge,
+  warpPoint,
+  type LandNode,
+  divideWithin,
+} from "./ground/index.ts";
 import {
   type Grounds,
   Layout,

@@ -17,7 +17,13 @@ export * from "./solids.ts";
 export * from "./shapes.ts";
 export * from "./edge.ts";
 export * from "./places.ts";
-export * from "./land.ts";
+export {
+  LAND_WARP,
+  type LandSite,
+  nearestSite,
+  siteAt,
+  warpPoint,
+} from "@gaia/plan/ground";
 export * from "./vitality.ts";
 export * from "./tiles.ts";
 export * from "./travel.ts";

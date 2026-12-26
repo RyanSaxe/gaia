@@ -10,13 +10,8 @@
 // An edit that moves no node across a rung therefore leaves the land unchanged.
 
 import { rand, seedOf } from "@gaia/schema";
-import {
-  type LandOutline,
-  type LandSite,
-  nearestSite,
-  pastTheEdge,
-  warpPoint,
-} from "@gaia/terrain";
+import { type LandOutline, pastTheEdge } from "./edge.ts";
+import { type LandSite, nearestSite, warpPoint } from "./sites.ts";
 
 /** A node of the divided tree: a directory, a directory's own ground, or a leaf, which is a file or a lot. */
 export interface LandNode {

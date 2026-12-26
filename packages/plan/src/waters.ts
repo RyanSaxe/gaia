@@ -3,7 +3,7 @@
 // so homes can be drawn to the water.
 
 import { clamp, smooth } from "@gaia/numbers";
-import { pastTheEdge } from "@gaia/terrain";
+import { pastTheEdge } from "./ground/index.ts";
 import { RISE, type RegionChosen } from "./character.ts";
 import {
   type Divided,

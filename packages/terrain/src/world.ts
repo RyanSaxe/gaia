@@ -21,7 +21,7 @@ import {
   measureRelief,
   withinBudget,
 } from "./budget.ts";
-import { type LandSite, LAND_WARP, warpPoint } from "./land.ts";
+import { type LandSite, LAND_WARP, warpPoint } from "@gaia/plan/ground";
 import {
   type Lattice,
   type LatticeFrame,

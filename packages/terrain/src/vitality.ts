@@ -6,7 +6,7 @@
 // rewrites a small texture and never rebakes.
 
 import { shownVitality } from "@gaia/realize";
-import { type LandSite, nearestSite, warpPoint } from "./land.ts";
+import { type LandSite, nearestSite, warpPoint } from "@gaia/plan/ground";
 import { type LandOutline, pastTheEdge } from "./edge.ts";
 
 /** A land site with the owner of its cell, as an index into the caller's list of owners. */

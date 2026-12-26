@@ -2,7 +2,7 @@
 // ground whose code is gone lies bare. A file that is new settles where there is
 // elbow room, and a new folder that is large enough gets land of its own.
 
-import { nearestSite, pastTheEdge, warpPoint } from "@gaia/terrain";
+import { nearestSite, pastTheEdge, warpPoint } from "./ground/index.ts";
 import type { Block } from "./blocks.ts";
 import {
   type Divided,
