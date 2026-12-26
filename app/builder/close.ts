@@ -124,7 +124,7 @@ export class Lent {
     this.#folder = folder;
   }
 
-  /** The zipped records of a piece, or nothing if they aren't there. */
+  /** The zipped records of a piece, or nothing if one of them isn't there or is damaged. */
   of(piece: string): readonly Uint8Array[] | undefined {
     try {
       this.#places ??= listIn(this.#folder);
@@ -146,6 +146,8 @@ function bytesAt(path: string, from: number, length: number): Uint8Array {
     if (readSync(file, bytes, 0, length, from) !== length) {
       throw new Error(`${path} was cut short.`);
     }
+    // A zip has a checksum. Damaged bytes would be copied into every world after this one.
+    gunzipSync(bytes);
     return bytes;
   } finally {
     closeSync(file);
