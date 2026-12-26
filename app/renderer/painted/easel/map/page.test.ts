@@ -62,13 +62,18 @@ class Hanging {
   /** How far down the last name stands. */
   line: number | undefined;
   strongest = 0;
+  /** How often its light has changed since it was opened. */
+  glowed = -1;
 
   constructor(lights: readonly { id: string; strength: number }[] = []) {
     const easel: Partial<MapEasel> = {
       size: (): ReturnType<MapEasel["size"]> => ({ width: 1600, height: 1000 }),
       hang: () => {},
       figure: () => {},
-      glow: (_, strongest) => void (this.strongest = strongest),
+      glow: (_, strongest) => {
+        this.strongest = strongest;
+        this.glowed++;
+      },
       note: (name, _, y) => void (this.line = name && y),
     };
     this.page = new MapPage({
@@ -132,6 +137,25 @@ describe("the map on the easel", () => {
     const map = new Hanging();
     map.send("move", placeOf("dir:src"));
     expect(map.named).toEqual([]);
+  });
+
+  it("goes to a village from its name", () => {
+    const map = new Hanging();
+    map.send("click", { x: 0.51, y: 0.19 });
+    expect(map.went).toEqual([{ id: "dir:src" }]);
+  });
+
+  it("lets everything one points at glow, and the rest stays as bright as it was", () => {
+    const lit = ["file:a.ts", "dir:src"].map((id) => {
+      const map = new Hanging();
+      map.send("move", placeOf(id));
+      map.page.frame(20);
+      return [map.glowed, map.strongest];
+    });
+    expect(lit).toEqual([
+      [1, 0],
+      [1, 0],
+    ]);
   });
 
   it("goes to the house or the ground that one clicks", () => {

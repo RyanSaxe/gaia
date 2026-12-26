@@ -29,7 +29,7 @@ const EDGE = 0.015;
 
 /** The easel as the map uses it. What is laid over a picture belongs to that one: another picture takes all of it away. */
 export interface MapEasel extends Easel, LeaningEasel {
-  /** Lays light over the picture, given on black, and says how strong the strongest is, from 0 to 1. */
+  /** Lays light over the picture, given on black, and says how strong the strongest of a search is, from 0 to 1. The rest of the picture steps back for it. */
   glow(light: OffscreenCanvas, strongest: number): void;
   /** Writes a name over it whose line begins at a spot, or takes it away. */
   note(name?: Lettering, x?: number, y?: number): void;
@@ -152,11 +152,12 @@ export class MapPage implements MapPiece {
     this.#order.easel.glow(this.#glow.canvas, this.#glow.strongest);
   }
 
-  /** Writes the name of what one points at, unless it stands in the painting already. */
+  /** Lets what one points at glow and writes its name, unless that stands in the painting already. */
   #point(place: MapPlace | undefined): void {
     if (place?.id === this.#pointed) return;
     this.#pointed = place?.id;
     const { map, easel, nameOf } = this.#order;
+    this.#glow.set(this.#view?.lights ?? [], place?.id);
     if (place === undefined || map.names.some(({ id }) => id === place.id)) {
       easel.note();
       return;
