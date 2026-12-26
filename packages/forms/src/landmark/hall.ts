@@ -197,7 +197,7 @@ class Hall {
           wide: 0.16,
         })
       : undefined;
-    const { sheet, field } = roundWall(site, this.#base, profile, seed, {
+    const wall = roundWall(site, this.#base, profile, seed, {
       openings,
       top,
       holes: site.isFailing ? 0.74 : undefined,
@@ -209,7 +209,8 @@ class Hall {
       course: 0.34 + rank * 0.02,
       long: 0.66 + rank * 0.05,
     });
-    const how = { field, lit: 0.5, box: 0.25, shutter: 0 };
+    const { sheet, field, standing } = wall;
+    const how = { standing, lit: 0.5, box: 0.25, shutter: 0 };
     fit(site, sheet, openings, this.#inner, how);
     if (isRuined && field !== undefined) {
       site.ring(sheet, field, high * 0.6 + this.#raised, 0.5);

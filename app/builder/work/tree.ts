@@ -3,9 +3,11 @@
 // that stand for them, and clumps for wherever it is seen from farther off.
 
 import { type Look, type Skin, coarsened, together } from "@gaia/pieces";
+import { closeRecord } from "../close.ts";
 import { laid } from "../laid.ts";
+import { CLOSE } from "../records.ts";
 import { ownClumps } from "./afar.ts";
-import type { Painted, ThingMade } from "./form.ts";
+import type { Grown, Painted } from "./form.ts";
 import { lookOf } from "./looks.ts";
 import type { Site } from "./site.ts";
 
@@ -47,7 +49,7 @@ function parted(bags: Bags): { readonly near: Bags; readonly rest: Bags } {
   return { near, rest };
 }
 
-export function makeTree(painted: Painted, site: Site): ThingMade {
+export function makeTree(painted: Painted, site: Site): Grown {
   const { name, uses } = painted;
   let afar: readonly Skin[] = [];
   const { look, strokes } = lookOf(painted.paints, {
@@ -61,17 +63,28 @@ export function makeTree(painted: Painted, site: Site): ThingMade {
   });
   const { near, rest } = parted(look.bags);
   const isSoft = near.stains !== undefined || near.beams !== undefined;
-  const { records, own } = ownClumps(name, uses, site, "crown");
+  const { records, close, own } = ownClumps(name, uses, site, "crown");
   const hasNear = Object.keys(near).length > 0;
   return {
-    records: [
-      laid(painted.record({ ...look, bags: rest }, isSoft)),
+    made: {
+      records: [
+        laid(painted.record({ ...look, bags: rest }, isSoft)),
+        ...records,
+      ],
+      afar: { ...painted.afar(strokes), ...own, wood: together(afar) },
+      parts: site.justUsed(),
+    },
+    close: [
       ...(hasNear
-        ? [laid({ type: "near", build: name, bags: near }, "near")]
+        ? [
+            closeRecord(CLOSE.near(name), {
+              type: "near",
+              build: name,
+              bags: near,
+            }),
+          ]
         : []),
-      ...records,
+      ...close,
     ],
-    afar: { ...painted.afar(strokes), ...own, wood: together(afar) },
-    parts: site.justUsed(),
   };
 }

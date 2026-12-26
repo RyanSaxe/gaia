@@ -13,7 +13,7 @@ import { corbels, ring } from "./courses.ts";
 import { floor, steps, strew, terrace } from "./ground.ts";
 import { house } from "./house.ts";
 import { roundRoof } from "./roofs.ts";
-import { balcony, fit, winding } from "./round.ts";
+import { balcony, fit, winding, withDoor } from "./round.ts";
 import { sails } from "./sails.ts";
 import {
   type Opening,
@@ -131,8 +131,8 @@ class Mill {
     }
     const inner = site.draws("dress");
     const way = this.#way;
-    const windows = this.#windows(way);
-    const body = this.#body([way, ...windows], inner);
+    const windows = this.#windows();
+    const body = this.#body(way, windows, inner);
     if (this.#stage > 0 && !site.isRuined) this.#gallery(body, inner);
     if (this.#isSmock) this.#smock(windows, inner);
     this.#wheel(body, inner);
@@ -148,7 +148,7 @@ class Mill {
     return (raised > 0 ? this.#terrace : this.#radius) + 2;
   }
 
-  #windows(way: Opening): Opening[] {
+  #windows(): Opening[] {
     const { rank } = this.#site;
     const climbing = {
       from: 2.7,
@@ -161,24 +161,22 @@ class Mill {
       slits: 0.8,
       stairs: rank >= 3 ? 2 : 1,
     };
-    // No window looks out over the head of the door.
-    return winding(this.#site.draws("windows"), climbing).filter(
-      ({ t, v }) => v > way.h + 0.4 || Math.abs(((t + 0.5) % 1) - 0.5) > 0.12,
-    );
+    return winding(this.#site.draws("windows"), climbing);
   }
 
-  #body(all: readonly Opening[], draw: Draw): Sheet {
+  #body(way: Opening, windows: readonly Opening[], draw: Draw): Sheet {
     const site = this.#site;
     const { rank, isRuined } = site;
     const high = this.#high;
     const seed = this.#seed;
     const stage = this.#stage;
+    const profile = this.#profile;
+    const whole = drumOf(this.#base, profile, { seed });
+    const all = withDoor(whole, way, windows);
     const openings = this.#isSmock
       ? all.filter(({ v, h }) => v + h < stage - 0.5)
       : all;
-    const profile = this.#profile;
-    const whole = drumOf(this.#base, profile, { seed });
-    const { sheet, field } = roundWall(site, this.#base, profile, seed, {
+    const wall = roundWall(site, this.#base, profile, seed, {
       openings,
       skin: this.#isPlastered ? "plaster" : "stone",
       top: isRuined
@@ -194,10 +192,11 @@ class Mill {
       per: 390 - rank * 45,
       leaf: 0.078 + rank * 0.006,
     });
+    const { sheet, field, standing } = wall;
     if (isRuined && field !== undefined) {
       site.ring(sheet, field, high * 0.5 + this.#raised, 0.4);
     } else site.post(0, 0, this.#radius * 1.08, high + this.#raised);
-    const how = { field, lit: 0.4, box: 0.5, shutter: 0.55 };
+    const how = { standing, lit: 0.4, box: 0.5, shutter: 0.55 };
     fit(site, sheet, openings, draw, how);
     ring(site, sheet, 0.22, {
       h: 0.44,

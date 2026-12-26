@@ -22,8 +22,17 @@ interface Cover {
   readonly skin: Skin;
 }
 
-/** The ground of a land. Any square may be asked for in any order, and always comes out the same. */
-export function coverOn(land: MeasuredLand, parts: Parts): Cover {
+/** Meters between the points at which the ground near the eye is asked. */
+export const NEAR = 0.75;
+
+export interface Trodden {
+  readonly ground: Ground;
+  /** The ways over the ground when it is asked every so many meters. */
+  readonly waysEach: (step: number) => Ways;
+}
+
+/** The ground of a land with its yards and its ways. */
+export function troddenOn(land: MeasuredLand): Trodden {
   const { tracks, speakers, care, yards, yardFiles } = land.held;
   const ground: Ground = {
     seed: land.plan.seed,
@@ -35,9 +44,16 @@ export function coverOn(land: MeasuredLand, parts: Parts): Cover {
     tracks.half,
     (_, id) => new Walk(tracks, id, land.height),
   );
-  const waysEach = (step: number): Ways =>
-    new Ways(new Field(ground, step), tracks, walks);
-  const near = waysEach(0.75);
+  return {
+    ground,
+    waysEach: (step) => new Ways(new Field(ground, step), tracks, walks),
+  };
+}
+
+/** The ground of a land. Any square may be asked for in any order, and always comes out the same. */
+export function coverOn(land: MeasuredLand, parts: Parts): Cover {
+  const { waysEach } = troddenOn(land);
+  const near = waysEach(NEAR);
   let far: Ways | undefined;
   /** What lies far from the eye is asked at fewer points. */
   const at = (detail: Near): Ways => {

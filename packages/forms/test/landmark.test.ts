@@ -2,6 +2,7 @@ import {
   BAGS,
   type Block,
   type Form,
+  type Lamp,
   type LandmarkAsked,
   Parts,
   type Post,
@@ -102,6 +103,19 @@ describe("landmarks", () => {
       }
       expect(marksOf(least)).toBeLessThanOrEqual(60_000);
       expect(marksOf(more)).toBeLessThanOrEqual(130_000);
+    },
+    SLOW,
+  );
+
+  it(
+    "have a lit door at the head of their steps, even where their stair wants a window beside it",
+    () => {
+      const asked = { ...TOWER, weight: 3, age: 1 } as const;
+      const { front, lamps = [] } = built(asked, "tower|3|12");
+      const [x, , z] = front?.at ?? [0, 0, 0];
+      const isAtDoor = ({ at }: Lamp): boolean =>
+        Math.abs(at[0] - x) < 1 && at[2] > 0 && at[2] < z;
+      expect(lamps.filter(isAtDoor)).toHaveLength(1);
     },
     SLOW,
   );

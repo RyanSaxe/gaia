@@ -251,9 +251,9 @@ class Keep {
       long: 0.64 + rank * 0.07,
       cell: 0.34 + rank * 0.02,
     });
-    const { sheet, field } = wall;
+    const { sheet, field, standing } = wall;
     const how = { lit: 0.42, box: 0.34, shutter: 0.12, hood: 0.15, thick };
-    fit(site, sheet, openings, this.#inner, { field, ...how });
+    fit(site, sheet, openings, this.#inner, { standing, ...how });
     if (k === 0) this.#stop(tier, wall);
     const middle = { h: 0.2, out: 0.08, long: 0.9, gone: decay * 0.3 };
     ring(site, sheet, tall * 0.55, { ...middle, seed, field });

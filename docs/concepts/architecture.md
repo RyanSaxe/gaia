@@ -121,6 +121,11 @@ the same way. The paint of the land itself is not kept, since what a piece of it
 depends on reaches far. A world put together from kept pieces has the same
 files, byte for byte, as one built from nothing.
 
+What is only read from close by is not kept twice. It lies beside its piece only
+until its world is finished. The project's next world then copies it from the
+last one, by a list that lies beside the files. No world needs a piece, and if
+the last world is gone, those pieces are made anew.
+
 A project keeps one finished world. When all of them take too much of the disk,
 those that were opened longest ago go. The kept pieces have a limit of their own
 and never take more than a tenth of what is free, even while more are made.
@@ -161,11 +166,14 @@ each thread takes, so fewer of them build it. A build also checks that the disk
 has room for its world ([`limits.ts`](../../app/builder/limits.ts)). A thing
 that stands in many places is stored once, and so are its clumps, the few large
 marks that stand for it from afar. A cell only names them. `first.*` holds the
-record of the land and the parts that all marks point at, `land.*` the rest of
-what the page reads before it opens, and each cell has files of its own for what
-is read when a person comes near. The record of the land says in which of them a
-build lies, and holds the plan with all that was measured, so the page has the
-same land the builder painted.
+record of the land and the parts that all marks point at, and `land.*` the rest
+of what the page reads before it opens. What it only reads when a person comes
+near is more than half of a world: the marks of a tree as painted, and the finer
+clumps. Each of those records is zipped by itself, and they lie one after
+another in `close.*` ([`close.ts`](../../app/builder/close.ts)). The record of
+the land says at which bytes each begins, so the page asks for just one. It also
+holds the plan with all that was measured, so the page has the same land the
+builder painted.
 
 A first build takes minutes, and the page has something to paint meanwhile. As
 soon as the land is measured it gets the plan, the heights and colors as they
@@ -240,6 +248,21 @@ moving them costs the graphics chip nothing. A piece that hangs on the easel
 only fills its space ([`piece.ts`](../../app/renderer/painted/easel/piece.ts)).
 It asks the easel's owner for everything else, and nothing shows it in the world
 yet.
+
+The painted world has a sound of its own
+([`sound`](../../app/renderer/painted/sound)). The builder works out once what
+lies under foot at every place, how closed the crowns are, how well the land is
+kept and how far it opens ([`earshot.ts`](../../app/builder/earshot.ts)), and
+writes it into a file of its own. On the page the ear
+([`ear.ts`](../../app/renderer/painted/sound/ear.ts)) follows whoever walks and
+says what is heard and from where. A player lets the recordings sound
+([`player.ts`](../../app/renderer/painted/sound/player.ts)). The ear takes the
+time and its chances from outside and knows nothing of the player, so a walk can
+be tested without a loudspeaker. Nothing is heard before a person has entered
+the world, while the window is hidden, or once they have silenced it. The page
+does not start the sound yet.
+[`ORIGIN.md`](../../app/renderer/painted/sound/assets/ORIGIN.md) names the
+source and license of every recording.
 
 The same code has to give the same files on every machine. The packages
 therefore paint from seeds alone, and the builder runs without V8's Maglev

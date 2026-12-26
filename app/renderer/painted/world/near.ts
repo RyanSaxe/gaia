@@ -9,14 +9,19 @@
 
 import type { Camera } from "@gaia/draw";
 import type { WorldRecord } from "../../../builder/records.ts";
-import { nameOfRecord } from "./names.ts";
 import { type Place, type Spot, isInSight, offFrom } from "./sight.ts";
+
+/** Where a record lies: in which of the files, from which byte on, and how many bytes. */
+export interface Stretch {
+  readonly file: number;
+  readonly from: number;
+  readonly length: number;
+}
 
 export interface Item {
   /** The name of its record (`names.ts`). */
   readonly name: string;
-  /** The file it lies in. */
-  readonly file: string;
+  readonly stretch: Stretch;
   readonly bytes: number;
   /** Where it stands. One without any place is only there for those that need it. */
   readonly places: readonly Spot[];
@@ -31,16 +36,12 @@ export interface Item {
 export interface NearOptions {
   /** Bytes that all of it may take on the chip. */
   readonly most: number;
-  /** Reads the records with these names from a file, all of them or none. */
-  readonly read: (
-    file: string,
-    names: ReadonlySet<string>,
-  ) => Promise<readonly WorldRecord[]>;
+  readonly read: (stretch: Stretch) => Promise<WorldRecord>;
   /** Puts a record on the chip, and says how many bytes it takes there. */
   readonly hold: (record: WorldRecord) => number;
   readonly release: (name: string) => void;
   /** Is told of whatever is lost. */
-  readonly lost: (names: readonly string[], error: Error) => void;
+  readonly lost: (name: string, error: Error) => void;
   readonly clock: () => number;
 }
 
@@ -61,8 +62,8 @@ interface Entry {
 export const AHEAD = 30;
 /** Meters beyond that up to which it stays, so that nobody who walks to and fro has it read again and again. */
 const KEPT = 30;
-/** Files that are read at once. Each is unpacked whole, whatever is asked of it. */
-const AT_ONCE = 4;
+/** Records that are read at once, so that no thread that unpacks them has to wait. */
+const AT_ONCE = 8;
 
 /** Meters from a place to the nearest of an item's. */
 export const nearestOf = ({ places }: Item, place: Place): number =>
@@ -74,8 +75,8 @@ export class Near {
   readonly #options: NearOptions;
   /** Those that need others come before them. */
   readonly #entries: readonly Entry[];
-  readonly #byName: ReadonlyMap<string, Entry>;
-  readonly #reading = new Set<string>();
+  /** How many are coming. */
+  #coming = 0;
   /** Those that are here, with their records. */
   readonly #here = new Map<Entry, WorldRecord>();
   #bytes = 0;
@@ -92,10 +93,10 @@ export class Near {
       bytes: 0,
       users: 0,
     }));
-    this.#byName = new Map(this.#entries.map((own) => [own.item.name, own]));
+    const byName = new Map(this.#entries.map((own) => [own.item.name, own]));
     for (const { item, needs } of this.#entries) {
       for (const name of item.needs) {
-        const needed = this.#byName.get(name);
+        const needed = byName.get(name);
         if (!needed) throw new Error(`${item.name} needs ${name}.`);
         needs.push(needed);
       }
@@ -161,50 +162,26 @@ export class Near {
     const missing = this.#entries.filter(
       ({ is, isWanted }) => is === "away" && isWanted,
     );
-    for (const { item, is } of missing.toSorted(byDistance)) {
-      if (this.#reading.size >= AT_ONCE) return;
-      // It may have been asked for together with a nearer one.
-      if (is === "away" && !this.#reading.has(item.file)) {
-        void this.#read(item.file);
-      }
+    const free = AT_ONCE - this.#coming;
+    for (const entry of missing.toSorted(byDistance).slice(0, free)) {
+      void this.#read(entry);
     }
   }
 
-  /** What is worth taking from a file while it is unpacked: all that is wanted, and what is so near that it would stay. */
-  #worthTaking(file: string): readonly Entry[] {
-    return this.#entries.filter(
-      ({ is, isWanted, item, off }) =>
-        item.file === file &&
-        is === "away" &&
-        (isWanted || off < item.until + AHEAD + KEPT),
-    );
-  }
-
-  async #read(file: string): Promise<void> {
-    this.#reading.add(file);
-    const entries = this.#worthTaking(file);
-    for (const entry of entries) entry.is = "coming";
-    const names = new Set(entries.map(({ item }) => item.name));
+  async #read(entry: Entry): Promise<void> {
+    const { name, stretch } = entry.item;
+    entry.is = "coming";
+    this.#coming++;
     try {
-      for (const [name, record] of await this.#records(file, names)) {
-        const entry = this.#byName.get(name) as Entry;
-        entry.is = entry.isWanted ? "here" : "away";
-        if (entry.isWanted) this.#here.set(entry, record);
-      }
+      const record = await this.#options.read(stretch);
+      entry.is = entry.isWanted ? "here" : "away";
+      if (entry.isWanted) this.#here.set(entry, record);
     } catch (error) {
-      for (const entry of entries) entry.is = "lost";
-      this.#options.lost([...names], error as Error);
+      entry.is = "lost";
+      this.#options.lost(name, error as Error);
     }
-    this.#reading.delete(file);
+    this.#coming--;
     this.#ask();
-  }
-
-  async #records(
-    file: string,
-    names: ReadonlySet<string>,
-  ): Promise<readonly (readonly [name: string, record: WorldRecord])[]> {
-    const records = await this.#options.read(file, names);
-    return records.map((record) => [nameOfRecord(record), record]);
   }
 
   /** Puts what has come on the chip, the nearest first, for so many milliseconds but at least one. What `camera` would see change waits. */
@@ -237,7 +214,7 @@ export class Near {
       entry.bytes = this.#options.hold(record);
     } catch (error) {
       entry.is = "lost";
-      this.#options.lost([item.name], error as Error);
+      this.#options.lost(item.name, error as Error);
       return;
     }
     entry.is = "held";

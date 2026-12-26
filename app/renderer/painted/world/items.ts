@@ -4,6 +4,7 @@ import { WHOLE } from "@gaia/draw";
 import {
   CELL,
   type CellRecord,
+  type CloseIndex,
   type LandRecord,
   RANGES,
 } from "../../../builder/records.ts";
@@ -40,62 +41,73 @@ function placesOf(land: LandRecord): ReadonlyMap<string, readonly Spot[]> {
   return places;
 }
 
-/** The files are named by the cell whose builds they hold. */
+/** Finds in the index of the land where a record lies, if there is such a one. */
+function finderIn({
+  names,
+  places,
+}: CloseIndex): (name: string) => Pick<Item, "bytes" | "name" | "stretch">[] {
+  const numbers = new Map(names.map((name, number) => [name, number]));
+  return (name) => {
+    const number = numbers.get(name);
+    if (number === undefined) return [];
+    const [file, from, length, bytes] = places.subarray(
+      number * 4,
+      number * 4 + 4,
+    ) as unknown as readonly [number, number, number, number];
+    return [{ name, stretch: { file, from, length }, bytes }];
+  };
+}
+
+/** What comes and goes, the marks of trees and the clumps each for themselves. */
+export interface Items {
+  readonly marks: readonly Item[];
+  readonly clumps: readonly Item[];
+}
+
 export function itemsOf(
   land: LandRecord,
-  cells: readonly Pick<CellRecord, "i" | "j" | "fine" | "clumps">[],
-): readonly Item[] {
-  const places = placesOf(land);
-  const builds = land.builds.flatMap(({ build, i, j, near, own, fine }) => {
-    const at = places.get(build) ?? [];
-    const common = { places: at, needs: [] };
-    const clumps = (range: "own" | "fine"): string =>
-      nameOf.clumps({ build, range });
-    return [
-      near && {
-        ...common,
-        ...RULES.tree,
-        name: nameOf.near({ build }),
-        file: `near_${i}_${j}`,
-        bytes: near,
-      },
-      own && {
-        ...common,
-        ...RULES.tree,
-        name: clumps("own"),
-        file: `trees_${i}_${j}`,
-        bytes: own,
-      },
-      // These have no place: the cells that name them need them.
-      fine && {
-        ...common,
-        ...RULES.fine,
-        name: clumps("fine"),
-        file: `fine_${i}_${j}`,
-        bytes: fine,
-        places: [],
-      },
-    ].filter((item) => typeof item === "object");
-  });
-  const fines = cells.flatMap(({ i, j, clumps, fine }) => {
-    if (!fine) return [];
-    return {
+  cells: readonly Pick<CellRecord, "i" | "j" | "clumps">[],
+): Items {
+  const find = finderIn(land.close);
+  const builds = [...placesOf(land)];
+  const marks = builds.flatMap(([build, places]) =>
+    find(nameOf.near({ build })).map((found) => ({
+      ...found,
+      ...RULES.tree,
+      places,
+      needs: [],
+    })),
+  );
+  const clumps = builds.flatMap(([build, places]) => [
+    ...find(nameOf.clumps({ build, range: "own" })).map((found) => ({
+      ...found,
+      ...RULES.tree,
+      places,
+      needs: [],
+    })),
+    // These have no place: the cells that name them need them.
+    ...find(nameOf.clumps({ build, range: "fine" })).map((found) => ({
+      ...found,
       ...RULES.fine,
-      name: nameOf.fine({ i, j }),
-      file: `fine_${i}_${j}`,
-      bytes: fine,
+      places: [],
+      needs: [],
+    })),
+  ]);
+  const fines = cells.flatMap(({ i, j, clumps: list }) =>
+    find(nameOf.fine({ i, j })).map((found) => ({
+      ...found,
+      ...RULES.fine,
       places: [middleOf(i, j)],
-      needs: (clumps?.builds ?? []).map((build) =>
+      needs: (list?.builds ?? []).map((build) =>
         nameOf.clumps({ build, range: "fine" }),
       ),
-    };
-  });
-  return [...builds, ...fines];
+    })),
+  );
+  return { marks, clumps: [...clumps, ...fines] };
 }
 
 /** The most bytes of clumps that are near any place of a land so many meters wide. */
-export function clumpBytes(items: readonly Item[], size: number): number {
-  const clumps = items.filter(({ file }) => !file.startsWith("near_"));
+export function clumpBytes(clumps: readonly Item[], size: number): number {
   const byName = new Map(clumps.map((item) => [item.name, item]));
   const steps = Array.from(
     { length: Math.ceil(size / CELL) + 1 },

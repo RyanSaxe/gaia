@@ -38,6 +38,12 @@ declare module "*.ogg" {
   export default url;
 }
 
+// The same for the recordings of the painted world, `import url from "./steps.m4a"`.
+declare module "*.m4a" {
+  const url: string;
+  export default url;
+}
+
 // `import { facts, judged } from "virtual:proving-ground"` returns the proving ground's facts and its fixed judgments.
 // tools/proving-ground.ts builds them from the plan in tools/proving.ts at build time, as a Vite plugin for the app
 // and tests and an esbuild plugin for the one-file lab.

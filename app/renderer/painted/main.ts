@@ -78,7 +78,7 @@ async function opened(canvas: HTMLCanvasElement): Promise<Opened> {
   const painter = await Painter.open(gl, {
     sky: await reader.sky(files.sky),
     files: files.land,
-    read: (address, only) => reader.records(address, only),
+    read: (address, stretch) => reader.records(address, stretch),
     met: (record) => obstacles.take(record),
     pace,
     progress: (share) => {

@@ -97,6 +97,8 @@ function holdingOf(marks: Marks, surfaces: Surfaces): Holding {
       surfaces.holdStill(name, { shapes: look }),
     woods: holdWoods,
     land: () => 0,
+    // It is for the ear.
+    earshot: () => 0,
   };
 }
 

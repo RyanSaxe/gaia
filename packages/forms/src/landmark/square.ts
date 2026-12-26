@@ -184,8 +184,8 @@ function fitAll(
   draw: Draw,
   how: Fitting,
 ): void {
-  for (const { sheet, openings, field } of sides) {
-    fit(site, sheet, openings, draw, { field, ...how });
+  for (const { sheet, openings, standing } of sides) {
+    fit(site, sheet, openings, draw, { standing, ...how });
   }
 }
 

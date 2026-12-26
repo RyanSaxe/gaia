@@ -18,5 +18,11 @@ export type { Fine, Near } from "./relief/stones.ts";
 export { unscoped, villageNames } from "./signs/names.ts";
 export type { Signs } from "./signs/places.ts";
 export { type Start, startOf } from "./start.ts";
+export {
+  type Underfoot,
+  UNDERFOOT,
+  type Footfall,
+  footfallOn,
+} from "./underfoot.ts";
 export { type Footing, footingOf, groundUnder } from "./stands.ts";
-export type { YardPlace } from "./yards/packed.ts";
+export { type YardPlace, gatesOf } from "./yards/packed.ts";

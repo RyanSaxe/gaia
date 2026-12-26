@@ -14,7 +14,7 @@ import { garland } from "./garland.ts";
 import { floor } from "./ground.ts";
 import { house } from "./house.ts";
 import { roofOver, roundRoof } from "./roofs.ts";
-import { crown, fit, winding } from "./round.ts";
+import { crown, fit, winding, withDoor } from "./round.ts";
 import {
   type Opening,
   type Profile,
@@ -188,23 +188,22 @@ class Stepped {
     return { way: this.#way, door, front: foot * 1.14, half: foot, reach };
   }
 
-  #openings(k: number, h: number): Opening[] {
+  #openings(sheet: Sheet, k: number, h: number): Opening[] {
     const { rank } = this.#site;
     const isFoot = k === 0;
-    return [
-      ...(isFoot && this.#plan.hasDoor ? [this.#way] : []),
-      ...winding(this.#draw, {
-        from: isFoot ? 2.9 : 0.8,
-        to: h,
-        every: 2.3,
-        w: 0.55 + 0.04 * rank,
-        h: 1.05 + 0.06 * rank,
-        start: -0.12 + 0.2 * k,
-        turn: 0.2,
-        slits: 0.2,
-        stairs: 2,
-      }),
-    ];
+    const windows = winding(this.#draw, {
+      from: isFoot ? 2.9 : 0.8,
+      to: h,
+      every: 2.3,
+      w: 0.55 + 0.04 * rank,
+      h: 1.05 + 0.06 * rank,
+      start: -0.12 + 0.2 * k,
+      turn: 0.2,
+      slits: 0.2,
+      stairs: 2,
+    });
+    const hasDoor = isFoot && this.#plan.hasDoor;
+    return hasDoor ? withDoor(sheet, this.#way, windows) : windows;
   }
 
   #raise(stage: Stage): Wall {
@@ -217,17 +216,18 @@ class Stepped {
       [radius * knee, h * 0.25],
       [radius * 0.97, h],
     ];
-    const openings = this.#openings(k, h);
+    const whole = drumOf(frame, profile, { seed: seed + k });
+    const openings = this.#openings(whole, k, h);
     const wall = roundWall(site, frame, profile, seed + k * 7, {
       ...wallOf(site),
       openings,
-      top: this.#broken(drumOf(frame, profile, { seed: seed + k }), stage),
+      top: this.#broken(whole, stage),
       ledges: [h],
     });
-    const { sheet, field } = wall;
+    const { sheet, field, standing } = wall;
     const draw = this.#draw;
     fit(site, sheet, openings, draw, {
-      field,
+      standing,
       lit: 0.45,
       box: 0.45,
       shutter: 0.3,
@@ -356,8 +356,8 @@ function bodyOf(
   },
 ): Wall & { readonly way: Opening } {
   const way = { ...doorway(site, 0), hasPortal: hasDoor };
-  const openings = [...(hasDoor ? [way] : []), ...windows];
   const whole = drumOf(base, profile, { seed });
+  const openings = hasDoor ? withDoor(whole, way, windows) : windows;
   const wall = roundWall(site, base, profile, seed, {
     ...wallOf(site),
     openings,
@@ -369,8 +369,8 @@ function bodyOf(
       : undefined,
     ledges: [high, ledge],
   });
-  const { sheet, field } = wall;
-  fit(site, sheet, openings, draw, { field, lit: 0.45, box, shutter });
+  const { sheet, standing } = wall;
+  fit(site, sheet, openings, draw, { standing, lit: 0.45, box, shutter });
   return { ...wall, way };
 }
 

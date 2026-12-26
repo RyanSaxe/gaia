@@ -7,7 +7,8 @@ import { promisify } from "node:util";
 import { gzip } from "node:zlib";
 import type { Composed, Memory, Plan } from "@gaia/plan";
 import { type StoredBody, bodiesOf, skyFrom, writeSky } from "@gaia/sky";
-import { freePieces, trim } from "./keep.ts";
+import { piecesOf } from "./close.ts";
+import { freePieces, handOver, trim } from "./keep.ts";
 import { WORLDS, needRoom, roomForPieces, threadsFor } from "./limits.ts";
 import { nameOf } from "./names.ts";
 import { type Job, type PoolOptions, effortOf, job, runJobs } from "./pool.ts";
@@ -29,6 +30,7 @@ import {
   forget,
   freeBytes,
   keepWithin,
+  lastOpened,
   noteFinished,
   reopen,
 } from "./worlds.ts";
@@ -236,9 +238,14 @@ export async function buildWorld(
     return reopen(join(worlds, last.world.name), last, names);
   }
   const pieces = piecesIn(dataDir);
+  // Most of a broken world is right, and each of its records is checked before it is taken over.
+  const lending =
+    broken === undefined ? await lastOpened(worlds) : join(worlds, broken);
   const pool: Threads = {
     ...offered,
-    data: { keep: { folder: pieces, version } },
+    data: {
+      keep: { folder: pieces, version, last: lending },
+    },
   };
   const next = await answered<Composed>(
     { type: "plan", graph, says, memory },
@@ -285,10 +292,11 @@ async function remember(worlds: string, memory: Memory): Promise<void> {
   }
 }
 
-/** Removes worlds and pieces that nobody needs any more, now that this world is there. */
+/** Removes worlds and pieces that nobody needs any more, now that this world is there. What lies in it as well doesn't have to lie beside the pieces. */
 export async function tidy(dataDir: string, world: string): Promise<void> {
   try {
     await keepWithin(dataDir, world, WORLDS);
+    await handOver(piecesIn(dataDir), piecesOf(world));
     await trimPieces(dataDir);
   } catch (error) {
     // The world is in its place, so nothing that goes wrong with others may fail it.

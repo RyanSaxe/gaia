@@ -6,7 +6,9 @@ import { Parts, shrub } from "@gaia/forms";
 import { streamOf } from "@gaia/numbers";
 import { type Library, type Look, factsOf, packLibrary } from "@gaia/pieces";
 import { afterEach, beforeEach, expect, it } from "vitest";
+import { closeRecord, closeRecordsIn } from "./close.ts";
 import { laidOut } from "./laid.ts";
+import { CLOSE, type WorldRecord } from "./records.ts";
 import { Shelf } from "./shelf.ts";
 import { recordsIn } from "./shelved.ts";
 import { lookOf } from "./work/looks.ts";
@@ -47,6 +49,32 @@ function inFile(value: unknown): unknown {
     Object.entries(value).map(([key, one]) => [key, inFile(one)]),
   );
 }
+
+it("finds single records among all that are read from close by", async () => {
+  const { look } = shrubOf();
+  const recordOf = (build: string): WorldRecord => ({
+    type: "near",
+    build,
+    bags: look.bags,
+  });
+  const shelf = new Shelf(folder);
+  for (const build of ["a", "b"]) {
+    const records = [closeRecord(CLOSE.near(build), recordOf(build))];
+    await shelf.putClose({ piece: build, records });
+  }
+  const index = shelf.index();
+  expect(await shelf.done()).toEqual(["close.0.bin"]);
+  expect(index.names).toEqual(["near a", "near b"]);
+  const [file, from = 0, length = 0, bytes] = index.places.subarray(4);
+  expect(file).toBe(0);
+  expect(bytes).toBeGreaterThan(length);
+  const all = await readFile(join(folder, "close.0.bin"));
+  const own = gunzipSync(all.subarray(from, from + length));
+  expect(recordsIn(own)).toEqual([inFile(recordOf("b"))]);
+  expect(closeRecordsIn(folder, index)).toEqual(
+    ["a", "b"].map((build) => inFile(recordOf(build))),
+  );
+});
 
 it("gives back what a shrub and its parts are drawn from", async () => {
   const { look, library } = shrubOf();

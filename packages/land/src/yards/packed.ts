@@ -192,3 +192,12 @@ export function yardsOf(packed: PackedYards): (i: number) => Yard {
     return own;
   };
 }
+
+/** Where the gates of all yards stand. */
+export function gatesOf(packed: PackedYards): readonly Point[] {
+  const yardAt = yardsOf(packed);
+  return packed.places.flatMap((_, i): Point[] => {
+    const { gate } = yardAt(i);
+    return gate === undefined ? [] : [[gate.x, gate.z]];
+  });
+}
