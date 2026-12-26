@@ -4,9 +4,17 @@
 
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { isDeepStrictEqual, promisify } from "node:util";
+import { gunzip } from "node:zlib";
+import { landWith } from "@gaia/land";
 import { bundleName, nameOf } from "../builder/names.ts";
-import { readExample } from "./read.ts";
+import type { BuiltWorld } from "../builder/protocol.ts";
+import type { LandRecord } from "../builder/records.ts";
+import { recordsIn } from "../builder/shelved.ts";
+import { worldsOf } from "../world-service/world-files.ts";
+import { type Example, readExample } from "./read.ts";
 import { shippedWorld } from "./shipped.ts";
+import { wrongWith } from "./start.ts";
 
 const NOTE = "made.json";
 
@@ -17,30 +25,70 @@ export interface MadeOf {
   readonly builder: URL;
 }
 
-/** Files are compared by what is read from them, as Git may end their lines in another way on Windows. */
-export const nameMade = async ({ source, builder }: MadeOf): Promise<string> =>
-  nameOf([await bundleName(builder), await readExample(source)]);
+/** Files are compared by what is read from them, as Git may end their lines in another way on Windows. Where a person begins changes nothing in the world. */
+export async function nameMade({ source, builder }: MadeOf): Promise<string> {
+  const { start: _, ...own } = await readExample(source);
+  return nameOf([await bundleName(builder), own]);
+}
 
 /** Notes what the example in a folder was made of, as it was named before the build. */
 export const noteMade = (folder: string, of: string): Promise<void> =>
   writeFile(join(folder, NOTE), JSON.stringify({ of }));
 
-/** Throws unless a whole world lies in `folder` that was made of exactly this. */
-export async function checkMade(folder: string, of: MadeOf): Promise<void> {
-  const again = `Build it with pnpm example.`;
-  const { graph } = await readExample(folder).catch(() => {
-    throw new Error(`There is no example in ${folder}. ${again}`);
-  });
-  if ((await shippedWorld(folder, graph.projectId)) === undefined) {
-    throw new Error(`The example in ${folder} has no whole world. ${again}`);
+async function notedIn(folder: string): Promise<string | undefined> {
+  try {
+    const note = await readFile(join(folder, NOTE), "utf8");
+    return (JSON.parse(note) as { readonly of: string }).of;
+  } catch {
+    return undefined;
   }
-  const note = JSON.parse(await readFile(join(folder, NOTE), "utf8")) as {
-    readonly of: string;
-  };
-  const names = [of, { ...of, source: folder }].map(nameMade);
-  if ((await Promise.all(names)).some((name) => name !== note.of)) {
+}
+
+/** Whether a whole world lies in a folder that was made of exactly this. */
+export async function isMade(folder: string, of: MadeOf): Promise<boolean> {
+  const { graph } = await readExample(of.source);
+  const world = await shippedWorld(folder, graph.projectId);
+  return (
+    world !== undefined && (await notedIn(folder)) === (await nameMade(of))
+  );
+}
+
+/** The land of a world, which lies in its first file. */
+async function landIn(folder: string): Promise<LandRecord> {
+  const file = await readFile(join(folder, "first.0.bin.gz"));
+  const records = recordsIn(new Uint8Array(await promisify(gunzip)(file)));
+  return records.find((record) => record.type === "land") as LandRecord;
+}
+
+async function checkStart(
+  folder: string,
+  { graph, start }: Example,
+): Promise<void> {
+  if (start === undefined) return;
+  const { name } = (await shippedWorld(folder, graph.projectId)) as BuiltWorld;
+  const { plan, tables, yards } = await landIn(
+    join(worldsOf(folder, graph.projectId), name),
+  );
+  const wrong = wrongWith(landWith(plan, tables), yards, start);
+  if (wrong === undefined) return;
+  throw new Error(
+    `Nobody can begin the example where start.json says. ${wrong} Choose another place.`,
+  );
+}
+
+/** Throws unless the example in a folder is whole, was made of exactly this, and has a good place to begin. */
+export async function checkMade(folder: string, of: MadeOf): Promise<void> {
+  const example = await readExample(of.source);
+  const isSame =
+    (await isMade(folder, of)) &&
+    isDeepStrictEqual(
+      await readExample(folder).catch(() => undefined),
+      example,
+    );
+  if (!isSame) {
     throw new Error(
-      `The example in ${folder} was made by another builder or of other code. ${again}`,
+      `${folder} has no whole example that belongs to this app. Build it with pnpm example.`,
     );
   }
+  await checkStart(folder, example);
 }

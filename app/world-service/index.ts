@@ -289,7 +289,9 @@ async function paint(
     builder: painter,
     tell: (message: ToRenderer): void => send(port, message),
   };
-  const source = isExample ? await openExample(exampleFolder(), usual) : usual;
+  const { start, ...source } = isExample
+    ? await openExample(exampleFolder(), usual)
+    : { ...usual, start: undefined };
   // It may have been reloaded while the engine started or a repository was cloned.
   if (port !== renderer) return;
   const opened = ({ projectId, name: called, commit }: OpenedCode): void => {
@@ -321,7 +323,7 @@ async function paint(
     standing: async (): Promise<Standing | undefined> => {
       // A page that is loaded again has just sent it.
       await keeping;
-      return standingIn(engine, folder);
+      return (await standingIn(engine, folder)) ?? start;
     },
   });
   painted = page;

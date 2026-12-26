@@ -186,6 +186,17 @@ describe("the example that comes with the app", () => {
     expect(told.map(({ type }) => type)).not.toContain("world.jev");
   });
 
+  it("begins where its folder says, if it says so", async () => {
+    const builder = createBuilderClient();
+    const open = (): ReturnType<typeof openExample> =>
+      openExample(folder, { builder, tell: (): void => {} });
+    expect((await open()).start).toBeUndefined();
+    const start = { x: 1, z: 2, yaw: 3 };
+    const file = join(folder, "start.json");
+    await writeFile(file, JSON.stringify({ ...start, sees: [] }));
+    expect((await open()).start).toEqual({ ...start, pitch: 0 });
+  });
+
   it("isn't opened with judgments of other code", async () => {
     await writeCode({ judged: { "file:gone.ts": judged(0.9) } });
     await expect(readExample(folder)).rejects.toThrow("file:gone.ts");
