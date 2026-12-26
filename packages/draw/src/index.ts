@@ -29,7 +29,9 @@ export {
   type GlimpseOrder,
   Glimpser,
   type Part,
+  type Spots,
 } from "./glimpse/glimpse.ts";
+export type { Dyes } from "./light/dyes.ts";
 export {
   Mosaic,
   type MosaicSize,

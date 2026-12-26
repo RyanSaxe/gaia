@@ -4,7 +4,7 @@
 import {
   type Camera,
   type Eye,
-  type Glimpse,
+  type Dyes,
   type Lens,
   type Part,
   RINGS,
@@ -15,7 +15,7 @@ import { Arrival } from "./arrival.ts";
 import { Line } from "./beat/line.ts";
 import { rest } from "./beat/rest.ts";
 import { Screen, sizeOf } from "./beat/screen.ts";
-import type { Painter, Rings } from "./painter.ts";
+import type { DyedGlimpse, Painter, Rings } from "./painter.ts";
 import type { HeldKeys } from "./easel/held.ts";
 import type { Owner } from "./easel/owner.ts";
 import { Person, type Place } from "./person/person.ts";
@@ -195,7 +195,8 @@ export class Stroll {
     eye: Eye,
     part: Part,
     spots: number,
-  ): { readonly glimpse: Glimpse; readonly form: number } {
+    dyes: Dyes,
+  ): { readonly glimpse: DyedGlimpse; readonly form: number } {
     const { width, height } = this.#canvas;
     const [wide, high] = [part.right - part.left, part.bottom - part.top];
     const form = (wide * width) / (high * height);
@@ -209,7 +210,7 @@ export class Stroll {
     const { isTurned } = this.#painter.film;
     const camera = cameraOf(eye, { ...LENS, ...film }, isTurned);
     const shot = { camera, moment: this.#day, time: this.#time };
-    const glimpse = this.#painter.glimpse(shot, part, size);
+    const glimpse = this.#painter.glimpse(shot, { part, ...size }, dyes);
     return { glimpse, form: film.width / film.height };
   }
 

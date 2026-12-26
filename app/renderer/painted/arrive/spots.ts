@@ -1,8 +1,10 @@
 // What a glimpse of the land shows, spot by spot: from its color and how far off it is
-// follows where it stands, and from that what it is.
+// follows where it stands, and from that what it is. Its dye is what it is made of
+// (`materials.ts`).
 
-import type { Eye, Glimpse, Part } from "@gaia/draw";
-import { KINDS, type Seen, type SpotKind } from "./seen.ts";
+import type { Eye, Part } from "@gaia/draw";
+import type { DyedGlimpse } from "../painter.ts";
+import { KINDS, MATERIALS, type Seen, type SpotKind } from "./seen.ts";
 
 /** Meters from which on something is as far as the sky. */
 const HORIZON = 846;
@@ -75,7 +77,7 @@ const isWay = ([red, green, blue]: Color): boolean =>
   red > green * 0.99 && red > blue * 1.12;
 
 export function seenIn(
-  { width, height, colors, distances }: Glimpse,
+  { width, height, colors, distances, dyes }: DyedGlimpse,
   from: Glimpsed,
   { ground, standing }: Surroundings,
 ): Seen {
@@ -106,5 +108,7 @@ export function seenIn(
       kinds[j * width + i] = KINDS.indexOf(kindOf(i, j));
     }
   }
-  return { width, height, colors, kinds, distances };
+  const [air, other] = [KINDS.indexOf("air"), MATERIALS.indexOf("other")];
+  const materials = dyes.map((dye, i) => (kinds[i] === air ? other : dye));
+  return { width, height, colors, kinds, distances, materials };
 }

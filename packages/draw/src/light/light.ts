@@ -24,6 +24,7 @@ import { type DryMap, dryPicture, failureRound } from "./dry-land.ts";
 import { type Glade, gladesNear } from "./glades.ts";
 import { Lamps, type StandingLamp } from "./lamps.ts";
 import { NOISE, noisePicture } from "./noise.ts";
+import { type Dyes, dyedRamps } from "./dyes.ts";
 import { RampPicture } from "./ramp-picture.ts";
 import { textureOn } from "./texture.ts";
 
@@ -176,6 +177,14 @@ export class Light {
         uLampPlan: this.#lamps.light(air.lamps),
       },
     };
+  }
+
+  /** Has something drawn with a flat dye for each ramp, and with the colors of the last hour again afterwards. */
+  dyed(dyes: Dyes, draw: () => void): void {
+    const ramps = dyedRamps(this.#gl, dyes);
+    draw();
+    this.#ramps.bind();
+    this.#gl.deleteTexture(ramps);
   }
 
   drop(): void {

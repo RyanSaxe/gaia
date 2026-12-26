@@ -1,6 +1,6 @@
-import type { Glimpse } from "@gaia/draw";
 import { describe, expect, it } from "vitest";
-import { KINDS, type SpotKind } from "./seen.ts";
+import type { DyedGlimpse } from "../painter.ts";
+import { KINDS, MATERIALS, type Seen, type SpotKind } from "./seen.ts";
 import { seenIn } from "./spots.ts";
 
 const [WIDTH, HEIGHT] = [80, 60];
@@ -8,6 +8,7 @@ const UPRIGHT = 0.6;
 const FORM = WIDTH / HEIGHT;
 const EYE = { at: [0, 1.7, 0], yaw: 0, pitch: 0 } as const;
 const GREEN = [0.3, 0.5, 0.2] as const;
+const TIMBER = MATERIALS.indexOf("wood");
 const EARTH = [0.6, 0.5, 0.4] as const;
 
 /** A wall across the view, from the ground up to a height. */
@@ -17,7 +18,7 @@ interface Wall {
 }
 
 /** Looks north over level ground, green to the left and trodden to the right, at a wall. */
-function glimpseOf({ far, high }: Wall): Glimpse {
+function glimpseOf({ far, high }: Wall): DyedGlimpse {
   const colors = new Float32Array(WIDTH * HEIGHT * 3);
   const distances = new Float32Array(WIDTH * HEIGHT);
   for (let spot = 0; spot < distances.length; spot++) {
@@ -28,7 +29,18 @@ function glimpseOf({ far, high }: Wall): Glimpse {
     distances[spot] = isWall ? far : down;
     colors.set(i < WIDTH / 2 ? GREEN : EARTH, spot * 3);
   }
-  return { width: WIDTH, height: HEIGHT, colors, distances };
+  const dyes = new Uint8Array(distances.length).fill(TIMBER);
+  return { width: WIDTH, height: HEIGHT, colors, distances, dyes };
+}
+
+function seenOf(wall: Wall, isHouse: boolean): Seen {
+  const whole = { left: 0, right: 1, top: 0, bottom: 1 };
+  const from = { eye: EYE, upright: UPRIGHT, form: FORM, part: whole };
+  const standing = [
+    { x: 0, z: -wall.far, radius: 6, isHouse },
+    { x: 60, z: -wall.far, radius: 6, isHouse: !isHouse },
+  ];
+  return seenIn(glimpseOf(wall), from, { ground: () => 0, standing });
 }
 
 /** The kinds from the bottom of the picture to its top, a quarter in from a side. */
@@ -36,16 +48,7 @@ function kindsUp(
   wall: Wall,
   { side = "left", isHouse = true } = {},
 ): SpotKind[] {
-  const whole = { left: 0, right: 1, top: 0, bottom: 1 };
-  const from = { eye: EYE, upright: UPRIGHT, form: FORM, part: whole };
-  const standing = [
-    { x: 0, z: -wall.far, radius: 6, isHouse },
-    { x: 60, z: -wall.far, radius: 6, isHouse: !isHouse },
-  ];
-  const { kinds } = seenIn(glimpseOf(wall), from, {
-    ground: () => 0,
-    standing,
-  });
+  const { kinds } = seenOf(wall, isHouse);
   const column = side === "left" ? WIDTH / 4 : (WIDTH * 3) / 4;
   const all = Array.from(
     { length: HEIGHT },
@@ -69,6 +72,14 @@ describe("what the painter is told of a place", () => {
     const low = kindsUp({ far: 9, high: 1.1 }, { isHouse: false });
     expect(low).toContain("beds");
     expect(low).not.toContain("tree");
+  });
+
+  it("is made of what its dye says, but for the air", () => {
+    const { kinds, materials } = seenOf({ far: 20, high: 5 }, true);
+    const isAir = [...kinds].map((kind) => KINDS[kind] === "air");
+    expect([...(materials ?? [])].map((own) => own === TIMBER)).toEqual(
+      isAir.map((is) => !is),
+    );
   });
 
   it("is only a shape where something is far off", () => {
