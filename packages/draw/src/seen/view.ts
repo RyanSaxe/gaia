@@ -1,6 +1,6 @@
 // One look round: a camera, and what stands before its horizon.
 
-import type { Box } from "@gaia/pieces";
+import { type Box, ballOf } from "@gaia/pieces";
 import { type Camera, type Planes, isInside } from "../view/camera.ts";
 import type { Bounds } from "./facts.ts";
 import type { Horizon } from "./horizon.ts";
@@ -22,12 +22,9 @@ export interface Ball {
 /** Meters that a ball is wider than what is in it. */
 const SPARE = 2;
 
-export function ballRound({ low, high }: Bounds): Ball {
-  const x = (low[0] + high[0]) * 0.5;
-  const y = (low[1] + high[1]) * 0.5;
-  const z = (low[2] + high[2]) * 0.5;
-  const long = Math.hypot(high[0] - x, high[1] - y, high[2] - z);
-  return { x, y, z, radius: long + SPARE, top: high[1] };
+export function ballRound(bounds: Bounds): Ball {
+  const [x, y, z, radius] = ballOf(bounds, SPARE);
+  return { x, y, z, radius, top: bounds.high[1] };
 }
 
 /** Whether any of a ball may be seen. */

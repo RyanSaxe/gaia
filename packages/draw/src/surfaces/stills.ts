@@ -3,7 +3,6 @@
 
 import {
   type Ball,
-  type Box,
   type Shapes,
   type TileSurface,
   type WaterSheet,
@@ -34,7 +33,7 @@ export interface Still {
   readonly surfaces?: readonly TileSurface[];
   readonly sheet?: WaterSheet;
   /** What all of it lies in. Without one it is drawn in full wherever the eye is, as the hills around are. */
-  readonly box?: Pick<Box, "high" | "low">;
+  readonly box?: { readonly low: Vec3; readonly high: Vec3 };
 }
 
 interface Held {

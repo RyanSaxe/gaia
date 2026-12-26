@@ -1,6 +1,6 @@
 import type { Vec3 } from "@gaia/numbers";
 import { describe, expect, it } from "vitest";
-import { type Glade, Light, type LitLand } from "@gaia/draw";
+import { type Glade, Light, type LitLand, crossroadsIn } from "@gaia/draw";
 import { PaperChip } from "./chip.ts";
 
 const N = 64;
@@ -60,9 +60,10 @@ function homesLit(eye: Vec3): Map<string, number> {
   );
 }
 
+const crossroads = crossroadsIn(LAND.countries);
 const thickness = (z: number): number => seen([0, 2, z]).uAirK as number;
 const isCrossroads = (x: number, z: number): boolean =>
-  light.isCrossroads({ x: [x - 20, x + 20], z: [z - 20, z + 20] });
+  crossroads({ x: [x - 20, x + 20], z: [z - 20, z + 20] });
 
 describe("the light of a picture", () => {
   it("never lets a home flash up or go dark at once while somebody walks", () => {
