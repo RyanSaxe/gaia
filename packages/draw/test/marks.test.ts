@@ -384,6 +384,41 @@ describe("clumps", () => {
     expect(marksDrawn(chip)).toBeGreaterThan(0);
   });
 
+  it(
+    "are the same after their cell is whole as if they had been chosen then",
+    async () => {
+      const stands = [4, 34, 60].map((x) => ({
+        at: [x, 0, x] as const,
+        yaw: 0,
+        scale: 1,
+        lean: [0, 0] as const,
+      }));
+      const following = packUses([{ roots, stands, follows: true }]);
+      const holdingCell = async (chip: PaperChip): Promise<Marks> => {
+        const marks = await marksOn(chip);
+        marks.holdClumps("tree", "coarse", set);
+        const own = following && { ...following, builds: ["tree"] };
+        marks.holdCell(
+          { i: 0, j: 0 },
+          { ...NOWHERE, ...(own && { clumps: own }) },
+        );
+        return marks;
+      };
+      const walked = new PaperChip();
+      const marks = await holdingCell(walked);
+      for (let edge = 105; edge < 115; edge += 0.5) {
+        const cell = { i: 0, j: 0, edge, isEarly: edge < 110 };
+        const frame = frameFrom([0, 1, 64 + edge], { cells: [cell] });
+        walked.written.length = 0;
+        marks.draw(frame);
+        const fresh = new PaperChip();
+        (await holdingCell(fresh)).draw(frame);
+        expect(walked.written).toEqual(fresh.written);
+      }
+    },
+    SLOW,
+  );
+
   it("stay as long as a cell uses them", async () => {
     const marks = await marksOn(new PaperChip());
     marks.holdClumps("tree", "coarse", set);
