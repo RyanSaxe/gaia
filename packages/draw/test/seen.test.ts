@@ -192,6 +192,27 @@ describe("a cell of the land", () => {
   });
 });
 
+it("a cell stands for the leaves of its houses that are far below the eye", () => {
+  const cells: CellFacts[] = [
+    {
+      i: 0,
+      j: -1,
+      bounds: { low: [0, 0, -20], high: [20, 9, 0] },
+      hasRest: true,
+    },
+  ];
+  const lookout = lookoutOver({
+    cells,
+    things: [{ build: "house", stand: at(10, 0, -10) }],
+  });
+  const over = (height: number): Sight => {
+    const { eye, lens } = looking(0, height);
+    return lookout.see(cameraOf({ ...eye, pitch: -1.2 }, lens, true));
+  };
+  expect(over(20).cells).toHaveLength(0);
+  expect(over(200).cells).toHaveLength(1);
+});
+
 it("two eyes on one scene don't disturb each other", () => {
   const scene = new Scene({
     size: 800,

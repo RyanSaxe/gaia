@@ -2,6 +2,7 @@
 
 import type { Vec3 } from "@gaia/numbers";
 import type { Cell } from "../view/seen.ts";
+import type { Bounds } from "./facts.ts";
 import type { Scene } from "./scene.ts";
 import { EASE, WHOLE, earlyFrom } from "./takeover.ts";
 import { type Ball, type View, ballRound, isBallSeen } from "./view.ts";
@@ -13,6 +14,8 @@ interface Kept extends Cell {
 
 interface Still {
   readonly own: Kept;
+  /** The box of all places in it, and a ball round that. */
+  readonly bounds: Bounds;
   readonly ball: Ball;
   /** Its square of the land. */
   readonly low: readonly [x: number, z: number];
@@ -26,10 +29,16 @@ function nearestOf({ low, high }: Still, [ex, , ez]: Vec3): number {
   return Math.sqrt(x * x + z * z);
 }
 
-const farthestOf = ({ low, high }: Still, [ex, , ez]: Vec3): number =>
+/** Meters that marks may reach past the box of their places. */
+const PAST = 2;
+
+/** Meters from the eye to the farthest mark that may lie in it. Marks change over by their true distance, so from high up those right below are far off too. */
+const farthestOf = ({ bounds: { low, high } }: Still, eye: Vec3): number =>
+  PAST +
   Math.hypot(
-    Math.max(ex - low[0], high[0] - ex),
-    Math.max(ez - low[1], high[1] - ez),
+    Math.max(eye[0] - low[0], high[0] - eye[0]),
+    Math.max(eye[1] - low[1], high[1] - eye[1]),
+    Math.max(eye[2] - low[2], high[2] - eye[2]),
   );
 
 export class Cells {
@@ -44,6 +53,7 @@ export class Cells {
     this.isWhole = new Uint8Array(cells.length);
     this.#all = cells.map(({ i, j, bounds }) => ({
       own: { i, j, edge: 0, isEarly: false },
+      bounds,
       ball: ballRound(bounds),
       low: [i * side, j * side],
       high: [(i + 1) * side, (j + 1) * side],
