@@ -50,13 +50,19 @@ export class Sheet {
   readonly h: number;
   /** Numbers for each pixel: the cover, then the values. */
   readonly channels: number;
-  readonly paint: Float32Array;
+  /** Paint covers a small part of most sheets, so a row takes memory only once some lands on it. */
+  readonly #rows: (Float32Array | undefined)[];
 
   constructor(w: number, h: number, values: number) {
     this.w = w;
     this.h = h;
     this.channels = values + 1;
-    this.paint = new Float32Array(w * h * this.channels);
+    this.#rows = Array.from({ length: h });
+  }
+
+  /** The numbers of a row, for painting on it. */
+  row(y: number): Float32Array {
+    return (this.#rows[y] ??= new Float32Array(this.w * this.channels));
   }
 
   lay(
@@ -97,13 +103,18 @@ export class Sheet {
               (print[e + n + 1] as number) * fu) *
               fv) *
           cover;
-        if (k > PAINTED) this.#mix((j * this.w + i) * this.channels, values, k);
+        if (k > PAINTED) this.#mix(this.row(j), i * this.channels, values, k);
       }
     }
   }
 
-  #mix(o: number, values: ArrayLike<number>, k: number): void {
-    const { paint, channels } = this;
+  #mix(
+    paint: Float32Array,
+    o: number,
+    values: ArrayLike<number>,
+    k: number,
+  ): void {
+    const { channels } = this;
     const rest = 1 - k;
     paint[o] = (paint[o] as number) * rest + k;
     for (let b = 1; b < channels; b++) {
@@ -113,14 +124,15 @@ export class Sheet {
   }
 
   #bounds(): Bounds | null {
-    const { w, h, paint, channels } = this;
+    const { w, h, channels } = this;
     let x0 = w;
     let x1 = -1;
     let y0 = h;
     let y1 = -1;
-    for (let y = 0; y < h; y++) {
+    for (const [y, paint] of this.#rows.entries()) {
+      if (paint === undefined) continue;
       for (let x = 0; x < w; x++) {
-        if ((paint[(y * w + x) * channels] as number) <= PAINTED) continue;
+        if ((paint[x * channels] as number) <= PAINTED) continue;
         x0 = Math.min(x0, x);
         x1 = Math.max(x1, x);
         y0 = Math.min(y0, y);
@@ -144,28 +156,30 @@ export class Sheet {
     );
     const known = new Uint8Array(w * h);
     for (let y = Math.max(0, -y0); y < Math.min(h, this.h - y0); y++) {
+      const paint = this.#rows[y + y0];
+      if (paint === undefined) continue;
       for (let x = Math.max(0, -x0); x < Math.min(w, this.w - x0); x++) {
-        const o = ((y + y0) * this.w + x + x0) * this.channels;
-        this.#lift(o, planes, known, y * w + x);
+        liftFrom(paint, (x + x0) * this.channels, planes, known, y * w + x);
       }
     }
     for (let pass = 0; pass < BESIDE; pass++) runOn(planes, known, w, h);
     return { w, h, x: x0, y: y0, planes };
   }
+}
 
-  #lift(
-    o: number,
-    planes: readonly Float32Array[],
-    known: Uint8Array,
-    i: number,
-  ): void {
-    const cover = this.paint[o] as number;
-    if (cover <= PAINTED) return;
-    known[i] = 1;
-    for (const [b, plane] of planes.entries()) {
-      plane[i] =
-        b === 0 ? Math.min(1, cover) : (this.paint[o + b] as number) / cover;
-    }
+/** Takes a painted pixel into the planes, its values without the cover. */
+function liftFrom(
+  paint: Float32Array,
+  o: number,
+  planes: readonly Float32Array[],
+  known: Uint8Array,
+  i: number,
+): void {
+  const cover = paint[o] as number;
+  if (cover <= PAINTED) return;
+  known[i] = 1;
+  for (const [b, plane] of planes.entries()) {
+    plane[i] = b === 0 ? Math.min(1, cover) : (paint[o + b] as number) / cover;
   }
 }
 

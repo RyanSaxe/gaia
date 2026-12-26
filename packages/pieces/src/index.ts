@@ -1,33 +1,42 @@
+export * from "./clumps/index.ts";
+export { type TileSurface, tiled } from "./tiles.ts";
+export { coarsened, together } from "./joined.ts";
+export { type Kept, Planes, PlanesReader } from "./planes.ts";
+export { Move, type Stand } from "./stands.ts";
 export {
-  type Body,
-  type Packed,
-  type PackedBag,
-  type Packing,
-  packed,
-} from "./pack.ts";
+  type Blend,
+  type CellColors,
+  cellColors,
+  colored,
+} from "./countries.ts";
+export { type Packed, type PackedBag, type Packing, packed } from "./pack.ts";
 export {
-  type Order,
   type PackedMarks,
   type Strokes,
   packMarks,
   usualRadius,
 } from "./marks.ts";
-export { type Merging, merged } from "./merge.ts";
-export { type Skin, type Style, skinsOf } from "./skins.ts";
+export { merged } from "./merge.ts";
+export { Box } from "./box.ts";
+export { type Index, type Skin, indexOf, skinsOf } from "./skins.ts";
 export {
-  type Gathering,
   type PartFacts,
   type Placements,
-  type Run,
+  type Use,
   factsOf,
   packPlacements,
 } from "./placements.ts";
-export { type Library, type PackedPart, packLibrary } from "./parts/library.ts";
-export { type PackedSweeps, packSweeps } from "./sweeps/index.ts";
+export {
+  Growing,
+  type Library,
+  type PackedPart,
+  packLibrary,
+} from "./parts/library.ts";
+export { numbered } from "./parts/numbered.ts";
+export { packSweeps } from "./sweeps/index.ts";
 export {
   DOORSTEP,
   FAR,
-  type Level,
   MIDDLE,
   type Pool,
   type Shape,
@@ -35,4 +44,5 @@ export {
   type Shaping,
   shaped,
 } from "./shapes/index.ts";
+export { farther } from "./shapes/farther.ts";
 export type { Ramp } from "./shapes/far/index.ts";

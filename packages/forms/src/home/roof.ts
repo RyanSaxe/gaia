@@ -52,7 +52,7 @@ function colorsOf(sheet: RoofSheet): Colors {
   if (isShared) {
     const rows = [cover.row, cover.drift, mass, R.moss];
     // Beside four ramps nobody sees the mix. It only decides which corners stay when a roof is packed, and can go.
-    return { row: cover.row, rows, share, second: 0, tone, mix };
+    return { rows, share, second: 0, tone, mix };
   }
   const [row, second] = isOvergrown ? [mass, cover.row] : [cover.row, mass];
   return { row, second, tone, mix };

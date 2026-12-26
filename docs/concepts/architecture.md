@@ -85,25 +85,51 @@ Audio graph renders a recorded walk offline.
 ### The painted world
 
 Gaia is getting a new world, painted in brush strokes, whose files the app makes
-itself. `GAIA_WORLD=painted` switches it on. So far it has only its sky, and its
-page draws nothing yet.
+itself. `GAIA_WORLD=painted` switches it on. The app builds the whole of it, but
+the page draws nothing yet.
 
 Main forks one more utility process than the diagram above shows, the builder
 (`app/builder`), and hands it and the world service a `MessagePort` to each
-other. The world service reads the code graph and derives the world's plan from
-it. The builder shares the plan's pieces out among worker threads, tells the
-service how many are done, and writes each file whole into
-`projects/<project ID>/world` in Gaia's app data. A piece that can't be made
-fails the whole build, so a world never has a hole in it. The messages are
-declared in [`app/builder/protocol.ts`](../../app/builder/protocol.ts).
+other. The world service reads the code graph and orders the world. The builder
+makes it in `projects/<project ID>/world` in Gaia's app data. It works in a
+folder of its own, and the finished world takes the place of the last one. A
+piece that can't be made fails the build, so a world never has a hole in it. The
+messages are declared in
+[`app/builder/protocol.ts`](../../app/builder/protocol.ts).
+
+One thread first lays out the land from the graph and measures it. The other
+threads read those tables from shared memory. Then each makes one piece after
+another: a build of the plan, a yard, 32 meters of ground, a cell of 64 meters
+as it is seen from afar, a cloud. Every piece is a record of plain data and
+typed arrays ([`records.ts`](../../app/builder/records.ts)). Results are taken
+in the order of the jobs, so the files don't depend on which thread was faster.
+
+A large codebase has thousands of things, and the build has to stay within 4 GB.
+The jobs therefore go over the land row by row, and a cell is joined as soon as
+all that stands in it is there. After that its paint is let go
+([`world.ts`](../../app/builder/world.ts)). The wider a land is, the more memory
+each thread takes, so fewer of them build it. A build also checks that the disk
+has room for its world ([`limits.ts`](../../app/builder/limits.ts)). A thing
+that stands in many places is stored once, and so are its clumps, the few large
+marks that stand for it from afar. A cell only names them. `land.*` holds what
+the page reads before it opens, and each cell has files of its own for what is
+read when a person comes near.
 
 The page loads the finished files from `gaia-world://`, a scheme that main
 serves ([`world-scheme.ts`](../../app/main/world-scheme.ts)). An address can
-name only a file in a built world's folder.
+name only a file in a built world's folder. Two running Gaias that open the same
+project share that folder, so one can replace the world that the other is still
+reading.
 
-The same plan has to give the same files on every machine. The pure package
-`sky` therefore paints from seeds alone, and the builder runs without V8's
-Maglev compiler, which has been seen to mix up numbers.
+The same code has to give the same files on every machine. The packages
+therefore paint from seeds alone, and the builder runs without V8's Maglev
+compiler, which has been seen to mix up numbers. One difference stays: Electron
+takes `**`, `Math.pow` and `Math.tanh` from the system's own math library, and
+their last digit is not the same on every system. The shelf therefore rounds
+single numbers to 32 bits as it writes a record, unless they are whole
+([`shelf.ts`](../../app/builder/shelf.ts)). Where a value may lie exactly at a
+limit, so that the last digit would decide, take `power` instead of `**`
+([`power.ts`](../../packages/numbers/src/power.ts)).
 
 ## Packages
 
@@ -137,7 +163,7 @@ that ground piece by piece: earth, cliffs, shores and water, what grows on it,
 the ways through it, the yard of every home with its fence, beds and name board,
 and the hills and woods around. `pieces` packs all that paint into the compact
 words the graphics chip reads, with coarser shapes and fewer, larger marks for
-afar. The app calls none of them yet. `sky` composes and paints the clouds and
+afar. `app/builder` calls them all. `sky` composes and paints the clouds and
 imports only `schema`. `numbers` holds the noise, random streams and vectors
 that `plan`, `forms` and `land` reckon with, and `palettes` the ramps of color
 that every mark is painted from.

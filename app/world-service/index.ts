@@ -238,9 +238,11 @@ async function paint(
       engine,
       builder: painter,
       root: folder,
+      isWanted: () => port === renderer,
       progress: (done, total) =>
         send(port, { type: "world.building", done, total }),
     });
+    if (port !== renderer) return;
     send(port, { type: "world.built", world });
     toMain({ type: "world.opened", root: folder, name: world.name });
   } catch (error) {

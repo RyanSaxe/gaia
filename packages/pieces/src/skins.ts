@@ -42,6 +42,8 @@ export interface Skin {
   /** Where the land blends: two palettes and the share of the second for each corner, or one such mix for all. */
   readonly mixes?: Float32Array;
   readonly palette?: readonly [first: number, second: number, share: number];
+  /** Whether it is only drawn close to, or only from farther off, where another stands for it. */
+  readonly range?: "near" | "afar";
 }
 
 /** One surface before it is packed. */
@@ -93,18 +95,21 @@ function styleOf(wash: Wash, mix: Float32Array): Style {
   };
 }
 
+/** The ramp of each corner. */
+function rowsOf({ row = 0 }: Wash, n: number): Float32Array {
+  if (typeof row !== "number") return Float32Array.from(row);
+  return new Float32Array(n).fill(row);
+}
+
 function sheetOf(wash: Wash): Sheet {
-  const { mesh, row, rows, second } = wash;
+  const { mesh, rows, second } = wash;
   const n = mesh.positions.length / 3;
   const mix = filled(second?.mix, n, 0);
   return {
     style: styleOf(wash, mix),
     positions: Float32Array.from(mesh.positions),
     normals: Float32Array.from(mesh.normals),
-    rows:
-      typeof row === "number"
-        ? new Float32Array(n).fill(row)
-        : Float32Array.from(row),
+    rows: rowsOf(wash, n),
     tone: filled(wash.tone, n, 0),
     open: filled(wash.ao, n, 1),
     mix,
@@ -275,18 +280,45 @@ function skinOf(sheets: readonly Sheet[]): Skin {
   };
 }
 
-/** All surfaces of a thing: its washes, its wood and what was built. Those that look alike are one run, in the order in which the first of each was painted. Its limbs are only there if they are to be `cut` into triangles. */
+/** Which tile of the land a sheet lies in, by the mean of about sixteen of its corners. One that is far out is far too large for any. */
+const OUT = 1200;
+function tileOf({ positions }: Sheet, size: number): string {
+  const count = positions.length / 3;
+  const step = Math.max(1, Math.floor(count / 16));
+  let [x, z, n] = [0, 0, 0];
+  for (let i = 0; i < count; i += step) {
+    x += positions[i * 3] as number;
+    z += positions[i * 3 + 2] as number;
+    n++;
+  }
+  x /= n;
+  z /= n;
+  if (Math.abs(x) >= OUT || Math.abs(z) >= OUT) return "";
+  return `${Math.floor(x / size)},${Math.floor(z / size)}`;
+}
+
+export interface Joining {
+  /** Whether its limbs are cut into triangles. Otherwise they are left out. */
+  readonly hasLimbs?: boolean;
+  /** Joins only what lies in the same tile of so many meters, so that the page can leave out what is behind it. */
+  readonly tile?: number | undefined;
+}
+
+/** All surfaces of a thing: its washes, its wood and what was built. Those that look alike are one run, in the order in which the first of each was painted. */
 export function skinsOf(
   paints: readonly Paint[],
-  limbs: "left" | "cut" = "left",
+  { hasLimbs = false, tile }: Joining = {},
 ): Skin[] {
-  const solid = limbs === "cut" ? loosened : (solids: Solids): Loose => solids;
+  const solid = hasLimbs ? loosened : (solids: Solids): Loose => solids;
   const alike = new Map<string, Sheet[]>();
   const sheets = paints.flatMap(({ washes, wood, built }) => [
     ...washes.filter(({ mesh }) => mesh.index.length > 0).map(sheetOf),
     ...solidSheet(solid(wood), WOOD),
     ...solidSheet(solid(built), BUILT),
   ]);
-  for (const sheet of sheets) listIn(alike, keyOf(sheet)).push(sheet);
+  for (const sheet of sheets) {
+    const where = tile === undefined ? "" : tileOf(sheet, tile);
+    listIn(alike, `${keyOf(sheet)}|${where}`).push(sheet);
+  }
   return [...alike.values()].map(skinOf);
 }

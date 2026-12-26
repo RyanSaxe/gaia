@@ -1,0 +1,253 @@
+// What stands in a cell of the land, joined for afar.
+
+import { type Bag, PER_MARK } from "@gaia/forms";
+import {
+  type Clumps,
+  type Grove,
+  Move,
+  type Root,
+  type Skin,
+  type Sort,
+  type Stand,
+  type Strokes,
+  type Use,
+  cellColors,
+  clumpsOf,
+  joined,
+  marksOf,
+  outside,
+  packMarks,
+  packPlacements,
+  packSet,
+  packUses,
+  rootsOf,
+  shaped,
+  together as joinedSkins,
+} from "@gaia/pieces";
+import {
+  CELL,
+  type CellClumps,
+  type CellRecord,
+  type ClumpsRecord,
+  type FineRecord,
+  RANGES,
+  type Range,
+} from "../records.ts";
+import { shared } from "./memory.ts";
+import type { NewPart, Site } from "./site.ts";
+
+/** The clumps that one build has for each range. */
+type Roots = Readonly<Record<Range, readonly Root[]>>;
+
+/** What the cells need of a thing that stands in them. */
+export interface Afar {
+  /** Which way its front looks. It is painted so and stands so that the front looks where the plan turns it. */
+  readonly front: number;
+  /** The height up to which it leans with its slope, if it doesn't do so as a whole. */
+  readonly drape?: number;
+  /** Its marks for farthest away. */
+  readonly strokes: readonly (readonly [bag: Bag, strokes: Strokes])[];
+  /** Its wood with fewer corners, if it is a tree. The coarser shapes of all other things belong to themselves. */
+  readonly wood?: readonly Skin[];
+  /** Its clumps, if it is a tree or a bed, which have clumps of their own. */
+  readonly roots?: Roots;
+  /** The parts it uses, if it is anything else. */
+  readonly uses?: readonly Use[];
+}
+
+/** Soft marks are not seen from afar. */
+export const farUses = (uses: readonly Use[]): readonly Use[] =>
+  uses.filter(({ bag }) => bag !== "stains" && bag !== "beams");
+
+/** Half the size of the finest marks kept, in meters: of a tree or bed that is drawn by its clumps, and of all other things in a cell. */
+const FINEST = { own: 0.1, rest: 0.15 } as const;
+/** The size a mark for afar has to have, in pixels, and the pixels that one meter has at a distance of one. */
+const PIXELS = 3.2;
+const METER = 1766;
+
+/** Cuts uses of parts into clumps. */
+function cut(uses: readonly Use[], site: Site, sort: Sort): Clumps {
+  const { library, factsFor, numbers } = site.libraryFor(uses);
+  const packed = packPlacements(uses, factsFor, "far", numbers);
+  if (packed === undefined) return { sort, list: [] };
+  const mark = FINEST[sort === "rest" ? "rest" : "own"];
+  const seen = outside(marksOf(packed, library, mark), mark, sort === "rest");
+  return clumpsOf(seen, mark, sort);
+}
+
+const forRange = (clumps: Clumps, range: Range): Clumps =>
+  joined(clumps, (PIXELS * RANGES[range]) / METER, range === "fine");
+
+/** The clumps of a tree or a bed, once for all cells it stands in. A tree also has some that it is drawn by itself. */
+export function ownClumps(
+  build: string,
+  uses: readonly Use[],
+  site: Site,
+  sort: Sort,
+): {
+  readonly records: readonly ClumpsRecord[];
+  readonly roots: Roots;
+} {
+  const clumps = cut(uses, site, sort);
+  const fine = forRange(clumps, "fine");
+  const coarse = forRange(clumps, "coarse");
+  const recordOf = (
+    range: ClumpsRecord["range"],
+    own: Clumps,
+  ): ClumpsRecord => ({ type: "clumps", build, range, ...packSet(own) });
+  const alone = packUses([{ roots: rootsOf(clumps) }]);
+  return {
+    records: [
+      ...(sort === "crown" && alone
+        ? [{ ...recordOf("own", clumps), uses: alone }]
+        : []),
+      recordOf("fine", fine),
+      recordOf("coarse", coarse),
+    ],
+    roots: { fine: rootsOf(fine), coarse: rootsOf(coarse) },
+  };
+}
+
+export const sharedStrokes = ({ count, numbers }: Strokes): Strokes => ({
+  count,
+  numbers: shared(numbers),
+});
+
+/** One thing in a cell. */
+interface Standing {
+  readonly build: string;
+  readonly stand: Stand;
+  readonly afar: Afar;
+}
+
+export interface CellOrder {
+  readonly type: "cell";
+  readonly i: number;
+  readonly j: number;
+  readonly things: readonly Standing[];
+  /** The parts that lie on the ground there, in the world's own meters. */
+  readonly ground: readonly Use[];
+  /** Every part that is used, as painted. */
+  readonly parts: readonly NewPart[];
+}
+
+/** Where a thing stands, as it was painted. */
+const standFor = (stand: Stand, { front, drape }: Afar): Stand => ({
+  ...stand,
+  yaw: stand.yaw - front,
+  ...(drape !== undefined && { drape }),
+});
+
+/** The move of a thing to where it stands. */
+const moveOf = ({ stand, afar }: Standing): Move =>
+  new Move(standFor(stand, afar));
+
+/** The world itself, for what already stands where it belongs. */
+const HERE: Stand = { at: [0, 0, 0], yaw: 0, scale: 1, lean: [0, 0] };
+
+function together(list: readonly Strokes[]): Strokes {
+  const count = list.reduce((sum, own) => sum + own.count, 0);
+  const numbers = new Float32Array(count * PER_MARK);
+  let first = 0;
+  for (const own of list) {
+    numbers.set(own.numbers, first);
+    first += own.numbers.length;
+  }
+  return { count, numbers };
+}
+
+function bagsOf(things: readonly Standing[]): CellRecord["bags"] {
+  const bags = new Map<Bag, Strokes[]>();
+  for (const thing of things) {
+    const move = moveOf(thing);
+    for (const [bag, strokes] of thing.afar.strokes) {
+      const own = bags.get(bag) ?? [];
+      bags.set(bag, own);
+      own.push(move.strokes(strokes));
+    }
+  }
+  return Object.fromEntries(
+    [...bags].map(([bag, list]) => [
+      bag,
+      packMarks(together(list), { by: "reach" }),
+    ]),
+  );
+}
+
+/** The wood of all trees in a cell as one surface. */
+function woodOf(things: readonly Standing[]): CellRecord["wood"] {
+  const skins = things.flatMap((thing) => {
+    const move = moveOf(thing);
+    return (thing.afar.wood ?? []).map((skin) => move.skin(skin));
+  });
+  return shaped(joinedSkins(skins), { isStill: true });
+}
+
+/** The trees and beds of a cell, each build with all places it stands at. */
+function grovesOf(
+  things: readonly Standing[],
+): ReadonlyMap<string, readonly [Roots, Stand[]]> {
+  const groves = new Map<string, readonly [Roots, Stand[]]>();
+  for (const { build, stand, afar } of things) {
+    if (afar.roots === undefined) continue;
+    const had = groves.get(build);
+    const turned = standFor(stand, afar);
+    if (had === undefined) groves.set(build, [afar.roots, [turned]]);
+    else had[1].push(turned);
+  }
+  return groves;
+}
+
+const middle = (at: number): number => (at + 0.5) * CELL;
+
+export interface CellMade {
+  /** Nothing where nothing of the cell is seen from afar. */
+  readonly record?: CellRecord;
+  readonly fine?: FineRecord;
+}
+
+export function makeCell(order: CellOrder, site: Site): CellMade {
+  const { i, j, things, ground, parts } = order;
+  if (things.length + ground.length === 0) return {};
+  site.learn(parts);
+  const here = new Move(HERE);
+  const uses = [
+    ...things.flatMap((thing) => {
+      const move = moveOf(thing);
+      return (thing.afar.uses ?? []).map((use) => move.use(use));
+    }),
+    ...ground.map((use) => here.use(use)),
+  ];
+  const groves = grovesOf(things);
+  const rest = uses.length > 0 ? cut(uses, site, "rest") : undefined;
+  const listFor = (range: Range): CellClumps | undefined => {
+    const own = rest && forRange(rest, range);
+    const all: Grove[] = [...groves.values()].map(([roots, stands]) => ({
+      roots: roots[range],
+      stands,
+    }));
+    if (own !== undefined) all.push({ roots: rootsOf(own), follows: true });
+    const used = packUses(all);
+    return (
+      used && {
+        ...used,
+        builds: [...groves.keys()],
+        ...(own && { own: packSet(own) }),
+      }
+    );
+  };
+  const [fine, coarse] = [listFor("fine"), listFor("coarse")];
+  const colors = cellColors(middle(i), middle(j), CELL, site.blendAt);
+  return {
+    record: {
+      type: "cell",
+      i,
+      j,
+      colors,
+      bags: bagsOf(things),
+      wood: woodOf(things),
+      ...(coarse && { clumps: coarse }),
+    },
+    ...(fine && { fine: { type: "fine", i, j, clumps: fine } }),
+  };
+}

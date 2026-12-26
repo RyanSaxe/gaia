@@ -2,7 +2,16 @@
 // every row of hills, and the dark mass that lies under all crowns.
 
 import { MARK, R, SUN, type Wash, normalized } from "@gaia/forms";
-import { TAU, type Vec3, along, dot, lerp, noise, smooth } from "@gaia/numbers";
+import {
+  TAU,
+  type Vec3,
+  along,
+  dot,
+  lerp,
+  noise,
+  power,
+  smooth,
+} from "@gaia/numbers";
 import { type Country, NEAREST, TREES, inward, placeAt } from "./country.ts";
 import type { Planting } from "./planting.ts";
 import { eachRound } from "./stands.ts";
@@ -46,8 +55,9 @@ export function massOf(country: Country): Wash {
   };
   const wide = TURNS + 1;
   for (let j = 0; j <= rings; j++) {
+    const far = start * power(GROW, j);
     for (let i = 0; i <= TURNS; i++) {
-      point(i, start * GROW ** j);
+      point(i, far);
       if (i === 0 || j === 0) continue;
       const k = j * wide + i;
       for (const three of [

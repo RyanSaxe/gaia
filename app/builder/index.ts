@@ -4,56 +4,42 @@
 import { availableParallelism, getPriority, setPriority } from "node:os";
 import type { MessagePortMain } from "electron";
 import { buildWorld } from "./build.ts";
-import type { FromBuilder, ToBuilder } from "./protocol.ts";
+import { Builds } from "./builds.ts";
+import type { ToBuilder } from "./protocol.ts";
+import { clearLeftovers, scratchIn } from "./scratch.ts";
 
 /** The niceness of the builder, so a person's other work goes first. */
 const NICE = 10;
 // A process may only make itself nicer, and Electron or whoever started the app may already have made it so.
 if (getPriority() < NICE) setPriority(NICE);
 
-/** Two cores stay free for the page and the rest of the computer. */
+/** Two cores stay free for the page and the rest of the computer. A build takes fewer if its memory asks for it (`limits.ts`). */
 const THREADS = Math.max(1, availableParallelism() - 2);
 
-/** The build that runs, and what stops it. */
-let running: { readonly id: number; readonly stop: AbortController } | null =
-  null;
+const dataDir = process.env.GAIA_DATA_DIR;
+if (dataDir === undefined) {
+  throw new Error("GAIA_DATA_DIR names no folder to build worlds in.");
+}
+const scratch = scratchIn(dataDir);
 
-async function build(
-  order: Extract<ToBuilder, { type: "build" }>,
-  tell: (message: FromBuilder) => void,
-): Promise<void> {
-  running?.stop.abort();
-  const { id, plan, folder } = order;
-  const stop = new AbortController();
-  running = { id, stop };
-  try {
-    const world = await buildWorld(plan, {
+const builds = new Builds(
+  ({ world, folder }, signal, progress) =>
+    buildWorld(world, {
       folder,
+      scratch,
       module: new URL("./builder-thread.js", import.meta.url),
       threads: THREADS,
-      signal: stop.signal,
-      progress: (done, total) => tell({ type: "progress", id, done, total }),
-    });
-    tell({ type: "built", id, world });
-  } catch (error) {
-    tell(
-      stop.signal.aborted
-        ? { type: "cancelled", id }
-        : { type: "failed", id, message: (error as Error).message },
-    );
-  } finally {
-    if (running?.id === id) running = null;
-  }
-}
+      signal,
+      progress,
+    }),
+  clearLeftovers(dataDir),
+);
 
 function serve(port: MessagePortMain): void {
   port.on("message", (event) => {
     const message = event.data as ToBuilder;
-    if (message.type === "build") {
-      void build(message, (answer) => port.postMessage(answer));
-    } else if (running?.id === message.id) {
-      running.stop.abort();
-    }
+    if (message.type === "cancel") builds.cancel(message.id);
+    else builds.start(message, (answer) => port.postMessage(answer));
   });
   port.start();
 }

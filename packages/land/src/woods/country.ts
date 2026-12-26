@@ -2,7 +2,7 @@
 // A walker may stand right on the edge, so all of it is judged by the eye nearest to
 // it, `past` meters away, however large the world is.
 
-import { TAU, fbm, lerp, noise, smooth } from "@gaia/numbers";
+import { TAU, fbm, lerp, noise, power, smooth } from "@gaia/numbers";
 import type { Point } from "@gaia/plan";
 import type { Land } from "../relief/land.ts";
 
@@ -74,7 +74,7 @@ export class Country {
     const id = (((i % SPOKES) + SPOKES) % SPOKES) * 4096 + j;
     const had = this.#hills.get(id);
     if (had !== undefined) return had;
-    const [x, z] = placeAt((i / SPOKES) * TAU, this.start * STEP ** j);
+    const [x, z] = placeAt((i / SPOKES) * TAU, this.start * power(STEP, j));
     const h = this.height(x, z);
     const own = [h, h < WATER ? 0 : 1] as const;
     this.#hills.set(id, own);

@@ -10,9 +10,9 @@
 // its own profile and store, keeps the window hidden and muted, and reads the
 // page through its hooks (`window.__lab`).
 //
-// With --painted it opens the showcase's code as the painted world
-// (`GAIA_WORLD=painted`), which the app builds itself: the engine reads the
-// code, the builder makes the world's files, and the page loads them.
+// With --painted it opens one folder of the showcase's code, `v1`, as the painted
+// world (`GAIA_WORLD=painted`), which the app builds itself: the engine reads the
+// code, the builder makes the world's files, and the page loads its sky.
 // Usage: pnpm app-opens [--painted]
 
 import { execFileSync, spawnSync } from "node:child_process";
@@ -143,11 +143,12 @@ await import(appMain);
 const electron = createRequire(resolve(appDir, "package.json"))(
   "electron",
 ) as string;
-/** The folder of the showcase's code. The world that is not painted opens from fixtures in the page instead. */
+/** A folder with the part of the showcase's code that is opened as the painted world. The other world opens from fixtures in the page instead. */
 function showcaseFolder(): string {
   const folder = join(scratch, "showcase");
   const bundle = resolve(appDir, "renderer/terrain/fixtures/showcase-code.txt");
   for (const [path, text] of showcaseFiles(readFileSync(bundle, "utf8"))) {
+    if (!path.startsWith("v1/")) continue;
     mkdirSync(dirname(join(folder, path)), { recursive: true });
     writeFileSync(join(folder, path), text);
   }

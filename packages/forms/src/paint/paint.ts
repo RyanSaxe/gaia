@@ -73,8 +73,8 @@ export interface Placed extends Place {
 
 export interface Wash {
   readonly mesh: Mesh;
-  /** Its ramp, or that of each vertex. */
-  readonly row: number | readonly number[];
+  /** Its ramp, or that of each vertex. One of up to four ramps needs none. */
+  readonly row?: number | readonly number[];
   /** Up to four ramps, laid by the shares of each vertex. */
   readonly rows?: readonly number[];
   readonly share?: ArrayLike<number>;

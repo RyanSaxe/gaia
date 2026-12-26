@@ -1,3 +1,4 @@
+import { type Index, indexOf } from "../skins.ts";
 import { EDGE } from "./triangle.ts";
 
 /** Between two strips. */
@@ -104,6 +105,49 @@ class Laying {
       }
     }
   }
+}
+
+/** What a draw reads: as strips, given in `runs`, where that is shorter than its triangles. */
+export function drawnBy(
+  triangles: readonly number[],
+  runs: readonly number[] = stripsOf(triangles),
+): {
+  readonly index: Index;
+  readonly isStrip: boolean;
+  /** It uses no corner from this one on. */
+  readonly corners: number;
+} {
+  const isStrip = runs.length < triangles.length;
+  const corners = triangles.reduce((most, c) => Math.max(most, c), 0) + 1;
+  return {
+    index: indexOf(isStrip ? runs : triangles, corners),
+    isStrip,
+    corners,
+  };
+}
+
+/** The triangles of a draw, three corners each. */
+export function trianglesIn({
+  index,
+  isStrip,
+}: {
+  readonly index: Index;
+  readonly isStrip: boolean;
+}): number[] {
+  if (!isStrip) return [...index];
+  const end = index instanceof Uint16Array ? 0xffff : CUT;
+  const at = (i: number): number => index[i] as number;
+  const out: number[] = [];
+  let first = 0;
+  for (let i = 0; i < index.length; i++) {
+    if (at(i) === end) first = i + 1;
+    if (i - first < 2) continue;
+    // Every other triangle of a strip runs the other way round.
+    const odd = (i - first) & 1;
+    const [a, b, c] = [at(i - 2 + odd), at(i - 1 - odd), at(i)];
+    if (a !== b && b !== c && a !== c) out.push(a, b, c);
+  }
+  return out;
 }
 
 /** The same triangles as strips with `CUT` between them. */

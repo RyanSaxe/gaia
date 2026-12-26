@@ -1,0 +1,78 @@
+// Makes a tree. It has more marks than anything else and stands in many places, so
+// it comes in parts: those as painted, which are only wanted close to it, the few
+// that stand for them, and clumps for wherever it is seen from farther off.
+
+import { type Skin, coarsened, together } from "@gaia/pieces";
+import type { Look } from "../records.ts";
+import { ownClumps } from "./afar.ts";
+import type { Painted, ThingMade } from "./form.ts";
+import { lookOf } from "./looks.ts";
+import { sharedBytes } from "./memory.ts";
+import type { Site } from "./site.ts";
+
+/** Meters in which the corners of its wood are put together for afar, and how many corners it has to have. */
+const WOOD = { cell: 0.14, least: 600 } as const;
+
+/** Its wood from afar, and what is drawn of it at all distances. */
+function woodOf(skins: readonly Skin[]): {
+  readonly afar: readonly Skin[];
+  readonly drawn: readonly Skin[];
+} {
+  const coarse = skins.map((skin) =>
+    skin.count > WOOD.least ? coarsened(skin, WOOD.cell) : undefined,
+  );
+  const afar = skins.map((skin, i) => coarse[i] ?? skin);
+  // Where nothing got coarser one and the same is drawn at every distance.
+  if (coarse.every((skin) => skin === undefined)) return { afar, drawn: afar };
+  const drawn = [
+    ...skins.map((skin): Skin => ({ ...skin, range: "near" })),
+    ...afar.map((skin): Skin => ({ ...skin, range: "afar" })),
+  ];
+  return { afar, drawn };
+}
+
+type Bags = Look["bags"];
+type Bag = keyof Bags;
+
+/** Parts its marks into those as painted and those that stand for them. */
+function parted(bags: Bags): { readonly near: Bags; readonly rest: Bags } {
+  const near: Bags = {};
+  const rest: Bags = {};
+  for (const [bag, levels] of Object.entries(bags)) {
+    const { near: own, ...others } = levels;
+    if (own !== undefined) {
+      near[bag as Bag] = { radius: levels.radius, near: own };
+    }
+    if (others.far !== undefined) rest[bag as Bag] = others;
+  }
+  return { near, rest };
+}
+
+export function makeTree(painted: Painted, site: Site): ThingMade {
+  const { name, uses } = painted;
+  let afar: readonly Skin[] = [];
+  const { look, strokes } = lookOf(painted.paints, {
+    packing: { ...painted.packing, body: "tree" },
+    shaping: {},
+    dress: (skins) => {
+      const wood = woodOf(skins);
+      ({ afar } = wood);
+      return wood.drawn;
+    },
+  });
+  const { near, rest } = parted(look.bags);
+  const { records, roots } = ownClumps(name, uses, site, "crown");
+  const wood = together(afar).map((skin): Skin => ({
+    ...skin,
+    corners: sharedBytes(skin.corners),
+  }));
+  return {
+    record: painted.record({ ...look, bags: rest }),
+    ...(Object.keys(near).length > 0 && {
+      near: { type: "near", build: name, bags: near },
+    }),
+    clumps: records,
+    afar: { ...painted.afar(strokes), roots, wood },
+    parts: site.newParts(),
+  };
+}

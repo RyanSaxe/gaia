@@ -387,9 +387,10 @@ function layCoat(easel: Easel, sheet: Sheet): void {
           q;
       const k = coatCover(cover, between4(values)) * thin;
       if (k < 0.004) continue;
-      const m = (y * W + x) * sheet.channels;
-      sheet.paint[m] = k;
-      for (let c = 0; c < values; c++) sheet.paint[m + 1 + c] = between4(c) * k;
+      const paint = sheet.row(y);
+      const m = x * sheet.channels;
+      paint[m] = k;
+      for (let c = 0; c < values; c++) paint[m + 1 + c] = between4(c) * k;
     }
   }
 }

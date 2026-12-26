@@ -15,13 +15,7 @@
 
 import type { Vec3 } from "@gaia/numbers";
 import { Box } from "../box.ts";
-import {
-  type Ball,
-  type Index,
-  type Skin,
-  type Style,
-  indexOf,
-} from "../skins.ts";
+import { type Ball, type Index, type Skin, type Style } from "../skins.ts";
 import {
   type Corners,
   type Pieces,
@@ -32,7 +26,7 @@ import { type Ramp, USUAL, coarserOf } from "./far/index.ts";
 import { listIn } from "../lists.ts";
 import { outlineShift } from "./outline.ts";
 import { type Lattice, type Pool, latticeOf, poolOf } from "./pool.ts";
-import { CUT, stripsOf } from "./strips.ts";
+import { CUT, drawnBy, stripsOf } from "./strips.ts";
 import { DOORSTEP, type Limits, MIDDLE, Thinner } from "./thinner.ts";
 
 export type { Pool } from "./pool.ts";
@@ -65,6 +59,7 @@ export interface Shape {
     readonly from: number;
   })[];
   readonly palette?: Skin["palette"];
+  readonly range?: Skin["range"];
   readonly ball: Ball;
 }
 
@@ -349,20 +344,17 @@ class Laying {
     runs: readonly number[],
     more: Partial<Shape>,
   ): void {
-    const { turn, style, palette, ball } = this.#part(group);
-    const isStrip = runs.length < index.length;
-    const corners = index.reduce((most, c) => Math.max(most, c), 0) + 1;
+    const { turn, style, palette, range, ball } = this.#part(group);
     this.drafts.push({
       turn,
       level,
       triangles: index.length / 3,
       pool: this.#pool,
-      corners,
-      index: indexOf(isStrip ? runs : index, corners),
-      isStrip,
+      ...drawnBy(index, runs),
       style: { ...style, shift: 0 },
       ball,
       ...(palette && { palette }),
+      ...(range && { range }),
       ...more,
     });
   }

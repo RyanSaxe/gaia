@@ -127,7 +127,6 @@ function netOn(paint: Paint, land: Land): void {
   }
   paint.washes.push({
     mesh: net,
-    row: R.lawn,
     rows: [R.lawn, R.ochre],
     share,
     patch: 260,
@@ -203,7 +202,6 @@ function underlayOn(paint: Paint, land: Land): void {
   }
   paint.washes.push({
     mesh: { positions, normals, index },
-    row: R.lawn,
     rows: [R.lawn, R.soil, R.ochre],
     share,
     patch: 200,
