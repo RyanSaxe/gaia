@@ -20,6 +20,7 @@ repaired one.
 | `graph.json` | Its judged code graph |
 | `answers.json` | What Jev judged and chose for the painted world |
 | `start.json` | Where a person begins there: a place, a direction, and the IDs of what has to be seen |
+| `map-wide.webp`, `map-tall.webp` | Its finished map, which hangs on the start page until somebody opened a world |
 
 | Bundle in `app/renderer/terrain/fixtures/` | Purpose |
 | --- | --- |
@@ -61,6 +62,11 @@ The place in `start.json` was chosen by hand for one land. When a change lays
 out the land anew, `pnpm example` fails if the place lies in the water, in a
 yard or at a tree, or if something hides what has to be seen. Choose another
 place then. The world that is there isn't built again for that.
+
+The two maps are pictures of that land too, so take new ones then. The app keeps
+the map it has painted as `picture.mapwide` or `picture.maptall` beside the
+example's world in the app data, by the form of its window. The wide one is made
+smaller, to 1600 by 900.
 
 ## Write the source
 
