@@ -63,9 +63,11 @@ interface Raster {
   readonly at: Int32Array;
 }
 
-function rasterOf(land: LandOutline, step: number): Raster {
-  const size = land.size;
-  const n = Math.ceil(size / step);
+function rasterOf(
+  land: LandOutline,
+  step: number,
+  n = Math.ceil(land.size / step),
+): Raster {
   const half = (n * step) / 2;
   const at = new Int32Array(n * n).fill(-1);
   const px: number[] = [];
@@ -759,6 +761,27 @@ function buildLeafLand(
     z: centerCell >= 0 ? (r.pz[centerCell] as number) : (own[0]?.z ?? 0),
     inner,
   };
+}
+
+/** Divides only the cells for which `isFree` holds among the leaves of `root`, on a raster of `n` by `n`. Gives the sites of each leaf. */
+export function divideWithin(
+  root: LandNode,
+  land: LandOutline,
+  { step, n }: { readonly step: number; readonly n: number },
+  isFree: (x: number, z: number) => boolean,
+): { readonly id: string; readonly sites: readonly LandSite[] }[] {
+  const r = rasterOf(land, step, n);
+  const all = Int32Array.from({ length: r.px.length }, (_, i) => i).filter(
+    (q) => isFree(r.px[q] as number, r.pz[q] as number),
+  );
+  const shares = new Map<string, Int32Array>();
+  divide(r, root, all, shares);
+  const leaves = leavesOf(root);
+  const drawn = sitesOf(r, leaves, shares);
+  return leaves.map(({ id }, i) => ({
+    id,
+    sites: drawn.filter((d) => d.leaf === i).map((d) => d.site),
+  }));
 }
 
 /** Divides the land among the leaves of `root` in proportion to their ground, rounded up by `rung`. */
