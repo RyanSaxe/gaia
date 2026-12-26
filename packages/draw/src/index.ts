@@ -21,6 +21,8 @@ export {
   type ShadowValues,
 } from "./light/light.ts";
 export { Paper, type Sheet } from "./paper/paper.ts";
+export type { Casters } from "./shadows/maps.ts";
+export { Shadows, type Shading } from "./shadows/shadows.ts";
 export type { LandEndOf } from "./sky/land-end/pictures.ts";
 export { Sky } from "./sky/sky.ts";
 export { VERSION, lightOfMarks, lightOfPixels } from "./light/text/index.ts";
