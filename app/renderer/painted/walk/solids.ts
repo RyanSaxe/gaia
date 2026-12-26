@@ -36,6 +36,8 @@ const HEAD = 1.75;
 const SAME = 1e-4;
 /** How near one has to be to a box to stand on it. */
 const RIM = 0.05;
+/** Meters more than a body reaches, within which a solid is looked at closely. */
+const SPARE = 0.1;
 /** Solids are kept by squares of land this wide, in meters. */
 const SQUARE = 8;
 
@@ -45,6 +47,10 @@ interface Solid {
   readonly stand: Stand;
   readonly cos: number;
   readonly sin: number;
+  /** Its middle in the world, and how far it reaches from there. */
+  readonly x: number;
+  readonly z: number;
+  readonly wide: number;
   /** How far it lies below and above the ground of the world, and what may be stood on. */
   readonly base: number;
   readonly top: number;
@@ -73,6 +79,9 @@ function solidOf(shape: Post | Block, stand: Stand): Solid {
     stand,
     cos,
     sin,
+    x: at[0] + x * scale,
+    z: at[2] + z * scale,
+    wide: wideOf(shape) * scale,
     base: foot + low * scale,
     top: foot + high * scale,
   };
@@ -130,6 +139,14 @@ const wideOf = (shape: Post | Block): number =>
 const squareOf = (v: number): number => Math.floor(v / SQUARE);
 const keyOf = (i: number, j: number): number => i * 65_536 + j;
 
+/** Whether a solid is so far off that nobody need ask more of it, as nearly all are. */
+function isApart(solid: Solid, x: number, z: number, reach: number): boolean {
+  const dx = x - solid.x;
+  const dz = z - solid.z;
+  const near = solid.wide + reach + SPARE;
+  return dx * dx + dz * dz > near * near;
+}
+
 /** The way clear of one solid, or whether it is stepped on. */
 function meet(
   { shape, stand, cos, sin, base, top }: Solid,
@@ -161,19 +178,14 @@ export class Solids {
 
   /** Puts the solids of a thing where it stands. */
   add(shapes: readonly (Post | Block)[], stand: Stand): void {
-    const { at, scale } = stand;
     for (const shape of shapes) {
       const solid = solidOf(shape, stand);
-      const own: Flat = [shape.at[0], shape.at[2]];
-      const [x, z] = turned(own, solid.cos, solid.sin);
-      const key = keyOf(
-        squareOf(at[0] + x * scale),
-        squareOf(at[2] + z * scale),
-      );
+      const { x, z, wide } = solid;
+      const key = keyOf(squareOf(x), squareOf(z));
       const square = this.#squares.get(key) ?? [];
       this.#squares.set(key, square);
       square.push(solid);
-      this.#widest = Math.max(this.#widest, wideOf(shape) * scale);
+      this.#widest = Math.max(this.#widest, wide);
     }
   }
 
@@ -185,6 +197,7 @@ export class Solids {
     for (let j = squareOf(z - far); j <= squareOf(z + far); j++) {
       for (let i = squareOf(x - far); i <= squareOf(x + far); i++) {
         for (const solid of this.#squares.get(keyOf(i, j)) ?? []) {
+          if (isApart(solid, x, z, stance.reach)) continue;
           const found = meet(solid, x, z, stance);
           if (found === "on") top = Math.max(top, solid.top);
           else if (found) bumps.push(found);
