@@ -117,6 +117,47 @@ describe("the names on the map", () => {
     }
   });
 
+  it("leave no village out, however close they stand", () => {
+    const crowd = worldOf(
+      Object.fromEntries(
+        Array.from({ length: 24 }, (_, i) => [
+          `packages/village${i}`,
+          [((i % 6) - 2.5) * 16, (Math.floor(i / 6) - 1.5) * 16] as const,
+        ]),
+      ),
+    );
+    const all = placeNames(
+      crowd,
+      flat,
+      eye,
+      meadow(() => false),
+    );
+    expect(all).toHaveLength(24);
+  });
+
+  it("become smaller before they go to the landmark of another village", () => {
+    const rows = Object.fromEntries(
+      Array.from({ length: 12 }, (_, i) => [
+        `packages/village${i}`,
+        [((i % 5) - 2) * 45, (Math.floor(i / 5) - 1) * 50] as const,
+      ]),
+    );
+    const all = placeNames(
+      worldOf(rows),
+      flat,
+      eye,
+      meadow(() => false),
+    );
+    for (const name of all) {
+      const gaps = Object.entries(rows).map(([path, at]) => ({
+        id: `dir:${path}`,
+        gap: gapOf(name, at),
+      }));
+      const [nearest] = gaps.toSorted((one, other) => one.gap - other.gap);
+      expect(nearest?.id).toBe(name.id);
+    }
+  });
+
   it("cover no landmark and no other name, even where villages stand close", () => {
     const close = worldOf(
       Object.fromEntries(
