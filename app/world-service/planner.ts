@@ -3,10 +3,9 @@
 
 import { Worker } from "node:worker_threads";
 import type { Asked, Judged, Says } from "@gaia/plan";
-import type { CodeGraph } from "@gaia/schema";
-import type { PlanOrder } from "./plan-thread.ts";
+import type { PlanOrder, PlannedCode } from "./plan-thread.ts";
 
-/** Asks about one graph (`Asking`). */
+/** Asks about one project (`Asking`). */
 export interface Planner {
   nextRound(
     says: Says,
@@ -16,8 +15,8 @@ export interface Planner {
   close(): void;
 }
 
-export function startPlanner(module: URL, graph: CodeGraph): Planner {
-  const thread = new Worker(module, { workerData: graph });
+export function startPlanner(module: URL, code: PlannedCode): Planner {
+  const thread = new Worker(module, { workerData: code });
   const ordered = <Answer>(order: PlanOrder): Promise<Answer> =>
     new Promise((resolve, reject) => {
       const done = (answer: Answer): void => {

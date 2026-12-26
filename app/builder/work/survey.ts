@@ -17,7 +17,13 @@ import {
   measured,
   paintsOf,
 } from "@gaia/land";
-import { CATALOG, type Plan, compose, judgeBy } from "@gaia/plan";
+import {
+  CATALOG,
+  type Composed,
+  type Plan,
+  compose,
+  judgeBy,
+} from "@gaia/plan";
 import type { WorldOrder } from "../protocol.ts";
 import type { Stood } from "../world.ts";
 import { COVER } from "../records.ts";
@@ -26,12 +32,15 @@ import { type View, viewOf } from "./overview.ts";
 import { PALETTE_NAMES } from "./palettes.ts";
 import { standOf } from "./standing.ts";
 
-export interface PlanOrder extends Pick<WorldOrder, "graph" | "says"> {
+export interface PlanOrder extends Pick<
+  WorldOrder,
+  "graph" | "says" | "memory"
+> {
   readonly type: "plan";
 }
 
-export const planned = ({ graph, says }: PlanOrder): Plan =>
-  compose(graph, CATALOG, judgeBy(graph, says)).plan;
+export const planned = ({ graph, says, memory }: PlanOrder): Composed =>
+  compose(graph, CATALOG, judgeBy(graph, says), memory);
 
 export interface SurveyOrder {
   readonly type: "survey";
