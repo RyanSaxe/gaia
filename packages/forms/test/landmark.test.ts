@@ -14,7 +14,8 @@ import {
   landmark,
   vertexOf,
 } from "@gaia/forms";
-import { type Vec3, distance, streamOf, totalOf } from "@gaia/numbers";
+import { type Vec3, distance, mix, streamOf, totalOf } from "@gaia/numbers";
+import { Box3, Triangle, Vector3 } from "three";
 import { beforeAll, describe, expect, it } from "vitest";
 
 const FORMS = [
@@ -88,6 +89,55 @@ function reachOf(washes: readonly Wash[], end: number): number {
     }
   }
   return most;
+}
+
+/** The planks and beams of bare wood, by their corners. */
+function timbersOf({ paints }: Form): Vec3[][] {
+  const each = 36;
+  return paints.flatMap(({ built: { rows, positions } }) => {
+    const found: Vec3[][] = [];
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i] !== R.timber) continue;
+      found.push(
+        Array.from({ length: each }, (_, k) => vertexOf(positions, i + k)),
+      );
+      i += each - 1;
+    }
+    return found;
+  });
+}
+
+/** How far a beam is from the nearest wall. */
+function gapToWalls(beam: readonly Vec3[], { paints }: Form): number {
+  const [first] = beam as [Vec3];
+  const last = beam.toSorted(
+    (a, b) => distance(b, first) - distance(a, first),
+  )[0] as Vec3;
+  const line = Array.from(
+    { length: 25 },
+    (_, k) => new Vector3(...mix(first, last, k / 24)),
+  );
+  const box = new Box3().setFromPoints(line).expandByScalar(0.5);
+  const near = new Vector3();
+  let least = 0.5;
+  for (const { mesh } of paints.flatMap(({ washes }) => washes)) {
+    for (let i = 0; i < mesh.index.length; i += 3) {
+      const [a, b, c] = mesh.index
+        .slice(i, i + 3)
+        .map((v) => new Vector3(...vertexOf(mesh.positions, v))) as [
+        Vector3,
+        Vector3,
+        Vector3,
+      ];
+      const face = new Triangle(a, b, c);
+      if (face.getArea() === 0 || !box.intersectsTriangle(face)) continue;
+      for (const p of line) {
+        face.closestPointToPoint(p, near);
+        least = Math.min(least, near.distanceTo(p));
+      }
+    }
+  }
+  return least;
 }
 
 describe("landmarks", () => {
@@ -183,6 +233,28 @@ describe("landmarks", () => {
         expect(reachOf(wall, end)).toBeGreaterThan(1);
         expect(reachOf(stones, end)).toBeGreaterThan(reachOf(wall, end) - 0.01);
       }
+    },
+    SLOW,
+  );
+
+  it(
+    "leave no beam of a ruin in the air",
+    () => {
+      const ruin = built(
+        {
+          ...TOWER,
+          stone: "rose",
+          roof: "thatch",
+          build: "stout",
+          weight: 3,
+          age: 4,
+        },
+        "landmark|major|ruined|form=tower|stone=rose|roof=thatch|build=stout|286199285",
+      );
+      const beams = timbersOf(ruin);
+      expect(beams).not.toEqual([]);
+      const gaps = beams.map((beam) => gapToWalls(beam, ruin));
+      expect(Math.max(...gaps)).toBeLessThan(0.1);
     },
     SLOW,
   );
