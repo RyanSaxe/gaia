@@ -7,7 +7,7 @@ import {
   QUALITY,
   type Quality,
 } from "./blocks.ts";
-import type { Entity } from "./world.ts";
+import type { Entity, Placed } from "./world.ts";
 
 const stepOf = <T>(
   words: readonly T[],
@@ -51,3 +51,31 @@ export const sizeOf = (
   foot: byImportance(block.body.foot, e) * scale,
   reach: byImportance(block.body.reach, e) * scale,
 });
+
+/** How whole a thing of this quality looks, 0 ruined to 1. */
+export const wholeness = (quality: number): number =>
+  1 - Math.min(1, Math.max(0, (0.85 - quality) / 0.4)) ** 1.5;
+
+/** The state a thing is in, cut from how whole it looks, so it always agrees with the land it stands on. A judge was told of its quality by other limits (`qualityOf`), which are part of its seed. */
+const stateOf = (e: Pick<Entity, "quality">): Quality =>
+  stepOf(QUALITY, [0.001, 0.25, 0.81, 1], wholeness(e.quality));
+
+/** What a thing is built from. Things with the same name share one build. */
+export interface Build {
+  readonly name: string;
+  /** It stays the same while the thing decays, so a thing never turns into another. */
+  readonly seed: string;
+  /** Steps from 0: from trivial to vital, and from thriving to ruined. */
+  readonly weight: number;
+  readonly age: number;
+}
+
+export function buildOf({ entity, build }: Placed): Build {
+  const state = stateOf(entity);
+  return {
+    name: build.split("|").with(2, state).join("|"),
+    seed: build,
+    weight: importanceStep(entity),
+    age: QUALITY.length - 1 - QUALITY.indexOf(state),
+  };
+}

@@ -11,12 +11,11 @@ import {
   boxAbout,
   drawerAt,
   filed,
+  wholeness,
 } from "@gaia/plan";
 import type { LandPlan } from "./relief/land.ts";
 
-/** How whole a thing of this quality looks, 0 ruined to 1. */
-export const wholeness = (quality: number): number =>
-  1 - Math.min(1, Math.max(0, (0.85 - quality) / 0.4)) ** 1.5;
+export { wholeness };
 
 /** How a thing is kept, from 0 ruined to 4 thriving, cut from how whole it looks, so it always agrees with the land it stands on. */
 export const keptStep = (quality: number): number =>
