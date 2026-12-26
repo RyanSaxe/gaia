@@ -204,6 +204,13 @@ light it. Which clouds stand at a moment is decided in `sky`, apart for whoever
 walks and for a picture of its own. `Paper` brings the finished film to the
 screen or into another texture.
 
+[`Shadows`](../../packages/draw/src/shadows/shadows.ts) keeps two shadow maps.
+What a map holds depends on its place and its sun alone. Maps stand on a grid of
+16 meters, and any two of them under one sun say the same where they overlap, so
+nobody sees which one is read. The next one is made in slices before a person
+gets there. When the sun has moved on, the light turns slowly from the old map
+to a new one.
+
 The world, terrain, kinds, primitives, realize, numbers, palettes, plan, forms,
 land, pieces and sky packages stay pure: no DOM, clock, filesystem,
 `Math.random` or Three.js. Only `forms` borrows Three.js's vectors, matrices,
