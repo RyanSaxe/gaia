@@ -18,7 +18,8 @@ import {
 import { CATALOG, type Plan, compose } from "@gaia/plan";
 import type { CodeGraph } from "@gaia/schema";
 import type { Stood } from "../world.ts";
-import { COVER, type CoverCell } from "./cover.ts";
+import { COVER } from "../records.ts";
+import type { CoverCell } from "./cover.ts";
 import { PALETTE_NAMES } from "./palettes.ts";
 import { standOf } from "./standing.ts";
 
