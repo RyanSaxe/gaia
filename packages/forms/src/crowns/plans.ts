@@ -2,6 +2,7 @@
 // origin.
 
 import { TAU, type Vec3, lerp, smooth } from "@gaia/numbers";
+import { polar } from "../shrub/growing.ts";
 import type { Mass } from "./lobes.ts";
 
 export interface Plan {
@@ -19,12 +20,6 @@ export interface Plan {
   readonly air?: number;
 }
 
-const ring = (a: number, o: number, y: number): Vec3 => [
-  Math.cos(a) * o,
-  y,
-  Math.sin(a) * o,
-];
-
 /** Broad and low, wider than it is tall, with limbs that leave the bole early and one that reaches far out. */
 function oak(draw: () => number): Plan {
   const first = draw() * TAU;
@@ -34,7 +29,7 @@ function oak(draw: () => number): Plan {
     const a = first + (i * TAU) / 6 + (draw() - 0.5) * 0.5;
     const y = lerp(6.1, 4.5, ((i * 5) % 6) / 5) + 0.3 * draw();
     return {
-      c: ring(a, o, y),
+      c: polar(a, o, y),
       r: [1.75 + 0.4 * draw(), 1.15 + 0.2 * draw()],
       t: 0.36 + 0.3 * draw(),
     };
@@ -51,11 +46,11 @@ function oak(draw: () => number): Plan {
     roots: 2,
     masses: [
       { c: [0.3 * s, 7.5, 0], r: [2.1, 1.35], t: 0.98 },
-      { c: ring(first + 1, 1.5, 6.5), r: [1.9, 1.25], t: 0.78 },
+      { c: polar(first + 1, 1.5, 6.5), r: [1.9, 1.25], t: 0.78 },
       ...around,
-      { c: ring(first + 3, 1.6, 6.2), r: [1.8, 1.2], t: 0.7 },
-      { c: ring(first + 5, 1.7, 5.5), r: [1.8, 1.1], t: 0.6 },
-      { c: ring(first + 0.4, 5, 4.1), r: [1.5, 0.95], t: 0.33 },
+      { c: polar(first + 3, 1.6, 6.2), r: [1.8, 1.2], t: 0.7 },
+      { c: polar(first + 5, 1.7, 5.5), r: [1.8, 1.1], t: 0.6 },
+      { c: polar(first + 0.4, 5, 4.1), r: [1.5, 0.95], t: 0.33 },
     ],
     lift: 0.2,
     lobes: 5,
@@ -70,7 +65,7 @@ function lime(draw: () => number): Plan {
     const o =
       1.95 * Math.sin(Math.PI * (0.24 + 0.6 * f)) * (0.85 + 0.3 * draw());
     return {
-      c: ring(first + i * 2.4, o, lerp(3.5, 8.3, f)),
+      c: polar(first + i * 2.4, o, lerp(3.5, 8.3, f)),
       r: [1.7 + 0.25 * draw() - 0.3 * f, 1.4],
       t: lerp(0.24, 0.72, f),
     };
@@ -97,7 +92,7 @@ function poplar(draw: () => number): Plan {
     const f = i / 10;
     const w = 1.55 * (1 - 0.66 * f ** 1.35) * smooth(-0.4, 0.3, f);
     return {
-      c: ring(first + i * 2.4, 0.14 * w, lerp(2.7, 11.5, f)),
+      c: polar(first + i * 2.4, 0.14 * w, lerp(2.7, 11.5, f)),
       r: [w * (0.95 + 0.1 * draw()), 1.6],
       t: Math.max(0.06, lerp(0.1, 0.8, f)),
     };

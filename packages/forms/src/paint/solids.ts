@@ -66,12 +66,15 @@ export interface Plank {
 /** Paints the grain of a plank. It is asked for every plank, also one that is too small to show any. */
 export type Grain = (plank: Plank) => void;
 
+/** Whether a plank is of planed wood, and large enough to show its grain. */
+export const showsGrain = (row: number, wide: number, long: number): boolean =>
+  (row === R.timber || row === R.white) && wide >= 0.075 && long >= 0.5;
+
 /** Streaks along timber, laid as marks. */
 export const streaks =
   (marks: Marks, draw: () => number): Grain =>
   ({ p, way, long, wide, row, tone, pose }): void => {
-    const isTimber = row === R.timber || row === R.white;
-    if (!isTimber || wide < 0.075 || long < 0.5) return;
+    if (!showsGrain(row, wide, long)) return;
     const n = new Vector3(0, 0, 1).transformDirection(pose);
     const t = new Vector3(...way).transformDirection(pose);
     const s = new Vector3().crossVectors(n, t);
