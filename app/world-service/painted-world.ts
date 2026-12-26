@@ -1,12 +1,16 @@
-// The painted world of one page: the engine reads the code, the builder makes the
-// world's files from its graph, and the page is told where they lie.
+// The painted world of one page: the engine reads the code, Jev judges what he has
+// not judged before, the builder makes the world's files from both, and the page is
+// told where they lie.
 
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import type { CodeGraph, EngineClient } from "@gaia/schema";
 import { skySeedOf } from "@gaia/sky";
+import { type ProjectJev, judgedByJev } from "./ask-jev.ts";
 import type { BuildOrder, BuilderClient } from "./builder-client.ts";
 import { followCommits } from "./commits.ts";
+import { setLimit } from "./jev-terms.ts";
 import { keepPicture, picturesIn } from "./pictures.ts";
+import type { Planner } from "./planner.ts";
 import { packCode, projectCode, textsOf } from "./project-code.ts";
 import type { FromRenderer, PaintedWorld, ToRenderer } from "./protocol.ts";
 import { placeAt, worldUrl, worldsOf } from "./world-files.ts";
@@ -14,6 +18,9 @@ import { placeAt, worldUrl, worldsOf } from "./world-files.ts";
 export interface PaintedOptions {
   readonly engine: EngineClient;
   readonly builder: BuilderClient;
+  readonly planner: (graph: CodeGraph) => Planner;
+  /** Resolves when the engine can be asked, which may have just ended. */
+  readonly ready: () => Promise<void>;
   /** The folder with the code. */
   readonly root: string;
   /** Gaia's app data. */
@@ -26,16 +33,20 @@ type Picture = Extract<FromRenderer, { type: "world.picture" }>;
 type Broken = Extract<FromRenderer, { type: "world.broken" }>;
 type Shown = Extract<FromRenderer, { type: "world.shown" }>;
 type Watch = Extract<FromRenderer, { type: "world.watch" }>;
+type Limit = Extract<FromRenderer, { type: "world.limit" }>;
 /** What a page says of the painted world it shows. */
-export type FromPainted = Picture | Broken | Shown | Watch;
+export type FromPainted = Picture | Broken | Shown | Watch | Limit;
 const FROM_PAINTED: ReadonlySet<string> = new Set([
   "world.picture",
   "world.broken",
   "world.shown",
   "world.watch",
+  "world.limit",
 ]);
 export const isFromPainted = (message: FromRenderer): message is FromPainted =>
   FROM_PAINTED.has(message.type);
+
+type How = Pick<BuildOrder, "broken" | "inBackground">;
 
 export class PaintedPage {
   readonly #options: PaintedOptions;
@@ -88,6 +99,8 @@ export class PaintedPage {
         return this.#options.builder.watch(message.things);
       case "world.shown":
         return this.#showing(message.world);
+      case "world.limit":
+        return this.#limit(message.usd);
       default:
         return message satisfies never;
     }
@@ -178,6 +191,17 @@ export class PaintedPage {
     }
   }
 
+  async #limit(usd: number): Promise<void> {
+    if (this.#projectId === "") return;
+    try {
+      await setLimit(this.#options.engine, this.#projectId, usd);
+    } catch (error) {
+      console.error(
+        `gaia: could not keep the limit: ${(error as Error).message}`,
+      );
+    }
+  }
+
   /** The page is gone, and nobody waits for its world any more. */
   close(): void {
     this.#isClosed = true;
@@ -193,20 +217,50 @@ export class PaintedPage {
     return join(this.#worlds, world);
   }
 
+  readonly #tellJev = ({ project, says, limitUsd }: ProjectJev): void => {
+    this.#projectId = project;
+    this.#options.tell({ type: "world.jev", says, limitUsd });
+  };
+
+  /** Has Jev judge what he has not judged before, and the world built from it. In the background the page hears nothing of either. */
   async #built(
-    how: Pick<BuildOrder, "broken" | "inBackground">,
+    how: How,
   ): Promise<{ readonly world: PaintedWorld; readonly graph: CodeGraph }> {
     this.#builds++;
-    const { engine, builder, root } = this.#options;
+    const own = this.#builds;
+    const check = (): void => {
+      if (own !== this.#builds || this.#isClosed) {
+        throw new Error("Nobody waits for this world any more.");
+      }
+    };
+    const { engine, builder, root, ready, planner } = this.#options;
     const isTold = how.inBackground !== true;
     const tell = isTold ? this.#options.tell : (): void => {};
-    const graph = await engine.call("project.graph", { root });
-    if (this.#isClosed) throw new Error("The page that asked went away.");
+    const { graph, says } = await judgedByJev({
+      engine,
+      root,
+      ready,
+      planner,
+      check,
+      progress: (answered, total) =>
+        tell({
+          type: "world.progress",
+          opening: {
+            stage: "asking",
+            name: basename(root),
+            total,
+            answered,
+            settled: [],
+            asking: [],
+          },
+        }),
+      tell: this.#tellJev,
+    });
+    check();
     if (isTold) this.#tellCode(graph).catch(this.#tellCodeless);
     const { projectId, name } = graph;
-    this.#projectId = projectId;
     const built = await builder.build({
-      world: { sky: skySeedOf(projectId), graph },
+      world: { sky: skySeedOf(projectId), graph, says },
       worlds: this.#worlds,
       ...how,
       progress: (done, total) => tell({ type: "world.building", done, total }),

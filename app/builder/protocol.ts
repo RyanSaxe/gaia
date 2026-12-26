@@ -2,6 +2,7 @@
 // its own that turns a code graph into the files the page draws. They talk
 // over a MessagePort that the main process hands to both.
 
+import type { Says } from "@gaia/plan";
 import type { CodeGraph } from "@gaia/schema";
 import type { FinishedThing } from "./watched.ts";
 import type { Overview } from "./work/overview.ts";
@@ -15,6 +16,8 @@ export interface WorldOrder {
   readonly sky: number;
   /** The code whose world it is. The builder lays out the land from it. */
   readonly graph: CodeGraph;
+  /** What Jev chose to stand for it. Where he has not, the plan's stand-in guesses. */
+  readonly says: Says;
 }
 
 /** A finished world: its own name, which is that of its folder, and the names of its files there. */

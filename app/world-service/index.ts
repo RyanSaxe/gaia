@@ -16,6 +16,7 @@ import {
   PaintedPage,
   isFromPainted,
 } from "./painted-world.ts";
+import { type Planner, startPlanner } from "./planner.ts";
 import type {
   EngineStatus,
   FromMain,
@@ -223,6 +224,9 @@ async function paint(
   const page = new PaintedPage({
     engine,
     builder: painter,
+    planner: (graph): Planner =>
+      startPlanner(new URL("./plan-thread.js", import.meta.url), graph),
+    ready: engineUp,
     root: folder,
     dataDir,
     tell,

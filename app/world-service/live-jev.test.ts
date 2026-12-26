@@ -4,11 +4,10 @@
 // address, and sends a local endpoint a placeholder key instead of the
 // configured one.
 
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { createInterface } from "node:readline";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   type StandIn,
@@ -31,41 +30,29 @@ import {
   openingSpot,
   waterDepthAt,
 } from "@gaia/terrain";
-import { cargoEnv } from "../../tools/cargo-env.ts";
 import { openedWorld } from "../renderer/terrain/code-world.ts";
 import { COMPOSING } from "../renderer/terrain/looks.ts";
 import { landmarkBase, placeWorld } from "../renderer/terrain/place.ts";
-import { createEngineClient, type LineClient } from "./engine-client.ts";
+import type { LineClient } from "./engine-client.ts";
 import { openWorld, setSpendLimit } from "./open-world.ts";
 import type { ConsentPlan, WorldDocument } from "./protocol.ts";
+import { ENGINE_BUILD_MS, TestEngines, buildEngine } from "./test-engine.ts";
 
-const REPO = resolve(import.meta.dirname, "../..");
-const ENGINE = join(
-  REPO,
-  "target",
-  "debug",
-  process.platform === "win32" ? "gaia-engine.exe" : "gaia-engine",
-);
 /** A source marker that distinguishes understanding requests from design requests. */
 const SOURCE_ONLY = "const secretSourceLine = 42;";
 
 let scratch = "";
 let standIn: StandIn;
-const engines: ChildProcess[] = [];
+const engines = new TestEngines();
 
-// A clean engine build takes minutes on CI's machines, and another test file's build may hold cargo's lock meanwhile.
 beforeAll(async () => {
-  execFileSync("cargo", ["build", "-p", "gaia-engine", "--quiet"], {
-    cwd: REPO,
-    env: cargoEnv(),
-    stdio: "inherit",
-  });
+  buildEngine();
   scratch = mkdtempSync(join(tmpdir(), "gaia-live-jev-"));
   standIn = await startOpenRouterStandIn();
-}, 900_000);
+}, ENGINE_BUILD_MS);
 
 afterAll(async () => {
-  for (const e of engines) e.kill();
+  engines.stop();
   await standIn?.close();
   if (scratch !== "") rmSync(scratch, { recursive: true, force: true });
 });
@@ -135,25 +122,8 @@ function linkedCodebase(name: string): string {
 }
 
 /** Starts the engine binary, live, against the stand-in, keeping its store in `data`. */
-function engineAt(data: string): LineClient {
-  const child = spawn(ENGINE, ["rpc"], {
-    env: {
-      ...process.env,
-      GAIA_JEV: "live",
-      GAIA_JEV_ENDPOINT: standIn.endpoint,
-      GAIA_DATA_DIR: data,
-    },
-    stdio: ["pipe", "pipe", "inherit"],
-  });
-  engines.push(child);
-  const client = createEngineClient((line) => child.stdin?.write(`${line}\n`));
-  if (child.stdout !== null) {
-    createInterface({ input: child.stdout }).on("line", (line) =>
-      client.receive(line),
-    );
-  }
-  return client;
-}
+const engineAt = (data: string): LineClient =>
+  engines.start(data, standIn.endpoint);
 
 function composeTarget(
   s: Record<string, { path?: string } | undefined>,

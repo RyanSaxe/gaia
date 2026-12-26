@@ -8,6 +8,7 @@ import type { ToBuilder } from "../builder/protocol.ts";
 import { createBuilderClient } from "./builder-client.ts";
 import { COMMIT_EVERY_MS } from "./commits.ts";
 import { PaintedPage } from "./painted-world.ts";
+import type { Planner } from "./planner.ts";
 import { unpackCode } from "./project-code.ts";
 import type { PaintedWorld, ToRenderer } from "./protocol.ts";
 import { worldsOf } from "./world-files.ts";
@@ -22,6 +23,13 @@ afterEach(async () => {
   await rm(dataDir, { recursive: true });
 });
 
+/** Finds nothing left to ask. */
+const PLANNER: Planner = {
+  nextRound: () => Promise.resolve([]),
+  judgedSoFar: () => Promise.resolve({ used: {}, open: [] }),
+  close: (): void => {},
+};
+
 /** A page whose builder makes an empty world at once, and what both were told. A commit's first letter names the world that comes of it. */
 function pageOf({ isSlow = false } = {}): {
   readonly page: PaintedPage;
@@ -34,13 +42,19 @@ function pageOf({ isSlow = false } = {}): {
   let commit = "w1";
   const nodes = [{ kind: "file", id: "file:a.ts", path: "a.ts" }];
   const graph = { projectId: "p1", name: "code", nodes, edges: [] };
+  /** An engine without a key for Jev. */
+  const answers: Readonly<Record<string, () => unknown>> = {
+    "project.graph": () => ({ ...graph, commit }),
+    "project.commit": () => ({ commit }),
+    "project.texts": () => ({ texts: { "a.ts": `as of ${commit}` } }),
+    "store.get": () => null,
+    "store.read": () => ({ records: {} }),
+    "jev.status": () => ({ key: false, live: false }),
+    "jev.batch": () => ({ responses: [], spentUsd: 0 }),
+  };
   const engine = {
-    call: (method: string, asked: { commit?: string }) =>
-      Promise.resolve(
-        method === "project.texts"
-          ? { texts: { "a.ts": `as of ${asked.commit}` } }
-          : { ...graph, commit },
-      ),
+    call: (method: string): Promise<unknown> =>
+      Promise.resolve(answers[method]?.()),
   } as unknown as EngineClient;
   const files = { sky: "sky.bin.gz", land: ["land.0.bin.gz"] };
   const builder = createBuilderClient((message) => {
@@ -62,6 +76,8 @@ function pageOf({ isSlow = false } = {}): {
   const page = new PaintedPage({
     engine,
     builder,
+    planner: (): Planner => PLANNER,
+    ready: (): Promise<void> => Promise.resolve(),
     root: "/code",
     dataDir,
     tell,
@@ -141,7 +157,11 @@ it("a page gets the world of a new commit only if it looks different, and says w
   await commit("w3");
   expect(builtIn(told)).toHaveLength(2);
   await page.hear({ type: "world.shown", world: "w2" });
-  expect(ordered.at(-2)).toMatchObject({ type: "shown", name: "w2" });
+  expect(ordered).toContainEqual({
+    type: "shown",
+    worlds: worldsOf(dataDir, "p1"),
+    name: "w2",
+  });
   await sleep(50);
   expect(builtIn(told).at(-1)?.world).toBe("w3");
   page.close();
