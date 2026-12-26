@@ -112,6 +112,8 @@ export interface Wall {
   /** Its field, clear of what has fallen and of the stones round its openings. */
   readonly clear: Field | undefined;
   readonly shade: Shade;
+  /** Whether there is any wall at a place, as it was built. */
+  readonly covers: Skin["covers"];
 }
 
 /** How a wall looks from its far side. */
@@ -283,7 +285,8 @@ class Building {
     if (this.#isBroken) this.#edges(laid, clear);
     this.#grow(laid, clear);
     const standing = this.#standing;
-    return { sheet, field, standing, clear, shade: shades.shade };
+    const { covers } = laid;
+    return { sheet, field, standing, clear, shade: shades.shade, covers };
   }
 
   /** The stones, the boards or the limewash of its face. */
