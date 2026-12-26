@@ -81,9 +81,14 @@ export class HungMaps {
   }
 
   #want(): void {
-    this.#maps.want(formNow()).catch((error: Error) => {
-      console.error(`gaia: there is no map: ${error.message}`);
-    });
+    const maps = this.#maps;
+    maps.want(formNow()).catch(this.#told(maps, "there is no map"));
+  }
+  /** What to do when something of a map fails. That of a world that has given way to a newer one was only broken off. */
+  #told(maps: Maps, what: string): (error: Error) => void {
+    return ({ message }) => {
+      if (maps === this.#maps) console.error(`gaia: ${what}: ${message}`);
+    };
   }
 
   #mapsOf({ built: { world, pictures }, targets }: Shown): Maps {
@@ -96,7 +101,11 @@ export class HungMaps {
       take: async (order, each): Promise<void> => painter.picture(order, each),
       survey: async (order): Promise<DyedGlimpse> =>
         painter.survey(order, MATERIAL_DYES),
-      begun: (form, seen): void => this.#coming.begin(form, seen),
+      begun: (form, seen): void => {
+        // The map itself may come all the same.
+        seen.catch(this.#told(maps, "the painter can't see the map"));
+        this.#coming.begin(form, seen);
+      },
       kept: pictures,
       keep: (name, bytes): void => {
         worldService()?.send({ type: "world.picture", world, name, bytes });
