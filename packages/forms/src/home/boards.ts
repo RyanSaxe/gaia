@@ -74,7 +74,7 @@ class Boards {
   /** Rough sheds are boarded upright. One board has one tone, from the ground to the eave. */
   upright(): void {
     const { w, line } = this.#wall;
-    const { row, isBare, isPainted } = this.#how;
+    const { isBare, isPainted } = this.#how;
     const draw = this.#draw;
     const isOld = isPainted !== undefined;
     const m = Math.round(w / 0.2);
@@ -84,28 +84,60 @@ class Boards {
       for (let from = 0.1; from < line(x); from += 0.42) {
         const y = from + 0.2 * draw();
         if (!isBare(x, y)) continue;
-        if (draw() < 0.7) {
-          this.#stroke({
-            p: this.#joiner.at(x + 0.05, y, 0.012),
-            dir: UP,
-            w: 0.26,
-            h: 0.3,
-            mark: MARK.flat,
-            row,
-            tone: -0.09 + tone + wobble(draw, 0.02),
-            lift: 0.008,
-          });
-        }
-        this.#stroke({
-          p: this.#joiner.at(x - 0.045, y, 0.02),
-          dir: [0.01, 1, 0],
-          w: 0.24,
-          h: 0.011,
-          mark: MARK.streak,
-          row,
-          tone: isOld ? -0.42 : -0.26,
-          lift: 0.014,
-        });
+        this.#upright([x, y], 0.24, tone, isOld ? -0.42 : -0.26);
+      }
+    }
+  }
+
+  /** One length of an upright board, `half` a length up and down from its middle, and the joint beside it. */
+  #upright(
+    [x, y]: readonly [number, number],
+    half: number,
+    tone: number,
+    joint: number,
+  ): void {
+    const { row } = this.#how;
+    const draw = this.#draw;
+    if (draw() < 0.7) {
+      this.#stroke({
+        p: this.#joiner.at(x + 0.05, y, 0.012),
+        dir: UP,
+        w: half + 0.02,
+        h: 0.3,
+        mark: MARK.flat,
+        row,
+        tone: -0.09 + tone + wobble(draw, 0.02),
+        lift: 0.008,
+      });
+    }
+    this.#stroke({
+      p: this.#joiner.at(x - 0.045, y, 0.02),
+      dir: [0.01, 1, 0],
+      w: half,
+      h: 0.011,
+      mark: MARK.streak,
+      row,
+      tone: joint,
+      lift: 0.014,
+    });
+  }
+
+  /** Carries upright boards on over a strip from `foot` to the top line, each by one length that ends there. */
+  tips(foot: (x: number) => number): void {
+    const { w, line } = this.#wall;
+    const draw = this.#draw;
+    const m = Math.round(w / 0.2);
+    for (let i = 0; i <= m; i++) {
+      const x = lerp(-w / 2 + 0.03, w / 2 - 0.03, i / m);
+      const tone = wobble(draw, 0.09);
+      // Its lower corner would come out through a steep roof first.
+      const [low, high] = [
+        foot(x) - 0.12,
+        Math.min(line(x - 0.1), line(x + 0.2)),
+      ];
+      const y = (low + high) / 2;
+      if (high > low + 0.05 && this.#how.isBare(x, y)) {
+        this.#upright([x, y], (high - low) / 2, tone, -0.26);
       }
     }
   }
@@ -331,6 +363,14 @@ class Boards {
     }
   }
 }
+
+/** Carries the boards of a rough wall on up from where it ended, at `foot`. */
+export const boardsAbove = (
+  site: Site,
+  wall: Wall,
+  how: Boarding,
+  foot: (x: number) => number,
+): void => new Boards(site, wall, how).tips(foot);
 
 export function boards(site: Site, wall: Wall, how: Boarding): void {
   const work = new Boards(site, wall, how);

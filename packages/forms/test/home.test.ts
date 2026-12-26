@@ -225,6 +225,19 @@ function agreements({ positions, normals, index }: Mesh): boolean[] {
   });
 }
 
+/** How high the plank walls of a home go at a place on its ground. */
+function plankedAt({ paints }: Form, [x, , z]: Vec3): number {
+  const walls = paints
+    .flatMap(({ washes }) => washes)
+    .filter(({ rows }) => rows?.[0] === R.timber);
+  const heights = walls.flatMap(({ mesh: { positions, index } }) =>
+    Array.from(index, (i) => vertexOf(positions, i))
+      .filter((p) => Math.hypot(p[0] - x, p[2] - z) < 0.16)
+      .map((p) => p[1]),
+  );
+  return Math.max(...heights);
+}
+
 describe("homes", () => {
   let whole: Form;
   beforeAll(() => {
@@ -266,28 +279,6 @@ describe("homes", () => {
       const falls = { height: (x: number): number => -0.7 * Math.abs(x) };
       const sloped = footOf(built({ ...COTTAGE, land: falls }, "a home"));
       expect(sloped).toBeLessThan(footOf(whole) - 0.5);
-    },
-    SLOW,
-  );
-
-  it(
-    "paint no mark of endless size, even where a climber has a stem without a leaf",
-    () => {
-      const falls = { height: (x: number): number => -0.7 * Math.abs(x) };
-      const { paints } = built(
-        {
-          tradition: "shingle",
-          growth: "strung",
-          climber: "wisteria",
-          weight: 0,
-          age: 1,
-          land: falls,
-        },
-        "another",
-      );
-      const bags = paints.flatMap((paint) => Object.values(paint.bags));
-      const numbers = bags.flatMap((bag) => bag.numbers);
-      expect(numbers.every(Number.isFinite)).toBe(true);
     },
     SLOW,
   );
@@ -367,6 +358,52 @@ describe("homes", () => {
     SLOW,
   );
 
+  it(
+    "close the gable of a shed up to its roof",
+    () => {
+      const asked = { ...COTTAGE, growth: "climbed", age: 0 } as const;
+      const { weight, growth } = asked;
+      const draw = streamOf("a home").fork("plan");
+      const { volumes } = planHome(draw, weight, growth, TRADITIONS.thatch);
+      const sheds = volumes.flatMap((v) =>
+        v.round || v.skin !== "rough" ? [] : [v],
+      );
+      expect(sheds).not.toEqual([]);
+      const cottage = built(asked, "a home");
+      for (const v of sheds) {
+        const [a, , b, , , , , , c, , d, , e, , f] = v.frame.elements;
+        for (const k of [-0.3, -0.5, -0.7, 0.3, 0.5, 0.7]) {
+          const [x, z] = [v.wide[1] * Math.abs(k), (Math.sign(k) * v.l) / 2];
+          const at: Vec3 = [a * x + c * z + e, 0, b * x + d * z + f];
+          const gap = v.roofY(x, z * 0.99) - plankedAt(cottage, at);
+          expect(gap).toBeLessThan(0.15);
+        }
+      }
+    },
+    SLOW,
+  );
+
+  it(
+    "paint no mark of endless size, even where a climber has a stem without a leaf",
+    () => {
+      const falls = { height: (x: number): number => -0.7 * Math.abs(x) };
+      const { paints } = built(
+        {
+          tradition: "shingle",
+          growth: "strung",
+          climber: "wisteria",
+          weight: 0,
+          age: 1,
+          land: falls,
+        },
+        "another",
+      );
+      const bags = paints.flatMap((paint) => Object.values(paint.bags));
+      const numbers = bags.flatMap((bag) => bag.numbers);
+      expect(numbers.every(Number.isFinite)).toBe(true);
+    },
+    SLOW,
+  );
   it(
     "grow no stem of a climber thicker below the floor than above it",
     () => {
