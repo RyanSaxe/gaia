@@ -2,6 +2,7 @@
 
 import { type Bag, PER_MARK } from "@gaia/forms";
 import {
+  type CellClumps,
   type Clumps,
   type Grove,
   Move,
@@ -26,7 +27,6 @@ import {
 } from "@gaia/pieces";
 import {
   CELL,
-  type CellClumps,
   type CellRecord,
   type ClumpsRecord,
   type FineRecord,
