@@ -99,10 +99,11 @@ a world never has a hole in it. The messages are declared in
 A world whose code hasn't changed is opened without being built, because the
 builder uses the finished one again. It lies in a folder named after its plan,
 and a note beside its files ([`worlds.ts`](../../app/builder/worlds.ts)) names
-the graph it was ordered with. If only the graph differs, the plan is made
-again, which takes seconds, and may lead to the same folder. Both names also
-hold the version of the code that builds. The builder takes it from its own
-bundle, which has every package in it
+what it was ordered with: the graph and what Jev chose for it. If nothing was
+left to ask him, the code alone is enough to find it again, and nobody has to be
+asked or to plan. Else the plan is made again, which takes seconds, and may lead
+to the same folder. All these names also hold the version of the code that
+builds. The builder takes it from its own bundle, which has every package in it
 ([`names.ts`](../../app/builder/names.ts)), so nobody has to raise a number
 after a change. In development, a change to anything a world is painted by
 therefore builds the next one anew, and a change to the page doesn't. A world

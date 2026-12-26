@@ -49,6 +49,8 @@ export interface ProjectJev {
 export interface JudgedGraph {
   readonly graph: CodeGraph;
   readonly says: Says;
+  /** Whether nothing was left to ask. The same code then never changes its answers, so its world needs no second look. */
+  readonly isComplete: boolean;
   readonly judging: Judging;
 }
 
@@ -116,6 +118,7 @@ class Asking {
       slice.left > 0 &&
       (slice.sent > 0 || slice.settled.length > 0)
     );
+    if (slice.left > 0) this.why ??= "failed";
   }
 
   /** Whether nobody can be asked any more. When only the share of the first part is used up, the second still has its own. */
@@ -182,8 +185,10 @@ class Asking {
   }
 }
 
-const readGraph = (engine: EngineClient, root: string): Promise<CodeGraph> =>
-  engine.call("project.graph", { root, judged: true });
+export const readGraph = (
+  engine: EngineClient,
+  root: string,
+): Promise<CodeGraph> => engine.call("project.graph", { root, judged: true });
 
 async function keptSays(engine: EngineClient, project: string): Promise<Says> {
   const { records } = await engine.call("store.read", {
@@ -207,10 +212,15 @@ async function planned<Result>(
   }
 }
 
+/** A graph as its world is laid out with the answers there are. */
+interface Laid extends Judged {
+  readonly graph: CodeGraph;
+}
+
 /** Asks for all that is open. The answers are then in the store. */
 async function askAll(
   asking: Asking,
-  { graph, open }: { graph: CodeGraph } & Judged,
+  { graph, open }: Laid,
   options: AskOptions,
 ): Promise<void> {
   const { engine, root } = options;
@@ -222,40 +232,61 @@ async function askAll(
   await planned(options, judged, (plans) => asking.choose(kept, plans));
 }
 
-export async function judgedByJev(options: AskOptions): Promise<JudgedGraph> {
+/** Tells what became of judging a project, and returns it. */
+async function told(
+  { engine, tell }: Pick<AskOptions, "engine" | "tell">,
+  graph: CodeGraph,
+  found: Pick<Judging, "isGuessed" | "why" | "spentUsd">,
+): Promise<Judging> {
+  const project = graph.projectId;
+  const limitUsd = await limitOf(engine, project);
+  const judging = { ...filesJudged(graph), ...found, limitUsd };
+  tell({ project, limitUsd, says: sentenceOf(judging) });
+  return judging;
+}
+
+/** Tells what became of a project of which everything was judged at an earlier opening, without asking for it again. */
+export async function tellJudged(
+  options: Pick<AskOptions, "engine" | "tell">,
+  graph: CodeGraph,
+): Promise<void> {
+  const { spentUsd = null } = await options.engine.call("jev.batch", {
+    requests: [],
+    project: graph.projectId,
+    terms: termsFor(0, 0),
+  });
+  await told(options, graph, { isGuessed: false, why: null, spentUsd });
+}
+
+/** Has `first`, the graph of the project as it is judged so far, judged to its end. */
+export async function judgedByJev(
+  options: AskOptions,
+  first: CodeGraph,
+): Promise<JudgedGraph> {
   const { engine, root, ready, check, tell } = options;
-  const read = async (): Promise<{ graph: CodeGraph } & Judged> => {
-    const graph = await readGraph(engine, root);
-    const says = await keptSays(engine, graph.projectId);
+  const project = first.projectId;
+  const usd = await limitOf(engine, project);
+  tell({ project, limitUsd: usd, says: null });
+  const layout = async (graph: CodeGraph): Promise<Laid> => {
+    const says = await keptSays(engine, project);
     const so = await planned(options, graph, (plans) =>
       plans.judgedSoFar(says),
     );
     return { graph, ...so };
   };
-  const before = await read();
-  const project = before.graph.projectId;
-  const usd = await limitOf(engine, project);
-  tell({ project, limitUsd: usd, says: null });
-  const judged = (
-    { graph, open }: { graph: CodeGraph } & Judged,
+  const ended = async (
+    { graph, used, open }: Laid,
     why: Unjudged | null,
     spentUsd: number | null,
-  ): Judging => {
-    const judging = {
-      ...filesJudged(graph),
-      isGuessed: open.length > 0,
-      why,
-      spentUsd,
-      limitUsd: usd,
-    };
-    tell({ project, limitUsd: usd, says: sentenceOf(judging) });
-    return judging;
+  ): Promise<JudgedGraph> => {
+    const isGuessed = open.length > 0;
+    const judging = await told(options, graph, { isGuessed, why, spentUsd });
+    const isWhole = why === null || judging.files === judging.of;
+    return { graph, says: used, isComplete: isWhole && !isGuessed, judging };
   };
+  const before = await layout(first);
   const { key, live } = await engine.call("jev.status", {});
-  if (!key || !live) {
-    const { graph, used } = before;
-    return { graph, says: used, judging: judged(before, "key", null) };
-  }
+  if (!key || !live) return ended(before, "key", null);
   const asking = new Asking(options, project, usd);
   try {
     await askAll(asking, before, options);
@@ -266,8 +297,11 @@ export async function judgedByJev(options: AskOptions): Promise<JudgedGraph> {
     console.error(`gaia: judging ${root} stopped: ${(error as Error).message}`);
     await ready();
   }
-  const after = asking.answered === 0 ? before : await read();
-  const judging = judged(after, asking.why, asking.spentUsd);
-  console.log(`gaia: ${after.graph.name}: ${sentenceOf(judging)}`);
-  return { graph: after.graph, says: after.used, judging };
+  const after =
+    asking.answered === 0
+      ? before
+      : await layout(await readGraph(engine, root));
+  const judged = await ended(after, asking.why, asking.spentUsd);
+  console.log(`gaia: ${first.name}: ${sentenceOf(judged.judging)}`);
+  return judged;
 }

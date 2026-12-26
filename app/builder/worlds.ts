@@ -21,9 +21,14 @@ import { isShown } from "./uses.ts";
 
 type Sizes = Readonly<Record<string, number>>;
 
-interface Finished {
-  /** What was ordered when it was last opened, by a name from `nameOf`. Different orders may come to the same plan. */
+/** What was ordered when a world was last opened, by names from `nameOf`. Different orders may come to the same plan. */
+export interface Ordered {
   readonly order: string;
+  /** Of the code alone, if that decides the rest because its answers were complete. */
+  readonly code?: string;
+}
+
+interface Finished extends Ordered {
   readonly world: BuiltWorld;
   /** The bytes of each file. */
   readonly sizes: Sizes;
@@ -43,15 +48,16 @@ async function sizesOf(
   return Object.fromEntries(await Promise.all(sizes));
 }
 
-/** The world of a project that was opened for an order before, if it is there. */
+/** The world of a project that was opened under the name `asked` before, if it is there. */
 export async function finishedFor(
-  order: string,
   worlds: string,
+  by: keyof Ordered,
+  asked: string,
 ): Promise<Finished | undefined> {
   if (!existsSync(worlds)) return undefined;
   const folders = (await readdir(worlds)).map((name) => join(worlds, name));
   const all = await Promise.all(folders.map(finishedIn));
-  return all.find((world) => world?.order === order);
+  return all.find((world) => world?.[by] === asked);
 }
 
 /** The finished world in a folder, unless there is none, or one of its files is missing or was cut short. */
@@ -78,26 +84,26 @@ async function write(folder: string, world: Finished): Promise<void> {
 /** Notes that a finished world is opened, for this order. */
 export async function reopen(
   folder: string,
-  last: Finished,
-  order: string,
+  { world, sizes }: Finished,
+  ordered: Ordered,
 ): Promise<BuiltWorld> {
   try {
-    await write(folder, { ...last, order });
+    await write(folder, { ...ordered, world, sizes });
   } catch (error) {
     // The world can be opened all the same, even if the disk has no room for a note.
     console.error("gaia: could not note that a world was opened:", error);
   }
-  return last.world;
+  return world;
 }
 
 /** Notes what the world in a folder was made of, once all its files are there. */
 export async function noteFinished(
   folder: string,
-  order: string,
+  ordered: Ordered,
   world: BuiltWorld,
 ): Promise<void> {
   const sizes = await sizesOf(folder, await readdir(folder));
-  await write(folder, { order, world, sizes });
+  await write(folder, { ...ordered, world, sizes });
 }
 
 interface Kept {

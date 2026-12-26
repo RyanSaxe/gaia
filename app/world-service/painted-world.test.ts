@@ -31,7 +31,7 @@ const PLANNER: Planner = {
 };
 
 /** A page whose builder makes an empty world at once, and what both were told. A commit's first letter names the world that comes of it. */
-function pageOf({ isSlow = false } = {}): {
+function pageOf({ isSlow = false, isThere = false } = {}): {
   readonly page: PaintedPage;
   readonly commit: (commit: string) => Promise<void>;
   readonly told: ToRenderer[];
@@ -58,7 +58,15 @@ function pageOf({ isSlow = false } = {}): {
   } as unknown as EngineClient;
   const files = { sky: "sky.bin.gz", land: ["land.0.bin.gz"] };
   const builder = createBuilderClient((message) => {
-    ordered.push(message);
+    // Whether a world is there is asked before each build.
+    if (message.type !== "find") ordered.push(message);
+    if (message.type === "find") {
+      builder.receive({
+        type: "found",
+        id: message.id,
+        world: isThere ? { name: "w0", ...files } : null,
+      });
+    }
     if (message.type === "cancel") {
       builder.receive({ type: "cancelled", id: message.id });
     }
@@ -141,6 +149,7 @@ it("a page that is gone stops its build and hears nothing more", async () => {
   page.close();
   expect(await opening).toBeUndefined();
   expect(ordered.map(({ type }) => type)).toEqual(["build", "cancel"]);
+  expect(told.map(({ type }) => type)).not.toContain("world.failed");
   expect(builtIn(told)).toEqual([]);
 });
 
@@ -168,4 +177,12 @@ it("a page gets the world of a new commit only if it looks different, and says w
   const count = ordered.length;
   await commit("w4");
   expect(ordered).toHaveLength(count);
+});
+
+it("a world whose code was judged completely comes without judging or building", async () => {
+  const { page, told, ordered } = pageOf({ isThere: true });
+  await mkdir(join(worldsOf(dataDir, "p1"), "w0"), { recursive: true });
+  await page.open();
+  expect(builtIn(told).map(({ world }) => world)).toEqual(["w0"]);
+  expect(ordered).toEqual([]);
 });

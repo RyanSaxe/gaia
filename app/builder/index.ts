@@ -4,10 +4,10 @@
 import { availableParallelism, getPriority, setPriority } from "node:os";
 import { join } from "node:path";
 import type { MessagePortMain } from "electron";
-import { buildWorld, tidy } from "./build.ts";
+import { buildWorld, findWorld, tidy } from "./build.ts";
 import { Builds } from "./builds.ts";
 import { codeVersion } from "./names.ts";
-import type { ToBuilder } from "./protocol.ts";
+import type { BuiltWorld, Finding, ToBuilder } from "./protocol.ts";
 import { clearLeftovers } from "./scratch.ts";
 import { Shown } from "./uses.ts";
 
@@ -40,19 +40,35 @@ const builds = new Builds(
       signal,
       ...telling,
     });
-    const folder = join(worlds, built.name);
-    if (inBackground === true) await shown.add(folder);
-    else await shown.only(folder);
-    await tidy(dataDir, folder);
+    await use(join(worlds, built.name), inBackground);
     return built;
   },
   Promise.all([version, clearLeftovers(dataDir)]).then(() => {}),
 );
 
+/** The page gets a world. In the background it shows another until it has taken this one over. */
+async function use(folder: string, inBackground = false): Promise<void> {
+  if (inBackground) await shown.add(folder);
+  else await shown.only(folder);
+  await tidy(dataDir as string, folder);
+}
+
+async function find(finding: Finding): Promise<BuiltWorld | null> {
+  try {
+    const world = await findWorld(finding, await version);
+    if (world === undefined) return null;
+    await use(join(finding.worlds, world.name), finding.inBackground);
+    return world;
+  } catch (error) {
+    // It is then ordered like any other.
+    console.error("gaia: could not look for a finished world:", error);
+    return null;
+  }
+}
+
 async function show(folder: string): Promise<void> {
   try {
-    await shown.only(folder);
-    await tidy(dataDir as string, folder);
+    await use(folder);
   } catch (error) {
     // It may be gone by now, and the page will notice.
     console.error(`gaia: could not mark ${folder} as shown:`, error);
@@ -65,6 +81,11 @@ function serve(port: MessagePortMain): void {
     switch (message.type) {
       case "build":
         builds.start(message, (answer) => port.postMessage(answer));
+        break;
+      case "find":
+        void find(message).then((world) =>
+          port.postMessage({ type: "found", id: message.id, world }),
+        );
         break;
       case "watch":
         builds.watch(message.id, message.things);
