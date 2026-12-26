@@ -246,7 +246,7 @@ function writeCorners(
 
 /** A ball round a box, so many meters larger. */
 export function ballOf(
-  { low, high }: Pick<Box, "high" | "low">,
+  { low, high }: { readonly low: Vec3; readonly high: Vec3 },
   spare: number,
 ): Ball {
   const middle = (a: 0 | 1 | 2): number => (low[a] + high[a]) * 0.5;
