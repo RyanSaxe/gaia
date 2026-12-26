@@ -419,6 +419,33 @@ describe("homes", () => {
   );
 
   it(
+    "let no end of a wing's roof come out through the part beside it",
+    () => {
+      const how = { tradition: "halftimber", growth: "gathered" } as const;
+      const draw = streamOf("a").fork("plan");
+      const { volumes } = planHome(draw, 3, how.growth, TRADITIONS.halftimber);
+      const wing = volumes.find(({ id }) => id === "wing") as Volume;
+      const slope = wing.round ? undefined : wing.slopes[-1];
+      if (wing.round || !slope) throw new Error("The wing has no such slope");
+      const [a, , b, , , , , , c, , d, , e, , f] = wing.back.elements;
+      const winged = built({ ...COTTAGE, ...how, weight: 3 }, "a");
+      const { washes, built: solids } = winged.paints[0] as Paint;
+      const sheets = washes.flatMap(({ mesh }) => cornersOf(mesh));
+      const out = [...sheets, ...placesIn(solids.positions)].filter(
+        ([x, y, z]) => {
+          const down = -(a * x + c * z + e) / slope.reach;
+          const past = -(b * x + d * z + f) - wing.l / 2;
+          const isLow = down > 0.86 && down < 1.02;
+          const isPast = past > 0.15 && past < wing.oz + 0.1;
+          return isLow && isPast && Math.abs(y - wing.onSlope(-1, down)) < 0.3;
+        },
+      );
+      expect(out).toEqual([]);
+    },
+    SLOW,
+  );
+
+  it(
     "paint no mark of endless size, even where a climber has a stem without a leaf",
     () => {
       const falls = { height: (x: number): number => -0.7 * Math.abs(x) };
