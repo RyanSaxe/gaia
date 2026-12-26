@@ -48,6 +48,13 @@ const seen = (
   light.at({ moment: { clock, seconds }, eye, colors: [0, 1, 0.3], haze: 1 })
     .values;
 
+/** The ramps that whoever asks finds at an hour. */
+function rampsAt(own: Light, clock: number, isExact: boolean): Uint8Array {
+  const moment = { clock, seconds: 0 };
+  const asked = { moment, eye: [0, 2, 0], colors: [0, 1, 0.3] } as const;
+  return Uint8Array.from(own.at({ ...asked, haze: 1, isExact }).ramps);
+}
+
 /** How much the sun shines on each home for its own sake. */
 function homesLit(eye: Vec3): Map<string, number> {
   const { uGlade, uGladeW } = seen(eye);
@@ -82,6 +89,17 @@ describe("the light of a picture", () => {
     const first = seen([10, 2, 20], { clock: 17.2, seconds: 40 });
     seen([-180, 60, 120], { clock: 2, seconds: 7000 });
     expect(seen([10, 2, 20], { clock: 17.2, seconds: 40 })).toEqual(first);
+  });
+
+  it("shows the very hour to whoever asks for it, though one close to it was shown", () => {
+    const fresh = rampsAt(new Light(new PaperChip().gl, LAND), 6.5, false);
+    const shown = (isExact: boolean): Uint8Array[] =>
+      Array.from({ length: 12 }, () => {
+        rampsAt(light, 6.493, true);
+        return rampsAt(light, 6.5, isExact);
+      });
+    expect(new Set(shown(false).map(String)).size).toBeGreaterThan(1);
+    for (const ramps of shown(true)) expect(ramps).toEqual(fresh);
   });
 
   it("shows lamps from dusk on and none by day", () => {

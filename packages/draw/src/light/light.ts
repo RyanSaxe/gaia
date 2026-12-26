@@ -45,6 +45,8 @@ export interface Asked {
   readonly colors: Blend;
   /** How thick the air is, as a share of that of its country. */
   readonly haze: number;
+  /** Shows the very hour. While somebody walks its colors may lag behind by less than one can see. */
+  readonly isExact?: boolean;
 }
 
 /** Those that say where things throw their shadows. */
@@ -120,7 +122,7 @@ export class Light {
    * hour and place. They hold until the next call, so whoever draws several pictures
    * asks before each of them. It binds a target of its own, so it comes before the film.
    */
-  at({ moment, eye, colors, haze }: Asked): Lighting {
+  at({ moment, eye, colors, haze, isExact = false }: Asked): Lighting {
     const { clock, seconds } = moment;
     const [x, , z] = eye;
     const [first, second, share] = colors;
@@ -140,7 +142,7 @@ export class Light {
       WIND.z * seconds * PACE,
       seconds,
     ];
-    this.#ramps.show(clock);
+    this.#ramps.show(clock, isExact);
     const { glades, lit } = gladesNear(this.#land.glades, x, z);
     const { countries, dry } = this.#land;
     return {

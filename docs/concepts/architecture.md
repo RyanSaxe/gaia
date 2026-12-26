@@ -231,6 +231,12 @@ it everything is still drawn, only coarser, so nobody ever waits for it.
 Whatever comes late or has to go waits until nobody looks at it
 ([`near.ts`](../../app/renderer/painted/world/near.ts)).
 
+The map is a finished picture of the world, taken while somebody may be walking
+in it ([`Painter.picture`](../../app/renderer/painted/painter.ts)). It is drawn
+in parts over several frames and read back as a whole. It leaves out everything
+that comes and goes with the person, so a world always has the same map,
+whatever was loaded.
+
 A person can open the code that stands in the world, and search in it. The world
 service reads all texts from the engine, at the commit the world is built from,
 and sends them to the page with what the graph knows of them. A new commit

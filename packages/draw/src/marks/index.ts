@@ -336,13 +336,18 @@ export class Marks implements Drawn {
     this.#addPieces(seen.pieces, (piece) => {
       plain.addPiece(frame, sizes, piece);
     });
+    if (frame.isBare) return;
     for (const [groups, isFar] of [
       [seen.near, false],
       [seen.far, true],
     ] as const) {
       for (const group of groups) {
         plain.addThings(frame, sizes, group, isFar);
-        parts.addThings(now, seen.stands, group, { isFar, early });
+        parts.addThings(now, seen.stands, group, {
+          isFar,
+          early,
+          hasNear: frame.hasNear,
+        });
       }
     }
     this.#addPieces(seen.pieces, (piece) => {
@@ -351,8 +356,9 @@ export class Marks implements Drawn {
     for (const cell of seen.cells) {
       const name = cellName(cell);
       const fine = fineName(cell);
+      const isFine = frame.hasNear && this.#held.has(fine);
       plain.addCell(frame, sizes, name, cell);
-      parts.addCell(now, this.#held.has(fine) ? fine : name, cell, early);
+      parts.addCell(now, isFine ? fine : name, cell, early);
     }
   }
 
