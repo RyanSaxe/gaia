@@ -9,6 +9,7 @@ import {
   type LandPlan,
   type Measured,
   type YardPlace,
+  decksOf,
   landOf,
   shapesOf,
 } from "@gaia/land";
@@ -501,6 +502,7 @@ export function worldJobs(
         things,
         index: await files.index(),
         yards: shapesOf(held.yards),
+        decks: decksOf(landOf(plan, held)),
       });
       files.putApart(heard as LaidRecord, EARSHOT);
       files.putApart(land, FIRST);

@@ -6,6 +6,7 @@ import { clamp, fbm, lerp, noise, smooth } from "@gaia/numbers";
 import { drawerAt, lastKept } from "@gaia/plan";
 import type { Near } from "../../relief/stones.ts";
 import type { Field } from "../field.ts";
+import { ASHORE, type Deck, against, broadOf, deckOf, onDeck } from "./deck.ts";
 import { type Crossing, BESIDE, STEP, type Tracks } from "./tracks.ts";
 import type { Walk } from "./walk.ts";
 
@@ -13,8 +14,6 @@ import type { Walk } from "./walk.ts";
 export const RISE = 0.15;
 /** How far the turf swells up to the ends of a step, in meters. */
 export const BANK = 0.42;
-/** How far a deck runs onto dry earth past the water, in meters. */
-export const ASHORE = 0.95;
 /** How far the worn strip lies above the land at each detail, so that a coarser mesh of earth never rises through it. The first two are alike, or a dark line would show where they meet. */
 export const LIFT = [0.04, 0.04, 0.09] as const;
 /** Meters between the points of the land's own mesh at each detail. A strip laid on the land must lie over that mesh and not over the smooth land. */
@@ -34,57 +33,12 @@ export interface On {
   readonly s: number;
 }
 
-/** Half the width of a deck. */
-export const broadOf = (c: Crossing): number =>
-  clamp(c.halfWay * 0.92, 0.6, 1.5);
-
-/** Where a point lies against a crossing, in meters along the way and across it. */
-function against(
-  c: Crossing,
-  x: number,
-  z: number,
-): readonly [along: number, across: number] {
-  const dx = x - c.x;
-  const dz = z - c.z;
-  const s = Math.sin(c.turn);
-  const k = Math.cos(c.turn);
-  return [dx * s + dz * k, dx * k - dz * s];
-}
-
-/** Whether a point is on the deck of a crossing. */
-function isOnDeck(c: Crossing, x: number, z: number): boolean {
-  const [u, v] = against(c, x, z);
-  return Math.abs(u) <= c.half + ASHORE && Math.abs(v) <= broadOf(c);
-}
-
-/** The top of a deck over a point: from bank to bank, clear of the water, with a small camber. */
-export function deckOf(
-  c: Crossing,
-  height: (x: number, z: number) => number,
-): (x: number, z: number) => number {
-  const reach = c.half + ASHORE;
-  const end = (e: number): number =>
-    Math.max(
-      height(
-        c.x + Math.sin(c.turn) * e * reach,
-        c.z + Math.cos(c.turn) * e * reach,
-      ) + 0.05,
-      c.level + 0.16,
-    );
-  const a = end(-1);
-  const b = end(1);
-  return (x, z) => {
-    const u = clamp(against(c, x, z)[0] / reach, -1, 1);
-    const camber = (0.05 + 0.05 * c.half) * Math.cos(u * 1.5708);
-    return lerp(a, b, (u + 1) / 2) + camber;
-  };
-}
-
 export class Ways {
   readonly field: Field;
   readonly walks: readonly Walk[];
   readonly crossings: readonly Crossing[];
   readonly #tracks: Tracks;
+  readonly #decks: ReadonlyMap<Crossing, Deck>;
   /** Whether each end of a way stands open in the grass, or runs into another way or a yard. */
   readonly #open = new Map<Walk, readonly [boolean, boolean]>();
   /** The nearest way, measured from each way's own rim, so a cart road wins over the footpath that joins it. */
@@ -94,6 +48,11 @@ export class Ways {
     this.field = field;
     this.walks = walks;
     this.crossings = tracks.crossings;
+    this.#decks = new Map(
+      tracks.crossings
+        .filter(({ by }) => by === "planks")
+        .map((c) => [c, deckOf(c, field.ground.height)]),
+    );
     this.#tracks = tracks;
     // One blade asks the same question several times.
     this.on = lastKept((x, z) => this.#nearest(x, z));
@@ -133,19 +92,33 @@ export class Ways {
     z: number,
     passes: (c: Crossing) => boolean,
   ): Crossing | undefined {
+    return this.#firstAt(x, z, (c) => (passes(c) ? c : undefined));
+  }
+
+  /** What the first crossing near a place has to give that gives anything. */
+  #firstAt<Given>(
+    x: number,
+    z: number,
+    gives: (c: Crossing) => Given | undefined,
+  ): Given | undefined {
     const { fords } = this.#tracks;
     const drawer = drawerAt(fords, x, z);
     const to = fords.starts[drawer + 1] as number;
     for (let k = fords.starts[drawer] as number; k < to; k++) {
       const c = this.crossings[fords.things[k] as number] as Crossing;
-      if (passes(c)) return c;
+      const given = gives(c);
+      if (given !== undefined) return given;
     }
     return undefined;
   }
 
   /** The deck or the stones a point lies on, if any. */
   deckAt(x: number, z: number): Crossing | undefined {
-    return this.#crossingAt(x, z, (c) => isOnDeck(c, x, z));
+    const isOn = (c: Crossing): boolean => {
+      const [u, v] = against(c, x, z);
+      return Math.abs(u) <= c.half + ASHORE && Math.abs(v) <= broadOf(c);
+    };
+    return this.#crossingAt(x, z, isOn);
   }
 
   /** Whether a crossing takes a way over water there. */
@@ -303,12 +276,11 @@ export class Ways {
   /** Where a foot comes down: level behind each step, with the bank swelling up to it at both ends, and the land itself elsewhere. */
   foot(x: number, z: number): number {
     const { height } = this.field.ground;
-    const deck = this.#crossingAt(
-      x,
-      z,
-      (c) => c.by === "planks" && isOnDeck(c, x, z),
-    );
-    if (deck !== undefined) return deckOf(deck, height)(x, z);
+    const top = this.#firstAt(x, z, (c) => {
+      const deck = this.#decks.get(c);
+      return deck && onDeck(deck, x, z);
+    });
+    if (top !== undefined) return top;
     const h = height(x, z);
     const on = this.on(x, z);
     if (on === undefined) return h;
