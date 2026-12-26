@@ -59,8 +59,8 @@ export interface Land {
   tend(): boolean;
   /** Draws one frame from a place, or from where one stands. */
   draw(place?: Place): void;
-  /** A small picture for the painter, of the part of the view that lies in the opening. What the screen showed is lost. */
-  look(place: Place, opening: Opening): Seen;
+  /** A small picture for the painter, of the part of the view that lies in the opening. What the screen showed is lost at once, and the picture comes some frames later. */
+  look(place: Place, opening: Opening): Promise<Seen>;
   /** One stands there now. */
   arrive(place: Place): void;
   /** How the land lies where the easel will stand. */
@@ -114,7 +114,7 @@ export interface Leaving {
 }
 /** Begins to paint a place. */
 export type CoverWith = (
-  look: (opening: Opening) => Seen,
+  look: (opening: Opening) => Promise<Seen>,
   light: HourLight,
 ) => Cover;
 

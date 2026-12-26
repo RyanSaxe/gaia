@@ -257,11 +257,11 @@ export class OpenedLand implements Land {
     this.#options.stroll.paintFrom(eye);
   }
 
-  look(place: Place, opening: Opening): Seen {
+  async look(place: Place, opening: Opening): Promise<Seen> {
     const { stroll, ground } = this.#options;
     const { targets } = this.#known;
     const eye = eyeOf(place);
-    const { glimpse, form } = stroll.glimpseFrom(
+    const { glimpse, form } = await stroll.glimpseFrom(
       eye,
       opening,
       SPOTS,
