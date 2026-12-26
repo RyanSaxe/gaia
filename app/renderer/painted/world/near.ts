@@ -9,20 +9,10 @@
 
 import type { Camera } from "@gaia/draw";
 import type { WorldRecord } from "../../../builder/records.ts";
+import type { Lying } from "./lying.ts";
 import { type Place, type Spot, isInSight, offFrom } from "./sight.ts";
 
-/** Where a record lies: in which of the files, from which byte on, and how many bytes. */
-export interface Stretch {
-  readonly file: number;
-  readonly from: number;
-  readonly length: number;
-}
-
-export interface Item {
-  /** The name of its record (`names.ts`). */
-  readonly name: string;
-  readonly stretch: Stretch;
-  readonly bytes: number;
+export interface Item extends Lying {
   /** Where it stands. One without any place is only there for those that need it. */
   readonly places: readonly Spot[];
   /** Meters that it reaches round each place. */
@@ -36,7 +26,7 @@ export interface Item {
 export interface NearOptions {
   /** Bytes that all of it may take on the chip. */
   readonly most: number;
-  readonly read: (stretch: Stretch) => Promise<WorldRecord>;
+  readonly read: (lying: Lying) => Promise<WorldRecord>;
   /** Puts a record on the chip, and says how many bytes it takes there. */
   readonly hold: (record: WorldRecord) => number;
   readonly release: (name: string) => void;
@@ -176,16 +166,16 @@ export class Near {
   }
 
   async #read(entry: Entry): Promise<void> {
-    const { name, stretch } = entry.item;
+    const { item } = entry;
     entry.is = "coming";
     this.#coming++;
     try {
-      const record = await this.#options.read(stretch);
+      const record = await this.#options.read(item);
       entry.is = entry.isWanted ? "here" : "away";
       if (entry.isWanted) this.#here.set(entry, record);
     } catch (error) {
       entry.is = "lost";
-      this.#options.lost(name, error as Error);
+      this.#options.lost(item.name, error as Error);
     }
     this.#coming--;
     this.#ask();

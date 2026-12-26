@@ -5,7 +5,6 @@
 import { type Look, type Skin, coarsened, together } from "@gaia/pieces";
 import { closeRecord } from "../close.ts";
 import { laid } from "../laid.ts";
-import { CLOSE } from "../records.ts";
 import { ownClumps } from "./afar.ts";
 import type { Grown, Painted } from "./form.ts";
 import { lookOf } from "./looks.ts";
@@ -76,13 +75,7 @@ export function makeTree(painted: Painted, site: Site): Grown {
     },
     close: [
       ...(hasNear
-        ? [
-            closeRecord(CLOSE.near(name), {
-              type: "near",
-              build: name,
-              bags: near,
-            }),
-          ]
+        ? [closeRecord({ type: "near", build: name, bags: near })]
         : []),
       ...close,
     ],

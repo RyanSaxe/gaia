@@ -166,14 +166,18 @@ each thread takes, so fewer of them build it. A build also checks that the disk
 has room for its world ([`limits.ts`](../../app/builder/limits.ts)). A thing
 that stands in many places is stored once, and so are its clumps, the few large
 marks that stand for it from afar. A cell only names them. `first.*` holds the
-record of the land and the parts that all marks point at, and `land.*` the rest
-of what the page reads before it opens. What it only reads when a person comes
-near is more than half of a world: the marks of a tree as painted, and the finer
-clumps. Each of those records is zipped by itself, and they lie one after
-another in `close.*` ([`close.ts`](../../app/builder/close.ts)). The record of
-the land says at which bytes each begins, so the page asks for just one. It also
-holds the plan with all that was measured, so the page has the same land the
-builder painted.
+record of the land and the parts that all marks point at. Every other record is
+zipped by itself, and they lie one after another: in `land.*` those that the
+page reads before it opens, and in `close.*` those that it only reads when a
+person comes near ([`stretches.ts`](../../app/builder/stretches.ts)). Those are
+the marks of a tree as painted and the finer clumps, more than half of a world.
+The record of the land has an index of all of them (`RecordIndex` in
+[`records.ts`](../../app/builder/records.ts)), so the page can read any one
+alone. It also says for each whether it is the same as in another world. The
+print it has for that is taken over all that is in the record, with the shared
+parts by name, because their numbers move with every new part. The record of the
+land holds the plan with all that was measured as well, so the page has the same
+land the builder painted.
 
 A first build takes minutes, and the page has something to paint meanwhile. As
 soon as the land is measured it gets the plan, the heights and colors as they

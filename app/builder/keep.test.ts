@@ -99,7 +99,7 @@ it("what is only read from close by lies beside its piece until a finished world
       made++;
       return {
         made: { height: 7 },
-        close: [closeRecord("near a", { type: "near", build: "a", bags: {} })],
+        close: [closeRecord({ type: "near", build: "a", bags: {} })],
       };
     });
   const first = tree();

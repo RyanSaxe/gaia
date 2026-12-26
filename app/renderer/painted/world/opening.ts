@@ -8,6 +8,7 @@ import type {
 } from "../../../builder/records.ts";
 import { Facts } from "./facts.ts";
 import { Heights } from "./heights.ts";
+import { Lie, type Reading, type Stretch, readingsOf } from "./lying.ts";
 
 /** Those who draw. They get every record that has something to draw, and know nothing of files. */
 export interface Drawers {
@@ -29,7 +30,13 @@ export interface Pace {
 }
 
 export interface OpeningOptions {
-  readonly read: (address: string) => Promise<readonly WorldRecord[]>;
+  /** The addresses of the files, as the world service names them. */
+  readonly files: readonly string[];
+  /** Reads the records of a file, or of some stretches of it that are zipped by themselves. */
+  readonly read: (
+    address: string,
+    stretches?: readonly Stretch[],
+  ) => Promise<readonly WorldRecord[]>;
   /** Makes those who draw, once it is known what the land is like. */
   readonly drawers: (land: LandRecord) => Drawers;
   /** Is told which share of the world is there. */
@@ -39,6 +46,7 @@ export interface OpeningOptions {
 
 export interface Opened {
   readonly land: LandRecord;
+  readonly lie: Lie;
   readonly cells: readonly Pick<CellRecord, "i" | "j" | "clumps">[];
   readonly facts: Facts;
   readonly heights: Heights;
@@ -62,15 +70,18 @@ const AHEAD = 3;
 
 /** Reads files one after the other, some ahead. */
 async function* inOrder(
-  files: readonly string[],
+  files: readonly Reading[],
   read: OpeningOptions["read"],
 ): AsyncGenerator<readonly WorldRecord[]> {
   const coming: Promise<readonly WorldRecord[]>[] = [];
-  const readOne = async (file: string): Promise<readonly WorldRecord[]> => {
+  const readOne = async ({
+    address,
+    stretches,
+  }: Reading): Promise<readonly WorldRecord[]> => {
     try {
-      return await read(file);
+      return await read(address, stretches);
     } catch (error) {
-      throw new BrokenWorld(file, error);
+      throw new BrokenWorld(address, error);
     }
   };
   for (const i of files.keys()) {
@@ -85,11 +96,20 @@ async function* inOrder(
   }
 }
 
-/** The files that are read before the world opens, by their addresses. */
-export interface OpeningFiles {
-  /** Where everything stands, and the parts that all marks point at. */
-  readonly first: readonly string[];
-  readonly land: readonly string[];
+/** The file that tells where everything stands and lies, with the parts that all marks point at. */
+const FIRST = "/first.0.bin.gz";
+
+async function firstOf({
+  files,
+  read,
+}: OpeningOptions): Promise<readonly WorldRecord[]> {
+  const address = files.find((own) => own.endsWith(FIRST));
+  if (address === undefined) throw new BrokenWorld(FIRST, "It isn't there.");
+  try {
+    return await read(address);
+  } catch (error) {
+    throw new BrokenWorld(address, error);
+  }
 }
 
 /** Hands records to those who draw, and keeps what the page itself has to know. */
@@ -126,14 +146,13 @@ class Filling {
   }
 }
 
-export async function opened(
-  { first, land: rest }: OpeningFiles,
-  { read, drawers: made, progress, pace }: OpeningOptions,
-): Promise<Opened> {
-  const start: WorldRecord[] = [];
-  for await (const records of inOrder(first, read)) start.push(...records);
+export async function opened(options: OpeningOptions): Promise<Opened> {
+  const { files, read, drawers: made, progress, pace } = options;
+  const start = await firstOf(options);
   const land = start.find((own) => own.type === "land");
-  if (!land) throw new BrokenWorld(first[0] ?? "The world", "It has no land.");
+  if (!land) throw new BrokenWorld(FIRST, "It has no land.");
+  const lie = new Lie(land.index, files);
+  const rest = readingsOf(lie.land);
   const drawers = made(land);
   const filling = new Filling(pace);
   await filling.take(start, drawers);
@@ -143,5 +162,5 @@ export async function opened(
     progress(++done / rest.length);
   }
   const { cells, facts, heights, bytes } = filling;
-  return { land, cells, facts, heights, drawers, bytes };
+  return { land, lie, cells, facts, heights, drawers, bytes };
 }

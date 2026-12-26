@@ -15,8 +15,9 @@ import { join } from "node:path";
 import { deserialize, serialize } from "node:v8";
 import { threadId } from "node:worker_threads";
 import { constants, zstdCompressSync, zstdDecompressSync } from "node:zlib";
-import { type ClosePiece, type CloseRecord, Lent } from "./close.ts";
+import { type ClosePiece, Lent } from "./close.ts";
 import { digestOf } from "./digest.ts";
+import type { ZippedRecord } from "./stretches.ts";
 
 /** Height of the ground at a point, or whatever else a piece asks of the place it is made for. */
 export type Ask = (u: number, v: number) => number;
@@ -30,11 +31,11 @@ interface Stored<Made> {
 /** A piece with records that are only read from close by. Those lie apart from it. */
 export interface WithClose<Made> {
   readonly made: Made;
-  readonly close: readonly CloseRecord[];
+  readonly close: readonly ZippedRecord[];
 }
 interface Apart<Made> {
   readonly made: Made;
-  readonly close: readonly Omit<CloseRecord, "zipped">[];
+  readonly close: readonly Omit<ZippedRecord, "zipped">[];
 }
 
 export interface KeepOptions {
@@ -103,7 +104,7 @@ export class Keep {
       }
     }
     const { made, close: records } = make();
-    const close = records.map(({ name, bytes }) => ({ name, bytes }));
+    const close = records.map(({ zipped: _, ...own }) => own);
     // Whoever finds the piece may count on what lies beside it.
     if (records.length > 0) {
       const zipped = serialize(records.map((record) => record.zipped));

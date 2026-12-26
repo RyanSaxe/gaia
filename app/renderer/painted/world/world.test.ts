@@ -30,8 +30,8 @@ const thing = (build: string): WorldRecord =>
   });
 
 const FILES: Readonly<Record<string, readonly WorldRecord[]>> = {
-  "world/a/land.0.bin.gz": [thing("oak")],
-  "world/a/land.1.bin.gz": [thing("ash")],
+  "world/a/land.0.bin": [thing("oak")],
+  "world/a/land.1.bin": [thing("ash")],
   "world/a/first.0.bin.gz": [
     record({
       type: "land",
@@ -40,9 +40,12 @@ const FILES: Readonly<Record<string, readonly WorldRecord[]>> = {
         { id: "a", build: "oak", stand: at(0, -50) },
         { id: "b", build: "ash", stand: at(0, 390) },
       ],
-      close: {
-        names: ["near oak", "near ash"],
-        places: Uint32Array.of(0, 0, 9, 10, 1, 0, 9, 10),
+      index: {
+        files: ["land.0.bin", "land.1.bin", "close.0.bin", "close.1.bin"],
+        names: ["oak", "ash", "near oak", "near ash"],
+        places: Uint32Array.from(
+          [0, 1, 2, 3].flatMap((file) => [file, 0, 9, 10, 0, 0]),
+        ),
       },
     }),
     record({ type: "parts" }),
@@ -104,7 +107,7 @@ describe("a world", () => {
     const opening = World.open(stage(["land.1"]).options);
     await expect(opening).rejects.toThrow(BrokenWorld);
     await expect(opening).rejects.toMatchObject({
-      file: "world/a/land.1.bin.gz",
+      file: "world/a/land.1.bin",
     });
   });
 

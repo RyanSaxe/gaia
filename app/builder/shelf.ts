@@ -1,4 +1,6 @@
-// The files that hold a world's records (`filling.ts`), all of them zipped.
+// Puts the records of a world into its files. Most lie in `land.*` and `close.*`, each
+// zipped by itself (`stretches.ts`). A few that the page always reads whole have files of
+// their own.
 
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -7,72 +9,80 @@ import { gzip } from "node:zlib";
 import { type ClosePiece, CloseShelf } from "./close.ts";
 import { Filling } from "./filling.ts";
 import type { LaidRecord } from "./laid.ts";
-import type { CloseIndex } from "./records.ts";
+import type { RecordIndex } from "./records.ts";
+import { Stretches, joined } from "./stretches.ts";
 import type { Files } from "./world.ts";
 
 const zipped = promisify(gzip);
 
-/** A file is written once it holds so many bytes, and another begun. */
-const FULL = 48 * 2 ** 20;
-/** So many files are zipped at the same time while others are filled. Each has to be held until it is written. */
-const AT_ONCE = 3;
-/** The file that records go into unless somebody says otherwise. */
-const USUAL = "land";
+/** Small enough that the page can show how far it has read. */
+const FULL = 24 * 2 ** 20;
+/** So many records are zipped at the same time while others come. Each has to be held until it is written. */
+const AT_ONCE = 16;
 
-/** Files with names, each of them in as many parts as it needs. */
+function fileOf(record: LaidRecord): Uint8Array {
+  const filling = new Filling();
+  filling.add(record);
+  return filling.whole();
+}
+
 export class Shelf implements Files {
   readonly #folder: string;
-  readonly #open = new Map<string, Filling>();
-  readonly #parts = new Map<string, number>();
-  readonly #files: string[] = [];
-  readonly #writing: Promise<void>[] = [];
-
+  readonly #land: Stretches;
   readonly #close: CloseShelf;
+  readonly #apart = new Map<string, Filling>();
+  /** What is being written, in the order of the records. */
+  readonly #writing: Promise<unknown>[] = [];
 
   constructor(folder: string) {
     this.#folder = folder;
+    this.#land = new Stretches(folder, "land", FULL);
     this.#close = new CloseShelf(folder);
   }
 
-  readonly put = async (record: LaidRecord, file = USUAL): Promise<void> => {
-    const filling = this.#open.get(file) ?? new Filling();
-    this.#open.set(file, filling);
-    filling.add(record);
-    if (filling.bytes >= FULL) await this.#write(file);
-  };
-
-  readonly putClose = (piece: ClosePiece): Promise<void> =>
-    this.#close.put(piece);
-  readonly index = (): CloseIndex => this.#close.index;
-
-  async #write(file: string): Promise<void> {
-    const filling = this.#open.get(file);
-    if (filling === undefined) return;
-    this.#open.delete(file);
-    const part = this.#parts.get(file) ?? 0;
-    this.#parts.set(file, part + 1);
-    const name = `${file}.${part}.bin.gz`;
-    this.#files.push(name);
-    const written = this.#zip(name, filling.whole());
+  readonly put = async (record: LaidRecord): Promise<void> => {
+    const { name, print, bytes } = record;
+    const own = zipped(fileOf(record));
+    const last = this.#writing.at(-1);
+    const written = Promise.all([own, last]).then(([zip]) =>
+      this.#land.put({ name, print, bytes, zipped: zip }),
+    );
     // Whoever waits for it hears of a failure. Until then nobody may be there to hear.
     written.catch(() => {});
     this.#writing.push(written);
     if (this.#writing.length > AT_ONCE) await this.#writing.shift();
-  }
+  };
 
-  async #zip(name: string, file: Uint8Array): Promise<void> {
-    await writeFile(join(this.#folder, name), await zipped(file));
-  }
+  readonly putClose = (piece: ClosePiece): Promise<void> =>
+    this.#close.put(piece);
 
-  /** Writes what is left and names all files. */
-  async done(): Promise<readonly string[]> {
-    for (const file of this.#open.keys()) await this.#write(file);
+  readonly putApart = (record: LaidRecord, file: string): void => {
+    const filling = this.#apart.get(file) ?? new Filling();
+    this.#apart.set(file, filling);
+    filling.add(record);
+  };
+
+  readonly index = async (): Promise<RecordIndex> => {
     await Promise.all(this.#writing);
-    return [...this.#files, ...(await this.#close.done())];
+    return joined([this.#land.index, this.#close.index]);
+  };
+
+  /** Writes what is left and names all files that the page reads. */
+  async done(): Promise<readonly string[]> {
+    const { files } = await this.index();
+    await this.#land.rest();
+    await this.#close.done();
+    const apart = [...this.#apart].map(async ([file, filling]) => {
+      const name = `${file}.0.bin.gz`;
+      await writeFile(join(this.#folder, name), await zipped(filling.whole()));
+      return name;
+    });
+    return [...(await Promise.all(apart)), ...files];
   }
 
   /** Waits until nothing more is written, whatever became of it. */
   async rest(): Promise<void> {
-    await Promise.allSettled([...this.#writing, this.#close.rest()]);
+    await Promise.allSettled(this.#writing);
+    await Promise.allSettled([this.#land.rest(), this.#close.rest()]);
   }
 }
