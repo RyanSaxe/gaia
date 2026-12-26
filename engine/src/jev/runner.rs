@@ -1540,6 +1540,36 @@ mod tests {
         file_requests(&ctx, &graph.name, file, &calls_of(pass), &BTreeSet::new())
     }
 
+    #[test]
+    fn a_question_with_new_words_is_asked_alone_and_changed_content_is_asked_everything() {
+        let files = [("a.ts".to_string(), "export function a() {}\n".to_string())];
+        let root = repository("words", &files);
+        let graph = crate::graph::build(&root).unwrap();
+        let ctx = Ctx::new(&graph, &root, &Value::Null);
+        let whole = file_plan(&graph, &root, "a.ts", "files");
+        let words: BTreeSet<&str> = whole
+            .iter()
+            .flat_map(|p| p.questions.iter().map(|q| q.words.as_str()))
+            .collect();
+        let of = |own: &str, except: &str| {
+            let asked: Vec<&&str> = words.iter().filter(|w| !w.starts_with(except)).collect();
+            let file = ctx.files["file:a.ts"];
+            let judged = json!({ &file.lineage: { "own": own, "asked": asked } });
+            let known = &selves(&ctx, &graph, &judged)["file:a.ts"].known;
+            let requests = file_requests(&ctx, &graph.name, file, &calls_of("files"), known);
+            let questions = requests.iter().flat_map(|p| p.questions.iter());
+            questions.map(|q| q.id.clone()).collect::<Vec<_>>()
+        };
+        let own = ctx.files["file:a.ts"].hash.clone();
+        assert!(of(&own, "nothing").is_empty());
+        assert_eq!(of(&own, "file.testability"), ["own:testability"]);
+        assert_eq!(
+            of("other content", "nothing").len(),
+            whole[0].questions.len()
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     /// The pieces of source a file's requests included, in order, with each one's `chunk`.
     fn pieces_sent(planned: &[Planned]) -> Vec<(Value, String)> {
         let mut out: Vec<(Value, String)> = Vec::new();

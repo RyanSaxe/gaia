@@ -13,7 +13,7 @@ use super::tokens::tokens;
 use crate::graph::model::{CodeGraph, DefNode, DirNode, FileNode, Node};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::OnceLock;
 
 const VOCAB: &str = include_str!("../../vocab/understanding.toml");
@@ -21,6 +21,15 @@ const VOCAB: &str = include_str!("../../vocab/understanding.toml");
 #[derive(Deserialize)]
 struct Parts {
     skip_roles: Vec<String>,
+}
+
+/// Tells a kind of file. The language decides where it is known.
+#[derive(Deserialize)]
+struct Kind {
+    languages: Vec<String>,
+    extensions: Vec<String>,
+    #[serde(default)]
+    names: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -33,6 +42,9 @@ struct Scale {
 /// to `values`. An option missing from `values` doesn't count.
 #[derive(Deserialize)]
 struct Concept {
+    /// The kinds of file it is asked about, or none for all.
+    #[serde(default)]
+    of: Vec<String>,
     weight: f64,
     instructions: String,
     #[serde(default)]
@@ -66,6 +78,7 @@ struct More {
 #[derive(Deserialize)]
 struct Vocab {
     parts: Parts,
+    kinds: BTreeMap<String, Kind>,
     importance: Scale,
     definition: BTreeMap<String, Concept>,
     file: BTreeMap<String, Concept>,
@@ -147,23 +160,51 @@ fn concept_json(c: &Concept, instructions: &str) -> Value {
     }
 }
 
+/// The kind of a file: "document", "data" or "code".
+fn kind_of(file: &FileNode) -> &'static str {
+    let name = file.path.rsplit('/').next().unwrap_or(&file.path);
+    let extension = name.rsplit_once('.').map_or("", |(_, e)| e);
+    let is = |kind: &Kind| {
+        file.language.as_ref().map_or_else(
+            || {
+                kind.names.iter().any(|n| n == name)
+                    || kind.extensions.iter().any(|e| e == extension)
+            },
+            |language| kind.languages.contains(language),
+        )
+    };
+    let found = vocab().kinds.iter().find(|(_, kind)| is(kind));
+    found.map_or("code", |(name, _)| name)
+}
+
+/// The concepts asked about a file itself.
+fn file_concepts(file: &FileNode) -> Concepts<'static> {
+    let kind = kind_of(file);
+    let all = vocab().file.iter();
+    all.filter(|(_, c)| c.of.is_empty() || c.of.iter().any(|k| k == kind))
+        .collect()
+}
+
 /// Every concept's full levels or options, and importance's, by name. They
 /// define the short names in a request's questions.
-fn rubric(concepts: &[&BTreeMap<String, Concept>]) -> Value {
+fn rubric(concepts: &[Concepts]) -> Value {
     let mut out = Map::new();
     out.insert("importance".into(), json!(vocab().importance.levels));
     for set in concepts {
-        for (name, c) in *set {
+        for (name, c) in set {
             let full = if c.options.is_empty() {
                 json!(c.levels)
             } else {
                 json!(c.options)
             };
-            out.insert(name.clone(), full);
+            out.insert((*name).clone(), full);
         }
     }
     Value::Object(out)
 }
+
+/// Concepts by name, in the order of their names.
+type Concepts<'a> = Vec<(&'a String, &'a Concept)>;
 
 /// A definition that is code rather than data or markup.
 fn is_code(d: &DefNode) -> bool {
@@ -442,6 +483,90 @@ fn add_readings(out: &mut Map<String, Value>, ctx: &Ctx, unit: Unit, budget: usi
     out.insert("readings".into(), Value::Object(got));
 }
 
+/// What a document mentions of the repository, the nearest first and within
+/// `budget` tokens: files with their source, or their definitions where that is
+/// too long, and definitions by their names. Then the files it names that
+/// aren't there.
+fn mentions(ctx: &Ctx, document: &FileNode, budget: usize) -> (Vec<Value>, Vec<String>) {
+    let Some(text) = ctx.text(&document.path) else {
+        return (Vec::new(), Vec::new());
+    };
+    let words: BTreeSet<&str> = text
+        .split(|c: char| !(c.is_alphanumeric() || "_./-".contains(c)))
+        .map(|word| word.trim_start_matches("./").trim_matches(['.', '/', '-']))
+        .filter(|word| word.len() > 2)
+        .collect();
+    let folder = parent_dir(&document.path);
+    let near = |path: &str| {
+        let shared = folder.split('/').zip(path.split('/'));
+        shared.take_while(|(a, b)| a == b).count()
+    };
+    let mut files: Vec<&FileNode> = ctx.files.values().copied().collect();
+    files.sort_by(|a, b| (near(&b.path), &a.path).cmp(&(near(&a.path), &b.path)));
+    // A word such as "page" is a name only where it is written like one.
+    let is_quoted = |word: &str| text.contains(&format!("`{word}`"));
+    let is_name = |word: &str| {
+        is_quoted(word)
+            || word.contains('_')
+            || word.chars().skip(1).any(char::is_uppercase)
+            || text.contains(&format!("{word}("))
+    };
+    let extension = |path: &str| path.rsplit_once('.').map(|(_, e)| e.to_string());
+    let known: HashSet<String> = files.iter().filter_map(|f| extension(&f.path)).collect();
+    let mut found: Vec<&FileNode> = Vec::new();
+    let mut missing = Vec::new();
+    for word in &words {
+        let is_it = |f: &&FileNode| {
+            f.path
+                .strip_suffix(word)
+                .is_some_and(|rest| rest.is_empty() || rest.ends_with('/'))
+        };
+        // Beside the document a file may go by its name alone, as in `escape` for escape.ts.
+        let is_beside = |f: &&FileNode| {
+            let name = f.path.rsplit('/').next().unwrap_or(&f.path);
+            parent_dir(&f.path) == folder && name.split('.').next() == Some(word) && is_quoted(word)
+        };
+        let mut all = files.iter().copied();
+        match all.clone().find(is_it).or_else(|| all.find(is_beside)) {
+            Some(f) if f.id != document.id && !found.iter().any(|g| g.id == f.id) => found.push(f),
+            None if extension(word).is_some_and(|e| known.contains(&e)) => {
+                missing.push((*word).to_string());
+            }
+            _ => {}
+        }
+    }
+    found.sort_by_key(|f| files.iter().position(|g| g.id == f.id));
+    let mut out = Vec::new();
+    let mut used = 0;
+    let mut add = |entry: Value| {
+        let size = tokens(&entry.to_string());
+        let fits = used + size <= budget;
+        if fits {
+            used += size;
+            out.push(entry);
+        }
+        fits
+    };
+    for f in &found {
+        let source = ctx.text(&f.path).filter(|_| !f.binary);
+        if source.is_none_or(|s| !add(json!({ "file": f.path, "source": &*s }))) {
+            let outline = ctx.outline(&f.id);
+            let signatures: Vec<&Value> = outline.iter().map(|d| &d["signature"]).collect();
+            add(json!({ "file": f.path, "definitions": signatures }));
+        }
+    }
+    let mut defs: Vec<&DefNode> = ctx.defs.values().copied().collect();
+    defs.retain(|d| is_code(d) && words.contains(d.name.as_str()) && is_name(&d.name));
+    defs.sort_by(|a, b| (near(&b.id), &a.id).cmp(&(near(&a.id), &b.id)));
+    for d in defs {
+        let path = d.file.trim_start_matches("file:");
+        if !found.iter().any(|f| f.path == path) {
+            add(json!({ "definition": d.signature, "in": path }));
+        }
+    }
+    (out, missing)
+}
+
 fn dir_of(unit: Unit<'_>) -> Option<&DirNode> {
     match unit {
         Unit::Dir(d) => Some(d),
@@ -535,7 +660,7 @@ impl Call for FolderAxes {
             out.insert("docs".into(), json!(docs));
         }
         out.insert("parts".into(), json!(parts));
-        out.insert("rubric".into(), rubric(&[&vocab().folder]));
+        out.insert("rubric".into(), rubric(&[vocab().folder.iter().collect()]));
         add_readings(&mut out, ctx, Unit::Dir(dir), budget / 4);
         Some(Value::Object(out))
     }
@@ -627,10 +752,17 @@ impl Call for FileAxes {
         out.insert("above".into(), json!(above(ctx, parent_dir(&file.path))));
         out.insert("importance".into(), json!(own));
         out.insert("neighbours".into(), json!(neighbours));
-        out.insert(
-            "rubric".into(),
-            rubric(&[&vocab().definition, &vocab().file]),
-        );
+        let kind = kind_of(file);
+        let mut concepts = vec![file_concepts(file)];
+        if kind == "code" {
+            concepts.push(vocab().definition.iter().collect());
+        }
+        out.insert("rubric".into(), rubric(&concepts));
+        if kind == "document" {
+            let (mentioned, missing) = mentions(ctx, file, budget * 2);
+            out.insert("mentions".into(), json!(mentioned));
+            out.insert("mentionsNotInTheRepository".into(), json!(missing));
+        }
         add_readings(&mut out, ctx, Unit::File(file), budget / 4);
         Some(Value::Object(out))
     }
@@ -688,7 +820,7 @@ impl Call for FileAxes {
                 );
             }
         }
-        for (name, c) in &v.file {
+        for (name, c) in file_concepts(file) {
             out.push(Question {
                 id: format!("own:{name}"),
                 about: file.id.clone(),
@@ -714,10 +846,10 @@ fn concept_value(c: &Concept, answer: &Value) -> Option<f64> {
 }
 
 /// The weighted mean of the concepts answered about a node, from its `judged.axes`.
-fn own_quality(concepts: &BTreeMap<String, Concept>, axes: &Value) -> Option<f64> {
+fn own_quality(concepts: &Concepts, axes: &Value) -> Option<f64> {
     let (mut sum, mut weight) = (0.0, 0.0);
     for (name, c) in concepts {
-        if let Some(v) = concept_value(c, &axes[name]) {
+        if let Some(v) = concept_value(c, &axes[name.as_str()]) {
             sum += v * c.weight;
             weight += c.weight;
         }
@@ -760,12 +892,17 @@ impl NodeScores {
             if let Some(s) = axes["importance"]["score"].as_f64() {
                 importance.insert(entry.id.to_string(), (s / importance_top).clamp(0.0, 1.0));
             }
-            own.insert(entry.id.to_string(), own_quality(entry.concepts, axes));
+            own.insert(entry.id.to_string(), own_quality(&entry.concepts, axes));
             let answered: Map<String, Value> = entry
                 .concepts
                 .iter()
                 .filter(|(name, _)| !axes[name.as_str()].is_null())
-                .map(|(name, c)| (name.clone(), json!(concept_value(c, &axes[name.as_str()]))))
+                .map(|(name, c)| {
+                    (
+                        (*name).clone(),
+                        json!(concept_value(c, &axes[name.as_str()])),
+                    )
+                })
                 .collect();
             if !answered.is_empty() {
                 each.insert(entry.id.to_string(), answered);
@@ -815,7 +952,7 @@ impl NodeScores {
 struct NodeEntry<'a> {
     id: &'a str,
     judged: &'a Option<Value>,
-    concepts: &'a BTreeMap<String, Concept>,
+    concepts: Concepts<'a>,
     parent: String,
     size: u32,
 }
@@ -825,7 +962,7 @@ fn node_entry<'a>(n: &'a Node, v: &'a Vocab) -> Option<NodeEntry<'a>> {
         Node::Def(d) if is_code(d) => Some(NodeEntry {
             id: &d.id,
             judged: &d.judged,
-            concepts: &v.definition,
+            concepts: v.definition.iter().collect(),
             parent: if d.parent.is_none() {
                 d.file.clone()
             } else {
@@ -836,14 +973,14 @@ fn node_entry<'a>(n: &'a Node, v: &'a Vocab) -> Option<NodeEntry<'a>> {
         Node::File(f) => Some(NodeEntry {
             id: &f.id,
             judged: &f.judged,
-            concepts: &v.file,
+            concepts: file_concepts(f),
             parent: format!("dir:{}", parent_dir(&f.path)),
             size: f.measures.lines,
         }),
         Node::Dir(d) => Some(NodeEntry {
             id: &d.id,
             judged: &d.judged,
-            concepts: &v.folder,
+            concepts: v.folder.iter().collect(),
             parent: if d.path.is_empty() {
                 String::new()
             } else {
@@ -917,6 +1054,77 @@ mod tests {
                 _ => None,
             })
             .map_or(Value::Null, |j| j["value"].clone())
+    }
+
+    /// A small repository, and its graph.
+    fn repository(name: &str, files: &[(&str, &str)]) -> (std::path::PathBuf, CodeGraph) {
+        let root = std::env::temp_dir().join(format!("gaia-axes-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for (path, text) in files {
+            let at = root.join(path);
+            std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+            std::fs::write(at, text).unwrap();
+        }
+        let graph = crate::graph::build(&root).unwrap();
+        (root, graph)
+    }
+
+    #[test]
+    fn only_code_is_asked_how_testable_it_is_and_only_a_document_whether_it_is_right() {
+        let (root, graph) = repository(
+            "kinds",
+            &[
+                (
+                    "README.md",
+                    "# Shop\n\nCall `sellAll()` in lib/till.ts. Settings are in old.json.\n",
+                ),
+                ("LICENSE", "Do what you like.\n"),
+                ("package.json", "{ \"name\": \"shop\" }\n"),
+                ("lib/till.ts", "export function open() {}\n"),
+                ("lib/sell.ts", "export function sellAll() {}\n"),
+            ],
+        );
+        let ctx = Ctx::new(&graph, &root, &Value::Null);
+        let asked = |path: &str| -> Vec<String> {
+            let file = Unit::File(ctx.files[format!("file:{path}").as_str()]);
+            let own = FileAxes.questions(&ctx, file).into_iter();
+            own.filter_map(|q| q.id.strip_prefix("own:").map(str::to_string))
+                .collect()
+        };
+        let any = ["cohesion", "consistency", "readability", "simplicity"];
+        assert_eq!(asked("LICENSE"), any);
+        assert_eq!(asked("package.json"), any);
+        assert_eq!(asked("README.md"), [&["accuracy"], &any[..]].concat());
+        let code = [
+            "cohesion",
+            "consistency",
+            "coupling",
+            "readability",
+            "simplicity",
+            "testability",
+        ];
+        assert_eq!(asked("lib/till.ts"), code);
+
+        // It is told of the code the document mentions, and of what isn't there.
+        let readme = Unit::File(ctx.files["file:README.md"]);
+        let part = FileAxes.part(&ctx, readme, 4000).unwrap();
+        assert_eq!(part["mentions"][0]["file"], "lib/till.ts");
+        assert_eq!(part["mentions"][1]["in"], "lib/sell.ts");
+        assert_eq!(part["mentionsNotInTheRepository"], json!(["old.json"]));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn an_answer_to_a_question_that_is_no_longer_asked_of_a_file_counts_for_nothing() {
+        let (root, mut graph) = repository("former", &[("LICENSE", "Do what you like.\n")]);
+        let axes =
+            json!({ "axes": { "readability": { "score": 3.0 }, "testability": { "score": 0.0 } } });
+        set(&mut graph, "file:LICENSE", &axes);
+        values(&mut graph);
+        let told = value(&graph, "file:LICENSE");
+        assert_eq!(told["quality"], json!(1.0));
+        assert_eq!(told["concepts"], json!({ "readability": 1.0 }));
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

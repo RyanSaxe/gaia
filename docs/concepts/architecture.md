@@ -52,8 +52,11 @@ Importance and quality are separate. Importance controls which forms and sizes
 are offered to an item. Quality becomes its vitality. Jev judges definitions for
 correctness, readability, simplicity, cohesion, coupling, explicitness,
 consistency, testability, robustness and efficiency. A container's quality
-combines its own criteria with its contents. The levels, weights, excluded data
-roles, and key and weak block selections are defined in
+combines its own criteria with its contents. Files that hold no code, such as
+data, a license or a package file, are not asked about coupling and testability.
+A document is asked instead whether what it says is right and up to date, and
+its request carries the code it mentions. The levels, weights, kinds of file,
+excluded data roles, and key and weak block selections are defined in
 [`understanding.toml`](../../engine/vocab/understanding.toml).
 
 The engine stores raw responses by request hash and held judgments by code

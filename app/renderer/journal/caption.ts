@@ -13,6 +13,7 @@ export interface CaptionFact {
 /** The quality concepts in caption order, each with its caption label. */
 const CONCEPTS: readonly (readonly [string, string])[] = [
   ["correctness", "correctness"],
+  ["accuracy", "accuracy"],
   ["readability", "readability"],
   ["simplicity", "simplicity"],
   ["cohesion", "cohesion"],
