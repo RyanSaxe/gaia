@@ -39,12 +39,17 @@ class OnChip {
 
 /** One eye. Every eye has lists of its own, so a picture from elsewhere doesn't disturb that of the walk. What it sees is good until it looks again. */
 export class Viewer {
-  readonly #lookout: Lookout;
+  #lookout: Lookout;
   readonly #chip: OnChip;
 
   constructor(gl: Gl, scene: Scene) {
     this.#lookout = new Lookout(scene);
     this.#chip = new OnChip(gl);
+  }
+
+  /** Looks at another scene from now on. */
+  turnTo(scene: Scene): void {
+    this.#lookout = new Lookout(scene);
   }
 
   see(camera: Camera): Seen {
@@ -60,12 +65,17 @@ export class Viewer {
 
 /** The same for the sun, which sees what may throw a shadow into a map. */
 export class SunViewer {
-  readonly #sunward: Sunward;
+  #sunward: Sunward;
   readonly #chip: OnChip;
 
   constructor(gl: Gl, scene: Scene) {
     this.#sunward = new Sunward(scene);
     this.#chip = new OnChip(gl);
+  }
+
+  /** Looks at another scene from now on. */
+  turnTo(scene: Scene): void {
+    this.#sunward = new Sunward(scene);
   }
 
   /** `planes` bound what the sun sees of the map. */
