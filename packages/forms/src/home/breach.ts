@@ -116,7 +116,6 @@ class Breach {
     const rows = [this.#row, R.cream, like.mass, R.moss];
     paint.washes.push({
       mesh: sheet,
-      row: this.#row,
       rows,
       share,
       tone,

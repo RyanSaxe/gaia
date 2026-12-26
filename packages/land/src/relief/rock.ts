@@ -696,7 +696,6 @@ export function rockOn(site: Site, steep: Steep): boolean {
   }
   canvas.paint.washes.push({
     mesh: { positions, normals, index },
-    row: R.stone,
     rows: [R.stone, R.clay, R.moss, R.lawn],
     share,
     patch: 1.5,

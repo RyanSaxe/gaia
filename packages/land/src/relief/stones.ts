@@ -184,7 +184,6 @@ function bodied(paint: Paint, shape: Shape): Surface {
   );
   paint.washes.push({
     mesh: lit,
-    row,
     rows: [row, R.lichen, R.moss],
     share,
     patch: 0.6,
