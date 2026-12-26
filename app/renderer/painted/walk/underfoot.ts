@@ -9,6 +9,7 @@ import type {
   ThingRecord,
   WorldRecord,
 } from "../../../builder/records.ts";
+import { Decks } from "./decks.ts";
 import {
   AFLOAT,
   BODY,
@@ -33,10 +34,11 @@ const ALL_HEIGHTS = { feet: 1e4, step: -2e4 } as const;
 /** Yards are told in the world's own meters. */
 const AS_IT_IS: Stand = { at: [0, 0, 0], yaw: 0, scale: 1, lean: [0, 0] };
 
-/** Gathers what stops a walker while a world is loaded. */
+/** Gathers what stops a walker, and the bridges that carry them, while a world is loaded. */
 export class Obstacles {
   readonly solids = new Solids();
   readonly rocks = new Rocks();
+  #decks = new Decks([]);
   readonly #builds = new Map<string, ThingRecord["solids"]>();
 
   take(record: WorldRecord): void {
@@ -53,8 +55,13 @@ export class Obstacles {
     else this.take(record);
   }
 
+  get decks(): Decks {
+    return this.#decks;
+  }
+
   /** Sets everything up where it stands, once all of it is known. */
-  place(things: LandRecord["things"]): void {
+  place({ things, decks }: Pick<LandRecord, "decks" | "things">): void {
+    this.#decks = new Decks(decks);
     for (const { build, stand } of things) {
       this.solids.add(this.#builds.get(build) ?? [], stand);
     }
@@ -69,12 +76,12 @@ export class Underfoot implements Ground {
 
   constructor(
     land: Land,
-    floor: (x: number, z: number) => number,
+    height: (x: number, z: number) => number,
     obstacles: Obstacles,
   ) {
     this.#land = land;
-    this.floor = floor;
     this.#obstacles = obstacles;
+    this.floor = (x, z): number => this.#deckAt(x, z) ?? height(x, z);
   }
 
   /** The land has become another. `floor` tells of that by itself. */
@@ -88,7 +95,13 @@ export class Underfoot implements Ground {
     return this.#obstacles;
   }
 
+  #deckAt(x: number, z: number): number | undefined {
+    return this.#obstacles.decks.topAt(x, z);
+  }
+
   water(x: number, z: number, floor: number): number | undefined {
+    // Over the upper edge of a deck a falling brook would stand a little higher than its boards.
+    if (this.#deckAt(x, z) !== undefined) return undefined;
     return this.#land.water(x, z, floor)?.level;
   }
 

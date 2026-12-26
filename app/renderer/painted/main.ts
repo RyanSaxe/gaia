@@ -131,7 +131,7 @@ async function load(
     },
     broken,
   });
-  obstacles.place(painter.world.land.things);
+  obstacles.place(painter.world.land);
   const places = await placesIn(files.land, (file) => reader.records(file));
   const heard = heardIn(places, painter.gusts, sky.seed);
   return { painter, obstacles, sizes, heard, reader };
@@ -164,7 +164,7 @@ async function readied(
     sizes.take(record);
     await pause();
   }
-  obstacles.place(next.land.things);
+  obstacles.place(next.land);
   return { obstacles, targets: sizes.all(next.land) };
 }
 

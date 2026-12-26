@@ -290,6 +290,10 @@ function climbing(moment: Moment, now: Treading, isHeld: boolean): Climbing {
   return { over, pushes: over ? pushes : -0.3 };
 }
 
+/** The ground itself only rises so quickly, in meters and for each meter one goes on, where a deck begins. */
+const EDGE = 0.03;
+const EDGE_RISE = 1.2;
+
 /** The height of a body after a moment, and what its knees make of it. */
 type Standing = Pick<
   Walker,
@@ -306,7 +310,9 @@ function standing(
   const ends = ground.floor(now.x, now.z);
   const foot = over && over.left > 0.5 ? Math.max(now.on, over.high) : now.on;
   const isOn = at.foot !== 0 || foot !== 0;
-  const stepped = isOn ? ends + foot - floor - at.foot : 0;
+  const far = Math.hypot(now.x - at.x, now.z - at.z);
+  const isUp = ends - floor > EDGE + EDGE_RISE * far;
+  const stepped = isOn || isUp ? ends + foot - floor - at.foot : 0;
   const since = Math.abs(stepped) > STEP ? 0 : at.since + dt;
   const lift =
     foot +

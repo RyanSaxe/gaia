@@ -8,7 +8,7 @@ import type { Row } from "../covers.ts";
 import { slabLine } from "../masonry.ts";
 import { type Site, blades, wornTop } from "./site.ts";
 import type { Crossing } from "./tracks.ts";
-import { ASHORE, broadOf, deckOf } from "./ways.ts";
+import { deckOf, topAt } from "./deck.ts";
 
 /** A crossing while it is built, in meters along it and across it. */
 class Span {
@@ -84,8 +84,8 @@ function stonesAcross(span: Span): void {
   }
 }
 
-/** The deck of a bridge. */
-interface Deck {
+/** The deck of a bridge while it is built. */
+interface Boards {
   /** Half its length and half its width. */
   readonly reach: number;
   readonly wide: number;
@@ -94,7 +94,7 @@ interface Deck {
 }
 
 /** Two bearers in short straight lengths follow the sag, and rest at both ends on stones let into the bank. */
-function bearersOn(span: Span, { reach, wide, high }: Deck): void {
+function bearersOn(span: Span, { reach, wide, high }: Boards): void {
   const { site, draw, c, across } = span;
   const { wood } = site.paint;
   const spans = c.half > 1.3 ? 4 : 2;
@@ -149,7 +149,7 @@ function tuftsAbout({ site, draw, c }: Span, [x0, , z0]: Vec3): void {
 }
 
 /** A rail along one side, with posts a stride and a half apart. Nobody mends it where nobody cares. */
-function railOn(span: Span, { reach, wide, high }: Deck, side: number): void {
+function railOn(span: Span, { reach, wide, high }: Boards, side: number): void {
   const { site, draw, care } = span;
   const { wood } = site.paint;
   const posts = Math.max(1, Math.round((2 * reach) / 1.6));
@@ -184,7 +184,7 @@ function railOn(span: Span, { reach, wide, high }: Deck, side: number): void {
 }
 
 /** The boards. Where nobody cares some lie askew, and over the water some are lost. */
-function boardsOn(span: Span, { reach, wide, high }: Deck): void {
+function boardsOn(span: Span, { reach, wide, high }: Boards): void {
   const { site, draw, c, care, along, across } = span;
   const { paint } = site;
   for (let u = -reach; u < reach;) {
@@ -230,17 +230,11 @@ export function crossOn(site: Site, c: Crossing, draw: Draw): void {
   const span = new Span(site, c, draw);
   if (c.by === "stones") return stonesAcross(span);
   const { height } = site.ways.field.ground;
-  const top = deckOf(c, height);
-  const deck: Deck = {
-    reach: c.half + ASHORE,
-    wide: broadOf(c),
-    high: (u) => {
-      const [x, , z] = span.at(u, 0, 0);
-      return top(x, z) - 0.028;
-    },
-  };
-  bearersOn(span, deck);
-  const { wide, high } = deck;
+  const deck = deckOf(c, height);
+  const { wide } = deck;
+  const high = (u: number): number => topAt(deck, u) - 0.028;
+  const boards: Boards = { reach: deck.reach, wide, high };
+  bearersOn(span, boards);
   if (c.half > 1.8) {
     // A long deck stands on a trestle in the stream.
     const low = Math.min(height(c.x, c.z), c.level) - 0.3;
@@ -252,6 +246,6 @@ export function crossOn(site: Site, c: Crossing, draw: Draw): void {
   }
   // A cart bridge has a rail on both sides and a footbridge on one.
   const sides = wide > 0.8 ? [-1, 1] : [draw() < 0.5 ? -1 : 1];
-  for (const side of sides) railOn(span, deck, side);
-  boardsOn(span, deck);
+  for (const side of sides) railOn(span, boards, side);
+  boardsOn(span, boards);
 }
