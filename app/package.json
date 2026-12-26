@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "install-electron && electron-vite dev",
     "build": "electron-vite build",
-    "package": "electron-vite build && electron-builder"
+    "package": "electron-vite build && pnpm -w example && electron-builder"
   },
   "dependencies": {
     "@gaia/draw": "workspace:*",
