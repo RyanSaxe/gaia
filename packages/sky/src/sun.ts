@@ -19,6 +19,9 @@ const SETS = Math.acos(-Math.tan(LATITUDE) * Math.tan(TILT));
 /** A direction in the world: along x, up, along z. */
 export type Direction = readonly [number, number, number];
 
+/** The way every wind blows, along x and z. It carries the clouds and their shade. */
+export const WIND = { x: 0.864, z: -0.503 };
+
 const onClock = (hour: number): number => ((hour % 24) + 24) % 24;
 
 /** The direction of the sun at an hour of the day. */
