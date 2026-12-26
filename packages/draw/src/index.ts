@@ -9,6 +9,17 @@ export {
 } from "./gl/program.ts";
 export { OWN, UNITS } from "./gl/units.ts";
 export { HIDDEN } from "./light/text/hidden.ts";
+export type { CountryMap, Extent } from "./light/country-map.ts";
+export type { DryMap } from "./light/dry-land.ts";
+export type { Glade } from "./light/glades.ts";
+export type { StandingLamp } from "./light/lamps.ts";
+export {
+  type Asked,
+  Light,
+  type Lighting,
+  type LitLand,
+  type ShadowValues,
+} from "./light/light.ts";
 export { VERSION, lightOfMarks, lightOfPixels } from "./light/text/index.ts";
 export {
   type Camera,

@@ -5,6 +5,7 @@ export { brushes } from "./marks.ts";
 export {
   type Direction,
   type LightFall,
+  WIND,
   lightAt,
   moonAt,
   sunAt,

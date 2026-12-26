@@ -13,7 +13,7 @@ import {
   strokeDraws,
 } from "./numbers.ts";
 import type { CloudKind } from "./cloud.ts";
-import { sunAt, wayToward } from "./sun.ts";
+import { WIND, sunAt, wayToward } from "./sun.ts";
 import type { Way } from "./volume.ts";
 
 /**
@@ -25,9 +25,6 @@ export const skySeedOf = (projectId: string): number =>
 
 const TURN = Math.PI * 2;
 const DEG = Math.PI / 180;
-
-/** The way every wind blows, along x and z. */
-const WIND = { x: 0.864, z: -0.503 };
 
 type Role =
   | "row"
