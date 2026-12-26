@@ -15,7 +15,7 @@ import { R } from "../paint/light.ts";
 import { MARK } from "../paint/marks.ts";
 import { scatter } from "../scatter.ts";
 import type { Surface } from "../surface.ts";
-import { boards } from "./boards.ts";
+import { boards, boardsAbove } from "./boards.ts";
 import { evenly, patch } from "./cover.ts";
 import { footOf, isLushOf } from "./creeper.ts";
 import type { Joiner } from "./joiner.ts";
@@ -27,7 +27,7 @@ import { facing } from "./turns.ts";
 import type { Wall } from "./walls.ts";
 import { peakOf } from "./wallsheet.ts";
 
-type Share = (p: Vec3) => number;
+export type Share = (p: Vec3) => number;
 
 /** Whether a point of the house is part of a wall that somebody can see. */
 export type Seen = (p: Vec3) => boolean;
@@ -288,20 +288,40 @@ class Coating {
     }
   }
 
+  /** Draws what the wall is made of on a strip above its old top, `foot`. Stains, laps and scallops reach up there from below, and the highest log lies as high as a whole one can. */
+  carryOn(foot: (x: number) => number): void {
+    const { coat, volume, line } = this.#wall;
+    if (coat === "stone") {
+      // Every corner of a stone stays under the slope of the roof.
+      this.#coursed(peakOf(this.#wall, line, 30), (x, y) =>
+        [-0.25, 0.25].every((d) => y + 0.1 < line(x + d)),
+      );
+    }
+    if (coat !== "boards" || volume.skin !== "rough") return;
+    const isBare = (x: number, y: number): boolean => this.#isBareWall(x, y);
+    const how = { row: this.#row, top: volume.top, isBare };
+    boardsAbove(this.#site, this.#wall, how, foot);
+  }
+
+  /** The courses of a stone wall, up to `top` and wherever `fits` says. */
+  #coursed(top: number, fits: (x: number, y: number) => boolean): void {
+    this.#stones(0.012, -0.1, top, {
+      course: 0.21,
+      long: 0.46,
+      tone: -0.05,
+      draw: 0.86,
+      hasQuoins: true,
+      keep: (x, y) => this.#isBareWall(x, y, 0.06) && fits(x, y),
+    });
+  }
+
   /** Draws what the wall is made of. */
   fabric(): void {
     const { coat } = this.#wall;
     const top = peakOf(this.#wall, this.#wall.line, 30);
     const isBare = (x: number, y: number): boolean => this.#isBareWall(x, y);
     if (coat === "stone") {
-      this.#stones(0.012, -0.1, top, {
-        course: 0.21,
-        long: 0.46,
-        tone: -0.05,
-        draw: 0.86,
-        hasQuoins: true,
-        keep: (x, y) => this.#isBareWall(x, y, 0.06),
-      });
+      this.#coursed(top, () => true);
     } else if (coat === "boards") {
       const isPainted = (x: number, y: number): boolean =>
         this.#site.like.wall !== R.timber && this.#cling(x, y) > 0.5;
@@ -415,4 +435,21 @@ export function coatOver(
   coating.stains();
   if (wall.coat === "plaster") coating.tails();
   coating.fabric();
+}
+
+/** Coats the strip that carries a whole wall on up to its roof at `line` with what the wall below is coated with, so no seam shows. */
+export function coatAbove(
+  site: Site,
+  wall: Wall,
+  strip: Surface,
+  line: (x: number) => number,
+  grownAt: Share,
+): void {
+  const isAbove = (p: Vec3): boolean => {
+    const [x, y] = placeIn(wall.back, ...p);
+    return y > wall.line(x) - 0.05 && !site.hides(p, wall.volume);
+  };
+  const coating = new Coating(site, { ...wall, line }, strip, grownAt, isAbove);
+  coating.wash();
+  coating.carryOn(wall.line);
 }

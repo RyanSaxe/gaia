@@ -37,7 +37,7 @@ class Slopes {
   readonly #how: Required<SlopesAsked>;
   readonly #joiner: Joiner;
   readonly #gone: number;
-  readonly #sheets = new Map<Side, RoofSheet>();
+  readonly sheets = new Map<Side, RoofSheet>();
 
   constructor(roofing: Roofing, v: Span, asked: SlopesAsked) {
     const { site } = roofing;
@@ -93,7 +93,7 @@ class Slopes {
         nu: Math.max(8, Math.round(v.l * (isOpen ? 6 : 3.6))),
         nv: downOf(isOpen, isSmall),
       });
-      this.#sheets.set(s, sheet);
+      this.sheets.set(s, sheet);
     }
   }
 
@@ -143,7 +143,7 @@ class Slopes {
   /** Leaves gather along an edge only where the leaves of the slope reach it. */
   #reaching(s: Side): { readonly only?: (p: Vec3) => boolean } {
     const { isOvergrown, site } = this.#roofing;
-    const sheet = this.#sheets.get(s);
+    const sheet = this.sheets.get(s);
     if (isOvergrown || site.care.broken > 0.2 || sheet === undefined) return {};
     return { only: (p) => sheet.grown(...sheet.asked.uv(p)) > 0.42 };
   }
@@ -242,7 +242,7 @@ class Slopes {
       return [0, y + (isBulky ? v.thick * 0.5 : 0), lerp(z0, z1, a)];
     };
     const long = z1 - z0;
-    const sheets = this.#sheets;
+    const sheets = this.sheets;
     const gone = this.#gone;
     ridge(this.#roofing, { v, seed, at, long, isSmall, gone, sheets });
     if (green <= 0.1) return;
@@ -288,8 +288,12 @@ function downOf(isOpen: boolean, isSmall: boolean): number {
   return isSmall ? 10 : 18;
 }
 
-/** Roofs one span. */
-export function roofOver(roofing: Roofing, v: Span, asked: SlopesAsked): void {
+/** Roofs one span, and gives back the sheets of its slopes. */
+export function roofOver(
+  roofing: Roofing,
+  v: Span,
+  asked: SlopesAsked,
+): ReadonlyMap<Side, RoofSheet> {
   const work = new Slopes(roofing, v, asked);
   work.sides();
   work.hips();
@@ -298,4 +302,5 @@ export function roofOver(roofing: Roofing, v: Span, asked: SlopesAsked): void {
   work.eaves();
   const { site } = roofing;
   if (site.ruinOf(v).gone > 0.05) rafters(site, v, asked.seed);
+  return work.sheets;
 }

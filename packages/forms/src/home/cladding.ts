@@ -1,6 +1,6 @@
 import type { Vec3 } from "@gaia/numbers";
 import { breach } from "./breach.ts";
-import { coatOver } from "./coat.ts";
+import { type Share, coatOver } from "./coat.ts";
 import { type Creeping, creepOver, isLushOf } from "./creeper.ts";
 import { footing, timbers } from "./framing.ts";
 import type { Site } from "./site.ts";
@@ -33,14 +33,16 @@ function creepingOn(site: Site, wall: Wall, i: number): Creeping {
   };
 }
 
-/** Paints every wall, once all its openings are cut: what climbs it, its coat, the stones at its foot, its timbers, and how it broke. */
-export function clad(site: Site): void {
+/** Paints every wall, once all its openings are cut: what climbs it, its coat, the stones at its foot, its timbers, and how it broke. Gives back how much of a climber there is on each. */
+export function clad(site: Site): ReadonlyMap<Wall, Share> {
+  const grown = new Map<Wall, Share>();
   for (const [i, wall] of site.walls.entries()) {
     const holes = site.holesIn(wall);
     const cuts = holes.flatMap(({ cut }) => cut ?? []);
     const sheet = wallSheet(site, wall, wall.line, cuts);
     const grownAt = creepOver(site, wall, sheet, creepingOn(site, wall, i));
     if (sheet.index.length === 0) continue;
+    grown.set(wall, grownAt);
     const isSeen = (p: Vec3): boolean =>
       wall.runs === undefined
         ? !site.hides(p, wall.volume)
@@ -52,4 +54,5 @@ export function clad(site: Site): void {
     timbers(site, wall);
     if (site.isBroken(wall.volume)) breach(site, wall, cuts);
   }
+  return grown;
 }

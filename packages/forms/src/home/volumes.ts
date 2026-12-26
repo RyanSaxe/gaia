@@ -218,7 +218,7 @@ export class Span extends Standing {
     if (slope === undefined) return x > -0.4 && !isPast ? this.top : -1;
     const kx = Math.abs(x) / slope.reach;
     if (kx > 1 || isPast) return -1;
-    const kz = this.#downHip(z < 0 ? -1 : 1, a);
+    const kz = this.downHip(z < 0 ? -1 : 1, a);
     if (kx >= kz || this.sides.length < 2) return this.onSlope(s, kx);
     const [left, right] = [this.slopes[-1] as Slope, this.slopes[1] as Slope];
     return lerp(
@@ -229,7 +229,7 @@ export class Span extends Standing {
   }
 
   /** How far down its hip a point `a` along the ridge lies. */
-  #downHip(e: Side, a: number): number {
+  downHip(e: Side, a: number): number {
     const hip = this.hip[e];
     return hip === 0 ? 0 : (hip * (a - this.end(e, 0))) / this.#run[e];
   }
