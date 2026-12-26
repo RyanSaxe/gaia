@@ -74,7 +74,8 @@ export class Horizon {
     const z = this.#aheadZ + this.#aheadX * aside;
     const long = 1 / Math.sqrt(x * x + z * z);
     let steepest = NOTHING;
-    for (const [ring, far] of RINGS.entries()) {
+    for (let ring = 0; ring < RINGS.length; ring++) {
+      const far = RINGS[ring] as number;
       this.#slopes[ring * COLUMNS + column] = steepest;
       const ground = this.#scene.height(
         this.#x + x * long * far,
@@ -124,8 +125,8 @@ export class Horizon {
       Math.floor(this.#columnOf((aside + inner) / (ahead + inner))),
     );
     const slope = (of(6) - this.#y) / back;
-    for (const [ring, far] of RINGS.entries()) {
-      if (far <= back) continue;
+    for (let ring = 0; ring < RINGS.length; ring++) {
+      if ((RINGS[ring] as number) <= back) continue;
       for (let i = ring * COLUMNS + from; i <= ring * COLUMNS + to; i++) {
         if (slope > (this.#slopes[i] as number)) this.#slopes[i] = slope;
       }
