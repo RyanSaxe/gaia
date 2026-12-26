@@ -4,9 +4,11 @@ import {
   type Camera,
   type Eye,
   type Lens,
+  type LightValues,
   PER_STAND,
   cameraOf,
   cutOut,
+  frameOf,
   isInside,
   packedColors,
   writeStand,
@@ -97,6 +99,25 @@ describe("a part cut out of a picture", () => {
     expect(isInside(left.planes, ahead(40), 1)).toBe(false);
     expect(isInside(middle.planes, ahead(40), 1)).toBe(true);
     expect(isInside(middle.planes, ahead(1200), 1)).toBe(false);
+  });
+
+  it("tells shaders where it lies, and how much farther things reach in it", () => {
+    const seen = { near: [], far: [], limbs: [], pieces: [], cells: [] };
+    const stands = { stands: new Float32Array(0), buffer: {} as WebGLBuffer };
+    const valuesOf = (of: Camera): Record<string, unknown> =>
+      frameOf(
+        of,
+        { time: 0, shaded: 0, seen: { ...seen, ...stands } },
+        {} as LightValues,
+      ).values;
+    const part = cutOut(camera, { x: 400, y: 100, width: 400, height: 300 });
+    expect(valuesOf(camera)["uFilmAt"]).toEqual([0, 0]);
+    // From the lower edge there are 900 - 100 - 300 pixels to it.
+    expect(valuesOf(part)["uFilmAt"]).toEqual([400, 500]);
+    const [side = 0, up = 0] = valuesOf(camera)["uReach"] as number[];
+    const [wider = 0, higher = 0] = valuesOf(part)["uReach"] as number[];
+    expect(wider).toBeGreaterThan(side * 2);
+    expect(higher).toBeGreaterThan(up * 2);
   });
 
   it("can be cut again", () => {

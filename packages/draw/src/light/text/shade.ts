@@ -13,7 +13,7 @@ export const SPAN_TILE = 3;
 const BEGIN: Readonly<Record<StageName, string>> = {
   vertex: "gStrokeSeed*6.2831853",
   fragment:
-    "fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))))*6.283",
+    "fract(52.9829189*fract(dot(gl_FragCoord.xy + uFilmAt, vec2(.06711056, .00583715))))*6.283",
 };
 
 /** The taps while the light turns. Each mark turns in its own moment, and of the many taps of a surface more and more go to the next map. So it costs hardly more than one map, and nothing jumps. */
@@ -45,6 +45,8 @@ uniform mat4 uShadowM, uShadowMB;
 uniform float uTurn;
 // 0 without any shade, .5 with that of the clouds only, 1 with all.
 uniform float uShadowOn;
+// Where the film begins that is drawn on, in a picture that is made of several.
+uniform vec2 uFilmAt;
 uniform float uBias, uSoft;
 uniform usampler2DArray uShadeSpan;
 // Its layer that belongs to the front map, below 0 without one.

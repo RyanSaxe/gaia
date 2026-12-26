@@ -35,8 +35,8 @@ export interface Camera {
   readonly eye: Eye;
   /** What the whole picture is seen through, also where only a part of it is drawn. */
   readonly lens: Lens;
-  /** The size of what is drawn: the whole picture, or what was cut out of it. */
-  readonly film: Pick<Lens, "height" | "width">;
+  /** What of that is drawn: all of it, or the part that was cut out. */
+  readonly film: Opening;
   /** From the world to the film, column by column. */
   readonly matrix: Float32Array;
   readonly planes: Planes;
@@ -139,7 +139,7 @@ export function cameraOf(eye: Eye, lens: Lens, isTurned: boolean): Camera {
   return {
     eye,
     lens,
-    film: { width: lens.width, height: lens.height },
+    film: { x: 0, y: 0, width: lens.width, height: lens.height },
     matrix,
     planes: planesOf(usual),
     pixels: lens.height / 2 / Math.tan(lens.upright / 2),
@@ -151,7 +151,9 @@ const SIDES = 16;
 
 /**
  * The camera for a part of its picture alone. Every pixel shows what it shows in the
- * whole picture, so parts that lie side by side make up the whole again.
+ * whole picture, so parts that lie side by side make up the whole again. The chip
+ * chooses for squares of two pixels how fine it reads a brush, so whoever puts parts
+ * together lets each begin at an even pixel, counted from the left and from below.
  */
 export function cutOut(
   camera: Camera,
@@ -169,5 +171,10 @@ export function cutOut(
   }
   const planes = Float32Array.from(camera.planes);
   planes.set(planesOf(matrix).subarray(0, SIDES));
-  return { ...camera, film: { width, height }, matrix, planes };
+  return {
+    ...camera,
+    film: { x: film.x + x, y: film.y + y, width, height },
+    matrix,
+    planes,
+  };
 }

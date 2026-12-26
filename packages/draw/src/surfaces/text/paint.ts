@@ -91,7 +91,7 @@ const COLOR: Readonly<Record<Paint, string>> = {
 
 /** The cover of a pixel as its alpha. Four samples know five levels of it, so which of two levels a pixel takes differs from one to the next. That holds until almost no cover is left, or the palest twigs would lose their share, and then ends, or a limb that has gone would leave specks. */
 const COVER = /* glsl */ `(vCover >= 1. ? 1. : vCover
-    + (fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5)*min(.25, 8.*vCover))`;
+    + (fract(52.9829189*fract(dot(gl_FragCoord.xy + uFilmAt, vec2(.06711056, .00583715)))) - .5)*min(.25, 8.*vCover))`;
 
 export const paintedPixels = (
   paint: Paint,

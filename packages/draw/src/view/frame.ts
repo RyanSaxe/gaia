@@ -86,12 +86,30 @@ export interface Drawn {
   drop(): void;
 }
 
+/** How far a ball of one meter reaches past its middle, to the side and upward, in the measure by which a shader tells what lies beside the picture. The narrower the view, the farther. */
+const reachOf = (matrix: Float32Array): Value =>
+  [0, 1].map((row) =>
+    Math.hypot(1, ...[0, 4, 8].map((column) => matrix[column + row] as number)),
+  );
+
 const valuesOf = (
   matrix: Float32Array,
   from: Vec3,
   pixels: number,
   time: number,
-): Values => ({ uViewProj: matrix, uEye: from, uPx: pixels, uTime: time });
+): Values => ({
+  uViewProj: matrix,
+  uReach: reachOf(matrix),
+  uEye: from,
+  uPx: pixels,
+  uTime: time,
+});
+
+/** Where a film begins in the whole picture, in pixels from its lower left, as shaders count them. */
+const filmAt = ({ film, lens }: Camera): Value => [
+  film.x,
+  lens.height - film.y - film.height,
+];
 
 /** A picture of what a camera sees. `more` is for what only some programs ask for. */
 export const frameOf = (
@@ -110,6 +128,7 @@ export const frameOf = (
     ...light,
     ...more,
     ...valuesOf(camera.matrix, camera.eye.at, camera.pixels, time),
+    uFilmAt: filmAt(camera),
   },
 });
 
