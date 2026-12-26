@@ -325,6 +325,25 @@ fn every_text_of_a_commit_comes_at_once_for_the_files_of_its_graph() {
     std::fs::remove_dir_all(&root).unwrap();
 }
 
+#[test]
+fn the_texts_of_a_folder_without_git_leave_out_what_it_ignores_and_what_is_no_text() {
+    let root = std::env::temp_dir().join(format!("gaia-cli-disk-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join(".gitignore"), "secret.txt\n").unwrap();
+    std::fs::write(root.join("secret.txt"), "not for the world\n").unwrap();
+    std::fs::write(root.join("a.bin"), [1, 2, 0, 3]).unwrap();
+    std::fs::write(root.join("a.txt"), "one\n").unwrap();
+    let ask = |id: u32, root: &std::path::Path| serde_json::json!({ "id": id, "method": "project.texts", "params": { "root": root.to_str().unwrap() } });
+    let answers = rpc(&[], &[ask(1, &root), ask(2, &root.join("missing"))]);
+    assert_eq!(
+        answers[0]["result"]["texts"],
+        serde_json::json!({ ".gitignore": "secret.txt\n", "a.bin": null, "a.txt": "one\n" })
+    );
+    assert!(answers[1]["error"]["message"].is_string());
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
 /// The app reads the engine's lines with Node's `readline`, which ends one at
 /// U+2028 and U+2029 too, so either would cut an answer in two.
 #[test]
