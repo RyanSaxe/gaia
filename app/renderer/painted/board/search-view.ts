@@ -52,6 +52,23 @@ export const isChoosable = (row: ListRow): boolean =>
 export const keyOf = ({ is, path, line }: ListRow): string =>
   `${is} ${path} ${line}`;
 
+const textOf = (row: ListRow): string =>
+  row.is === "line" ? row.hit.text : "";
+
+/** Where a row stands in another answer, or -1. After a commit its line may be another one, so it is the nearest one of its file that says the same. */
+export function againIn(rows: readonly ListRow[], row: ListRow): number {
+  const off = (at: number): number =>
+    Math.abs((rows[at] as ListRow).line - row.line);
+  const [nearest = -1] = [...rows.keys()]
+    .filter((at) => {
+      const { is, path } = rows[at] as ListRow;
+      const isAlike = is === row.is && path === row.path;
+      return isAlike && textOf(rows[at] as ListRow) === textOf(row);
+    })
+    .toSorted((a, b) => off(a) - off(b));
+  return nearest;
+}
+
 /** The rows of a list. `opened` holds the groups of which one sees all lines. */
 export function rowsOf(
   groups: readonly Group[],

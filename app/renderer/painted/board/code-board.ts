@@ -10,12 +10,14 @@ import type {
   Left,
   Piece,
   Pointed,
+  Top,
 } from "../easel/piece.ts";
 import { addBehind, titleOf } from "./behind.ts";
 import { type NameOf, besideName, idAt } from "./called.ts";
 import { waitingLine } from "./chalk.ts";
 import type { Library } from "./code/library.ts";
 import type { Goal } from "./code/links.ts";
+import { movedTo } from "./code/moved.ts";
 import { type Page, emptyPage } from "./code/project.ts";
 import { Field } from "./field.ts";
 import { isFind, letterOf } from "./keys.ts";
@@ -44,9 +46,38 @@ export function viewOf({
   return { path: id.startsWith("dir:") ? `${path}/` : path };
 }
 
+/** The same view of a text that has changed: the lines go where their text has gone. */
+function afterCommit(
+  view: CodeView,
+  before: readonly string[],
+  after: readonly string[],
+): CodeView {
+  const moved = (line: number): number => movedTo(before, after, line);
+  const topAt = (top: Top): Top => ({ ...top, line: moved(top.line) });
+  const { line = 1, match, left } = view;
+  const now = moved(line - 1) + 1;
+  const isSame = before[line - 1] === after[now - 1];
+  return {
+    path: view.path,
+    line: now,
+    ...(isSame && match !== undefined && { match }),
+    ...(left !== undefined && {
+      left: {
+        top: topAt(left.top),
+        jumps: left.jumps.map((jump) => ({
+          top: topAt(jump.top),
+          line: moved(jump.line - 1) + 1,
+        })),
+      },
+    }),
+  };
+}
+
 /** An open page. */
 interface Opened {
   readonly view: PageView;
+  /** The code it was read from (`Library.edition`). */
+  edition: number;
   line: number;
   match: readonly [from: number, to: number] | undefined;
   readonly jumps: Jump[];
@@ -82,7 +113,8 @@ export class CodeBoard implements Piece<"code"> {
     const layer = this.#layOut(hand);
     const page = this.#library.pageAtHand(wanted.path);
     if (page !== undefined && wanted.thing === undefined) {
-      this.#show(page, wanted, wanted.line ?? 1);
+      const line = wanted.line ?? 1;
+      this.#show(page, wanted, { line, edition: this.#library.edition });
       return;
     }
     const { sheet, box, isNarrow } = layer.place;
@@ -95,10 +127,11 @@ export class CodeBoard implements Piece<"code"> {
           : undefined,
     };
     this.#awaited = awaited;
+    const { edition } = this.#library;
     void this.#bring(wanted).then(({ page: brought, line }) => {
       if (this.#awaited !== awaited) return;
       this.#endWaiting();
-      this.#show(brought, wanted, line);
+      this.#show(brought, wanted, { line, edition });
     });
   }
 
@@ -119,6 +152,29 @@ export class CodeBoard implements Piece<"code"> {
       ...(match !== undefined && { match }),
       left: this.#left(opened),
     };
+  }
+
+  /** After a commit the page is written anew, where one is in it. Whoever looks for a word or for the way they came is left alone until they are done. */
+  frame(): void {
+    const opened = this.#opened;
+    const { edition } = this.#library;
+    if (opened === undefined || opened.edition === edition) return;
+    if (opened.over !== undefined || this.#awaited !== undefined) return;
+    opened.edition = edition;
+    void this.#renew(opened);
+  }
+  async #renew(opened: Opened): Promise<void> {
+    const { page } = opened.view;
+    const { edition } = this.#library;
+    const next = await this.#library.page(page.path).catch(() => undefined);
+    // What is gone from the project stays on the board until somebody leaves it.
+    if (this.#opened !== opened || next === undefined) return;
+    if (opened.over !== undefined) {
+      opened.edition = edition - 1;
+      return;
+    }
+    const view = afterCommit(this.view as CodeView, page.lines, next.lines);
+    this.#show(next, view, { line: view.line ?? 1, edition });
   }
 
   shot(): HTMLCanvasElement | undefined {
@@ -206,7 +262,11 @@ export class CodeBoard implements Piece<"code"> {
     }
   }
 
-  #show(page: Page, { match, left }: CodeView, line: number): void {
+  #show(
+    page: Page,
+    { match, left }: CodeView,
+    { line, edition }: { readonly line: number; readonly edition: number },
+  ): void {
     const [layer, hand] = [this.#layer, this.#hand];
     if (layer === undefined || hand === undefined) return;
     const { sheet, box, isNarrow } = layer.place;
@@ -225,6 +285,7 @@ export class CodeBoard implements Piece<"code"> {
     this.#drop();
     this.#opened = {
       view,
+      edition,
       line,
       match,
       jumps: [...(left?.jumps ?? [])],

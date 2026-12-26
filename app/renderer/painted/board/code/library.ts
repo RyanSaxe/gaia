@@ -20,6 +20,7 @@ export class Library {
   readonly #pages = new Map<string, Promise<Page | undefined>>();
   readonly #read = new Map<string, Page>();
   #lastId = 0;
+  #edition = 0;
   #search: { readonly id: number; readonly say: (a: Answer) => void } | null =
     null;
 
@@ -30,9 +31,14 @@ export class Library {
 
   /** The code of the world one stands in, as the world service sent it. A later one takes its place. */
   bring(code: Uint8Array): void {
+    this.#edition++;
     this.#pages.clear();
     this.#read.clear();
     this.#send({ type: "code", code });
+  }
+  /** Grows with every code that is brought. A board that shows an earlier one is out of date. */
+  get edition(): number {
+    return this.#edition;
   }
   /** Says why the code does not come. */
   bringNone(reason: string): void {
