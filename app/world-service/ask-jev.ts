@@ -15,7 +15,6 @@ import type {
   CodeGraph,
   EngineClient,
   EngineMethods,
-  JevRequest,
   JevStop,
   JevTerms,
   UnderstandProgress,
@@ -91,10 +90,15 @@ class Asking {
 
   /** Sends some requests, or with none only finds out what the project has cost. */
   async #send(
-    requests: JevRequest[],
+    asked: readonly Asked[],
   ): Promise<EngineMethods["jev.batch"]["result"]> {
     const result = await this.#options.engine.call("jev.batch", {
-      requests,
+      requests: asked.map(({ request }) => request),
+      keys: asked.map(({ questions }) =>
+        Object.fromEntries(
+          Object.entries(questions).map(([id, { key }]) => [id, key]),
+        ),
+      ),
       project: this.#project,
       terms: this.#terms(),
     });
@@ -168,9 +172,7 @@ class Asking {
     for (let at = 0; at < asked.length; at += LOT) {
       check();
       const lot = asked.slice(at, at + LOT);
-      const { responses, stopped = null } = await this.#send(
-        lot.map(({ request }) => request),
-      );
+      const { responses, stopped = null } = await this.#send(lot);
       const answers = lot.map((one, k): Says => {
         const response = responses[k];
         return response === undefined || "error" in response
@@ -260,6 +262,7 @@ export async function tellJudged(
 ): Promise<void> {
   const { spentUsd = null } = await options.engine.call("jev.batch", {
     requests: [],
+    keys: [],
     project: graph.projectId,
     terms: termsFor(0, 0),
   });

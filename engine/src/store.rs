@@ -11,7 +11,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// The tables in a project's store. `StoreTable` in `packages/schema/src/engine.ts` lists the same names.
-pub const TABLES: &[&str] = &["answers", "calls", "choices", "held", "lineage", "settings"];
+pub const TABLES: &[&str] = &[
+    "answers", "calls", "choices", "held", "judged", "lineage", "settings",
+];
 
 pub(crate) fn data_dir() -> Result<PathBuf, String> {
     if let Ok(dir) = std::env::var("GAIA_DATA_DIR") {

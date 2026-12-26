@@ -7,6 +7,7 @@
 use super::client::{self, Limits, Lot, Stop, USD_PER_MILLION_INPUT, unsent};
 use super::now;
 use super::tokens::tokens;
+use super::tries::{Asked, Tries};
 use crate::store;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -19,7 +20,8 @@ const MARGIN: f64 = 1.05;
 /// What a caller allows Jev to cost and to take. `JevTerms` in `packages/schema/src/engine.ts` says the same.
 #[derive(Clone, Deserialize)]
 pub struct Terms {
-    usd: f64,
+    /// None is no limit.
+    usd: Option<f64>,
     /// Only what was sent from this moment on counts, in seconds since 1970.
     since: u64,
     /// It has to be over after so many milliseconds.
@@ -37,6 +39,9 @@ struct Ledger {
     /// How many times more than expected the dearest request cost, at least 1, so a higher price is reckoned with from the second lot on.
     dearer: f64,
     lots: Vec<Entry>,
+    /// What was asked in vain so far.
+    #[serde(default)]
+    tries: Tries,
 }
 
 /// A project's ledger, and the most it may come to.
@@ -51,20 +56,16 @@ struct Purse {
 impl Purse {
     fn open(project: &str, terms: Terms) -> Result<Purse, String> {
         let lock = store::lock_ledger(project)?;
-        let ledger = match store::read_ledger(project)? {
-            Some(value) => serde_json::from_value(value)
-                .map_err(|e| format!("What {project} has spent can't be read: {e}"))?,
-            None => Ledger {
-                dearer: 1.0,
-                lots: Vec::new(),
-            },
-        };
         Ok(Purse {
             _lock: lock,
             project: project.to_string(),
             terms,
-            ledger,
+            ledger: ledger_of(project)?,
         })
+    }
+
+    fn limit(&self) -> f64 {
+        self.terms.usd.unwrap_or(f64::INFINITY)
     }
 
     /// What counts toward the limit so far.
@@ -75,21 +76,26 @@ impl Purse {
             .sum()
     }
 
-    /// Sets aside the most that `requests` can cost, from the first one on as
-    /// far as the limit goes, and returns that for each request it allows.
-    fn reserve(&mut self, requests: &[Value]) -> Result<Vec<f64>, String> {
-        let mut sum = self.spent();
-        let each: Vec<f64> = requests
+    /// Sets aside the most that a lot can cost, from the first request on as far
+    /// as the limit goes, and returns that for each request it allows. From then
+    /// on each of them counts as tried.
+    fn reserve(&mut self, lot: &[(&Asked, Value)]) -> Result<Vec<f64>, String> {
+        let (mut sum, limit) = (self.spent(), self.limit());
+        let each: Vec<f64> = lot
             .iter()
-            .map(|request| most_for(request) * self.ledger.dearer)
+            .map(|(_, request)| most_for(request) * self.ledger.dearer)
             .take_while(|usd| {
                 sum += usd;
-                sum <= self.terms.usd
+                sum <= limit
             })
             .collect();
         if !each.is_empty() {
+            let at = now();
+            for (asked, request) in &lot[..each.len()] {
+                self.ledger.tries.begin(asked, request, at);
+            }
             self.ledger.lots.push(Entry {
-                at: now(),
+                at,
                 usd: each.iter().sum(),
             });
             self.keep()?;
@@ -99,13 +105,19 @@ impl Purse {
 
     /// Replaces what `reserve` set aside last by what the answers cost. A request
     /// that failed cost nothing, unless nobody knows what became of it.
-    fn settle(&mut self, reserved: &[f64], answers: &[Value]) -> Result<(), String> {
+    fn settle(
+        &mut self,
+        lot: &[(&Asked, Value)],
+        reserved: &[f64],
+        answers: &[Value],
+    ) -> Result<(), String> {
         if reserved.is_empty() {
             return Ok(());
         }
         let dearer = self.ledger.dearer;
         let mut billed = 0.0;
-        for (answer, most) in answers.iter().zip(reserved) {
+        for (((asked, request), answer), most) in lot.iter().zip(answers).zip(reserved) {
+            self.ledger.tries.end(asked, request, answer);
             if answer.get("unknownCost").is_some() {
                 billed += most;
             }
@@ -132,34 +144,68 @@ impl Purse {
     }
 }
 
-/// Sends as many of `requests` as the terms allow, from the first one on, and
-/// returns them with what the project has spent. It fails when nothing can be
-/// sent or written down.
+fn ledger_of(project: &str) -> Result<Ledger, String> {
+    match store::read_ledger(project)? {
+        Some(value) => serde_json::from_value(value)
+            .map_err(|e| format!("What {project} has spent can't be read: {e}")),
+        None => Ok(Ledger {
+            dearer: 1.0,
+            lots: Vec::new(),
+            tries: Tries::default(),
+        }),
+    }
+}
+
+/// What a project asked in vain so far.
+pub fn tries_of(project: &str) -> Result<Tries, String> {
+    Ok(ledger_of(project)?.tries)
+}
+
+/// Sends as much of `all` as the terms allow, from the first request on, and
+/// returns the answers with what the project has spent. What was asked in vain
+/// too often is left out. It fails when nothing can be sent or written down.
 pub fn send_within(
     project: &str,
-    mut requests: Vec<Value>,
+    all: &[Asked],
     concurrency: usize,
     terms: Terms,
 ) -> Result<(Lot, f64), String> {
     let until = Instant::now() + Duration::from_millis(terms.ms);
     let mut purse = Purse::open(project, terms)?;
-    if requests.is_empty() {
-        return Ok((Lot::default(), purse.spent()));
+    let mut answers = vec![unsent(); all.len()];
+    let at = now();
+    let (places, allowed): (Vec<usize>, Vec<(&Asked, Value)>) = all
+        .iter()
+        .enumerate()
+        .filter_map(|(i, asked)| Some((i, (asked, purse.ledger.tries.allowed(asked, at)?))))
+        .unzip();
+    if allowed.is_empty() {
+        let lot = Lot {
+            answers,
+            ..Lot::default()
+        };
+        return Ok((lot, purse.spent()));
     }
     let access = client::access()?;
-    let reserved = purse.reserve(&requests)?;
-    let over = requests.split_off(reserved.len());
+    let reserved = purse.reserve(&allowed)?;
+    let requests: Vec<Value> = allowed[..reserved.len()]
+        .iter()
+        .map(|(_, request)| request.clone())
+        .collect();
     let limits = Limits {
         until,
-        spare: purse.terms.usd - purse.spent(),
+        spare: purse.limit() - purse.spent(),
         most: reserved.clone(),
     };
     let mut lot = client::send_all(access, requests, concurrency, Some(limits))?;
-    purse.settle(&reserved, &lot.answers)?;
-    if !over.is_empty() {
+    purse.settle(&allowed, &reserved, &lot.answers)?;
+    if reserved.len() < allowed.len() {
         lot.stopped = lot.stopped.or(Some(Stop::Cost));
-        lot.answers.extend(over.iter().map(|_| unsent()));
     }
+    for (answer, i) in lot.answers.drain(..).zip(places) {
+        answers[i] = answer;
+    }
+    lot.answers = answers;
     Ok((lot, purse.spent()))
 }
 

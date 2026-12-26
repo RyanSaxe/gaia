@@ -8,7 +8,7 @@
 //! request picks none. Every word, level, weight and pick is in
 //! `engine/vocab/understanding.toml`.
 
-use super::calls::{Call, Ctx, Question, Unit, vocab_version};
+use super::calls::{Call, Ctx, Question, Unit, version_of, vocab_version};
 use super::tokens::tokens;
 use crate::graph::model::{CodeGraph, DefNode, DirNode, FileNode, Node};
 use serde::Deserialize;
@@ -85,6 +85,18 @@ fn vocab() -> &'static Vocab {
 
 fn version(code: u32) -> String {
     vocab_version(VOCAB, code)
+}
+
+/// Names the words of a question (`Question::words`).
+fn words_of(name: &str, words: &Value) -> String {
+    format!("{name}@{}", version_of(&words.to_string(), 1))
+}
+
+impl Concept {
+    fn words(&self, level: &str, name: &str) -> String {
+        let words = json!([self.instructions, self.levels, self.options]);
+        words_of(&format!("{level}.{name}"), &words)
+    }
 }
 
 fn qualified(id: &str) -> &str {
@@ -232,6 +244,10 @@ fn importance_question(id: &str, about: &str, what: &str, line: Option<u32>) -> 
             &fill(&v.importance.instructions, &[("{what}", what.to_string())]),
             &v.importance.levels,
         ),
+        words: words_of(
+            "importance",
+            &json!([v.importance.instructions, v.importance.levels]),
+        ),
         line,
     }
 }
@@ -255,6 +271,7 @@ fn pick_questions(
                 "instructions": fill(&pick.instructions, &[("{what}", what.to_string())]),
                 "criteria": criteria,
             }),
+            words: words_of(name, &json!([pick.instructions, pick.none])),
             line: None,
         });
     }
@@ -307,6 +324,7 @@ fn more_question(out: &mut Vec<Question>, ctx: &Ctx, id: &str) {
             about: id.to_string(),
             field: format!("more.{round}"),
             json: json!({ "type": "choice", "instructions": m.instructions, "criteria": m.options }),
+            words: words_of("more", &json!([m.instructions, m.options])),
             line: None,
         });
     }
@@ -553,6 +571,7 @@ impl Call for FolderAxes {
                 about: dir.id.clone(),
                 field: format!("axes.{name}"),
                 json: concept_json(c, &c.instructions),
+                words: c.words("folder", name),
                 line: None,
             });
         }
@@ -644,6 +663,7 @@ impl Call for FileAxes {
                     about: d.id.clone(),
                     field: format!("axes.{concept}"),
                     json: concept_json(c, &fill(&c.instructions, &words)),
+                    words: c.words("definition", concept),
                     line: None,
                 });
             }
@@ -674,6 +694,7 @@ impl Call for FileAxes {
                 about: file.id.clone(),
                 field: format!("axes.{name}"),
                 json: concept_json(c, &c.instructions),
+                words: c.words("file", name),
                 line: None,
             });
         }

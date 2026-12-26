@@ -3,6 +3,8 @@
 
 use std::io::Write;
 use std::process::{Command, Stdio};
+#[cfg(unix)]
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 const BIN: &str = env!("CARGO_BIN_EXE_gaia-engine");
 
@@ -257,21 +259,38 @@ printf '%s\n200' '{"answers":{},"model":"typesafe/jev-1.13","usage":{"cost":0,"i
     std::fs::remove_dir_all(dir).unwrap();
 }
 
-/// Asks for `count` requests about project "p" within `terms`, and returns the result.
+/// Has `names` asked about project "p" within `terms`, a request for each, and returns the answers over RPC.
+#[cfg(unix)]
+fn ask_for(
+    env: &[(&str, &str)],
+    names: &[String],
+    terms: &serde_json::Value,
+) -> Vec<serde_json::Value> {
+    let question = serde_json::json!({ "type": "score", "criteria": ["bad", "good"] });
+    let request = serde_json::json!({ "model": "typesafe/jev-1.13", "state": { "text": "a ".repeat(1000) }, "questions": { "q": question } });
+    let keys: Vec<serde_json::Value> = names
+        .iter()
+        .map(|name| serde_json::json!({ "q": name }))
+        .collect();
+    rpc(
+        env,
+        &[
+            serde_json::json!({ "id": 1, "method": "jev.batch", "params": { "requests": vec![request; names.len()], "keys": keys, "project": "p", "terms": terms } }),
+        ],
+    )
+}
+
+/// Asks for `count` things that were never asked before, and returns the result.
 #[cfg(unix)]
 fn batch_within(
     env: &[(&str, &str)],
     count: usize,
     terms: &serde_json::Value,
 ) -> serde_json::Value {
-    let request = serde_json::json!({ "model": "typesafe/jev-1.13", "state": { "text": "a ".repeat(1000) }, "questions": {} });
-    let answers = rpc(
-        env,
-        &[
-            serde_json::json!({ "id": 1, "method": "jev.batch", "params": { "requests": vec![request; count], "project": "p", "terms": terms } }),
-        ],
-    );
-    answers[0]["result"].clone()
+    static ASKED: AtomicUsize = AtomicUsize::new(0);
+    let first = ASKED.fetch_add(count, Ordering::Relaxed);
+    let names: Vec<String> = (first..first + count).map(|n| format!("k{n}")).collect();
+    ask_for(env, &names, terms)[0]["result"].clone()
 }
 
 #[cfg(unix)]
@@ -376,6 +395,49 @@ exit 22
     assert!(tries.lines().count() < 200, "the rest was not tried");
     assert!(!result.to_string().contains(KEY));
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// Starts the engine six times without a limit, asks each time for the same two things, and returns how often curl ran.
+#[cfg(unix)]
+fn runs_of_curl(name: &str, script: &str) -> usize {
+    let script = format!("cat > /dev/null\necho x >> \"$(dirname \"$0\")/tries\"\n{script}");
+    let (dir, path) = stand_in_curl(name, &script);
+    let env = [
+        ("GAIA_JEV", "live"),
+        ("OPENROUTER_API_KEY", "k"),
+        ("PATH", path.as_str()),
+        (
+            "GAIA_DATA_DIR",
+            dir.to_str().unwrap_or_else(|| panic!("a path of text")),
+        ),
+    ];
+    let terms = serde_json::json!({ "usd": null, "since": 0, "ms": 60_000 });
+    for _ in 0..6 {
+        ask_for(&env, &["one".into(), "two".into()], &terms);
+    }
+    let tries = std::fs::read_to_string(dir.join("tries"))
+        .unwrap_or_else(|e| panic!("read the tries: {e}"));
+    std::fs::remove_dir_all(dir).unwrap_or_else(|e| panic!("remove the stand-in: {e}"));
+    tries.lines().count()
+}
+
+#[cfg(unix)]
+#[test]
+fn nothing_is_asked_in_vain_more_than_twice_in_a_row() {
+    // Each of the two is asked twice, and then rests for an hour.
+    let nonsense = r#"printf '%s\n200' '{"answers":{"q":{"choice":"castle"}},"usage":{"cost":0.01,"input_tokens":9}}'"#;
+    assert_eq!(runs_of_curl("nonsense", nonsense), 4);
+    let refused = r#"printf '%s\n400' '{"error":{"message":"Invalid"}}'
+exit 22"#;
+    assert_eq!(runs_of_curl("invalid", refused), 4);
+}
+
+#[cfg(unix)]
+#[test]
+fn an_engine_that_ends_while_it_asks_doesn_t_ask_forever() {
+    // Not even curl's answer is there when the engine is gone, so only what was written down before can end it.
+    let runs = runs_of_curl("killed", "kill -9 $PPID");
+    assert!((2..=4).contains(&runs), "curl ran {runs} times");
 }
 
 /// A fresh git repository in a scratch folder, and a function that runs git in it.

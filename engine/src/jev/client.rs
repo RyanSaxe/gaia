@@ -152,6 +152,8 @@ impl Failure {
         let mut answer = json!({ "error": self.message });
         if self.unknown_cost {
             answer["unknownCost"] = json!(true);
+        } else if !matches!(self.why, Why::Other) {
+            answer["untried"] = json!(true);
         }
         answer
     }
@@ -309,7 +311,8 @@ pub enum Stop {
 pub struct Lot {
     /// A `JevResponse` for each request, in their order, or `{ "error": … }` for
     /// one that failed on its own, with `unsent` when it was never sent and
-    /// `unknownCost` when it went out and nothing came back.
+    /// `unknownCost` when it went out and nothing came back, and `untried` when
+    /// Jev never worked on it, because he was busy, out of reach or refused the key.
     pub answers: Vec<Value>,
     /// Whether Jev reported overload for any of them.
     pub overloaded: bool,
