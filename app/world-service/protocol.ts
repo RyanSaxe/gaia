@@ -17,7 +17,7 @@ export type FromMain =
   | { readonly type: "engine.down"; readonly reason: string }
   /** The builder runs, and the message carries a MessagePort to it. Only the painted world (`GAIA_WORLD=painted`) has one. */
   | { readonly type: "builder.port" }
-  /** The builder's process exited. */
+  /** The builder's process exited. Main restarts it after a backoff, and another `builder.port` comes. */
   | { readonly type: "builder.down"; readonly reason: string }
   /** The app is about to end, and its window is gone. The service answers with `service.settled`. */
   | { readonly type: "app.closing" }

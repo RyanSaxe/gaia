@@ -61,7 +61,8 @@ function pageOf({ isSlow = false, isThere = false } = {}): {
       Promise.resolve(answers[method]?.()),
   } as unknown as EngineClient;
   const files = { sky: "sky.bin.gz", land: ["land.0.bin.gz"] };
-  const builder = createBuilderClient((message) => {
+  const builder = createBuilderClient();
+  builder.connect((message) => {
     // Whether a world is there is asked before each build.
     if (message.type !== "find") ordered.push(message);
     if (message.type === "find") {

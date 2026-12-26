@@ -484,9 +484,10 @@ async function settle(): Promise<void> {
 
 function attachBuilder(port: MessagePortMain | undefined): void {
   if (port === undefined) throw new Error("The builder came without a port.");
-  const client = createBuilderClient((message) => port.postMessage(message));
+  const client = builder ?? createBuilderClient();
   port.on("message", (event) => client.receive(event.data as FromBuilder));
   port.start();
+  client.connect((message) => port.postMessage(message));
   builder = client;
   engine = patient(wire, engineUp);
 }
