@@ -86,6 +86,20 @@ describe("jobs shared out among threads", () => {
     expect(started.length).toBeLessThan(50);
   });
 
+  it("wait for none that stands apart, but the run does", async () => {
+    const { jobs, taken } = doubling([9, 8, 7]);
+    const apart = job<number>({
+      isApart: true,
+      order: () => 1,
+      take: async (twice) => {
+        await sleep(20);
+        taken.push(twice);
+      },
+    });
+    await run([apart, ...jobs], never());
+    expect(taken).toEqual([18, 16, 14, 2]);
+  });
+
   it("end with the first that fails, and say why", async () => {
     const { jobs } = doubling([1, -7, 0]);
     await expect(run(jobs, never())).rejects.toThrow("too small: -7");

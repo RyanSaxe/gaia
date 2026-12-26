@@ -1,6 +1,7 @@
 // Shares jobs out among worker threads. A thread takes its next job when it has
 // finished the last, so long and short jobs even out. Results are taken in the
 // order of the jobs, so what is made of them does not depend on who was faster.
+// Only a job that stands apart is taken whenever it is done.
 
 import { Worker } from "node:worker_threads";
 
@@ -16,6 +17,8 @@ export interface Job<Result = unknown> {
   /** What the thread is sent. It is asked for when the job starts, so it may hold what earlier jobs gave. */
   readonly order: () => unknown;
   readonly take: (result: Result) => void | Promise<void>;
+  /** Its result is taken as soon as it is there, and nothing waits for it. For a long job whose place among the others makes no difference. */
+  readonly isApart?: boolean;
   /** About how long it takes against others. 1 if left out. */
   readonly effort?: number;
 }
@@ -50,6 +53,8 @@ class Run {
   readonly #results = new Map<number, unknown>();
   readonly #threads: Worker[] = [];
   #taken = 0;
+  /** How many jobs that stand apart are not taken yet. */
+  #apart: number;
   #finished = 0;
   #isTaking = false;
   #taking = Promise.resolve();
@@ -61,6 +66,7 @@ class Run {
     this.#jobs = jobs;
     this.#options = options;
     this.#open = [...jobs.keys()];
+    this.#apart = jobs.filter(({ isApart }) => isApart).length;
     const places = new Map(jobs.map((own, i) => [own, i]));
     this.#waits = jobs.map(({ after = [] }) =>
       Math.max(-1, ...after.map((other) => places.get(other) ?? NaN)),
@@ -120,8 +126,10 @@ class Run {
           this.#fail(new Error(answer.error));
           return;
         }
-        this.#results.set(i, answer.result);
-        this.#finished += (this.#jobs[i] as Job).effort ?? 1;
+        const own = this.#jobs[i] as Job;
+        if (own.isApart) void this.#takeApart(own, answer.result);
+        else this.#results.set(i, answer.result);
+        this.#finished += own.effort ?? 1;
         this.#options.progress(this.#finished);
         this.#idle.push(thread);
         this.#share();
@@ -132,19 +140,42 @@ class Run {
     }
   }
 
+  /** Whether nobody has to wait any longer for the first job whose result is not taken. */
+  #isNextDone(): boolean {
+    const isApart = this.#jobs[this.#taken]?.isApart === true;
+    return isApart || this.#results.has(this.#taken);
+  }
+
+  async #takeApart(own: Job, result: unknown): Promise<void> {
+    try {
+      await own.take(result);
+      this.#apart--;
+      this.#endIfDone();
+    } catch (error) {
+      this.#fail(error);
+    }
+  }
+
+  #endIfDone(): void {
+    if (this.#taken === this.#jobs.length && this.#apart === 0) this.#end();
+  }
+
   /** Takes all results whose turn has come, unless the run is over. */
   async #take(): Promise<void> {
     this.#isTaking = true;
     try {
-      while (!this.#isOver && this.#results.has(this.#taken)) {
+      while (!this.#isOver && this.#isNextDone()) {
         const i = this.#taken;
-        const result = this.#results.get(i);
-        this.#results.delete(i);
-        await (this.#jobs[i] as Job).take(result);
+        const own = this.#jobs[i] as Job;
+        if (!own.isApart) {
+          const result = this.#results.get(i);
+          this.#results.delete(i);
+          await own.take(result);
+        }
         this.#taken++;
         this.#share();
       }
-      if (this.#taken === this.#jobs.length) this.#end();
+      this.#endIfDone();
     } catch (error) {
       this.#fail(error);
     } finally {

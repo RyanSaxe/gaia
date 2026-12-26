@@ -467,14 +467,16 @@ export function worldJobs(
     order: (): WoodsOrder => ({ type: "woods" }),
     take,
   });
+  let heard: LaidRecord | undefined;
   const earshot = job<LaidRecord>({
     effort: EFFORT.earshot,
+    isApart: true,
     order: (): EarshotOrder => ({ type: "earshot" }),
-    take: (record) => files.put(record, EARSHOT),
+    take: (record) => void (heard = record),
   });
   const { all, last } = cells.jobs;
   return {
-    // It takes longest by itself, so no other piece is left waiting for it at the end.
+    // It takes minutes for a wide land, so it has to begin first, and nothing may wait for it.
     jobs: [earshot, woods, hills, ...water, ...all],
     cells: last,
     again: (places) => again(places, { yards, parts, watched }),
@@ -495,6 +497,7 @@ export function worldJobs(
         things,
         close: files.index(),
       });
+      await files.put(heard as LaidRecord, EARSHOT);
       await files.put(land, FIRST);
       await files.put(parts.record(), FIRST);
     },
