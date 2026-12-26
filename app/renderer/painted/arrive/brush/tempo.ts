@@ -15,6 +15,8 @@ const EMPTY = 0.35;
 const PENCIL = [1.5, 0.45] as const;
 /** The shortest and the longest loading to prepare for, in seconds. */
 const LOADING = [3.4, 60] as const;
+/** As long as nothing is loaded he expects so many seconds, or so many times what has passed. */
+const EXPECTED = { least: 10, times: 2 } as const;
 /** A world whose files are all here still has to be unpacked. This is the share of the time that the files take. */
 const FILES = 0.72;
 /** The share of the loading in which sky, meadow and path are to be closed. */
@@ -102,7 +104,8 @@ export class Tempo {
   /** Seconds the whole loading will take, as far as one can tell. */
   #loading({ since, share }: Going): number {
     const [least, most] = LOADING;
-    const guess = share > 0.05 ? since / (share * FILES) : most;
+    const unknown = Math.max(EXPECTED.least, EXPECTED.times * since);
+    const guess = share > 0.05 ? since / (share * FILES) : unknown;
     return clamp(guess, least, most);
   }
   #change(to: number, share: number): void {

@@ -5,7 +5,7 @@
 import { drawsFrom } from "@gaia/numbers";
 import type { Grid } from "../hand/raster.ts";
 import { plan } from "../hand/plan.ts";
-import type { Color, Step } from "../hand/stroke.ts";
+import type { Color, Step, Stroke } from "../hand/stroke.ts";
 import type { Seen } from "../seen.ts";
 import { groundOf } from "./ground.ts";
 import { Notes } from "./notes.ts";
@@ -89,6 +89,8 @@ const LONGEST = 0.05;
 const FINISHING = 2;
 const USUAL = 1984 * 1116;
 const SEED = 9;
+/** Seconds in which he primes a bare canvas for a place. The clock of the picture begins after it. */
+const PRIMING = 0.5;
 
 /** One picture, however it is painted. */
 interface Painting {
@@ -145,6 +147,8 @@ class PlacePainting implements Painting {
   readonly #notes = new Notes();
   readonly #since = performance.now();
   #isPlanned = false;
+  /** How much of the ground is laid, from -1 to 0. */
+  #ground = 0;
   /** Up to where the strokes are laid, in seconds of the clock. */
   #clock = 0;
   /** The number of strokes that are still finished once the brush is dry. */
@@ -160,21 +164,28 @@ class PlacePainting implements Painting {
     sheet.stretch(order);
     if (!isOver) {
       const unit = Math.sqrt((canvas.height * canvas.width) / USUAL);
-      this.#prime(groundOf(canvas, { unit, tint, draw }));
+      this.#prime([...groundOf(canvas, { unit, tint, draw })]);
     }
     this.#steps = plan(seen, { canvas, isOver });
     const first = this.#notes.count + (isOver ? FIRST.over : FIRST.empty);
     while (!this.#isPlanned && this.#notes.count < first) this.#think(20);
   }
 
-  /** The ground lies there before the first moment. */
-  #prime(strokes: Iterable<Parameters<Notes["add"]>[0]>): void {
-    for (const stroke of strokes) {
-      const ends = -0.5 + this.#notes.count * 1e-4;
-      this.#notes.add(stroke, { begins: -1, ends });
-    }
+  /** The ground is laid before the first moment, one stroke into the other. */
+  #prime(strokes: readonly Stroke[]): void {
+    const beat = 1 / (strokes.length + 1);
+    strokes.forEach((stroke, i) => {
+      const begins = i * beat - 1;
+      this.#notes.add(stroke, { begins, ends: begins + 2 * beat });
+    });
     this.#sheet.take(this.#notes);
-    this.#lay(-2, 0);
+    this.#ground = -1;
+  }
+  #goOnPriming(passed: number, { isReady }: Required<Told>): void {
+    const to = isReady ? 0 : Math.min(0, this.#ground + passed / PRIMING);
+    this.#lay(this.#ground, to);
+    this.#ground = to;
+    this.#sheet.show();
   }
   #think(milliseconds: number): void {
     const until = performance.now() + milliseconds;
@@ -198,6 +209,10 @@ class PlacePainting implements Painting {
 
   /** Goes on by so many seconds. Says whether the brush is still in his hand. */
   step(passed: number, told: Required<Told>): boolean {
+    if (this.#ground < 0) {
+      this.#goOnPriming(passed, told);
+      return true;
+    }
     const [soon, far] = AHEAD;
     const ahead = this.#rhythm.time - this.#clock;
     if (ahead < far) this.#think(ahead < soon ? THINKING[0] : THINKING[1]);
