@@ -111,7 +111,8 @@ function writeOn(
       ? 0
       : write(strip, text, { size, x, y, color: CHALK, seed: 6 }).width;
   const line = entry.is === "code" ? (entry.view.line ?? 1) : 1;
-  if (line === 1) return;
+  // Line 0 stands for the whole file.
+  if (line <= 1) return;
   const number = add(strip, "span", "aside");
   number.append(`${line}`);
   number.style.fontSize = `${isNarrow ? 9.5 : 12}px`;
