@@ -1,5 +1,6 @@
-import { PER_MARK, Parts, type Placed } from "@gaia/forms";
+import { PER_MARK, Parts, type Placed, R } from "@gaia/forms";
 import {
+  CHUNK,
   type Paints,
   type Signs,
   type Square,
@@ -14,6 +15,7 @@ import {
   startOf,
   paintsOf,
 } from "@gaia/land";
+import { type Vec3, dot, sub } from "@gaia/numbers";
 import { type OutputFile, build } from "esbuild";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
@@ -25,8 +27,8 @@ import { planOf } from "./world.ts";
 /** Laying out a world and its ground takes some seconds, and many times that on a busy machine. */
 const SLOW = 120_000;
 
-/** Where a mark says how far the wind moves it. */
-const SWAY = 11;
+/** Where a mark says how far the wind moves it, and its ramp. */
+const [SWAY, ROW] = [11, 13];
 
 const plan = planOf(60);
 const held = measured(plan);
@@ -78,6 +80,73 @@ async function readTogether(
     return read;
   });
   return Promise.all(all);
+}
+
+type Numbers = readonly [
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+];
+
+/** One mark, as its numbers say. */
+interface Mark {
+  readonly p: Vec3;
+  readonly half: number;
+  readonly way: Vec3;
+  readonly sway: number;
+  readonly row: number;
+}
+
+const marksOf = ({ numbers }: { numbers: readonly number[] }): Mark[] =>
+  Array.from({ length: numbers.length / PER_MARK }, (_, k) => {
+    const own = numbers.slice(k * PER_MARK, (k + 1) * PER_MARK);
+    const [x, y, z, half, , , , , a, b, c] = own as unknown as Numbers;
+    const long = Math.hypot(a, b, c);
+    return {
+      p: [x, y, z],
+      half,
+      way: [a / long, b / long, c / long],
+      sway: own[SWAY] as number,
+      row: own[ROW] as number,
+    };
+  });
+
+/** Whether a mace sits on a blade: the blade passes through its middle and sways as far. */
+const sitsOn =
+  (mace: Mark) =>
+  (blade: Mark): boolean => {
+    const by = sub(mace.p, blade.p);
+    const along = dot(by, blade.way);
+    const off = Math.sqrt(Math.max(0, dot(by, by) - along * along));
+    return off < 0.01 && along < blade.half && blade.sway === mace.sway;
+  };
+
+/** The maces among the reeds of some squares by the water that no blade carries, and how many there are in all. */
+function macesOf(paints: Paints): { all: Mark[]; bare: Mark[] } {
+  const all: Mark[] = [];
+  const bare: Mark[] = [];
+  const byWater = paints.squares.filter(
+    ([i, j]) =>
+      Math.abs(land.shore((i + 0.5) * CHUNK, (j + 0.5) * CHUNK)) < CHUNK / 4,
+  );
+  for (const [i, j] of byWater) {
+    const { solids, grass } = paints.square(i, j, 0).bags;
+    const blades = marksOf(grass);
+    const maces = marksOf(solids).filter(
+      ({ row, half }) => row === R.bark && half === 0.075,
+    );
+    all.push(...maces);
+    bare.push(...maces.filter((mace) => !blades.some(sitsOn(mace))));
+  }
+  return { all, bare };
 }
 
 describe("the land as it is painted", () => {
@@ -187,6 +256,16 @@ describe("what grows on the land", () => {
       const stems = swaysIn(parts, "ground:mace-stem");
       expect(stems.length).toBeGreaterThan(0);
       expect(swaysIn(parts, "ground:mace")).toEqual(stems);
+    },
+    SLOW,
+  );
+
+  it(
+    "sets every mace among the reeds on a blade that stands under it",
+    () => {
+      const { all, bare } = macesOf(paintsOf(land, new Parts()));
+      expect(all.length).toBeGreaterThan(0);
+      expect(bare).toEqual([]);
     },
     SLOW,
   );
