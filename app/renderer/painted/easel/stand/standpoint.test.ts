@@ -166,8 +166,8 @@ describe("the place where one stands before a thing", () => {
     expect(standFor(country, { id: "house" })).toBeUndefined();
   });
 
-  it("says so if nothing has that name", () => {
-    expect(() => standFor(countryWith([]), { id: "gone" })).toThrow("gone");
+  it("is nowhere if nothing has that name", () => {
+    expect(standFor(countryWith([]), { id: "gone" })).toBeUndefined();
   });
 });
 
