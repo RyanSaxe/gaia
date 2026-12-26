@@ -296,10 +296,20 @@ describe("a world that is remembered", () => {
       expect(plots.some((p) => before.get(p.entity.id) !== p.kind)).toBe(true);
       expect(palettes(said.plan)).toEqual(palettes(first.plan));
 
+      // What an answer has settled holds, whatever is said the next time.
+      const contrary = Object.assign(
+        (question: Question): Record<string, number> => {
+          const option = Object.keys(question.options).toSorted().at(-1);
+          return { [option as string]: 1 };
+        },
+        { hasSaid: isAnswered },
+      );
+      const later = compose(graph, CATALOG, contrary, read(said.memory));
+      expect(JSON.stringify(later.plan)).toBe(JSON.stringify(said.plan));
+
       heard.length = 0;
       const next = compose(graph, CATALOG, judge, read(said.memory));
-      const asked = heard.filter((name) => name === "stands.plot");
-      expect(asked.length).toBeLessThan(plots.length / 2);
+      expect(heard).not.toContain("stands.plot");
       expect(JSON.stringify(next.plan)).toBe(JSON.stringify(said.plan));
     },
     SLOW,

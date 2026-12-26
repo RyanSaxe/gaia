@@ -180,6 +180,12 @@ function weighed(like: readonly Coded[]): [string, number][] {
     ]);
 }
 
+/** The block that stood for something at a seat before, or would have. */
+function blockBefore(was: Stood | undefined, seat: Seat): string | undefined {
+  if (was?.seat === seat) return was.is;
+  return seat === "plot" ? was?.plot : undefined;
+}
+
 /** Everything that is asked for in one world: the blocks there are, and who judges. */
 export interface Choosing {
   readonly judge: Judge;
@@ -206,14 +212,13 @@ export function choosingFor(
     judge,
     seeds,
     block: ({ entity, facts }, seat, around = {}): Block => {
-      const was = had.get(entity.id);
       return chooseBlock(judge, blocks, {
         ...around,
         entity,
         facts,
         seat,
         weight: known(weights, entity.id),
-        was: was?.seat === seat ? was.is : undefined,
+        was: blockBefore(had.get(entity.id), seat),
         seed: seeds(`${seat}:${bornAs(entity)}`),
       });
     },

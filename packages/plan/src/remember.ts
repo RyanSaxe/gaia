@@ -3,7 +3,7 @@
 import type { CodeGraph } from "@gaia/schema";
 import type { Choices } from "./choices.ts";
 import type { Gathered } from "./companies.ts";
-import type { Divided, RegionDir } from "./divide.ts";
+import type { Divided, RegionDir, Stands } from "./divide.ts";
 import type { Green } from "./facing.ts";
 import { type Focus, scaleOf } from "./focus.ts";
 import {
@@ -20,7 +20,7 @@ import {
   freshLineage,
 } from "./memory.ts";
 import { heldIn, known } from "./numbers.ts";
-import { GATHERS } from "./remembered.ts";
+import { GATHERS, ON_PLOT } from "./remembered.ts";
 import type { Seeds } from "./seeds.ts";
 import type { Standing } from "./thing.ts";
 import type { Relief } from "./waters.ts";
@@ -37,6 +37,8 @@ export interface LaidOut {
   readonly regions: readonly Region[];
   readonly ways: readonly Way[];
   readonly joined: readonly Joined[];
+  /** What each file and folder would be on ground of its own. */
+  readonly stands: Stands;
   /** The middles of all places, and what gathered round each. */
   readonly foci: readonly Focus[];
   readonly gathered: readonly Gathered[];
@@ -129,14 +131,18 @@ export function memoryOf(laid: LaidOut): Memory {
     const { id } = focus.entity;
     const { keeper, file, gathering } = focus;
     const hasMoved = focus.x !== middle.x || focus.z !== middle.z;
-    const isGuess =
-      file !== undefined && choices.guessed(id, [GATHERS]).length > 0;
+    const isOnPlot = focus.seat === "plot";
+    const guessed = choices.guessed(id, [
+      ...(file === undefined ? [] : [GATHERS]),
+      ...(isOnPlot ? [] : [ON_PLOT]),
+    ]);
     return {
       id,
       at: standKept(focus, lent.has(id), {
         ...(hasMoved ? { from: [middle.x, middle.z] } : {}),
         ...(keeper === undefined ? {} : { keeper }),
-        ...(isGuess ? { guessed: true } : {}),
+        ...(isOnPlot ? {} : { plot: known(laid.stands, id).id }),
+        ...(guessed.length === 0 ? {} : { guessed }),
       }),
       ...(file === undefined ? {} : { gathering }),
       holds: around.map((s) => [
