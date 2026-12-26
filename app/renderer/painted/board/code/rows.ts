@@ -26,6 +26,8 @@ const AFTER = /[.,;:(){}[\]?&|=>/]/;
 const GO_ON = 4;
 /** How many lines of comment above its goal come along when one goes to a line. */
 const MOST_ABOVE = 8;
+/** The share of the board above a line that one glances at. */
+const ABOVE_GLANCE = 0.3;
 
 /** Some lines that are shown as a picture, which takes `high` rows. */
 export interface Block {
@@ -197,6 +199,13 @@ export class Rows {
     const high = this.first(goal + 1) - this.first(line);
     const top = isAfterGap ? line - 1 : line;
     return this.restAt(this.first(high < this.seen - 1 ? top : goal));
+  }
+  /** The row at the top when one glances at a line: it stands in the upper third, with a little above it and what follows below. */
+  topAround(goal: number): number {
+    const least = this.first(goal) - this.seen * ABOVE_GLANCE;
+    let line = goal;
+    while (line > 0 && this.first(line - 1) >= least) line--;
+    return this.restAt(this.first(line));
   }
   /** The row at the top so that a letter of a line is in sight: `top` itself, if it is. */
   topToSee(top: number, line: number, letter: number): number {
