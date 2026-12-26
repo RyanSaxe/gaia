@@ -206,8 +206,14 @@ Electron's main process, the world service and the engine binary, with Jev off.
 It fails unless the world opens, the engine connects, and nothing reports an
 error ([`app-opens.ts`](../../tools/app-opens.ts)). With `--painted` it opens
 the folder `v1` of the showcase's code as the painted world instead, and fails
-unless the app builds the world's files and the page opens them. CI does that on
-macOS when a change touches the painted world.
+unless the app builds the world's files and the page opens them. Then it walks
+through that world ([`walk.ts`](../../tools/painted-walk/walk.ts)): it fails
+when a picture is empty or black, when something vanishes or jumps from one
+small step to the next, and when keys, a click, the search, the code or the map
+do nothing. It compares the pictures of a run only with each other, because
+every graphics chip paints a little otherwise. With `--keep FOLDER` a run that
+fails leaves its log and pictures of what is wrong there. CI does that on macOS
+when a change touches the painted world, and keeps the folder with the run.
 
 `pnpm painted-checksum` plans the showcase as a painted world, builds its sky
 and the land of its folder `v1`, all in the app's Electron, and prints a

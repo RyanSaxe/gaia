@@ -80,9 +80,6 @@ jobs:
       # The real app opens the showcase with the engine built above: about two minutes.
       - if: runner.os == 'macOS'
         run: pnpm app-opens
-      # The app builds a small painted world through its own processes.
-      - if: runner.os == 'macOS' && needs.painted-changes.outputs.opens == 'true'
-        run: pnpm app-opens --painted
 
   # Whether this change can alter a piece of the painted world, and whether it
   # can alter how the app builds and opens one. The last commit is the merge of
@@ -109,14 +106,44 @@ jobs:
             app/renderer/terrain/snapshot-facts.ts \
             "tools/painted-checksum*" pnpm-lock.yaml .github/workflows/check.yml)
           around=$(touches \
-            app/main app/world-service app/renderer/painted \
+            packages/draw app/main app/world-service app/renderer/painted \
             app/renderer/painted.html app/electron.vite.config.ts \
-            app/package.json engine tools/app-opens.ts)
+            app/package.json engine tools/app-opens.ts tools/painted-walk)
           echo "changed=$pieces" >> "$GITHUB_OUTPUT"
           if [ "$pieces$around" = falsefalse ]
           then echo "opens=false" >> "$GITHUB_OUTPUT"
           else echo "opens=true" >> "$GITHUB_OUTPUT"
           fi
+
+  # The app builds a small painted world through its own processes, and then
+  # somebody walks through it: it fails on an error of the graphics chip, on
+  # an empty or black picture, on something that vanishes or jumps from one
+  # small step to the next, and when the keys, a click, the search, the code
+  # or the map do nothing.
+  walk:
+    needs: painted-changes
+    if: needs.painted-changes.outputs.opens == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      # Keeps cargo's registry and target/ between runs, so the engine builds incrementally.
+      - uses: Swatinem/rust-cache@v2
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm app-opens --painted --keep painted-walk
+      # What it saw when something was wrong, since nobody can look over there.
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: painted-walk
+          path: painted-walk
+          retention-days: 7
 
   # The same plan has to give the same world on every system.
   painted-same:
@@ -160,7 +187,7 @@ jobs:
   # Branch protection requires this stable name as the platform matrix changes.
   required-check:
     name: check
-    needs: [prek, check, probe, painted-changes, painted-same]
+    needs: [prek, check, probe, walk, painted-changes, painted-same]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -170,10 +197,13 @@ jobs:
           PREK_RESULT: ${{ needs.prek.result }}
           PLATFORM_RESULT: ${{ needs.check.result }}
           PROBE_RESULT: ${{ needs.probe.result }}
+          PAINTED_OPENS: ${{ needs.painted-changes.outputs.opens }}
+          WALK_RESULT: ${{ needs.walk.result }}
           PAINTED_CHANGED: ${{ needs.painted-changes.outputs.changed }}
           PAINTED_RESULT: ${{ needs.painted-same.result }}
         run: |
           test "$PREK_RESULT" = success
           test "$PLATFORM_RESULT" = success
           test "$PROBE_RESULT" = success
+          test "$PAINTED_OPENS" = false || test "$WALK_RESULT" = success
           test "$PAINTED_CHANGED" = false || test "$PAINTED_RESULT" = success
