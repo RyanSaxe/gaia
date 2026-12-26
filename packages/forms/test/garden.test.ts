@@ -280,6 +280,14 @@ describe("garden things", () => {
     },
   );
 
+  it.each(["washing", "vegetables"] as const)(
+    "show solid wood at the ends of every pole: %s",
+    (thing) => {
+      const open = made(thing, 1).paints.map(({ wood }) => openEdges(wood));
+      expect(Math.max(...open)).toBe(0);
+    },
+  );
+
   it("fall apart when nobody comes", () => {
     const [kept, ruined] = ([0, 4] as const).map((age) => {
       const yard = yardOn(age);

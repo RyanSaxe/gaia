@@ -3,7 +3,7 @@ import { UP, about, calm, strayed, wobble } from "../beds/chance.ts";
 import type { Weight } from "../form.ts";
 import { R, SUNUP } from "../paint/light.ts";
 import { MARK } from "../paint/marks.ts";
-import { tubeOf } from "../tube.ts";
+import { layRoundwood } from "../roundwood.ts";
 import { roseHead } from "./blossom.ts";
 import { type Bough, boughsOf } from "./boughs.ts";
 import {
@@ -129,23 +129,15 @@ function lattice(
       const foot = i === 0 || i === 14 ? -0.1 : 0;
       return add(along(on(i / 14), across, side), [0, foot, 0]);
     });
-    const look = { sides: 5, uneven: 0.12, seed: 3 };
-    wood.add(
-      tubeOf(hoop, () => 0.024, look),
-      R.timber,
-      -0.1,
-    );
+    const how = { row: R.timber, tone: -0.1, sides: 5, uneven: 0.12, seed: 3 };
+    layRoundwood(wood, { line: hoop, radius: () => 0.024, ...how });
   }
   for (let i = 1; i < 10; i++) {
     const from = along(on(i / 10), across, -deep);
     const loose = wobble(draw, 0.05 * care.dry);
     const to = along(on(i / 10 + loose), across, deep);
-    const look = { sides: 4, uneven: 0.1, seed: i };
-    wood.add(
-      tubeOf([from, to], () => 0.014, look),
-      R.timber,
-      -0.14,
-    );
+    const how = { row: R.timber, tone: -0.14, sides: 4, uneven: 0.1, seed: i };
+    layRoundwood(wood, { line: [from, to], radius: () => 0.014, ...how });
   }
 }
 

@@ -18,6 +18,7 @@ import { boxOf, discOf, planeOf } from "../bodies.ts";
 import { R, SUNUP } from "../paint/light.ts";
 import { MARK } from "../paint/marks.ts";
 import { normalized } from "../paint/turns.ts";
+import { layRoundwood } from "../roundwood.ts";
 import { bunch } from "../shrub/blossom.ts";
 import type { Bough } from "../shrub/boughs.ts";
 import type { Grown } from "../shrub/growing.ts";
@@ -26,7 +27,6 @@ import { type Making, bench, wall } from "../shrub/made.ts";
 import { ROUND, anyWay, leaf, placeOn, stalk } from "../shrub/strokes.ts";
 import { lathed, weathered } from "../shrub/worn.ts";
 import { Surface } from "../surface.ts";
-import { tubeOf } from "../tube.ts";
 import { ring } from "./stems.ts";
 
 /** The colors of a bed: most of its flowers, some, and a few. */
@@ -320,11 +320,15 @@ const obelisk: Center = (of) => {
     seed: number,
     tone: number,
   ): void =>
-    paint.wood.add(
-      tubeOf(line, (t) => lerp(from, to, t), { sides, uneven: 0.1, seed }),
-      R.timber,
+    layRoundwood(paint.wood, {
+      line,
+      radius: (t) => lerp(from, to, t),
+      row: R.timber,
       tone,
-    );
+      sides,
+      uneven: 0.1,
+      seed,
+    });
   for (let k = 0; k < 4; k++) {
     const leg = [0, 0.35, 0.7, 1].map((t) => on(k, t));
     lath(leg, [0.019, 0.015], 5, k + 1, -0.08);
