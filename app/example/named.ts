@@ -2,4 +2,4 @@
 // a marker stands wherever a world is named by its folder.
 
 export const EXAMPLE_ROOT = "gaia:example";
-export const EXAMPLE_NAME = "a small world";
+export const EXAMPLE_NAME = "example";
