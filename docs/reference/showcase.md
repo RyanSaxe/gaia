@@ -37,7 +37,9 @@ The original project is also the example that comes with the
 start page or with File > Open the Example, or set `GAIA_PROJECT` to `example`.
 Its world is painted by `answers.json` alone. The judgments inside `graph.json`
 are for the other world, and don't count there. What `answers.json` leaves out
-is not judged.
+is not judged. After a change to what the plan asks, `pnpm example` says how
+many answers are missing, and the world is guessed there until Jev is asked
+again.
 
 An installer brings the finished world. To package one from source:
 

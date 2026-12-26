@@ -5,6 +5,7 @@ import { EventEmitter } from "node:events";
 import { mkdir, readdir, rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { CATALOG, judgedSoFar } from "@gaia/plan";
 import { skySeedOf } from "@gaia/sky";
 import type {
   BuiltWorld,
@@ -51,6 +52,13 @@ process.env.GAIA_DATA_DIR = dataDir;
 await import(pathToFileURL(builder).href);
 
 const { graph, says } = await readExample(folder);
+const { open } = judgedSoFar({ graph, says, catalog: CATALOG });
+if (open.length > 0) {
+  // Someone who changes what is asked can't have Jev judge the example for it.
+  console.warn(
+    `example: ${open.length} requests were never answered, so the world is guessed there.`,
+  );
+}
 const worlds = worldsOf(dataDir, graph.projectId);
 const sky = skySeedOf(graph.projectId);
 const { name } = await built({
