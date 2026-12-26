@@ -225,6 +225,10 @@ export type ToRenderer =
     }
   /** The painted world is whole. */
   | { readonly type: "world.built"; readonly world: PaintedWorld }
+  /** The code of the painted world as `packCode` packs it, for the board and the search. It is sent once, as soon as it is read. */
+  | { readonly type: "world.code"; readonly code: Uint8Array }
+  /** The painted world stands, but its code could not be read. */
+  | { readonly type: "world.codeless"; readonly message: string }
   | {
       readonly type: "world.failed";
       readonly root: string;
