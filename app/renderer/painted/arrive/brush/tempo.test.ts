@@ -123,8 +123,11 @@ describe("while a world loads", () => {
       expect(longestRest(play(one))).toBeLessThan(0.4);
     },
   );
-  it("is quick only for a world that comes soon", () => {
-    expect(paceAt(6, 2)).toBeGreaterThan(paceAt(600, 2) * 1.5);
+  it("closes the coats soon, and then takes its time for a world that does", () => {
+    const seen = play({ there: 600, most: 600 });
+    const closed = seen.find(({ clock }) => clock >= LOADING.closed);
+    expect(closed?.since).toBeLessThan(6);
+    expect(paceAt(6, 4)).toBeGreaterThan(paceAt(600, 40) * 1.5);
     expect(paceAt(600, 150)).toBeCloseTo(1, 1);
   });
   it("lays the calm part again and again for one that takes ten minutes, whole and without a gap", () => {
