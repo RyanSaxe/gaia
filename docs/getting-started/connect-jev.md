@@ -71,6 +71,12 @@ is open to read what it has cost and to set a limit for it. With a limit, Gaia
 spends no more than that on the project in a calendar month and builds the world
 with what is answered by then. A new limit holds at once.
 
+When your OpenRouter credit runs out, Gaia stops asking and keeps every answer.
+The same dialog tells you so. Add credit at
+[openrouter.ai/settings/credits](https://openrouter.ai/settings/credits), and
+Gaia goes on by itself within an hour, or at once when you open the project
+again.
+
 After the first visit, Jev is asked about a file again only when that file
 changes, and about a folder only when what it holds changes. A new README or an
 edit somewhere else has nothing judged again. While you are in a world, Gaia

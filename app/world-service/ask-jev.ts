@@ -133,7 +133,9 @@ class Asking {
 
   /** Whether nobody can be asked any more. When only the share of the first part is used up, the second still has its own. */
   get isOver(): boolean {
-    return this.why === "offline" || this.why === "refused";
+    return (
+      this.why === "offline" || this.why === "refused" || this.why === "credit"
+    );
   }
 
   /** Has it chosen what stands for the code, one round after the other. */

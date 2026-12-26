@@ -513,10 +513,13 @@ export class PaintedPage {
     return judged;
   }
 
-  /** Asks for what was left open once more, behind the person. What a person has to mend first waits for them. */
+  /** Asks for what was left open once more, behind the person. A limit or a key waits until they change it here. Credit is added elsewhere, so only asking shows that it is there. */
   #askLater(why: LeftOpen | null, wait: number): void {
     const isUnanswered =
-      why === "time" || why === "offline" || why === "failed";
+      why === "time" ||
+      why === "offline" ||
+      why === "failed" ||
+      why === "credit";
     const after = isUnanswered ? againAfter(this.#inVain) : wait;
     if (why !== "later") this.#inVain = isUnanswered ? this.#inVain + 1 : 0;
     if (!isUnanswered && why !== "later") return;

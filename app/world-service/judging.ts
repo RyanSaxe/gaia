@@ -29,7 +29,9 @@ export function filesJudged(graph: CodeGraph): Pick<Judging, "files" | "of"> {
 const TO_MEND: Partial<Readonly<Record<LeftOpen, string>>> = {
   cost: "The limit for this month is reached.",
   offline: "OpenRouter could not be reached.",
-  refused: "OpenRouter refused the key or has no credit for it.",
+  refused: "OpenRouter refused the key.",
+  credit:
+    "There is no credit left at OpenRouter. Add some at openrouter.ai/settings/credits, and Gaia goes on by itself.",
 };
 
 /** What the dialog for the key says of a project: what it has cost, and what one can mend. Null when that is nothing. */

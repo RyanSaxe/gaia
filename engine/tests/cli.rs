@@ -397,6 +397,45 @@ exit 22
     std::fs::remove_dir_all(dir).unwrap();
 }
 
+#[cfg(unix)]
+#[test]
+fn credit_that_runs_out_in_the_middle_ends_the_lot_and_what_is_left_is_asked_again() {
+    let (dir, path) = stand_in_curl(
+        "credit",
+        r#"cat > /dev/null
+here="$(dirname "$0")"
+echo x >> "$here/tries"
+if [ -e "$here/paid" ] || [ "$(wc -l < "$here/tries")" -le 100 ]; then
+  printf '%s\n200' '{"answers":{"q":{"type":"score","value":1}},"usage":{"cost":0.0001,"input_tokens":9}}'
+  exit 0
+fi
+printf '%s\n402' '{"error":{"code":402,"message":"Insufficient credits"}}'
+exit 22
+"#,
+    );
+    let env = [
+        ("GAIA_JEV", "live"),
+        ("OPENROUTER_API_KEY", "k"),
+        ("PATH", path.as_str()),
+        ("GAIA_DATA_DIR", dir.to_str().unwrap()),
+    ];
+    let terms = serde_json::json!({ "usd": null, "since": 0, "ms": 60_000 });
+    let names: Vec<String> = (0..1000).map(|n| format!("credit{n}")).collect();
+    let tries = || {
+        let tries = std::fs::read_to_string(dir.join("tries")).unwrap();
+        tries.lines().count()
+    };
+    let result = ask_for(&env, &names, &terms)[0]["result"].clone();
+    assert_eq!(result["stopped"], "credit");
+    let first = tries();
+    assert!(first < 400, "the rest was not tried, only {first}");
+    std::fs::write(dir.join("paid"), "").unwrap();
+    let result = ask_for(&env, &names[500..501], &terms)[0]["result"].clone();
+    assert!(result["stopped"].is_null());
+    assert_eq!(tries(), first + 1);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 /// Starts the engine six times without a limit, asks each time for the same two things, and returns how often curl ran.
 #[cfg(unix)]
 fn runs_of_curl(name: &str, script: &str) -> usize {

@@ -127,8 +127,10 @@ enum Why {
     Overloaded,
     /// No answer came at all.
     Offline,
-    /// `OpenRouter` takes no request with this key, or has no credit left for it.
+    /// `OpenRouter` takes no request with this key.
     Refused,
+    /// There is no credit left at `OpenRouter`.
+    Credit,
     Other,
 }
 
@@ -263,7 +265,8 @@ fn send(
     let failure = |message: String| Failure {
         why: match status {
             "429" | "503" => Why::Overloaded,
-            "401" | "402" | "403" => Why::Refused,
+            "401" | "403" => Why::Refused,
+            "402" => Why::Credit,
             "" | "000" => Why::Offline,
             _ => Why::Other,
         },
@@ -304,6 +307,7 @@ pub enum Stop {
     Time,
     Offline,
     Refused,
+    Credit,
 }
 
 /// What became of a lot of requests.
@@ -312,7 +316,7 @@ pub struct Lot {
     /// A `JevResponse` for each request, in their order, or `{ "error": … }` for
     /// one that failed on its own, with `unsent` when it was never sent and
     /// `unknownCost` when it went out and nothing came back, and `untried` when
-    /// Jev never worked on it, because he was busy, out of reach or refused the key.
+    /// Jev never worked on it, because he was busy, out of reach, refused the key or had no credit left.
     pub answers: Vec<Value>,
     /// Whether Jev reported overload for any of them.
     pub overloaded: bool,
@@ -355,12 +359,20 @@ struct Tally {
     stopped: Option<Stop>,
 }
 
+impl Tally {
+    /// Why no other request will be answered either. One lost connection says little, so a lot goes on once anything
+    /// was answered. But credit that is used up in the middle doesn't come back.
+    fn hopeless(&self) -> Option<Stop> {
+        self.hopeless
+            .filter(|why| self.answered == 0 || matches!(why, Stop::Credit))
+    }
+}
+
 impl Sending {
     /// How long the next request may take, or why nothing more is sent.
     fn patience(&self, limits: &Limits) -> Result<Patience, Stop> {
         if let Ok(tally) = self.tally.lock() {
-            // One lost connection says little, so a lot goes on once anything was answered.
-            if let Some(why) = tally.hopeless.filter(|_| tally.answered == 0) {
+            if let Some(why) = tally.hopeless() {
                 return Err(why);
             }
             if tally.excess > limits.spare {
@@ -417,6 +429,7 @@ impl Sending {
                         Why::Overloaded => tally.overloaded = true,
                         Why::Offline => tally.hopeless = Some(Stop::Offline),
                         Why::Refused => tally.hopeless = Some(Stop::Refused),
+                        Why::Credit => tally.hopeless = Some(Stop::Credit),
                         Why::Other => {}
                     },
                 }
@@ -457,7 +470,7 @@ pub fn send_all(
     });
     let answers = sending.answers.into_inner().map_err(|e| e.to_string())?;
     let tally = sending.tally.into_inner().map_err(|e| e.to_string())?;
-    let nobody = tally.hopeless.filter(|_| tally.answered == 0);
+    let nobody = tally.hopeless();
     Ok(Lot {
         answers,
         overloaded: tally.overloaded,

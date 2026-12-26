@@ -237,10 +237,10 @@ export interface JevTerms {
 
 /**
  * Why requests were left unsent: they would have cost more than the terms
- * allow, there was no time left, nobody could be reached, or OpenRouter refused
- * the key or its credit.
+ * allow, there was no time left, nobody could be reached, OpenRouter refused the
+ * key, or there was no credit left there.
  */
-export type JevStop = "cost" | "time" | "offline" | "refused";
+export type JevStop = "cost" | "time" | "offline" | "refused" | "credit";
 
 /** What a call with terms says besides its result. */
 export interface JevSpent {

@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { EngineClient } from "@gaia/schema";
+import type { EngineClient, JevStop } from "@gaia/schema";
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ToBuilder } from "../builder/protocol.ts";
@@ -47,6 +47,8 @@ interface Settings extends Partial<Pick<PaintedOptions, "project" | "start">> {
   readonly hasKey?: boolean;
   /** So often nobody can be reached. */
   readonly offline?: number;
+  /** Why not. */
+  readonly stopped?: JevStop;
   /** Whether the project's store can't be read. */
   readonly isStoreBroken?: boolean;
 }
@@ -62,6 +64,7 @@ function pageOf({
   hasKey = false,
   offline = 0,
   isStoreBroken,
+  stopped,
   ...own
 }: Settings = {}): {
   readonly page: PaintedPage;
@@ -110,7 +113,13 @@ function pageOf({
       asked++;
       return asked > offline
         ? { sent: 1, failed: 0, left: 0, settled: [], stopped: null }
-        : { sent: 0, failed: 1, left: 1, settled: [], stopped: "offline" };
+        : {
+            sent: 0,
+            failed: 1,
+            left: 1,
+            settled: [],
+            stopped: stopped ?? "offline",
+          };
     },
   };
   const engine = {
@@ -440,30 +449,37 @@ it("Jev is not asked about every one of many commits, and about the last one in 
   expect(asked()).toBe(3);
 });
 
-it("Jev is asked again behind the person when he could not be reached, and then no more", async () => {
-  vi.useFakeTimers({
-    toFake: [
-      "setInterval",
-      "clearInterval",
-      "setTimeout",
-      "clearTimeout",
-      "Date",
-    ],
-  });
-  const { page, ordered, asked } = pageOf({ hasKey: true, offline: 2 });
-  await page.open();
-  expect(asked()).toBe(1);
-  const after = async (minutes: number): Promise<number> => {
-    await vi.advanceTimersByTimeAsync(minutes * 60_000);
-    await sleep(50);
-    return asked();
-  };
-  expect(await after(1)).toBe(2);
-  expect(await after(1)).toBe(2);
-  expect(await after(1)).toBe(3);
-  expect(await after(60)).toBe(3);
-  expect(ordered.at(-1)).toMatchObject({ type: "build", inBackground: true });
-});
+it.each(["offline", "credit"] as const)(
+  "Jev is asked again behind the person after a stop for %s, and then no more",
+  async (stopped) => {
+    vi.useFakeTimers({
+      toFake: [
+        "setInterval",
+        "clearInterval",
+        "setTimeout",
+        "clearTimeout",
+        "Date",
+      ],
+    });
+    const { page, ordered, asked } = pageOf({
+      hasKey: true,
+      offline: 2,
+      stopped,
+    });
+    await page.open();
+    expect(asked()).toBe(1);
+    const after = async (minutes: number): Promise<number> => {
+      await vi.advanceTimersByTimeAsync(minutes * 60_000);
+      await sleep(50);
+      return asked();
+    };
+    expect(await after(1)).toBe(2);
+    expect(await after(1)).toBe(2);
+    expect(await after(1)).toBe(3);
+    expect(await after(60)).toBe(3);
+    expect(ordered.at(-1)).toMatchObject({ type: "build", inBackground: true });
+  },
+);
 
 it("a world whose code was judged completely comes without judging or building", async () => {
   const { page, told, ordered } = pageOf({ isThere: true });
