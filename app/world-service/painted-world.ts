@@ -4,6 +4,7 @@
 import type { CodeGraph, EngineClient } from "@gaia/schema";
 import { skySeedOf } from "@gaia/sky";
 import type { BuilderClient } from "./builder-client.ts";
+import type { Overview } from "../builder/protocol.ts";
 import type { PaintedWorld } from "./protocol.ts";
 import { worldFolder, worldUrl } from "./world-files.ts";
 
@@ -16,6 +17,7 @@ export interface PaintedOptions {
   readonly progress: (done: number, total: number) => void;
   /** Called with the graph from which the world is built. */
   readonly read: (graph: CodeGraph) => void;
+  readonly laid: (land: Overview) => void;
 }
 
 export async function openPainted({
@@ -25,6 +27,7 @@ export async function openPainted({
   isWanted,
   progress,
   read,
+  laid,
 }: PaintedOptions): Promise<PaintedWorld> {
   const dataDir = process.env.GAIA_DATA_DIR;
   if (dataDir === undefined) {
@@ -38,6 +41,7 @@ export async function openPainted({
     world: { sky: skySeedOf(projectId), graph },
     folder: worldFolder(dataDir, projectId),
     progress,
+    laid,
   });
   const urlOf = (file: string): string => worldUrl(projectId, file);
   return {

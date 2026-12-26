@@ -1,7 +1,12 @@
 // Runs builds one after another. All of them use the same scratch, so the next
 // one waits until the last has let go of it.
 
-import type { BuiltWorld, FromBuilder, ToBuilder } from "./protocol.ts";
+import type {
+  BuiltWorld,
+  FromBuilder,
+  Overview,
+  ToBuilder,
+} from "./protocol.ts";
 
 type Order = Extract<ToBuilder, { type: "build" }>;
 type Tell = (message: FromBuilder) => void;
@@ -9,7 +14,10 @@ type Tell = (message: FromBuilder) => void;
 type Make = (
   order: Order,
   signal: AbortSignal,
-  progress: (done: number, total: number) => void,
+  telling: {
+    readonly progress: (done: number, total: number) => void;
+    readonly laid: (land: Overview) => void;
+  },
 ) => Promise<BuiltWorld>;
 
 export class Builds {
@@ -52,9 +60,10 @@ export class Builds {
     const { id } = order;
     try {
       await before;
-      const world = await this.#make(order, signal, (done, total) =>
-        tell({ type: "progress", id, done, total }),
-      );
+      const world = await this.#make(order, signal, {
+        progress: (done, total) => tell({ type: "progress", id, done, total }),
+        laid: (land) => tell({ type: "laid", id, land }),
+      });
       return { type: "built", id, world };
     } catch (error) {
       return signal.aborted

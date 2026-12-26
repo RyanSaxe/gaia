@@ -60,6 +60,25 @@ export interface Files {
   readonly close: (files: readonly string[]) => Promise<void>;
 }
 
+/** About how long each piece takes, in tenths of a second. The page paints a picture by these while a person waits, so they only have to be right to each other. */
+const EFFORT = {
+  cell: 7,
+  cover: 19,
+  hills: 15,
+  square: 5,
+  water: 2,
+  woods: 25,
+  yard: 15,
+} as const;
+/** The same for the kinds of things, and for all that aren't named. */
+const EFFORTS: Readonly<Record<string, number>> = {
+  home: 42,
+  landmark: 104,
+  rock: 6,
+  tree: 5,
+};
+const USUAL = 1.5;
+
 /** Every shared part that a thread has painted. They are numbered in the order in which their first users are taken. */
 class Parts {
   readonly #painted = new Map<string, Float32Array>();
@@ -106,6 +125,7 @@ class Build {
   ) {
     this.name = name;
     this.job = job<ThingMade>({
+      effort: EFFORTS[thing.kind] ?? USUAL,
       order: (): ThingOrder => ({ type: "thing", thing, footing }),
       take: (made) => {
         this.#afar = made.afar;
@@ -201,6 +221,7 @@ class Cell {
   yard(place: YardPlace): void {
     this.#jobs.push(
       job<YardMade>({
+        effort: EFFORT.yard,
         order: (): YardOrder => ({ type: "yard", place }),
         take: ({ records, parts, uses }) => {
           this.#parts.take(parts);
@@ -214,6 +235,7 @@ class Cell {
   square(i: number, j: number): void {
     this.#jobs.push(
       job<SquareMade>({
+        effort: EFFORT.square,
         order: (): SquareOrder => ({ type: "square", i, j }),
         take: ({ records, parts, uses }) => {
           this.#parts.take(parts);
@@ -227,6 +249,7 @@ class Cell {
   cover(cells: readonly CoverCell[]): void {
     this.#jobs.push(
       job<CoverMade>({
+        effort: EFFORT.cover,
         order: (): CoverOrder => ({
           type: "cover",
           i: this.i,
@@ -263,6 +286,7 @@ class Cell {
     ];
     const own = job<CellMade>({
       after,
+      effort: EFFORT.cell,
       order: () => this.#order(),
       take: async ({ records }) => {
         await this.#put(records);
@@ -272,6 +296,13 @@ class Cell {
     });
     return [...this.#jobs, own];
   }
+}
+
+/** The job after which a cell is done. */
+export interface Joining {
+  readonly i: number;
+  readonly j: number;
+  readonly job: Job;
 }
 
 /** The cells of the land, by rows. */
@@ -292,6 +323,18 @@ class Cells {
     const cell = new Cell(i, j, this.#parts, this.#files);
     this.#all.set(`${i},${j}`, cell);
     return cell;
+  }
+
+  /** The jobs of all cells, and the last one of each. */
+  get jobs(): {
+    readonly all: readonly Job[];
+    readonly last: readonly Joining[];
+  } {
+    const cells = this.byRows.map(({ i, j, jobs }) => ({ i, j, jobs }));
+    return {
+      all: cells.flatMap(({ jobs }) => jobs),
+      last: cells.map(({ i, j, jobs }) => ({ i, j, job: jobs.at(-1) as Job })),
+    };
   }
 
   get byRows(): readonly Cell[] {
@@ -359,6 +402,7 @@ function waterJobs(
   };
   return Array.from({ length: count }, (_, number) =>
     job<WaterMade>({
+      effort: EFFORT.water,
       order: (): WaterOrder => ({ type: "water", number }),
       take: async (water) => {
         made.push(water);
@@ -368,14 +412,18 @@ function waterJobs(
   );
 }
 
+export interface WorldJobs {
+  readonly jobs: readonly Job[];
+  readonly cells: readonly Joining[];
+  /** Writes what is only known after all jobs. */
+  readonly finish: () => Promise<void>;
+}
+
 /** The jobs that make a world. Its records go into `files` in the order of the jobs, and last where everything stands and the shared parts. */
 export function worldJobs(
   { plan, held, maps, start, stood, squares, waters, cover, yards }: Surveyed,
   files: Files,
-): {
-  readonly jobs: readonly Job[];
-  readonly finish: () => Promise<void>;
-} {
+): WorldJobs {
   const parts = new Parts();
   const cells = new Cells(parts, files);
   for (const yard of yards) cells.at(yard.x, yard.z).yard(yard);
@@ -387,20 +435,19 @@ export function worldJobs(
   const take = (record: LaidRecord): Promise<void> => files.put(record);
   const water = waterJobs(waters, landOf(plan, held), take);
   const hills = job<LaidRecord>({
+    effort: EFFORT.hills,
     order: (): HillsOrder => ({ type: "hills" }),
     take,
   });
   const woods = job<LaidRecord>({
+    effort: EFFORT.woods,
     order: (): WoodsOrder => ({ type: "woods" }),
     take,
   });
+  const { all, last } = cells.jobs;
   return {
-    jobs: [
-      woods,
-      hills,
-      ...water,
-      ...cells.byRows.flatMap((cell) => cell.jobs),
-    ],
+    jobs: [woods, hills, ...water, ...all],
+    cells: last,
     finish: async (): Promise<void> => {
       const things = stood.map(({ thing, stand }) => ({
         id: thing.entity.id,

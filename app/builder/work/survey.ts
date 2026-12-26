@@ -22,6 +22,7 @@ import type { CodeGraph } from "@gaia/schema";
 import type { Stood } from "../world.ts";
 import { COVER } from "../records.ts";
 import type { CoverCell } from "./cover.ts";
+import { type View, viewOf } from "./overview.ts";
 import { PALETTE_NAMES } from "./palettes.ts";
 import { standOf } from "./standing.ts";
 
@@ -49,6 +50,7 @@ export interface Surveyed {
   readonly yards: readonly YardPlace[];
   readonly maps: LandMaps;
   readonly start: Start;
+  readonly view: View;
 }
 
 /** The plan without the raster that nobody reads once the land is measured. */
@@ -91,5 +93,6 @@ export function survey({ plan }: SurveyOrder): Surveyed {
     yards: held.yards.places,
     maps: landMaps(land, PALETTE_NAMES),
     start: startOf(land),
+    view: viewOf(land),
   };
 }

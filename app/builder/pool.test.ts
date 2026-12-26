@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { describe, expect, it } from "vitest";
-import { type Job, job, runJobs } from "./pool.ts";
+import { type Job, effortOf, job, runJobs } from "./pool.ts";
 
 /** A thread that answers a number with its double, after a longer time for a smaller one. It refuses a negative number and never answers 0. */
 const module = new URL(
@@ -43,6 +43,17 @@ describe("jobs shared out among threads", () => {
     await run(jobs, never(), (done) => told.push(done));
     expect(taken).toEqual([2, 4, 6, 8, 10]);
     expect(told).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it("tell how much of the work is done, and not how many of them", async () => {
+    const jobs = [1, 5, 2].map((effort) =>
+      job<number>({ effort, order: () => effort, take: () => {} }),
+    );
+    const told: number[] = [];
+    await run(jobs, never(), (done) => told.push(done));
+    expect(told).toHaveLength(3);
+    expect(told.at(-1)).toBe(effortOf(jobs));
+    expect(told).toEqual(told.toSorted((a, b) => a - b));
   });
 
   it("may be made from what others gave", async () => {

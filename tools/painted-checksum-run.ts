@@ -100,6 +100,7 @@ const build = (own: CodeGraph, progress: () => void): Promise<BuiltWorld> =>
       threads: availableParallelism(),
       signal: new AbortController().signal,
       progress,
+      laid: () => {},
     },
   );
 if (kept !== undefined) {

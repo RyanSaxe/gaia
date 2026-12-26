@@ -3,6 +3,9 @@
 // over a MessagePort that the main process hands to both.
 
 import type { CodeGraph } from "@gaia/schema";
+import type { Overview } from "./work/overview.ts";
+
+export type { Overview } from "./work/overview.ts";
 
 /** What a world is made of. The same always gives the same files. */
 export interface WorldOrder {
@@ -33,13 +36,15 @@ export type ToBuilder =
 
 /** Builder → world service. Every build ends with exactly one of `built`, `failed` and `cancelled`. */
 export type FromBuilder =
-  /** `done` of the build's `total` pieces are finished. The total is known from the first message on. */
+  /** So much of a build's work is `done`, of the `total` that is known from the first message on. Both have a unit of their own. */
   | {
       readonly type: "progress";
       readonly id: number;
       readonly done: number;
       readonly total: number;
     }
+  /** The land is laid out and measured. It comes before the first progress, and not at all when the world is there already. */
+  | { readonly type: "laid"; readonly id: number; readonly land: Overview }
   /** Every file of the world is written. */
   | { readonly type: "built"; readonly id: number; readonly world: BuiltWorld }
   /** The world could not be made or put in its place. The last one is still there. */
