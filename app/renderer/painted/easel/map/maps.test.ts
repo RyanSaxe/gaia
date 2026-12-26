@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { DyedGlimpse } from "../../painter.ts";
 import type { PictureOrder } from "../../picture.ts";
 import type { Eye } from "./eye.ts";
 import { Maps } from "./maps.ts";
@@ -26,9 +27,18 @@ class Studio extends EventTarget {
   terminate(): void {
     this.isOver = true;
   }
-  #answerTo({ type }: ToStudio): FromStudio {
+  #answerTo(message: ToStudio): FromStudio {
+    const { type } = message;
     if (this.#isBroken()) return { type: "failed", reason: "no paint" };
     if (type === "world") return { type: "eye", eye: EYE };
+    if (type === "glimpse") {
+      const { width, height, colors, distances } = message.glimpse;
+      const kinds = new Uint8Array(width * height);
+      return {
+        type: "seen",
+        seen: { width, height, colors, distances, kinds },
+      };
+    }
     const painted = { file: new Blob(["painting"]), names: [] };
     return { type: "painted", painted };
   }
@@ -40,6 +50,8 @@ interface Bench {
   readonly orders: PictureOrder[];
   readonly studios: Studio[];
   readonly hung: PaintedMap[];
+  /** For each map that was begun its form, and the size of what a painter sees of it. */
+  readonly begun: Promise<number[]>[];
   readonly kept: Map<string, string>;
   isBroken: boolean;
 }
@@ -47,6 +59,7 @@ function benchWith(pictures: Readonly<Record<string, string>> = {}): Bench {
   const orders: PictureOrder[] = [];
   const studios: Studio[] = [];
   const hung: PaintedMap[] = [];
+  const begun: Promise<number[]>[] = [];
   const kept = new Map<string, string>();
   const maps = new Maps({
     world: WORLD,
@@ -58,7 +71,19 @@ function benchWith(pictures: Readonly<Record<string, string>> = {}): Bench {
     take: async (order): Promise<void> => {
       orders.push(order);
     },
-    begun: (): void => {},
+    survey: async ({ width, height }): Promise<DyedGlimpse> => {
+      const count = width * height;
+      return {
+        width,
+        height,
+        colors: new Float32Array(3 * count),
+        distances: new Float32Array(count),
+        dyes: new Uint8Array(count),
+      };
+    },
+    begun: (form, seen): void => {
+      begun.push(seen.then(({ width, height }) => [form, width, height]));
+    },
     kept: pictures,
     keep: (name, bytes): void => {
       kept.set(name, new TextDecoder().decode(bytes));
@@ -67,7 +92,7 @@ function benchWith(pictures: Readonly<Record<string, string>> = {}): Bench {
       hung.push(map);
     },
   });
-  const bench = { maps, orders, studios, hung, kept, isBroken: false };
+  const bench = { maps, orders, studios, hung, begun, kept, isBroken: false };
   return bench;
 }
 const addressOf = (text: string): string => `data:,${encodeURIComponent(text)}`;
@@ -107,7 +132,7 @@ afterEach(() => {
 });
 
 it("paints a map once in each form, and hangs it whenever that is wanted", async () => {
-  const { maps, orders, studios, hung } = benchWith();
+  const { maps, orders, studios, hung, begun } = benchWith();
   await maps.want("wide");
   await maps.want("tall");
   await maps.want("wide");
@@ -118,6 +143,11 @@ it("paints a map once in each form, and hangs it whenever that is wanted", async
   expect(hung).toHaveLength(3);
   expect(hung[2]).toBe(hung[0]);
   expect(studios.every(({ isOver }) => isOver)).toBe(true);
+  const seen = await Promise.all(begun);
+  expect(seen.map(([form]) => (form as number) > 1)).toEqual([true, false]);
+  for (const [form, width = 0, height = 0] of seen) {
+    expect(width / height).toBeCloseTo(form as number, 1);
+  }
 });
 
 it("hangs only what is still wanted when it is done", async () => {

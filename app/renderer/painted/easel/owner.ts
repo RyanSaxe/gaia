@@ -291,6 +291,7 @@ export class Owner implements Hand {
   plug<P extends PieceName>(name: P, piece: Required<Pieces>[P]): void {
     const coming = name === "map" ? this.#awaited : undefined;
     this.#pieces[name] = piece;
+    if (name === "search" && this.is === "map") this.#leanBoard();
     if (name !== "map") return;
     this.#newer = undefined;
     if (coming !== undefined) {
@@ -561,7 +562,7 @@ export class Owner implements Hand {
       this.#small?.light(front.lights);
     }
     this.#openPiece(front.entry);
-    if (front.entry.is === "map") this.easel.beside(this.#boardBeside());
+    if (front.entry.is === "map") this.#leanBoard();
   }
   #openPiece(entry: Entry): void {
     const { map = this.#coming, code, search } = this.#pieces;
@@ -569,10 +570,10 @@ export class Owner implements Hand {
     else if (entry.is === "code") code?.open(entry.view, this);
     else search?.open(entry.view, this);
   }
-  /** What leans beside the map: the board one came from, or else the last one, or else a search that waits for its first word. */
-  #boardBeside(): HTMLCanvasElement | undefined {
-    const board = this.#way.at(-2) ?? this.#last;
-    return board?.shot ?? this.#pieces.search?.empty(this.easel);
+  /** Leans a board beside the map: the one somebody came from, or else the last one, or else a search that waits for its first word. */
+  #leanBoard(): void {
+    const { shot } = this.#way.at(-2) ?? this.#last ?? {};
+    this.easel.beside(shot ?? this.#pieces.search?.empty(this.easel));
   }
   #rise(passed: number): void {
     const goal = this.#isPointed ? 1 : 0;

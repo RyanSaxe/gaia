@@ -47,7 +47,7 @@ interface Bench {
   readonly painters: Painter[];
   readonly hung: { readonly width: number; readonly height: number }[];
 }
-function bench(): Bench {
+function bench(light: HourLight = [1, 1, 1]): Bench {
   const painters: Painter[] = [];
   const hung: Bench["hung"] = [];
   const easel = {
@@ -61,13 +61,12 @@ function bench(): Bench {
       painters.push(painter);
       return painter;
     },
-    land: { light: (): HourLight => [1, 1, 1], isCalm: (): boolean => false },
+    land: { light: (): HourLight => light, isCalm: (): boolean => false },
+    form: (): number => 2,
   });
   return { map, painters, hung };
 }
-const seenSoon = async (light = 0.4): Promise<Seen> => land(light);
-const mean = ({ colors }: Seen): number =>
-  colors.reduce((sum, c) => sum + c, 0) / colors.length;
+const seenSoon = async (): Promise<Seen> => land(0.4);
 const VIEW = { lights: [] };
 
 beforeEach(() => {
@@ -112,14 +111,21 @@ it("shows linen in the form of the map, then the painter, whose strokes melt int
   expect(painter.log).toEqual(["ready", "melt", "drop"]);
 });
 
-it("has the painter see the land in the tone of the finished map", async () => {
-  const { map, painters } = bench();
-  map.begin(2, seenSoon(0.15));
+it("has him paint in the light that falls on the easel: warm from above at night", async () => {
+  const { map, painters } = bench([0.3, 0.35, 0.5]);
+  map.begin(2, seenSoon());
   map.open(VIEW);
   await vi.waitFor(() => expect(painters).toHaveLength(1));
-  expect(mean(await (painters[0] as Painter).seen)).toBeGreaterThan(
-    2 * mean(land(0.15)),
-  );
+  const { colors } = await (painters[0] as Painter).seen;
+  const day = land(0.4).colors;
+  const lightOf = (spot: number): number[] => {
+    const own = [...colors.subarray(spot * 3, spot * 3 + 3)];
+    return own.map((value, c) => value / (day[spot * 3 + c] as number));
+  };
+  const [red = 0, , blue = 0] = lightOf(20);
+  expect(red).toBeGreaterThan(1.5 * blue);
+  const [redBelow = 0] = lightOf(799);
+  expect(redBelow).toBeLessThan(0.8 * red);
 });
 
 it("shows him the whole land again when somebody opens it once more", async () => {
