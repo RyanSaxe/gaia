@@ -7,16 +7,6 @@ import { type Vec3, distance } from "@gaia/numbers";
 import type { Call } from "../chip/calls.ts";
 import type { Sizes } from "../sizes.ts";
 
-/** Numbers of a row, eight attributes of four:
- *   0  the stand
- *   8  low corner 3, the height up to which it leans
- *  12  size of the box 3, the pixels at which marks leave
- *  16  its first use, how many, marks of each, row of the picture * 8 + level
- *  20  two palettes or -1, where it hands over, its first head
- *  24  rectangle of the palettes and their shares, or in 25 how much larger the marks of a crown join */
-export const ROW = 32;
-export const AT = { start: 16, count: 17, slots: 18 } as const;
-
 const BALL = 4;
 
 type Floats = Float32Array<ArrayBuffer>;

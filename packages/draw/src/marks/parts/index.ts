@@ -4,11 +4,12 @@
 import type { ClumpSet, Placements, UsedClumps } from "@gaia/pieces";
 import { EASE } from "../../seen/takeover.ts";
 import type { Planes } from "../../view/camera.ts";
-import type { Cell, Group, Piece } from "../../view/seen.ts";
+import type { Cell, Group, Piece, Seen } from "../../view/seen.ts";
 import { PER_STAND, STILL } from "../../view/stand.ts";
 import type { Call } from "../chip/calls.ts";
 import type { Pages } from "../chip/strip.ts";
 import type { Country } from "../patch.ts";
+import { PartShadows } from "./cast.ts";
 import { Clumps } from "./clumps.ts";
 import {
   type HeldThing,
@@ -54,6 +55,7 @@ export class PartMarks {
   readonly #pages: Pages;
   readonly #clumps: Clumps;
   readonly #rows: PartRows;
+  readonly #shadows: PartShadows;
   #library: HeldLibrary | undefined;
   readonly #things = new Map<string, HeldThing>();
   /** The clumps of trees, by the name of their build. */
@@ -69,6 +71,7 @@ export class PartMarks {
     this.#pages = pagesOfUses(gl);
     this.#clumps = new Clumps(gl);
     this.#rows = new PartRows(gl, squares);
+    this.#shadows = new PartShadows(gl, squares);
   }
 
   /** The shared parts of the whole world. They have to come before whatever uses them. */
@@ -263,7 +266,23 @@ export class PartMarks {
     this.#rows.draw(isSoft, prepare);
   }
 
+  /** Draws the shadows of things and of pieces, which are all in reach of the map. */
+  cast({ near, pieces, stands }: Seen, prepare: (call: Call) => void): void {
+    const shadows = this.#shadows;
+    shadows.begin();
+    for (const group of near) {
+      const thing = this.#things.get(group.build);
+      if (thing) shadows.addThings(thing.uses, thing.drape, stands, group);
+    }
+    for (const { name } of pieces) {
+      const piece = this.#pieces.get(name);
+      if (piece) shadows.addStill(piece.uses);
+    }
+    shadows.draw(prepare);
+  }
+
   drop(): void {
+    this.#shadows.drop();
     dropLibrary(this.#library);
     this.#rows.drop();
     this.#pages.drop();

@@ -5,8 +5,9 @@
 import type { Planes } from "../../view/camera.ts";
 import { PER_STAND } from "../../view/stand.ts";
 import { type Call, Calls, type Order } from "../chip/calls.ts";
-import { Chooser, squaresFor } from "./chooser.ts";
-import { AT, type Kept, type Moment, ROW, roomFor } from "./kept.ts";
+import { Chooser } from "./chooser.ts";
+import { type Kept, type Moment, roomFor } from "./kept.ts";
+import { AT, ROW, squaresFor } from "./row.ts";
 
 const hard: Order = (a, b) =>
   Number(a.isSmall) - Number(b.isSmall) ||
