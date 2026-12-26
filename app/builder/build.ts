@@ -8,8 +8,9 @@ import { gzip } from "node:zlib";
 import type { Composed, Memory, Plan } from "@gaia/plan";
 import { type StoredBody, bodiesOf, skyFrom, writeSky } from "@gaia/sky";
 import { piecesOf } from "./close.ts";
+import { Crowd, memoryForBuild } from "./crowd.ts";
 import { freePieces, handOver, trim } from "./keep.ts";
-import { WORLDS, needRoom, roomForPieces, threadsFor } from "./limits.ts";
+import { WORLDS, needRoom, roomForPieces } from "./limits.ts";
 import { nameOf } from "./names.ts";
 import { type Job, type PoolOptions, effortOf, job, runJobs } from "./pool.ts";
 import { rememberLand } from "../world-service/land-memory.ts";
@@ -155,17 +156,18 @@ async function buildInto(
   const sky = skyJobs(seed);
   const land = await answered<Surveyed>({ type: "survey", plan }, offered);
   const { size } = plan;
-  const pool = { ...offered, threads: threadsFor(offered.threads, size) };
+  const crowd = (): Crowd =>
+    new Crowd({ room: memoryForBuild(), offered: offered.threads });
   const shelf = new Shelf(folder);
   const world = worldJobs(land, shelf, watched);
   const first = effortOf(world.jobs);
   const total = first + effortOf(sky.jobs);
-  const data = { ...pool.data, world: { plan: land.plan, held: land.held } };
+  const data = { ...offered.data, world: { plan: land.plan, held: land.held } };
   const yards = new Set(land.yards.map(({ id }) => id));
   watched.begin(land.stood, yards, (stood) => {
-    const once = { ...pool, data, threads: 1, progress: (): void => {} };
+    const once = { ...offered, data, threads: 1, progress: (): void => {} };
     runJobs(world.again(stood), once).catch((error: unknown) => {
-      if (pool.signal.aborted) return;
+      if (offered.signal.aborted) return;
       // The world comes all the same, only this picture lacks a thing.
       console.error("gaia: could not show a thing before its world:", error);
     });
@@ -175,8 +177,9 @@ async function buildInto(
   let files: readonly string[];
   try {
     await runJobs(world.jobs, {
-      ...pool,
+      ...offered,
       data,
+      crowd: crowd(),
       progress: (done) => progress(done, total),
     });
     await world.finish();
@@ -187,7 +190,8 @@ async function buildInto(
   }
   // The sky has threads of its own. What painting it leaves behind in a thread would come on top of all the land needs.
   await runJobs(sky.jobs, {
-    ...pool,
+    ...offered,
+    crowd: crowd(),
     progress: (done) => progress(first + done, total),
   });
   const file = await zipped(writeSky(skyFrom(seed, sky.bodies)));

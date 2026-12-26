@@ -4,6 +4,7 @@
 // Only a job that stands apart is taken whenever it is done.
 
 import { Worker } from "node:worker_threads";
+import type { Crowd } from "./crowd.ts";
 
 /** What a pool's thread answers for each job. */
 export type Answer<Result> =
@@ -35,6 +36,8 @@ export interface PoolOptions {
   /** What every thread is given when it starts (`workerData`). */
   readonly data?: unknown;
   readonly threads: number;
+  /** Says how many of them may work, as it goes. Left out, all do. */
+  readonly crowd?: Crowd;
   readonly signal: AbortSignal;
   /** Called whenever a thread has finished a job, with the effort of all that are finished. */
   readonly progress: (done: number) => void;
@@ -51,7 +54,9 @@ class Run {
   readonly #open: number[];
   readonly #idle: Worker[] = [];
   readonly #results = new Map<number, unknown>();
-  readonly #threads: Worker[] = [];
+  readonly #threads = new Set<Worker>();
+  /** Those that were let go before the end. */
+  readonly #leaving: Promise<unknown>[] = [];
   #taken = 0;
   /** How many jobs that stand apart are not taken yet. */
   #apart: number;
@@ -76,31 +81,51 @@ class Run {
   }
 
   async done(): Promise<void> {
-    const { module, data, threads, signal } = this.#options;
+    const { threads, crowd, signal } = this.#options;
+    const first = Math.min(crowd?.first ?? threads, this.#jobs.length);
     try {
       await new Promise<void>((resolve, reject) => {
         this.#end = resolve;
         this.#fail = reject;
         signal.addEventListener("abort", () => reject(signal.reason as Error));
         if (this.#jobs.length === 0) resolve();
-        for (let n = 0; n < Math.min(threads, this.#jobs.length); n++) {
-          const thread = new Worker(module, { workerData: data });
-          this.#threads.push(thread);
-          this.#idle.push(thread);
-          thread.once("error", reject);
-        }
+        for (let n = 0; n < first; n++) this.#add();
+        crowd?.begin();
         this.#share();
       });
     } finally {
       this.#isOver = true;
-      await Promise.all(this.#threads.map((thread) => thread.terminate()));
+      crowd?.stop();
+      const left = [...this.#threads].map((thread) => thread.terminate());
+      await Promise.all([...left, ...this.#leaving]);
       await this.#taking;
     }
   }
 
+  #add(): void {
+    const { module, data } = this.#options;
+    const thread = new Worker(module, { workerData: data });
+    this.#threads.add(thread);
+    this.#idle.push(thread);
+    thread.once("error", this.#fail);
+  }
+
+  /** A thread has done its job. It waits for the next, unless there are too many. */
+  #release(thread: Worker): void {
+    const working = this.#threads.size;
+    const may = this.#options.crowd?.after(working) ?? working;
+    if (may < working) {
+      this.#threads.delete(thread);
+      this.#leaving.push(thread.terminate());
+      return;
+    }
+    this.#idle.push(thread);
+    if (may > working && this.#open.length > 0) this.#add();
+  }
+
   /** The first job that nothing holds up. */
   #next(): number | undefined {
-    const most = this.#taken + AHEAD * this.#threads.length;
+    const most = this.#taken + AHEAD * this.#threads.size;
     const at = this.#open.findIndex(
       (i) => i < most && (this.#waits[i] as number) < this.#taken,
     );
@@ -131,7 +156,7 @@ class Run {
         else this.#results.set(i, answer.result);
         this.#finished += own.effort ?? 1;
         this.#options.progress(this.#finished);
-        this.#idle.push(thread);
+        this.#release(thread);
         this.#share();
         if (!this.#isTaking) this.#taking = this.#take();
       });
