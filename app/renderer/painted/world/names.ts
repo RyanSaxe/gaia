@@ -32,6 +32,7 @@ export const nameOf = {
     readonly range: string;
   }): string => `${range} ${build}`,
   land: (): string => "land",
+  earshot: (): string => "earshot",
   parts: (): string => "parts",
 } as const;
 

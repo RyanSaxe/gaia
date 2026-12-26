@@ -12,6 +12,7 @@ import {
   makeWoods,
 } from "./work/cover.ts";
 import { type CloudOrder, makeCloud } from "./work/cloud.ts";
+import { type EarshotOrder, makeEarshot } from "./work/earshot/index.ts";
 import {
   type HillsOrder,
   type SquareOrder,
@@ -46,6 +47,7 @@ type Order =
   | CellOrder
   | CloudOrder
   | CoverOrder
+  | EarshotOrder
   | HillsOrder
   | PlanOrder
   | SquareOrder
@@ -73,6 +75,8 @@ function pieceOf(
       return makeCell(order, here());
     case "cover":
       return makeCover(order, here());
+    case "earshot":
+      return makeEarshot(order, here());
     case "hills":
       return makeHills(order, here());
     case "square":
