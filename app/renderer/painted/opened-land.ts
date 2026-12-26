@@ -1,0 +1,249 @@
+// The opened world as the owner of the easel asks for it (`Land` in `easel/owner.ts`):
+// what a click means, where one stands before a thing, and pictures of the land while
+// nobody walks.
+
+import type { Eye } from "@gaia/draw";
+import { isInYard } from "@gaia/land";
+import { clamp } from "@gaia/numbers";
+import type { LandRecord } from "../../builder/records.ts";
+import type { Arrival } from "./arrival.ts";
+import { lightAt } from "./arrive/room/hours.ts";
+import type { Seen } from "./arrive/seen.ts";
+import { viewOf } from "./board/code-board.ts";
+import type { Ground as Furnished } from "./easel/furniture.ts";
+import type { HeldKey, HeldKeys } from "./easel/held.ts";
+import type { HourLight, Land, Place } from "./easel/owner.ts";
+import type { Destination, Entry } from "./easel/piece.ts";
+import type { Country, Sign, Thing } from "./easel/stand/land.ts";
+import { type Sight, findPlace } from "./easel/stand/standpoint.ts";
+import type { Guide } from "./go/guide.ts";
+import { type Target, pick } from "./go/pick.ts";
+import { rayThrough } from "./go/ray.ts";
+import { LENS, type Stroll } from "./stroll.ts";
+import type { Underfoot } from "./walk/underfoot.ts";
+
+/** How far up or down the land is seen behind an easel: neither the sky alone nor one's own feet, since it stands on the ground. */
+const PITCH = [-0.3, 0.06] as const;
+/** Meters that one keeps from somebody's garden. */
+const GARDEN = 1.2;
+/** Water less deep than this in meters doesn't count. */
+const FILM = 0.02;
+/** Milliseconds between two looks at what the pointer rests on, and the longest that one waits for the page to have time. */
+const HOVER = { every: 120, most: 300 } as const;
+
+export interface OpenedLandOptions {
+  readonly canvas: HTMLCanvasElement;
+  readonly record: LandRecord;
+  readonly stroll: Stroll;
+  readonly guide: Guide;
+  readonly ground: Underfoot;
+  /** Everything one can point at. */
+  readonly targets: readonly Target[];
+  readonly keys: HeldKeys;
+  readonly isCalm: () => boolean;
+}
+
+function countryOf(
+  { plan, yards }: LandRecord,
+  height: Country["height"],
+): Country {
+  const signs = yards.flatMap(({ signs: own }): Sign[] => {
+    if (!own) return [];
+    return own.post ? [own.board, own.post] : [own.board];
+  });
+  return {
+    ...plan,
+    signs,
+    isGarden: (x, z): boolean =>
+      yards.some((yard) => isInYard(yard, x, z, GARDEN)),
+    height,
+  };
+}
+
+const placeOf = ({ at: [x, y, z], yaw, pitch }: Eye): Place => ({
+  x,
+  y,
+  z,
+  yaw,
+  pitch,
+});
+const eyeOf = ({ x, y, z, yaw, pitch }: Place): Eye => ({
+  at: [x, y, z],
+  yaw,
+  pitch,
+});
+
+export class OpenedLand implements Land {
+  readonly #options: OpenedLandOptions;
+  readonly #country: Country;
+  readonly #byId: ReadonlyMap<string, Target>;
+  readonly #files: ReadonlyMap<string, string | undefined>;
+  /** The place that is made ready, for as long as it isn't. */
+  #coming: { readonly place: Place; readonly arrival: Arrival } | undefined;
+  /** Where the pointer rests, while somebody is going to look what is there. */
+  #pointed: { readonly x: number; readonly y: number } | undefined;
+  #isLooking = false;
+
+  constructor(options: OpenedLandOptions) {
+    const { record, targets, ground } = options;
+    this.#options = options;
+    this.#country = countryOf(record, ground.floor);
+    this.#byId = new Map(
+      targets.flatMap((target) =>
+        target.id === undefined ? [] : [[target.id, target] as const],
+      ),
+    );
+    this.#files = new Map(
+      record.plan.placed.map(({ entity }) => [entity.id, entity.file]),
+    );
+  }
+
+  hold(isStill: boolean, held: readonly HeldKey[] = []): void {
+    const { stroll, keys, canvas } = this.#options;
+    stroll.person.halt();
+    keys.forget();
+    for (const key of held) {
+      keys.press({ ...key, metaKey: false, ctrlKey: false, altKey: false });
+    }
+    canvas.style.cursor = isStill ? "default" : "";
+    if (isStill) return;
+    this.#coming = undefined;
+    stroll.stay();
+  }
+
+  /** The post where ways part shows the way as the map does. */
+  #opens({ id }: Target): Entry {
+    if (id === undefined) return { is: "map", view: { lights: [] } };
+    const file = this.#files.get(id);
+    return {
+      is: "code",
+      view: viewOf({ id, ...(file !== undefined && { file }) }),
+    };
+  }
+
+  pick(x: number, y: number): Entry | undefined {
+    const { guide, stroll } = this.#options;
+    const target = guide.meets(stroll.camera, { x, y });
+    return target && this.#opens(target);
+  }
+
+  touch(x: number, y: number): Entry | undefined {
+    const { guide, stroll } = this.#options;
+    const target = guide.touch(stroll.camera, { x, y });
+    return target && this.#opens(target);
+  }
+
+  hurry(): void {
+    this.#options.guide.hurry();
+  }
+
+  /** The hand points where two clicks open something. It is looked up now and then, when the page has time. */
+  hover(spot?: { readonly x: number; readonly y: number }): void {
+    const { canvas } = this.#options;
+    this.#pointed = spot;
+    if (spot === undefined) canvas.style.cursor = "";
+    if (spot === undefined || this.#isLooking) return;
+    this.#isLooking = true;
+    setTimeout(() => {
+      requestIdleCallback(() => this.#point(), { timeout: HOVER.most });
+    }, HOVER.every);
+  }
+  #point(): void {
+    this.#isLooking = false;
+    const { canvas, stroll } = this.#options;
+    if (this.#pointed === undefined || !stroll.isWalking) return;
+    const { x, y } = this.#pointed;
+    canvas.style.cursor = this.pick(x, y) === undefined ? "" : "pointer";
+  }
+
+  *find(to: Destination): Generator<void, Place | undefined> {
+    const { canvas, ground } = this.#options;
+    const targetOf = ({ entity }: Thing): Target | undefined =>
+      this.#byId.get(entity.id);
+    const sight: Sight = {
+      lens: LENS.upright,
+      form: canvas.width / canvas.height,
+      sizeOf: targetOf,
+      meets: (eye, [x, y], things, reach) => {
+        const { width, height: tall } = canvas;
+        const lens = { ...LENS, width, height: tall, fine: 1 };
+        const among = new Map(things.map((thing) => [targetOf(thing), thing]));
+        const ray = rayThrough({ eye: eyeOf(eye), lens }, { x, y });
+        const targets = [...among.keys()].filter((own) => own !== undefined);
+        const met = pick(ray, targets, ground.floor, { reach });
+        return met && among.get(met);
+      },
+    };
+    return yield* findPlace(this.#country, to, sight);
+  }
+
+  prepare(place: Place): Place | undefined {
+    const { stroll } = this.#options;
+    if (this.#coming?.place !== place) {
+      this.#coming = { place, arrival: stroll.arrivalAt(place) };
+    }
+    const isReady = this.#coming.arrival.step();
+    if (isReady === undefined) return undefined;
+    this.#coming = undefined;
+    // Given up for another place: it begins anew.
+    return isReady ? placeOf(stroll.person.eyeAt(place)) : undefined;
+  }
+
+  tend(): boolean {
+    return this.#options.stroll.tend();
+  }
+
+  /** Where one stands, looking at no more of the sky than an easel needs. */
+  get #level(): Eye {
+    const { eye } = this.#options.stroll.person;
+    return { ...eye, pitch: clamp(eye.pitch, ...PITCH) };
+  }
+
+  draw(place?: Place): void {
+    const eye = place === undefined ? this.#level : eyeOf(place);
+    this.#options.stroll.paintFrom(eye);
+  }
+
+  look(): Seen {
+    throw new Error("Nobody paints a place yet.");
+  }
+
+  arrive({ x, z, yaw, pitch }: Place): void {
+    this.#options.stroll.person.standAt({ x, z, yaw, pitch });
+  }
+
+  ground(): Furnished {
+    const { ground } = this.#options;
+    const { at, yaw, pitch } = this.#level;
+    const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
+    const lies = (
+      aside: number,
+      ahead: number,
+    ): { readonly floor: number; readonly deep: number } => {
+      const x = at[0] - sin * ahead + cos * aside;
+      const z = at[2] - cos * ahead - sin * aside;
+      const floor = ground.floor(x, z);
+      const level = ground.water(x, z, floor) ?? floor;
+      return { floor, deep: Math.max(0, level - floor) };
+    };
+    return {
+      pitch,
+      drop: (aside, ahead): number => {
+        const { floor, deep } = lies(aside, ahead);
+        return at[1] - floor - deep;
+      },
+      isWet: (aside, ahead): boolean => lies(aside, ahead).deep > FILM,
+    };
+  }
+
+  light(): HourLight {
+    return lightAt(this.#options.stroll.hour);
+  }
+
+  isCalm(): boolean {
+    return this.#options.isCalm();
+  }
+
+  /** Nothing makes a sound yet. */
+  silence(): void {}
+}

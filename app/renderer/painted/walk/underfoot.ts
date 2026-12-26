@@ -8,7 +8,6 @@ import type {
   ThingRecord,
   WorldRecord,
 } from "../../../builder/records.ts";
-import type { Heights } from "../world/heights.ts";
 import {
   AFLOAT,
   BODY,
@@ -57,20 +56,18 @@ export class Obstacles {
 }
 
 export class Underfoot implements Ground {
+  readonly floor: (x: number, z: number) => number;
   readonly #land: Land;
-  readonly #heights: Heights;
   readonly #obstacles: Obstacles;
 
-  constructor(land: Land, heights: Heights, obstacles: Obstacles) {
+  constructor(
+    land: Land,
+    floor: (x: number, z: number) => number,
+    obstacles: Obstacles,
+  ) {
     this.#land = land;
-    this.#heights = heights;
+    this.floor = floor;
     this.#obstacles = obstacles;
-  }
-
-  /** A walker may come to where no square was painted. */
-  floor(x: number, z: number): number {
-    const height = this.#heights.at(x, z);
-    return Number.isNaN(height) ? this.#land.rough(x, z) : height;
   }
 
   water(x: number, z: number, floor: number): number | undefined {

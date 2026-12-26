@@ -1,87 +1,96 @@
-// Listens to the keys and the pointer of whoever walks.
+// Listens to the keys and the pointer. Whatever is open takes them first, and what it
+// leaves is for whoever walks.
 
 import type { HeldKeys } from "../easel/held.ts";
-import type { PictureSpot } from "../go/ray.ts";
+import type { Owner, ScreenSpot } from "../easel/owner.ts";
 import type { Person } from "./person.ts";
 
 /** Keys that would scroll the page, or leave it in some browsers. */
 const SCROLLS = /^(?:arrow|page)/i;
-/** A press that moves farther (in pixels, a finger is less exact) or lasts longer (in milliseconds) is no click. */
-const CLICK = { far: 6, finger: 12, long: 500 } as const;
-/** A second click belongs to the first if it comes so soon after it and so near to it. */
-const TWICE = { soon: 360, near: 28 } as const;
 
-export interface Clicks {
-  /** Somebody clicked on a spot of the picture. */
-  readonly once: (spot: PictureSpot) => void;
-  /** And right after it once more. */
-  readonly twice: () => void;
+type Taker = Pick<Owner, "forget" | "is" | "key" | "pointer" | "release">;
+
+export interface Listeners {
+  readonly canvas: HTMLCanvasElement;
+  readonly owner: Taker;
+  readonly person: Person;
+  readonly keys: HeldKeys;
 }
 
-function onKeys(keys: HeldKeys): void {
+function onKeys({ owner, keys }: Listeners): void {
   window.addEventListener("keydown", (event) => {
+    if (owner.key(event)) return;
     if (keys.press(event) && SCROLLS.test(event.key)) event.preventDefault();
   });
-  window.addEventListener("keyup", (event) => keys.release(event));
-  window.addEventListener("blur", () => keys.forget());
+  window.addEventListener("keyup", (event) => {
+    keys.release(event);
+    owner.release(event);
+  });
+  window.addEventListener("blur", () => {
+    keys.forget();
+    owner.forget();
+  });
 }
 
-type At = Pick<PointerEvent, "clientX" | "clientY" | "timeStamp">;
-const gap = (a: At, b: At): number =>
-  Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+const spotOf = ({ clientX, clientY }: MouseEvent): ScreenSpot => {
+  const { innerWidth: width, innerHeight: height } = window;
+  return { x: clientX / width, y: clientY / height, width, height };
+};
 
-/** Drags the view with the pointer that went down first, and tells drags from clicks. */
-function onPointer(
-  canvas: HTMLCanvasElement,
-  person: Person,
-  { once, twice }: Clicks,
-): void {
-  let held: { readonly down: PointerEvent; last: At; far: number } | undefined;
-  let clicked: At | undefined;
-  const click = (at: PointerEvent): void => {
-    const isSecond =
-      clicked !== undefined &&
-      at.timeStamp - clicked.timeStamp < TWICE.soon &&
-      gap(at, clicked) < TWICE.near;
-    clicked = isSecond ? undefined : at;
-    if (isSecond) {
-      twice();
-      return;
-    }
-    const { width, height } = canvas.getBoundingClientRect();
-    once({ x: at.offsetX / width, y: at.offsetY / height });
-  };
-  const end = (event: PointerEvent): void => {
-    if (event.pointerId !== held?.down.pointerId) return;
-    const { down, far } = held;
+/** Only the first finger and the left button count. */
+const isMeant = ({ isPrimary, button }: PointerEvent): boolean =>
+  isPrimary && button === 0;
+
+/** Clicks, and drags of the view. */
+function onPointer({ canvas, owner, person }: Listeners): void {
+  let isDown = false;
+  let held: PointerEvent | undefined;
+  const letGo = (): void => {
     held = undefined;
     person.hold(false);
-    const most = event.pointerType === "touch" ? CLICK.finger : CLICK.far;
-    const isShort = event.timeStamp - down.timeStamp < CLICK.long;
-    if (event.type === "pointerup" && far < most && isShort) click(event);
   };
   canvas.addEventListener("pointerdown", (event) => {
-    if (held || event.button !== 0) return;
-    held = { down: event, last: event, far: 0 };
+    if (!isMeant(event)) return;
+    isDown = true;
+    if (owner.pointer("down", event, spotOf(event))) return;
+    held = event;
     canvas.setPointerCapture(event.pointerId);
     person.hold(true);
   });
   canvas.addEventListener("pointermove", (event) => {
-    if (event.pointerId !== held?.down.pointerId) return;
-    const { clientX, clientY } = held.last;
-    person.drag(event.clientX - clientX, event.clientY - clientY);
-    held.last = event;
-    held.far = Math.max(held.far, gap(event, held.down));
+    if (owner.pointer("move", event, spotOf(event))) {
+      // Something has opened under a view that is being dragged.
+      if (held) letGo();
+      return;
+    }
+    if (event.pointerId !== held?.pointerId) return;
+    person.drag(event.clientX - held.clientX, event.clientY - held.clientY);
+    held = event;
   });
-  canvas.addEventListener("pointerup", end);
-  canvas.addEventListener("pointercancel", end);
+  // The letters of a board lie over the land, and a press beside them may end there.
+  window.addEventListener("pointerup", (event) => {
+    if (!isDown || !isMeant(event)) return;
+    isDown = false;
+    if (held) letGo();
+    owner.pointer("up", event, spotOf(event));
+  });
+  canvas.addEventListener("pointercancel", ({ isPrimary }) => {
+    if (!isPrimary) return;
+    isDown = false;
+    letGo();
+  });
+  // Onto the letters of a board, or out of the window.
+  canvas.addEventListener("pointerleave", (event) => {
+    if (owner.is !== "walking") owner.pointer("move", event, spotOf(event));
+  });
+  canvas.addEventListener(
+    "wheel",
+    (event) => void owner.pointer("wheel", event, spotOf(event)),
+    { passive: true },
+  );
 }
 
-export function listen(
-  canvas: HTMLCanvasElement,
-  { person, keys }: { readonly person: Person; readonly keys: HeldKeys },
-  clicks: Clicks,
-): void {
-  onKeys(keys);
-  onPointer(canvas, person, clicks);
+export function listen(listeners: Listeners): void {
+  onKeys(listeners);
+  onPointer(listeners);
 }

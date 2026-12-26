@@ -166,9 +166,16 @@ export class Painter {
   }
 
   #onlooker(): Onlooker {
-    const { world, land, drawers } = this.#parts;
-    return new Onlooker(this.#gl, world, { drawers, ground: land.height });
+    const { world, drawers } = this.#parts;
+    return new Onlooker(this.#gl, world, { drawers, ground: this.floor });
   }
+
+  /** How high the ground lies: as it was painted, and about so where no square of it was. */
+  readonly floor = (x: number, z: number): number => {
+    const { world, land } = this.#parts;
+    const height = world.heights.at(x, z);
+    return Number.isNaN(height) ? land.rough(x, z) : height;
+  };
 
   /** Opens a world and makes all that draws it. */
   static async open(gl: Gl, options: PainterOptions): Promise<Painter> {

@@ -246,8 +246,11 @@ A chalkboard on an easel shows the code and the search
 the letters over it are the page's own, so they are sharp on any screen and
 moving them costs the graphics chip nothing. A piece that hangs on the easel
 only fills its space ([`piece.ts`](../../app/renderer/painted/easel/piece.ts)).
-It asks the easel's owner for everything else, and nothing shows it in the world
-yet.
+It asks the easel's owner
+([`owner.ts`](../../app/renderer/painted/easel/owner.ts)) for everything else.
+The owner alone decides what is open, and gets every key and click first. What
+it asks of the world is in
+[`opened-land.ts`](../../app/renderer/painted/opened-land.ts).
 
 The painted world has a sound of its own
 ([`sound`](../../app/renderer/painted/sound)). The builder works out once what

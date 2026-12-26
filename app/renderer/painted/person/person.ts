@@ -87,14 +87,22 @@ export class Person implements Traveller {
     this.#pitch = start.pitch ?? LEVEL;
   }
 
-  /** Sets the person down somewhere else. */
+  /** Sets the person down somewhere else. Eyes on something high or low come back to level once one walks on. */
   standAt({ x, z, yaw, pitch = LEVEL }: Place): void {
     this.#ground.ready(x, z);
     this.#walker = stand(this.#ground, x, z);
     this.#yaw = yaw;
     this.#pitch = pitch;
-    this.#tilt = undefined;
+    this.#tilt = { pitch, walked: 0 };
     this.#trip = undefined;
+  }
+
+  /** Stops, for something else to be looked at. */
+  halt(): void {
+    this.#trip = undefined;
+    this.#aside = AT_REST;
+    this.#upward = AT_REST;
+    this.hold(false);
   }
 
   /** Where the eye would be of somebody who was set down at a place. */

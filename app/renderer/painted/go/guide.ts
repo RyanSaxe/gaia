@@ -41,7 +41,7 @@ export class Guide {
       chart: new Chart(ground, isEmpty),
       targets,
       doors: doorsOf(land),
-      floor: ground.floor.bind(ground),
+      floor: ground.floor,
     };
   }
 

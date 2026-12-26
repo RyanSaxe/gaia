@@ -18,9 +18,10 @@ Set `GAIA_PROJECT` to a local project path to skip the start page, or to
 
 Set `GAIA_WORLD=painted` to open a folder as the
 [painted world](../concepts/architecture.md#the-painted-world), which is still
-being made: it can be walked through, and has no map, journal or sound yet. Name
-the folder in `GAIA_PROJECT` or choose it with File > Open Folder. It has no
-bundled worlds. Without live access Gaia guesses what Jev has not judged yet.
+being made: one can walk through it, click to go somewhere, and read and search
+the code, and it has no map or sound yet. Name the folder in `GAIA_PROJECT` or
+choose it with File > Open Folder. It has no bundled worlds. Without live access
+Gaia guesses what Jev has not judged yet.
 
 To test requests without spending money or sending code to OpenRouter, use the
 local stand-in described in

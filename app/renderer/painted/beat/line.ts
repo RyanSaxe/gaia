@@ -23,9 +23,11 @@ export class Line {
   /**
    * Whether this beat gets a picture: it has its turn, and the chip would paint it soon.
    * If not, the beat goes by without one, and the next picture shows where the person is
-   * by then. It is asked once on every beat of a walk.
+   * by then. It is asked once on every beat. Only a walk shows what the chip can do,
+   * since a page on the easel is hardly painted anew, so around the easel the
+   * steady rhythm holds.
    */
-  hasRoom(now: number): boolean {
+  hasRoom(now: number, isWalk = true): boolean {
     this.#forgetFinished();
     const [oldest] = this.#unfinished;
     const hasRoom =
@@ -34,7 +36,9 @@ export class Line {
       now - oldest.at > PATIENCE;
     const since = now - this.#last;
     const isIdle = oldest === undefined;
-    this.#rhythm = rhythmAt(this.#rhythm, { now, since, isIdle, hasRoom });
+    this.#rhythm = isWalk
+      ? rhythmAt(this.#rhythm, { now, since, isIdle, hasRoom })
+      : { ...STEADY, proof: this.#rhythm.proof, from: now };
     return hasRoom && isInRhythm(this.#rhythm, since);
   }
 
