@@ -111,6 +111,36 @@ function unfolded(a: number, b: number): Vec3 {
   return unitOf([x + (x >= 0 ? -t : t), y + (y >= 0 ? -t : t), z]);
 }
 
+/** What a step of growing coarser strays, in meters. */
+export const strayOf = (code: number): number => 1e-4 * 2 ** (code / 4);
+
+/** How a piece grows coarser as it is seen from farther away. */
+export interface Growth {
+  /** Its first and its last ring among those of its sweep. */
+  readonly from: number;
+  readonly to: number;
+  /** Whether no leaves hide that it is gone. */
+  readonly isFree: boolean;
+  /** What is halved, one after another, and how far that strays. With the last step the piece is gone. */
+  readonly steps: readonly { readonly halve: Halve; readonly stray: number }[];
+}
+
+export function growthOf(words: Uint32Array, id: number): Growth {
+  const at = id * HEAD * 64;
+  const steps: { halve: Halve; stray: number }[] = [];
+  for (let i = 0; i < STEPS; i++) {
+    const halve = get(words, at + 192 + i * 8, 2) as Halve;
+    steps.push({ halve, stray: strayOf(get(words, at + 194 + i * 8, 6)) });
+    if (halve === HALVE.gone) break;
+  }
+  return {
+    from: get(words, at + 248, 6),
+    to: get(words, at + 120, 6),
+    isFree: get(words, at + 254, 1) === 1,
+    steps,
+  };
+}
+
 interface Joint {
   readonly radius: number;
   readonly way: Vec3;
@@ -168,13 +198,13 @@ export function headOf(words: Uint32Array, id: number): Head {
   };
 }
 
-interface Ring {
+export interface Ring {
   readonly middle: Vec3;
   readonly radius: number;
   readonly turn: number;
 }
 
-function ringOf(words: Uint32Array, h: Head, i: number): Ring {
+export function ringOf(words: Uint32Array, h: Head, i: number): Ring {
   const at = (h.first + i) * 64;
   const middle = (a: 0 | 1 | 2): number =>
     h.origin[a] + (get(words, at + a * 14, 14) / 16_383) * h.size[a];
