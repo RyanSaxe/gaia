@@ -66,24 +66,18 @@ fn rpc(env: &[(&str, &str)], requests: &[serde_json::Value]) -> Vec<serde_json::
 }
 
 /// A fresh folder holding a `curl` that runs `script` in place of the real one, and the `PATH` that puts it first.
-#[cfg(unix)]
-fn stand_in_curl(name: &str, script: &str) -> (std::path::PathBuf, String) {
-    stand_in("curl", name, script)
-}
-
-/// A fresh folder holding a `program` that runs `script` in place of the real one, and the `PATH` that puts it first.
 /// It needs a Unix shell, so the tests that use it run only on Unix.
 #[cfg(unix)]
-fn stand_in(program: &str, name: &str, script: &str) -> (std::path::PathBuf, String) {
+fn stand_in_curl(name: &str, script: &str) -> (std::path::PathBuf, String) {
     use std::os::unix::fs::PermissionsExt;
-    let dir = std::env::temp_dir().join(format!("gaia-{program}-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("gaia-curl-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("create stand-in dir: {e}"));
-    let file = dir.join(program);
-    std::fs::write(&file, format!("#!/bin/sh\n{script}"))
-        .unwrap_or_else(|e| panic!("write stand-in {program}: {e}"));
-    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755))
-        .unwrap_or_else(|e| panic!("chmod stand-in {program}: {e}"));
+    let curl = dir.join("curl");
+    std::fs::write(&curl, format!("#!/bin/sh\n{script}"))
+        .unwrap_or_else(|e| panic!("write stand-in curl: {e}"));
+    std::fs::set_permissions(&curl, std::fs::Permissions::from_mode(0o755))
+        .unwrap_or_else(|e| panic!("chmod stand-in curl: {e}"));
     let path = format!(
         "{}:{}",
         dir.display(),
@@ -592,42 +586,52 @@ esac
     std::fs::remove_dir_all(dir).unwrap();
 }
 
-/// GitHub's part is taken by a folder, to which a git in front of the real one leads.
-#[cfg(unix)]
+/// GitHub's part is taken by a folder, to which git's own settings lead.
 #[test]
 fn a_clone_tells_how_far_it_is_is_updated_later_and_is_there_when_github_is_not() {
     use serde_json::json;
-    let sh = |script: &str| {
-        let out = Command::new("sh").args(["-ec", script]).output().unwrap();
-        assert!(out.status.success(), "{script}: {out:?}");
-        String::from_utf8(out.stdout).unwrap().trim().to_string()
+    use std::path::Path;
+    let dir = std::env::temp_dir().join(format!("gaia-clone-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let hub = dir.join("hub");
+    let thing = hub.join("someone").join("thing.git");
+    std::fs::create_dir_all(&thing).unwrap();
+    let git = |args: &[&str]| {
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(&thing)
+            .args(["-c", "user.name=A", "-c", "user.email=a@example.com"])
+            .args(args)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", dir.join("no-settings"))
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{args:?}: {out:?}");
     };
-    let real = sh("command -v git");
-    let (dir, path) = stand_in("git", "clone", "");
-    let (at, git) = (dir.display(), dir.join("git"));
     let commit = |text: &str| {
-        sh(&format!(
-            "cd '{at}/hub/someone/thing.git'; echo {text} > a.txt; '{real}' add .
-            '{real}' -c user.name=A -c user.email=a@example.com -c commit.gpgsign=false commit -qm {text}"
-        ));
+        std::fs::write(thing.join("a.txt"), text).unwrap();
+        git(&["add", "."]);
+        git(&["commit", "-qm", text]);
     };
-    sh(&format!(
-        "'{real}' init -q '{at}/hub/someone/thing.git'; cd '{at}/hub/someone/thing.git'
-        '{real}' config uploadpack.allowFilter true; '{real}' config uploadpack.allowAnySHA1InWant true"
-    ));
+    git(&["init", "-q"]);
+    git(&["config", "uploadpack.allowFilter", "true"]);
+    git(&["config", "uploadpack.allowAnySHA1InWant", "true"]);
     commit("one");
-    std::fs::write(
-        &git,
-        format!(
-            "#!/bin/sh\nexec '{real}' -c protocol.file.allow=always -c url.'file://{at}/hub/'.insteadOf=https://github.com/ \"$@\"\n"
-        ),
-    )
-    .unwrap();
-    let data = dir.join("data").display().to_string();
-    let ask = |method: &str| {
+
+    let data = dir.join("data");
+    let ask = |method: &str, github: &str| {
         let params = json!({ "address": "github.com/someone/thing" });
         let request = json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params });
-        let mut lines = rpc(&[("PATH", &path), ("GAIA_DATA_DIR", &data)], &[request]);
+        let leads = format!("url.{github}.insteadOf");
+        let env = [
+            ("GAIA_DATA_DIR", data.to_str().unwrap()),
+            ("GIT_CONFIG_COUNT", "2"),
+            ("GIT_CONFIG_KEY_0", "protocol.file.allow"),
+            ("GIT_CONFIG_VALUE_0", "always"),
+            ("GIT_CONFIG_KEY_1", &leads),
+            ("GIT_CONFIG_VALUE_1", "https://github.com/"),
+        ];
+        let mut lines = rpc(&env, &[request]);
         let answer = lines.pop().unwrap()["result"].clone();
         let shares: Vec<f64> = lines
             .iter()
@@ -636,36 +640,31 @@ fn a_clone_tells_how_far_it_is_is_updated_later_and_is_there_when_github_is_not(
             .collect();
         (answer, shares)
     };
+    // A path on Windows begins with a letter and not with a slash.
+    let path = hub.to_str().unwrap().replace('\\', "/");
+    let here = format!("file:///{}/", path.trim_start_matches('/'));
 
-    let left = dir.join("data/clones/someone/thing.partial-1");
+    let left = data.join("clones/someone/thing.partial-1");
     std::fs::create_dir_all(&left).unwrap();
-    let (answer, shares) = ask("project.clone");
+    let (answer, shares) = ask("project.clone", &here);
     assert!(!left.exists());
-    assert_eq!(
-        (&answer["cloned"], &answer["fetched"]),
-        (&json!(true), &json!(false))
-    );
-    let file = std::path::Path::new(answer["root"].as_str().unwrap()).join("a.txt");
-    assert_eq!(std::fs::read_to_string(&file).unwrap(), "one\n");
+    assert_eq!(answer["cloned"], true, "{answer}");
+    assert_eq!(answer["fetched"], false);
+    let file = Path::new(answer["root"].as_str().unwrap()).join("a.txt");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "one");
     assert!(
         shares.is_sorted() && shares.last() > Some(&0.9),
         "{shares:?}"
     );
 
     commit("two");
-    assert_eq!(ask("project.clone").0["fetched"], true);
-    assert_eq!(std::fs::read_to_string(&file).unwrap(), "two\n");
+    assert_eq!(ask("project.clone", &here).0["fetched"], true);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "two");
 
-    std::fs::write(
-        &git,
-        "#!/bin/sh\necho 'fatal: Could not resolve host: github.com' >&2; exit 128\n",
-    )
-    .unwrap();
-    let (away, _) = ask("project.locate");
-    assert_eq!(
-        (&away["found"], &away["why"]),
-        (&json!(false), &json!("offline"))
-    );
+    // Nobody listens there.
+    let (away, _) = ask("project.locate", "https://127.0.0.1:9/");
+    assert_eq!(away["found"], false);
+    assert_eq!(away["why"], "offline");
     assert_eq!(away["copy"]["root"], answer["root"]);
     std::fs::remove_dir_all(&dir).unwrap();
 }
