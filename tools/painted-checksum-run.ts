@@ -11,8 +11,10 @@ import { CATALOG, compose } from "@gaia/plan";
 import type { CodeGraph, GraphNode } from "@gaia/schema";
 import { type Sky, readSky, skySeedOf } from "@gaia/sky";
 import { buildWorld } from "../app/builder/build.ts";
+import type { BuiltWorld } from "../app/builder/protocol.ts";
 import type { WorldRecord } from "../app/builder/records.ts";
 import { recordsIn } from "../app/builder/shelved.ts";
+import { worldFolder } from "../app/world-service/world-files.ts";
 import { snapshotGraphOf } from "../app/renderer/terrain/snapshot-facts.ts";
 
 const folder = process.argv[2];
@@ -82,19 +84,30 @@ const planned = Object.entries(compose(graph, CATALOG)).map(
   ([part, value]) => `plan ${part} ${checksum(JSON.stringify(value))}`,
 );
 
-const built = join(folder, "world");
-const world = await buildWorld(
-  // Small, with water, homes, two landmarks and a lot that is badly kept.
-  { sky: skySeedOf(graph.projectId), graph: partOf(graph, "v1") },
-  {
-    folder: built,
-    scratch: join(folder, "scratch"),
-    module: new URL("./builder-thread.mjs", import.meta.url),
-    threads: availableParallelism(),
-    signal: new AbortController().signal,
-    progress: () => {},
-  },
-);
+const dataDir = join(folder, "data");
+const built = worldFolder(dataDir, "showcase");
+// Small, with water, homes, two landmarks and a lot that is badly kept.
+const part = partOf(graph, "v1");
+const build = (commit: string, progress: () => void): Promise<BuiltWorld> =>
+  buildWorld(
+    { sky: skySeedOf(graph.projectId), graph: { ...part, commit } },
+    {
+      folder: built,
+      dataDir,
+      version: "checksum",
+      module: new URL("./builder-thread.mjs", import.meta.url),
+      threads: availableParallelism(),
+      signal: new AbortController().signal,
+      progress,
+    },
+  );
+const world = await build("first", () => {});
+// The same graph, and one that comes to the same plan.
+for (const commit of ["first", "second"]) {
+  await build(commit, () => {
+    throw new Error("A finished world was built again.");
+  });
+}
 const land = world.land.flatMap((name) =>
   recordsIn(gunzipSync(readFileSync(join(built, name)))).map(
     (record) => `${record.type} ${nameOf(record)} ${checksumOf(record)}`,

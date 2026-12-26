@@ -8,14 +8,14 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 const NAME = /^building-(\d+)$/;
 
-export const scratchIn = (dataDir: string): string =>
+const scratchIn = (dataDir: string): string =>
   join(dataDir, `building-${process.pid}`);
 
 const codeOf = (error: unknown): string | undefined =>
   (error as NodeJS.ErrnoException).code;
 
 /** Removes a folder that nobody needs. Whatever holds it, a build does not fail for it. */
-async function clear(folder: string): Promise<void> {
+export async function clear(folder: string): Promise<void> {
   try {
     await rm(folder, { recursive: true, force: true });
   } catch (error) {
@@ -77,7 +77,7 @@ async function movedIfThere(from: string, to: string): Promise<boolean> {
 const lastOf = (folder: string): string => `${folder}.last`;
 
 /** Brings a world back that a builder had set aside when it ended. */
-async function restored(folder: string): Promise<void> {
+export async function restored(folder: string): Promise<void> {
   const last = lastOf(folder);
   if (existsSync(folder)) await clear(last);
   else await movedIfThere(last, folder);
@@ -99,12 +99,13 @@ async function takePlace(fresh: string, folder: string): Promise<void> {
   await clear(last);
 }
 
-/** Lets `make` fill a new folder in the scratch, which then takes the place of `folder`. If anything fails, `folder` stays as it is. */
+/** Lets `make` fill a new folder in the scratch of `dataDir`, which then takes the place of `folder`. If anything fails, `folder` stays as it is. */
 export async function replacing<Made>(
   folder: string,
-  scratch: string,
+  dataDir: string,
   make: (fresh: string) => Promise<Made>,
 ): Promise<Made> {
+  const scratch = scratchIn(dataDir);
   const fresh = join(scratch, "new");
   await restored(folder);
   // What is left of another build has to be gone, or its files would come along.
