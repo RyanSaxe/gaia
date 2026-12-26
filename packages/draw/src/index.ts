@@ -1,3 +1,10 @@
+export {
+  Alone,
+  type Lone,
+  type Portrait,
+  type Setting,
+  type View,
+} from "./alone/index.ts";
 export { Film, contextOf } from "./gl/film.ts";
 export {
   Program,
