@@ -9,14 +9,19 @@ import {
   type Measured,
   type YardPlace,
 } from "@gaia/land";
-import { Growing, type Stand, type Use, numbered } from "@gaia/pieces";
+import {
+  Growing,
+  type Look,
+  type Stand,
+  type Use,
+  numbered,
+} from "@gaia/pieces";
 import { type Placed, buildOf } from "@gaia/plan";
 import { type Job, job } from "./pool.ts";
 import {
   CELL,
   type ClumpsRecord,
   type HillsRecord,
-  type Look,
   type WaterRecord,
   type WoodsRecord,
   type WorldRecord,

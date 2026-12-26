@@ -9,14 +9,9 @@ import {
 } from "@gaia/forms";
 import { type Footing, groundUnder } from "@gaia/land";
 import { streamOf } from "@gaia/numbers";
-import type { Packing } from "@gaia/pieces";
+import type { Look, Packing } from "@gaia/pieces";
 import { type Placed, buildOf } from "@gaia/plan";
-import type {
-  ClumpsRecord,
-  Look,
-  NearRecord,
-  ThingRecord,
-} from "../records.ts";
+import type { ClumpsRecord, NearRecord, ThingRecord } from "../records.ts";
 import { type Afar, farUses, sharedStrokes } from "./afar.ts";
 import type { FarStrokes } from "./looks.ts";
 import { made } from "./makers.ts";
