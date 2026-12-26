@@ -102,11 +102,12 @@ jobs:
             packages/numbers packages/plan packages/sky \
             packages/forms packages/land packages/palettes packages/pieces \
             packages/schema/src \
-            app/builder app/renderer/terrain/fixtures/showcase-graph.json \
+            app/builder app/example/graph.json \
             app/renderer/terrain/snapshot-facts.ts \
             "tools/painted-checksum*" pnpm-lock.yaml .github/workflows/check.yml)
           around=$(touches \
-            packages/draw app/main app/world-service app/renderer/painted \
+            packages/draw app/example app/main app/world-service \
+            app/renderer/painted \
             app/renderer/painted.html app/electron.vite.config.ts \
             app/package.json engine tools/app-opens.ts tools/painted-walk)
           echo "changed=$pieces" >> "$GITHUB_OUTPUT"
