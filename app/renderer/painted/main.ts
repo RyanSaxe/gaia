@@ -7,6 +7,8 @@ import { Day } from "@gaia/palettes";
 import type { PaintedWorld } from "../../world-service/protocol.ts";
 import { worldService } from "../service.ts";
 import LoadWorker from "./load.ts?worker";
+import { Library } from "./board/code/library.ts";
+import CodeWorker from "./board/code/worker.ts?worker";
 import { rest } from "./beat/rest.ts";
 import { Painter } from "./painter.ts";
 import { listen } from "./person/hands.ts";
@@ -25,6 +27,9 @@ const WAITING = 20;
 let made = 0;
 let loaded = 0;
 
+/** The code that stands in the world, for the boards. */
+const code = new Library(new CodeWorker());
+
 function built(): Promise<PaintedWorld> {
   const service = worldService();
   if (service === null) {
@@ -36,6 +41,8 @@ function built(): Promise<PaintedWorld> {
         made = message.done / message.total;
       }
       if (message.type === "world.built") resolve(message.world);
+      if (message.type === "world.code") code.bring(message.code);
+      if (message.type === "world.codeless") code.bringNone(message.message);
       if (message.type === "world.start") {
         reject(
           new Error("No codebase is open. Choose one with File > Open Folder."),
@@ -146,6 +153,7 @@ world.catch((error: Error) => {
 interface Checks {
   readonly made: () => number;
   readonly loaded: () => number;
+  readonly code: Library;
   /** Resolves once somebody can walk, and rejects when the world can't be built or loaded. */
   readonly ready: Promise<void>;
   /** Ends the walk, paints one picture, and says how many milliseconds the page was busy with it. */
@@ -168,6 +176,7 @@ ready.catch(() => {});
 Reflect.set(window, "__painted", {
   made: (): number => made,
   loaded: (): number => loaded,
+  code,
   ready,
   shown: async (pose): Promise<number> => shown(canvas, await world, pose),
   arrive: async (place): Promise<boolean> => (await world).stroll.arrive(place),

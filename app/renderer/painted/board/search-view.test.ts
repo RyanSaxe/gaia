@@ -1,0 +1,84 @@
+import { describe, expect, it } from "vitest";
+import type { Group, Hit } from "./find/answer.ts";
+import {
+  MOST_IN_FILE,
+  clipped,
+  isChoosable,
+  lightsOf,
+  rowsOf,
+} from "./search-view.ts";
+
+const hit = (line: number): Hit => ({ line, text: `line ${line}`, marks: [] });
+const uses = (path: string, lines: number): Group => ({
+  kind: "use",
+  path,
+  hits: Array.from({ length: lines }, (_, i) => hit(i + 1)),
+});
+
+describe("the list of a search", () => {
+  it("shows a few lines of each file, says how many more there are, and shows them once asked", () => {
+    const groups = [uses("a.ts", 30), uses("b.ts", 2)];
+    const rows = rowsOf(groups, new Set());
+    const more = rows.find((r) => r.is === "more");
+    expect(rows.map((r) => r.is)).toEqual([
+      "file",
+      ...Array.from({ length: MOST_IN_FILE }, () => "line"),
+      "more",
+      "file",
+      "line",
+      "line",
+    ]);
+    expect(more?.count).toBe(30 - MOST_IN_FILE);
+    const all = rowsOf(groups, new Set([more?.group ?? ""]));
+    expect(all.filter((r) => r.is === "line")).toHaveLength(32);
+  });
+
+  it("counts every match once, whether one sees it or not", () => {
+    const named: Group = {
+      kind: "name",
+      path: "c.ts",
+      hits: [{ line: 0, text: "c.ts", marks: [[0, 1]] }, hit(4)],
+    };
+    const rows = rowsOf([uses("a.ts", 30), named], new Set());
+    const last = rows.filter((r) => r.path === "c.ts");
+    expect(last.map((r) => r.nth)).toEqual([31, 32]);
+  });
+
+  it("lets one choose a file only if its own name answers", () => {
+    const named: Group = {
+      kind: "name",
+      path: "c.ts",
+      hits: [{ line: 0, text: "c.ts", marks: [] }],
+    };
+    const files = rowsOf([uses("a.ts", 1), named], new Set()).filter(
+      (r) => r.is === "file",
+    );
+    expect(files.map(isChoosable)).toEqual([false, true]);
+  });
+});
+
+describe("a line that is too long for the list", () => {
+  const text = `    const names = ${"x".repeat(200)} + goal;`;
+  const at = text.indexOf("goal");
+
+  it("is cut so that its first match is in sight", () => {
+    const cut = clipped({ text, marks: [[at, at + 4]] }, 60);
+    const [mark] = cut.marks;
+    expect(cut.text.length).toBeLessThanOrEqual(60);
+    expect(cut.text.slice(...(mark ?? []))).toBe("goal");
+  });
+  it("begins where its code begins if the match is seen there", () => {
+    expect(clipped({ text, marks: [[10, 15]] }, 60)).toMatchObject({
+      text: text.slice(4, 64),
+      marks: [[6, 11]],
+    });
+  });
+});
+
+it("lights the house of the chosen file most, and every house once", () => {
+  const groups = [uses("a.ts", 1), uses("b.ts", 1), uses("a.ts", 2)];
+  const [a, b, ...others] = lightsOf(groups, "b.ts");
+  expect(others).toEqual([]);
+  expect(b).toEqual({ id: "file:b.ts", strength: 1 });
+  expect(a?.strength).toBeLessThan(1);
+});

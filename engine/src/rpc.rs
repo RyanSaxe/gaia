@@ -5,6 +5,7 @@
 //! `project.locate` and `project.clone` return an ordinary result that names
 //! the reason, not an error.
 
+use crate::graph::walk::Snapshot;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::path::Path;
@@ -23,6 +24,10 @@ const METHOD_NOT_FOUND: i64 = -32601;
 const INVALID_PARAMS: i64 = -32602;
 /// Error code for a method that ran and failed, such as on a root that is not a directory or with Jev off.
 const FAILED: i64 = -32000;
+
+/// The most bytes of text in one answer. The app reads an answer as one string,
+/// which holds about 500 MB, and the escapes of JSON can double a text.
+const MOST_TEXT: usize = 200 * 1024 * 1024;
 
 /// Turns one request line into one response line.
 pub fn handle(line: &str) -> Value {
@@ -47,8 +52,8 @@ pub fn handle(line: &str) -> Value {
 fn dispatch(method: &str, p: &Value) -> Result<Value, (i64, String)> {
     match method {
         "engine.ping" => Ok(json!({ "version": crate::VERSION })),
-        "project.graph" | "project.source" | "project.commit" | "project.commits"
-        | "project.locate" | "project.clone" => dispatch_project(method, p),
+        "project.graph" | "project.source" | "project.texts" | "project.commit"
+        | "project.commits" | "project.locate" | "project.clone" => dispatch_project(method, p),
         "understanding.plan" | "understanding.next" => dispatch_understanding(method, p),
         "jev.status" | "jev.estimate" | "jev.batch" => dispatch_jev(method, p),
         "store.get" | "store.read" | "store.put" => dispatch_store(method, p),
@@ -75,23 +80,38 @@ fn dispatch_project(method: &str, p: &Value) -> Result<Value, (i64, String)> {
                     "project.source needs a root and a path.".into(),
                 ));
             };
-            // With `commit`, the commit the world was built from, it reads the file at that commit, so the journal shows the code the graph read.
-            let root = Path::new(root);
-            let snapshot = match p["commit"].as_str() {
-                Some(commit) => crate::graph::walk::Snapshot::at(root, commit),
-                None => Some(crate::graph::walk::Snapshot::of(root)),
-            };
-            let lines = snapshot.and_then(|s| s.text(path)).map(|text| {
+            let lines = snapshot_in(root, p).and_then(|s| s.text(path)).map(|text| {
                 text.split('\n')
                     .map(|l| l.strip_suffix('\r').unwrap_or(l).to_string())
                     .collect::<Vec<_>>()
             });
             Ok(json!({ "lines": lines }))
         }
+        "project.texts" => {
+            let root = req_str(p, "root", "project.texts needs a root.")?;
+            if !Path::new(root).is_dir() {
+                return Err((FAILED, format!("{root} is not a directory.")));
+            }
+            let Some(texts) = snapshot_in(root, p).map(|s| s.texts()) else {
+                return Ok(json!({ "texts": null }));
+            };
+            let bytes: usize = texts.values().flatten().map(|text| text.len()).sum();
+            if bytes > MOST_TEXT {
+                return Err((
+                    FAILED,
+                    format!("{root} holds more text than can be read at once."),
+                ));
+            }
+            let texts: serde_json::Map<String, Value> = texts
+                .iter()
+                .map(|(path, text)| (path.clone(), json!(text.as_deref())))
+                .collect();
+            Ok(json!({ "texts": texts }))
+        }
         "project.commit" => {
             // The commit that `project.graph` would read the root at now.
             let root = req_str(p, "root", "project.commit needs a root.")?;
-            Ok(json!({ "commit": crate::graph::walk::Snapshot::of(Path::new(root)).commit() }))
+            Ok(json!({ "commit": Snapshot::of(Path::new(root)).commit() }))
         }
         "project.commits" => {
             // How many commits after `from` up to `to` changed a file under the root, or null when `from` is not in `to`'s history.
@@ -114,6 +134,16 @@ fn dispatch_project(method: &str, p: &Value) -> Result<Value, (i64, String)> {
             crate::clone::clone(address).map_err(|e| (FAILED, e))
         }
         other => Err((METHOD_NOT_FOUND, format!("Unknown method {other}"))),
+    }
+}
+
+/// The snapshot that `p` asks for. With `commit`, the commit the world was
+/// built from, it is that commit, so a reader sees the code the graph read.
+fn snapshot_in(root: &str, p: &Value) -> Option<Snapshot> {
+    let root = Path::new(root);
+    match p["commit"].as_str() {
+        Some(commit) => Snapshot::at(root, commit),
+        None => Some(Snapshot::of(root)),
     }
 }
 

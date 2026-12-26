@@ -257,23 +257,121 @@ printf '%s\n200' '{"answers":{},"model":"typesafe/jev-1.13","usage":{"cost":0,"i
     std::fs::remove_dir_all(dir).unwrap();
 }
 
-#[test]
-fn the_journal_reads_a_file_as_the_world_s_commit_holds_it() {
-    let root = std::env::temp_dir().join(format!("gaia-cli-source-{}", std::process::id()));
+/// A fresh git repository in a scratch folder, and a function that runs git in it.
+fn repository(name: &str) -> (std::path::PathBuf, impl Fn(&[&str]) -> String) {
+    let root = std::env::temp_dir().join(format!("gaia-cli-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    std::fs::create_dir_all(&root).unwrap();
-    let git = |args: &[&str]| {
+    std::fs::create_dir_all(&root).unwrap_or_else(|e| panic!("create the repository: {e}"));
+    let at = root.clone();
+    let git = move |args: &[&str]| {
         let out = Command::new("git")
             .arg("-C")
-            .arg(&root)
+            .arg(&at)
             .args(["-c", "user.name=Gaia", "-c", "user.email=gaia@example.com"])
             .args(args)
             .output()
-            .unwrap();
+            .unwrap_or_else(|e| panic!("run git: {e}"));
         assert!(out.status.success(), "git {args:?}");
         String::from_utf8_lossy(&out.stdout).trim().to_string()
     };
     git(&["init", "-q"]);
+    (root, git)
+}
+
+#[test]
+fn every_text_of_a_commit_comes_at_once_for_the_files_of_its_graph() {
+    let (root, git) = repository("texts");
+    std::fs::create_dir_all(root.join("src")).unwrap();
+    std::fs::write(root.join("src/a.ts"), "export const a = 1;\n").unwrap();
+    std::fs::write(root.join("logo.png"), [137, 80, 78, 71, 0, 1]).unwrap();
+    // Too large for a person to have written, so the engine leaves it unread.
+    std::fs::write(root.join("dump.txt"), vec![b'x'; 2 * 1024 * 1024 + 1]).unwrap();
+    git(&["add", "."]);
+    git(&["commit", "-q", "-m", "one"]);
+    let built = git(&["rev-parse", "HEAD"]);
+    std::fs::write(root.join("src/a.ts"), "export const a = 2;\n").unwrap();
+    git(&["commit", "-q", "-am", "two"]);
+    std::fs::write(root.join("src/a.ts"), "not committed\n").unwrap();
+    let data = root.join(".git/gaia-data");
+    let r = root.to_str().unwrap();
+    let texts = |id: u32, commit: Option<&str>| serde_json::json!({ "id": id, "method": "project.texts", "params": { "root": r, "commit": commit } });
+    let answers = rpc(
+        &[("GAIA_DATA_DIR", data.to_str().unwrap())],
+        &[
+            texts(1, Some(&built)),
+            texts(2, None),
+            texts(3, Some("0000000000000000000000000000000000000000")),
+            serde_json::json!({ "id": 4, "method": "project.graph", "params": { "root": r } }),
+        ],
+    );
+    assert_eq!(
+        answers[0]["result"]["texts"],
+        serde_json::json!({ "src/a.ts": "export const a = 1;\n", "logo.png": null })
+    );
+    let now = answers[1]["result"]["texts"].as_object().unwrap();
+    assert_eq!(now["src/a.ts"], "export const a = 2;\n");
+    assert_eq!(answers[2]["result"]["texts"], serde_json::json!(null));
+    let mut in_graph: Vec<&str> = answers[3]["result"]["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|n| n["kind"] == "file")
+        .map(|n| n["path"].as_str().unwrap())
+        .collect();
+    in_graph.sort_unstable();
+    let mut read: Vec<&str> = now.keys().map(String::as_str).collect();
+    read.sort_unstable();
+    assert_eq!(read, in_graph);
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn the_texts_of_a_folder_without_git_leave_out_what_it_ignores_and_what_is_no_text() {
+    let root = std::env::temp_dir().join(format!("gaia-cli-disk-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join(".gitignore"), "secret.txt\n").unwrap();
+    std::fs::write(root.join("secret.txt"), "not for the world\n").unwrap();
+    std::fs::write(root.join("a.bin"), [1, 2, 0, 3]).unwrap();
+    std::fs::write(root.join("a.txt"), "one\n").unwrap();
+    let ask = |id: u32, root: &std::path::Path| serde_json::json!({ "id": id, "method": "project.texts", "params": { "root": root.to_str().unwrap() } });
+    let answers = rpc(&[], &[ask(1, &root), ask(2, &root.join("missing"))]);
+    assert_eq!(
+        answers[0]["result"]["texts"],
+        serde_json::json!({ ".gitignore": "secret.txt\n", "a.bin": null, "a.txt": "one\n" })
+    );
+    assert!(answers[1]["error"]["message"].is_string());
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+/// The app reads the engine's lines with Node's `readline`, which ends one at
+/// U+2028 and U+2029 too, so either would cut an answer in two.
+#[test]
+fn an_answer_is_one_line_whatever_line_ends_a_file_holds() {
+    let root = std::env::temp_dir().join(format!("gaia-cli-one-line-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let text = "one\u{2028}two\u{2029}three";
+    std::fs::write(root.join("a.txt"), text).unwrap();
+    let mut child = Command::new(BIN)
+        .arg("rpc")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let ask = serde_json::json!({ "id": 1, "method": "project.source", "params": { "root": root.to_str().unwrap(), "path": "a.txt" } });
+    writeln!(child.stdin.take().unwrap(), "{ask}").unwrap();
+    let out = child.wait_with_output().unwrap();
+    let said = String::from_utf8(out.stdout).unwrap();
+    assert!(!said.contains(['\u{2028}', '\u{2029}']));
+    let answer: serde_json::Value = serde_json::from_str(&said).unwrap();
+    assert_eq!(answer["result"]["lines"], serde_json::json!([text]));
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn the_journal_reads_a_file_as_the_world_s_commit_holds_it() {
+    let (root, git) = repository("source");
     std::fs::write(root.join("a.ts"), "one\ntwo\n").unwrap();
     git(&["add", "."]);
     git(&["commit", "-q", "-m", "one"]);
