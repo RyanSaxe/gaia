@@ -80,7 +80,7 @@ export const PART_OF_ROW: readonly number[] = RAMPS.map((ramp) =>
 );
 
 /** Marks with leaves have the last dye, which has every color in full: where only some samples of a pixel are leaves, no other dye comes out. */
-export const LEAF_DYE = 7;
+const LEAF_DYE = 7;
 /** Most marks lie on a surface that tells the part. These are for those that stand free. */
 const DYED = ["wall", "roof", "wood", "stone", "window", "ground"] as const;
 export const partOfDye = (dye: number): number => {
