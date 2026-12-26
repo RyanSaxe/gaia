@@ -151,18 +151,26 @@ function knownOf({ painter, obstacles, sizes }: Loaded): Known {
 async function readied(
   next: Next,
   ground: Underfoot,
-): Promise<{ readonly obstacles: Obstacles; readonly targets: Target[] }> {
+  last: Targets,
+): Promise<
+  Pick<Loaded, "obstacles" | "sizes"> & { readonly targets: Target[] }
+> {
   const obstacles = new Obstacles();
   const sizes = new Targets();
   const pause = pausing(pace);
   for (const { record, isComing } of next.records()) {
-    if (isComing) obstacles.take(record);
-    else obstacles.carry(record, ground.obstacles);
-    sizes.take(record);
+    if (isComing) {
+      obstacles.take(record);
+      const taking = sizes.taking(record);
+      while (taking.next().done !== true) await pause();
+    } else {
+      obstacles.carry(record, ground.obstacles);
+      sizes.carry(record, last);
+    }
     await pause();
   }
   obstacles.place(next.land);
-  return { obstacles, targets: sizes.all(next.land) };
+  return { obstacles, sizes, targets: sizes.all(next.land) };
 }
 
 async function opened(canvas: HTMLCanvasElement): Promise<Opened> {
@@ -214,6 +222,7 @@ async function entered(
   const { painter, heard, reader } = given.painted;
   const { world } = painter;
   const { ground, targets } = knownOf(given.painted);
+  let { sizes } = given.painted;
   const keys = new HeldKeys();
   const stroll = new Stroll({
     gl,
@@ -244,11 +253,12 @@ async function entered(
     painter,
     ready: async (next, built): Promise<Readied> => {
       const [known, places] = await Promise.all([
-        readied(next, ground),
+        readied(next, ground, sizes),
         placesIn(built.files.land, (file) => reader.records(file)),
       ]);
       return {
         settle: (): void => {
+          sizes = known.sizes;
           ground.turnTo(painter.land, known.obstacles);
           person.settle(next.land.start);
           land.turnTo({

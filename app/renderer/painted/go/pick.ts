@@ -3,6 +3,7 @@
 
 import type { Block, Post } from "@gaia/forms";
 import type { Placed } from "@gaia/plan";
+import type { Outline, Sightline } from "./outline.ts";
 import { type Ray, toGround } from "./ray.ts";
 
 /** Something that stands in the world and can be pointed at. */
@@ -21,6 +22,8 @@ export interface Target {
   readonly radius: number;
   readonly height: number;
   readonly solids: readonly (Post | Block)[];
+  /** What one sees of it, for a landmark. */
+  readonly outline?: Outline;
 }
 
 /** Meters that a ray goes, and the angle by which a small thing far off is easier to point at. */
@@ -97,9 +100,7 @@ function intoEgg(
 }
 
 /** A ray in the own meters of a thing, and what is added to its walls there, to the sides and upward. */
-interface Inside {
-  readonly at: Vector;
-  readonly by: Vector;
+interface Inside extends Sightline {
   readonly height: number;
   readonly more: number;
   readonly roof: number;
@@ -135,6 +136,23 @@ function throughBlock(
     .reduce(both);
 }
 
+/** A ray as a thing sees it, in its own turn and meters. */
+function sightline(
+  { from, along }: Ray,
+  { x, z, turn, scale }: Target,
+  y: number,
+): Sightline {
+  const scaled = ([a, b, c]: Vector): Vector => [
+    a / scale,
+    b / scale,
+    c / scale,
+  ];
+  return {
+    at: scaled(turned([from[0] - x, from[1] - y, from[2] - z], turn)),
+    by: scaled(turned(along, turn)),
+  };
+}
+
 /** Where a ray enters a building through one of its walls or round towers. */
 function intoWalls(
   ray: Ray,
@@ -143,16 +161,9 @@ function intoWalls(
   more: number,
   roof = ROOF,
 ): number {
-  const { x, z, turn, scale, height, solids } = target;
-  const scaled = ([a, b, c]: Vector): Vector => [
-    a / scale,
-    b / scale,
-    c / scale,
-  ];
-  const [ox, oy, oz] = ray.from;
+  const { scale, height, solids } = target;
   const inside: Inside = {
-    at: scaled(turned([ox - x, oy - y, oz - z], turn)),
-    by: scaled(turned(ray.along, turn)),
+    ...sightline(ray, target, y),
     height,
     more: more / scale,
     roof,
@@ -221,18 +232,39 @@ export function pick(
   return firstOf(ray, targets, ground, { land, slack, into });
 }
 
-/** What somebody means who clicks there. The walls one walks round end below the towers over them, so before the sky the rough outline of a landmark counts as well. It says nothing of what one sees: a roof may stand before it. */
+/** Where a ray enters what one sees of a landmark. */
+function intoSeen(ray: Ray, target: Target, y: number, more: number): number {
+  const { x, z, radius, scale, outline } = target;
+  if (outline === undefined) return into(ray, target, y, more);
+  const reach = radius * scale + more;
+  const far = Math.hypot(x - ray.from[0], z - ray.from[2]);
+  const flat = Math.max(0.05, Math.hypot(ray.along[0], ray.along[2]));
+  return outline.metBy(sightline(ray, target, y), {
+    near: (far - reach) / flat,
+    far: (far + reach) / flat,
+    more: more / scale,
+  });
+}
+const intoSeenAlone: typeof into = (ray, target, y, more) =>
+  intoSeen(ray, target, y, target.outline ? 0 : more);
+
+/** What somebody means who clicks there. Of a landmark all counts that one sees, up to its spires, and where nothing else is meant also a finger's width beside it. */
 export function meant(
   ray: Ray,
   targets: Iterable<Target>,
   ground: (x: number, z: number) => number,
 ): Target | undefined {
-  const met = pick(ray, targets, ground);
-  const land = toGround(ray, ground, REACH);
-  if (met !== undefined || land < REACH) return met;
-  const tall = [...targets].filter(({ kind }) => kind === "landmark");
-  const order = { land, slack: SLACK, into: intoOutline };
-  return firstOf(ray, tall, ground, order);
+  const all = [...targets];
+  const order = { land: toGround(ray, ground, REACH), slack: SLACK };
+  return (
+    firstOf(ray, all, ground, { ...order, into: intoSeenAlone }) ??
+    firstOf(
+      ray,
+      all.filter(({ outline }) => outline),
+      ground,
+      { ...order, into: intoSeen },
+    )
+  );
 }
 
 function firstOf(

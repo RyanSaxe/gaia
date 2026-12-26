@@ -9,6 +9,7 @@ import type {
   WorldRecord,
 } from "../../../builder/records.ts";
 import type { Flat } from "../walk/ground.ts";
+import { Outline } from "./outline.ts";
 import type { Target } from "./pick.ts";
 
 /** How high the middle of the plank with a name hangs, from the smallest to the greatest, and how far the board reaches above it, in meters. */
@@ -39,7 +40,7 @@ function boardOf(house: Target, { signs }: YardShape): Target[] {
   ];
 }
 
-type Size = Pick<Target, "height" | "radius" | "solids">;
+type Size = Pick<Target, "height" | "outline" | "radius" | "solids">;
 
 /** Half the reach of the arms of a post, its height without them, and what each adds, in meters. */
 const POST = { radius: 0.9, height: 2.05, arm: 0.38 } as const;
@@ -67,9 +68,28 @@ export class Targets {
   readonly #sizes = new Map<string, Size>();
 
   take(record: WorldRecord): void {
+    const taking = this.taking(record);
+    while (taking.next().done !== true);
+  }
+
+  /** The same in small steps, for a world that comes while somebody walks. */
+  *taking(record: WorldRecord): Generator<void, void> {
     if (record.type !== "thing") return;
-    const { build, radius, height, solids }: ThingRecord = record;
-    this.#sizes.set(build, { radius, height, solids });
+    const { build, kind, radius, height, solids, look }: ThingRecord = record;
+    const outline = kind === "landmark" ? yield* Outline.of(look) : undefined;
+    this.#sizes.set(build, {
+      radius,
+      height,
+      solids,
+      ...(outline && { outline }),
+    });
+  }
+
+  /** The same for a record that another world has as well. Nothing that was drawn is left in it, so it is measured as there. */
+  carry(record: WorldRecord, last: Targets): void {
+    if (record.type !== "thing") return;
+    const size = last.#sizes.get(record.build);
+    if (size) this.#sizes.set(record.build, size);
   }
 
   /** Everything where it stands, once all of it is known. */

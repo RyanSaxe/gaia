@@ -424,6 +424,12 @@ The owner alone decides what is open, and gets every key and click first. What
 it asks of the world is in
 [`opened-land.ts`](../../app/renderer/painted/opened-land.ts).
 
+A click means what one sees. Rough shapes stand for houses and plants
+([`pick.ts`](../../app/renderer/painted/go/pick.ts)). Landmarks have towers and
+arches, so while a world loads the page notes in which small cells of space
+something of them is drawn
+([`outline.ts`](../../app/renderer/painted/go/outline.ts)).
+
 Whoever goes to a thing should see it from where they end up. The search for
 that place prefers the way to the door. If much of the thing is hidden there, it
 takes the place from which most is free, about as far away
