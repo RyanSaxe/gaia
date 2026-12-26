@@ -22,6 +22,22 @@ describe("numbers sorted for a zip", () => {
   const strips = Uint16Array.from([0, 1, 2, 3, 0xffff, 900, 4, 5, 899, 0]);
   const triangles = Uint32Array.from([0, 1, 2, 90_000, 3, 1, 0xffffffff, 2]);
 
+  it("come back whatever their type is", () => {
+    const planes = new Planes();
+    const tables = [
+      Int16Array.from([-3, 7, 32_767, -32_768, 5]),
+      Int32Array.from([-1, 2 ** 31 - 1, 0]),
+      Float64Array.from([Math.PI, -1e-300, 2 ** 53]),
+      Uint8Array.from([1, 255, 0, 9]),
+    ];
+    const kept = tables.map((own) =>
+      planes.add("t", own, Math.max(2, own.BYTES_PER_ELEMENT)),
+    );
+    const { table, bytes } = planes.streams;
+    const reader = new PlanesReader(table, joined(bytes));
+    expect(kept.map((own) => reader.read("t", own))).toEqual(tables);
+  });
+
   it("come back as they were", () => {
     const planes = new Planes();
     const kept = [

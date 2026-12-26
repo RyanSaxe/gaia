@@ -28,15 +28,21 @@ export interface SquareMemory {
   readonly cliffs: Float32Array;
 }
 
-export function squareMemoryFor(size: number): SquareMemory {
+/** A page has no memory to share, and says so. */
+export function squareMemoryFor(
+  size: number,
+  Memory:
+    | ArrayBufferConstructor
+    | SharedArrayBufferConstructor = SharedArrayBuffer,
+): SquareMemory {
   // One square more on every side, for whoever looks a few steps past the last one.
   const half = Math.ceil((size / 2 + SKIRT + SPURS) / CHUNK) + 1;
   const count = (2 * half) ** 2;
   const numbers = (): Float32Array =>
-    new Float32Array(new SharedArrayBuffer(count * POINTS * 4));
+    new Float32Array(new Memory(count * POINTS * 4));
   return {
     half,
-    states: new Int32Array(new SharedArrayBuffer(count * 4)),
+    states: new Int32Array(new Memory(count * 4)),
     heights: numbers(),
     cliffs: numbers(),
   };

@@ -13,7 +13,7 @@ import type { Files } from "./world.ts";
 
 const zipped = promisify(gzip);
 
-/** The bytes that a record of an array has, by what the array is called. Lists of corners say it themselves, and all else are single numbers. */
+/** The bytes that a record of an array has, by what the array is called. Lists of corners say it themselves, and all else are single numbers, or four bytes of small ones. */
 const STRIDES: Readonly<Record<string, number>> = {
   marks: 16,
   // Three texels tell of a part, but a row of the picture may end between them.
@@ -28,10 +28,11 @@ const STRIDES: Readonly<Record<string, number>> = {
 /** Limbs are told in pairs of words. */
 const LIMBS = 8;
 
-function strideOf(key: string, owner: object): number {
+function strideOf(key: string, owner: object, numbers: Numbers): number {
   if ("stride" in owner && key === "corners") return Number(owner.stride);
   if (key === "words" && "pieces" in owner) return LIMBS;
-  return STRIDES[key] ?? 4;
+  if (numbers instanceof Int16Array) return 2;
+  return STRIDES[key] ?? Math.max(4, numbers.BYTES_PER_ELEMENT);
 }
 
 type Numbers = Parameters<Planes["add"]>[1];
@@ -70,9 +71,12 @@ class Filling {
   }
 
   #laid(numbers: Numbers, key: string, owner: object): Kept {
-    this.bytes += numbers.byteLength;
-    if (isIndex(key, numbers)) return this.#planes.addIndex(key, numbers);
-    return this.#planes.add(key, numbers, strideOf(key, owner));
+    // The last digits of a power differ between systems, and nobody draws or stands by them.
+    const kept =
+      numbers instanceof Float64Array ? numbers.map(Math.fround) : numbers;
+    this.bytes += kept.byteLength;
+    if (isIndex(key, kept)) return this.#planes.addIndex(key, kept);
+    return this.#planes.add(key, kept, strideOf(key, owner, kept));
   }
 
   whole(): Uint8Array {
