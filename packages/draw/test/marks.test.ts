@@ -6,9 +6,11 @@ import {
   PER_STAND,
   STILL,
   type Seen,
+  type Slice,
   type ThingMarks,
   cameraOf,
   frameOf,
+  sliceOf,
 } from "@gaia/draw";
 import { type Marks as Bag, Paint, Parts } from "@gaia/forms";
 import type { Vec3 } from "@gaia/numbers";
@@ -28,7 +30,11 @@ import {
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PaperChip } from "./chip.ts";
 
+/** A walk of 150 pictures, with all marks held anew seven times, takes long on a busy computer. */
+const SLOW = 60_000;
+
 const LIGHT = {} as LightValues;
+const STILL_VIEW = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
 /** A browser paints the sheet of brushes. Here nobody looks at it. */
 class BlankCanvas {
@@ -143,6 +149,13 @@ function frameFrom(at: Vec3, seen: Partial<Seen>): Frame {
   return frameOf(camera, { time: 0, shaded: 100, seen: all }, LIGHT);
 }
 
+/** What the sun sees from straight above. */
+function sliceFrom(seen: Partial<Seen>): Slice {
+  const all = { ...NOTHING, stands: STILL, ...seen };
+  const view = { from: [0, 500, 0], pixels: 9, seen: all, time: 0 } as const;
+  return sliceOf(new Float32Array(STILL_VIEW), view, LIGHT);
+}
+
 /** The build `it` at places along a line into the distance. */
 function rowOf(count: number, apart: number): Pick<Seen, "near" | "stands"> {
   const stands = new Float32Array(count * PER_STAND);
@@ -181,6 +194,14 @@ async function drawnAt(away: number, growing: Growing): Promise<number> {
   return marksDrawn(chip);
 }
 
+/** How many corners the shadows of three things take. */
+async function thrown(growing: Growing): Promise<number> {
+  const chip = new PaperChip();
+  const marks = await holding(chip, grown(growing));
+  marks.cast(sliceFrom(rowOf(3, 10)));
+  return marksDrawn(chip);
+}
+
 /** The washes of a look so many meters further. */
 function moved({ bags }: Look, meters: number): Look["bags"] {
   const { stains } = bags;
@@ -215,23 +236,48 @@ describe("marks", () => {
     },
   );
 
-  it("are the same after a walk as if they had been chosen where it ends", async () => {
-    const own = grown({ leaves: 300, sprays: 200, washes: 100 });
-    const seen = rowOf(12, 15);
-    const walked = new PaperChip();
-    const marks = await holding(walked, own);
-    for (let step = 0; step <= 150; step++) {
-      const frame = frameFrom([step * 0.05, 1.7, 30 - step * 0.4], seen);
-      walked.written.length = 0;
-      marks.draw(frame);
-      marks.blend(frame);
-      if (step % 25 !== 0) continue;
-      const fresh = new PaperChip();
-      const anew = await holding(fresh, own);
-      anew.draw(frame);
-      anew.blend(frame);
-      expect(walked.written).toEqual(fresh.written);
-    }
+  it(
+    "are the same after a walk as if they had been chosen where it ends",
+    async () => {
+      const own = grown({ leaves: 300, sprays: 200, washes: 100 });
+      const seen = rowOf(12, 15);
+      const walked = new PaperChip();
+      const marks = await holding(walked, own);
+      for (let step = 0; step <= 150; step++) {
+        const frame = frameFrom([step * 0.05, 1.7, 30 - step * 0.4], seen);
+        walked.written.length = 0;
+        marks.draw(frame);
+        marks.blend(frame);
+        if (step % 25 !== 0) continue;
+        const fresh = new PaperChip();
+        const anew = await holding(fresh, own);
+        anew.draw(frame);
+        anew.blend(frame);
+        expect(walked.written).toEqual(fresh.written);
+      }
+    },
+    SLOW,
+  );
+
+  it("throw shadows of all that is solid, and none of washes", async () => {
+    expect(await thrown({ leaves: 40 })).toBeGreaterThan(0);
+    expect(await thrown({ sprays: 20 })).toBeGreaterThan(0);
+    expect(await thrown({ washes: 40 })).toBe(0);
+  });
+
+  it("throw the same shadow whether or not the finest marks have come", async () => {
+    const chip = new PaperChip();
+    const own = grown({ leaves: 300, sprays: 20 });
+    const marks = await holding(chip, own);
+    const shadow = (): readonly Float32Array[] => {
+      chip.written.length = 0;
+      marks.cast(sliceFrom(rowOf(3, 10)));
+      return [...chip.written];
+    };
+    const before = shadow();
+    marks.holdNear("it", grown({ leaves: 4000 }).look.bags);
+    expect(before.length).toBeGreaterThan(0);
+    expect(shadow()).toEqual(before);
   });
 
   it("lay washes over all else, and only then", async () => {

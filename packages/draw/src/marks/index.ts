@@ -10,11 +10,11 @@ import type {
   PackedMarks,
   UsedClumps,
 } from "@gaia/pieces";
-import { Program } from "../gl/program.ts";
+import { Program, type Values } from "../gl/program.ts";
 import { UNITS } from "../gl/units.ts";
 import { earlyFrom } from "../seen/takeover.ts";
 import type { Camera } from "../view/camera.ts";
-import type { Drawn, Frame } from "../view/frame.ts";
+import type { Drawn, Frame, Slice } from "../view/frame.ts";
 import type { Cell, Piece } from "../view/seen.ts";
 import type { Look } from "./bags.ts";
 import { brushesOn } from "./brushes/sheet.ts";
@@ -107,6 +107,11 @@ const TOUCHES: readonly (readonly [Sort, Touch])[] = [
   ["part", { form: "point", isSoft: true }],
 ];
 
+/** Pixels that a meter has where shadows are thinned: those of a film of 1,440 lines. All marks of a map are taken to lie 180 meters away. It is the same on every screen, so a shadow doesn't depend on the size of the window. */
+const CAST_PIXELS = 2355;
+/** The largest half of a mark there, in those pixels. */
+const CAST_MOST = 400;
+
 const programsOn = (gl: Gl): ReadonlyMap<string, Program> =>
   new Map(
     TOUCHES.map(([sort, touch]) => {
@@ -129,6 +134,7 @@ export class Marks implements Drawn {
   readonly #gl: Gl;
   readonly #isCrowded: IsCrowded;
   readonly #programs: ReadonlyMap<string, Program>;
+  readonly #casting: Readonly<Record<Sort, Program>>;
   #brushes: WebGLTexture | undefined;
   readonly #squares: WebGLBuffer;
   readonly #largestPoint: number;
@@ -149,6 +155,10 @@ export class Marks implements Drawn {
     this.#gl = gl;
     this.#isCrowded = isCrowded;
     this.#programs = programsOn(gl);
+    this.#casting = {
+      plain: new Program(gl, textOf("plain", { form: "cast" })),
+      part: new Program(gl, textOf("part", { form: "cast" })),
+    };
     this.#squares = squaresOn(gl);
     const range = gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE) as Float32Array;
     this.#largestPoint = range[1] ?? 64;
@@ -157,7 +167,8 @@ export class Marks implements Drawn {
   }
 
   get programs(): readonly Program[] {
-    return [...this.#programs.values()];
+    const { plain, part } = this.#casting;
+    return [...this.#programs.values(), plain, part];
   }
 
   /** Paints the brushes that all marks are drawn with, a little at a time. Nothing can be drawn before. */
@@ -347,9 +358,8 @@ export class Marks implements Drawn {
 
   draw(frame: Frame): void {
     const gl = this.#gl;
-    if (!this.#brushes) throw new Error("The brushes are not painted yet.");
     this.#gather(frame);
-    bindShared(gl, "uBrush", this.#brushes);
+    this.#bindBrushes();
     this.#begin();
     // The edge of a brush covers some of the samples of a pixel.
     gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
@@ -374,6 +384,33 @@ export class Marks implements Drawn {
     this.#parts.draw(true, (call) => this.#preparePart(frame, call));
     gl.depthMask(true);
     gl.disable(gl.BLEND);
+  }
+
+  /** Draws the depth of the marks that throw a shadow. */
+  cast({ seen, values }: Slice): void {
+    this.#bindBrushes();
+    this.#plain.cast(seen, (call) => {
+      const program = this.#prepareCast(values, "plain", call);
+      program.bind("uStrokeTex", this.#gl.TEXTURE_2D, call.texture);
+    });
+    this.#parts.cast(seen, (call) => {
+      const program = this.#prepareCast(values, "part", call);
+      this.#bindParts(program, call);
+    });
+  }
+
+  #prepareCast(values: Values, sort: Sort, { look }: Call): Program {
+    const program = this.#casting[sort];
+    program.use(values);
+    program.set("uPx", CAST_PIXELS);
+    program.set("uGap", look.values["uGap"] as number);
+    program.set("uMax", CAST_MOST);
+    return program;
+  }
+
+  #bindBrushes(): void {
+    if (!this.#brushes) throw new Error("The brushes are not painted yet.");
+    bindShared(this.#gl, "uBrush", this.#brushes);
   }
 
   #begin(): void {
@@ -411,13 +448,17 @@ export class Marks implements Drawn {
 
   #preparePart(frame: Frame, call: Call): void {
     const program = this.#prepare(frame, "part", call);
-    const { isClumps, look, texture } = call;
     const { joins } = this.#sizes as Sizes;
+    program.set("uPartThreshPx", call.isClumps ? joins.clumps : joins.parts);
+    this.#bindParts(program, call);
+  }
+
+  /** Lets a program read the uses of a call, and the library that they count through. */
+  #bindParts(program: Program, { isClumps, look, texture }: Call): void {
     const [marks, heads] = this.#parts.texturesFor(isClumps);
     bindShared(this.#gl, "uPartMarks", marks);
     bindShared(this.#gl, "uPartHeaders", heads);
     program.set("uLibShift", isClumps ? CLUMPS_WIDE : PARTS_WIDE);
-    program.set("uPartThreshPx", isClumps ? joins.clumps : joins.parts);
     program.set("uMin", isClumps ? LEAST_OF_CLUMP : look.least);
     program.bind("uPlaceTex", this.#gl.TEXTURE_2D, texture);
   }

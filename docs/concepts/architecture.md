@@ -264,6 +264,8 @@ person has walked so far that some of it would be chosen otherwise, so a picture
 only asks what is in view, and all marks of a picture take some tens of draws.
 The clumps of a tree lie on the chip once. Every cell that uses them has a small
 table that says where, so they have to be there before the cell and go after it.
+A shadow is cast by a few marks of each thing that are always there, the same
+from everywhere, so it stays as it is while a person walks.
 
 The world, terrain, kinds, primitives, realize, numbers, palettes, plan, forms,
 land, pieces and sky packages stay pure: no DOM, clock, filesystem,
