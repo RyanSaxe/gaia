@@ -63,7 +63,7 @@ export class PaintedPage {
   readonly #options: PaintedOptions;
   #projectId = "";
   #isClosed = false;
-  /** The last world that is built anew because it was broken, and whether that is done. */
+  /** The last world that the page found broken, and whether it was given a new one since. */
   #mended: { readonly world: string | undefined; isDone: boolean } | undefined;
   /** The last world the page was given, and whether it shows it by now. */
   #given = { world: "", isShown: false };
@@ -103,7 +103,7 @@ export class PaintedPage {
   async hear(message: FromPainted): Promise<void> {
     switch (message.type) {
       case "world.broken":
-        return this.#mend(message.file);
+        return this.#mend(message);
       case "world.picture":
         return this.#keep(message);
       case "world.watch":
@@ -118,8 +118,17 @@ export class PaintedPage {
   }
 
   #give(world: PaintedWorld, isShown: boolean): void {
+    if (this.#mended?.world === world.world) this.#mended.isDone = true;
     this.#given = { world: world.world, isShown };
     this.#options.tell({ type: "world.built", world });
+  }
+
+  /** Gives the page a world that was built behind it, unless it has that one and can read it. */
+  #offer(world: PaintedWorld): void {
+    const { world: name, isShown } = this.#given;
+    const isSame = world.world === name;
+    if (isSame && this.#mended?.isDone !== false) return;
+    this.#give(world, isSame && isShown);
   }
 
   #showing(world: string): void {
@@ -139,13 +148,16 @@ export class PaintedPage {
     });
   }
 
-  async #catchUp(): Promise<void> {
+  async #catchUp(broken?: string): Promise<void> {
     this.#isBehind = false;
     const own = this.#builds + 1;
     try {
-      const { world, graph } = await this.#built({ inBackground: true });
+      const { world, graph } = await this.#built({
+        inBackground: true,
+        ...(broken !== undefined && { broken }),
+      });
       if (own !== this.#builds || this.#isClosed) return;
-      if (world.world !== this.#given.world) this.#give(world, false);
+      this.#offer(world);
       // Most commits change some text, also where the world stays as it is.
       await this.#tellCode(graph);
     } catch (error) {
@@ -172,24 +184,27 @@ export class PaintedPage {
     tell({ type: "world.codeless", message });
   };
 
-  /** Builds the world anew because the page can't read the file at an address. If the new one is broken as well, another won't help. */
-  async #mend(address: string): Promise<void> {
-    const { root, tell } = this.#options;
-    const world = placeAt(address)?.world;
+  /** Builds the world anew because the page can't read one of its files. If the new one is broken as well, another won't help. */
+  async #mend({ file, isShown }: Broken): Promise<void> {
+    const world = placeAt(file)?.world;
     const last = this.#mended;
-    // Several files may be found broken at once.
-    if (last?.world === world && last?.isDone === false) return;
-    console.error(`gaia: a file of the painted world is broken: ${address}`);
-    if (last !== undefined && last.world === world) {
-      const message =
-        "The world was built anew, and its files still can't be read.";
-      tell({ type: "world.failed", root, message });
+    if (last === undefined || last.world !== world) {
+      console.error(`gaia: a file of the painted world is broken: ${file}`);
+      this.#mended = { world, isDone: false };
+      await (isShown ? this.#catchUp(world) : this.open(world));
       return;
     }
-    const own = { world, isDone: false };
-    this.#mended = own;
-    await this.open(world);
-    own.isDone = true;
+    // Several files may be found broken before the new world is there.
+    if (!last.isDone) return;
+    const message =
+      "The world was built anew, and its files still can't be read.";
+    console.error(`gaia: ${message} ${file}`);
+    if (isShown) return;
+    this.#options.tell({
+      type: "world.failed",
+      root: this.#options.root,
+      message,
+    });
   }
 
   /** Keeps a picture that the page has made of a world. */

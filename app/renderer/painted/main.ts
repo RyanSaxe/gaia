@@ -6,7 +6,7 @@ import { cameraOf, contextOf, prepared } from "@gaia/draw";
 import { Day } from "@gaia/palettes";
 import type { LandRecord } from "../../builder/records.ts";
 import type { PaintedWorld } from "../../world-service/protocol.ts";
-import { worldService } from "../service.ts";
+import { type WorldService, worldService } from "../service.ts";
 import { offerKey } from "./key.ts";
 import LoadWorker from "./load.ts?worker";
 import { Room } from "./arrive/room/room.ts";
@@ -17,6 +17,7 @@ import CodeWorker from "./board/code/worker.ts?worker";
 import { bringBoards } from "./board/layer.ts";
 import { SearchBoard } from "./board/search-board.ts";
 import { rest } from "./beat/rest.ts";
+import { openGiven } from "./given.ts";
 import { Guide } from "./go/guide.ts";
 import { Targets } from "./go/targets.ts";
 import { OpenedLand } from "./opened-land.ts";
@@ -28,7 +29,7 @@ import { WoodenEasel } from "./easel/wood/easel.ts";
 import type { Place } from "./person/person.ts";
 import { LENS, Stroll, hourOf } from "./stroll.ts";
 import { Obstacles, Underfoot } from "./walk/underfoot.ts";
-import type { Pace } from "./world/opening.ts";
+import { BrokenWorld, type Pace } from "./world/opening.ts";
 import { Reader } from "./world/reader.ts";
 
 /** Milliseconds of loading between two pictures while the world opens, and while a check waits for a place. */
@@ -42,29 +43,19 @@ let loaded = 0;
 /** The code that stands in the world, for the boards. */
 const code = new Library(new CodeWorker());
 
-function built(): Promise<PaintedWorld> {
+/** The way to the world service, which also tells how far the world is and brings its code. */
+function connected(): WorldService {
   const service = worldService();
   if (service === null) {
     throw new Error("The painted world opens in the app only.");
   }
   offerKey(service);
-  return new Promise((resolve, reject) => {
-    service.on((message) => {
-      if (message.type === "world.building") {
-        made = message.done / message.total;
-      }
-      if (message.type === "world.built") resolve(message.world);
-      if (message.type === "world.code") code.bring(message.code);
-      if (message.type === "world.codeless") code.bringNone(message.message);
-      if (message.type === "world.start") {
-        reject(
-          new Error("No codebase is open. Choose one with File > Open Folder."),
-        );
-      }
-      if (message.type === "world.failed") reject(new Error(message.message));
-    });
-    service.send({ type: "world.open" });
+  service.on((message) => {
+    if (message.type === "world.building") made = message.done / message.total;
+    if (message.type === "world.code") code.bring(message.code);
+    if (message.type === "world.codeless") code.bringNone(message.message);
   });
+  return service;
 }
 
 const pace: Pace = {
@@ -98,17 +89,29 @@ interface Opened {
   readonly stroll: Stroll;
 }
 
-async function opened(canvas: HTMLCanvasElement): Promise<Opened> {
-  const { files } = await built();
-  const gl = contextOf(canvas);
+/** A world that is on the chip, and what of it the page itself has to know. */
+interface Loaded {
+  readonly painter: Painter;
+  readonly obstacles: Obstacles;
+  readonly sizes: Targets;
+}
+
+async function load(
+  gl: WebGL2RenderingContext,
+  { files }: PaintedWorld,
+  broken: (error: BrokenWorld) => void,
+): Promise<Loaded> {
   const reader = new Reader(
     () => new LoadWorker(),
     navigator.hardwareConcurrency,
   );
   const obstacles = new Obstacles();
   const sizes = new Targets();
+  const sky = await reader.sky(files.sky).catch((error: unknown) => {
+    throw new BrokenWorld(files.sky, error);
+  });
   const painter = await Painter.open(gl, {
-    sky: await reader.sky(files.sky),
+    sky,
     files: files.land,
     read: (address, stretch) => reader.records(address, stretch),
     met: (record) => {
@@ -119,11 +122,19 @@ async function opened(canvas: HTMLCanvasElement): Promise<Opened> {
     progress: (share) => {
       loaded = share;
     },
-    // What was there stays, and near things are only drawn coarser.
-    broken: (): void => {},
+    broken,
+  });
+  obstacles.place(painter.world.land.things);
+  return { painter, obstacles, sizes };
+}
+
+async function opened(canvas: HTMLCanvasElement): Promise<Opened> {
+  const gl = contextOf(canvas);
+  const { painter, obstacles, sizes } = await openGiven(connected(), {
+    load: (world, broken) => load(gl, world, broken),
+    mended: ({ painter: { world } }): void => world.mend(),
   });
   const { land, world } = painter;
-  obstacles.place(world.land.things);
   const keys = new HeldKeys();
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const isCalm = (): boolean => calm.matches;

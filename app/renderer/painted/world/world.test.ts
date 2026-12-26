@@ -124,6 +124,22 @@ describe("a world", () => {
     expect(broken).toEqual(["world/a/close.0.bin"]);
   });
 
+  it("has what it lacked once its files are mended", async () => {
+    const cut = ["close.0"];
+    const { held, broken, options } = stage(cut);
+    const world = await World.open(options);
+    const ready = (): Promise<boolean> => world.ready({ x: 0, z: 0 }, 2);
+    await ready();
+    expect(held).not.toContain("near oak");
+    world.mend();
+    await ready();
+    expect(broken).toHaveLength(2);
+    cut.length = 0;
+    world.mend();
+    await ready();
+    expect(held).toContain("near oak");
+  });
+
   it("keeps the place where somebody goes ready until they are there", async () => {
     const { held, options } = stage();
     const world = await World.open(options);
