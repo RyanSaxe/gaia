@@ -5,6 +5,7 @@ import {
   type Growth,
   type HomeAsked,
   type HomePlan,
+  type Mesh,
   PER_MARK,
   Parts,
   type Post,
@@ -212,6 +213,16 @@ function behindLogs({ paints }: Form, places: readonly Vec3[]): number {
   return behind.length / places.length;
 }
 
+/** Whether each corner of a mesh is lit from the side that its triangle faces. */
+function agreements({ positions, normals, index }: Mesh): boolean[] {
+  const at = (i: number): Vec3 => vertexOf(positions, index[i] as number);
+  return Array.from(index, (v, i) => {
+    const first = i - (i % 3);
+    const [a, b, c] = [at(first), at(first + 1), at(first + 2)];
+    return dot(cross(sub(b, a), sub(c, a)), vertexOf(normals, v)) > 0;
+  });
+}
+
 describe("homes", () => {
   let whole: Form;
   beforeAll(() => {
@@ -321,6 +332,35 @@ describe("homes", () => {
       const shutters = cornersIn(logHouse, R.canna);
       expect(shutters).not.toEqual([]);
       expect(behindLogs(logHouse, shutters)).toBeLessThan(0.2);
+    },
+    SLOW,
+  );
+
+  it(
+    "let the light run smoothly along the torn edge of a roof",
+    () => {
+      const old = { ...COTTAGE, tradition: "turf", age: 3 } as const;
+      const ways = new Map<string, Set<string>>();
+      const facing: boolean[] = [];
+      const washes = built(old, "a home").paints.flatMap(
+        (paint) => paint.washes,
+      );
+      for (const { mesh } of washes) {
+        // Every place of a torn edge faces up by the same.
+        const up = Array.from(mesh.normals).filter((_, i) => i % 3 === 1);
+        if (up.some((y) => y !== Math.fround(0.4))) continue;
+        for (const i of mesh.index) {
+          const p = vertexOf(mesh.positions, i).join();
+          const n = vertexOf(mesh.normals, i).join();
+          ways.set(p, (ways.get(p) ?? new Set()).add(n));
+        }
+        facing.push(...agreements(mesh));
+      }
+      expect(ways.size).toBeGreaterThan(20);
+      expect(Math.max(...[...ways.values()].map(({ size }) => size))).toBe(1);
+      // At a sharp fold a corner or two may lean the other way.
+      const astray = facing.filter((agrees) => !agrees).length;
+      expect(astray).toBeLessThan(facing.length * 0.02);
     },
     SLOW,
   );

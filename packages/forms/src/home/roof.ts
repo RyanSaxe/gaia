@@ -181,14 +181,31 @@ function edgeTone({ isReed, isTurf }: Roofing): number {
   return isTurf ? -0.1 : -0.18;
 }
 
-/** The broken edge shows how deep the roof was. */
+/** The broken edge shows how deep the roof was. The light runs smoothly along it, for it is torn and not folded. */
 function brokenEdge(rim: Clipped["rim"], deep: number): Mesh {
   const down: Vec3 = [0, -deep, 0];
+  const ways = new Map<string, Vec3>();
+  for (const [a, b] of rim) {
+    const out = cross(down, sub(b, a));
+    for (const key of [a.join(), b.join()]) {
+      ways.set(key, add(ways.get(key) ?? [0, 0, 0], out));
+    }
+  }
+  const facing = (p: Vec3): Vec3 => {
+    const [x, , z] = normalized(ways.get(p.join()) as Vec3);
+    return [x, 0.4, z];
+  };
   const corners = rim.flatMap(([a, b]) => {
-    const out = normalized(cross(sub(b, a), down));
-    const n: Vec3 = [out[0], 0.4, out[2]];
     const [low, far] = [add(a, down), add(b, down)];
-    return [a, b, far, a, far, low].map((p) => ({ p, n }));
+    const [near, next] = [facing(a), facing(b)];
+    return [
+      { p: a, n: near },
+      { p: far, n: next },
+      { p: b, n: next },
+      { p: a, n: near },
+      { p: low, n: near },
+      { p: far, n: next },
+    ];
   });
   return {
     positions: Float32Array.from(corners.flatMap(({ p }) => p)),
