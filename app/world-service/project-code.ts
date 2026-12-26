@@ -35,7 +35,13 @@ export interface CodeDefinition {
   readonly quality: number | null;
   readonly importance: number | null;
   /** The concepts in which it is weak, and rarely so in this project. */
-  readonly low: readonly string[];
+  readonly low: readonly Concept[];
+}
+
+/** One side of a quality, such as readability, and its score from 0 to 1. More is always better. */
+export interface Concept {
+  readonly name: string;
+  readonly score: number;
 }
 
 /** A place where the code leads to another. */
@@ -67,7 +73,7 @@ const lastPart = (name: string): string =>
 const rounded = (weight: number): number => Number(weight.toFixed(3));
 
 /** Gives for one definition the concepts that are low by themselves and among the lowest of the project, the rarest first. What nearly all share says nothing about one. */
-function standsOut(all: readonly Concepts[]): (one: Concepts) => string[] {
+function standsOut(all: readonly Concepts[]): (one: Concepts) => Concept[] {
   const scores = new Map<string, number[]>();
   for (const [name, score] of all.flatMap((c) => Object.entries(c))) {
     if (score === null) continue;
@@ -84,12 +90,12 @@ function standsOut(all: readonly Concepts[]): (one: Concepts) => string[] {
       .flatMap(([name, score]) =>
         score === null || score > LOW.score
           ? []
-          : [{ name, share: shareUpTo(name, score) }],
+          : [{ name, score, share: shareUpTo(name, score) }],
       )
       .filter(({ share }) => share <= LOW.share)
       .toSorted((a, b) => a.share - b.share)
       .slice(0, LOW.most)
-      .map(({ name }) => name);
+      .map(({ name, score }) => ({ name, score }));
 }
 
 /** The text as the board shows it. */

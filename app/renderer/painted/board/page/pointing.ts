@@ -1,6 +1,6 @@
 // What a pointer or a finger means on a page of code.
 
-import type { Part } from "../code/judged.ts";
+import { type Part, isJudged } from "../code/judged.ts";
 import type { Goal } from "../code/links.ts";
 import type { Rail } from "./rail.ts";
 import type { Sizes } from "./sizes.ts";
@@ -45,7 +45,7 @@ type Hold =
 export class Pointing {
   readonly #root: HTMLElement;
   readonly #order: PointingOrder;
-  /** The part that begins in each row. Of two in one row it is the inner one. */
+  /** The judged part that begins in each row. Of two in one row it is the inner one. */
   readonly #parts = new Map<number, Part>();
   readonly #ending = new AbortController();
   /** The first row of the line one points at. */
@@ -62,7 +62,7 @@ export class Pointing {
     this.#root = root;
     this.#order = order;
     const { text } = order;
-    for (const part of text.page.parts) {
+    for (const part of text.page.parts.filter(isJudged)) {
       const row = text.rows.first(part.line - 1);
       const known = this.#parts.get(row);
       if (known === undefined || part.end <= known.end) {

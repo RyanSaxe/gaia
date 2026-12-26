@@ -150,7 +150,7 @@ async function connect(): Promise<void> {
   }
 }
 
-/** Waits for an engine, for at most 20 seconds. The page of a painted world says itself that it waits, and goes on whenever the engine is there. */
+/** Waits for an engine, for at most 20 seconds. The page of a painted world says itself what helps, and goes on whenever the engine is there. */
 async function engineUp(): Promise<void> {
   if (builder !== null) return connected.promise;
   const up = await Promise.race([

@@ -19,12 +19,11 @@ describe("what is told of a file", () => {
       "used by 1 file",
     ]);
     expect(told({ quality: 0.4, importance: null })).toEqual(["quality 40"]);
-    expect(told({ quality: null, importance: null }, 3)).toEqual([
-      "not judged",
-      "used by 3 files",
-    ]);
   });
-  it("is nothing for a folder", () => {
+  it("is only who uses it where nothing was judged", () => {
+    const none = { quality: null, importance: null };
+    expect(told(none, 3)).toEqual(["used by 3 files"]);
+    expect(told(none)).toEqual([]);
     expect(told(undefined)).toEqual([]);
   });
   it("is never rounded up to a number that would be sound, and only a low quality is colored", () => {
@@ -38,7 +37,12 @@ describe("the head of a page", () => {
     judgment: { quality: 0.5, importance: 0.5 },
     users: 12,
   });
-  const head = (name: string, folder: string, width: number): Head => {
+  const head = (
+    name: string,
+    folder: string,
+    width: number,
+    known = facts,
+  ): Head => {
     const { title, font } = sizesOf(
       { width, height: 600 },
       { isNarrow: width < 600 },
@@ -46,7 +50,7 @@ describe("the head of a page", () => {
     return headOf({
       name,
       folder,
-      facts,
+      facts: known,
       title,
       font,
       width,
@@ -58,6 +62,17 @@ describe("the head of a page", () => {
     const { lines, more } = head("a.ts", "app/board", 1000);
     expect(lines.map((l) => l.is)).toEqual(["folder", "facts"]);
     expect(more).toBe(0);
+  });
+
+  it("has nothing but the folder and who uses it, and no gap, where nothing was judged", () => {
+    const judgment = { quality: null, importance: null };
+    const linesWith = (users: number): string[] => {
+      const known = factsOf({ judgment, users });
+      const { lines } = head("a.ts", "app/board", 340, known);
+      return lines.map(({ words }) => textOf(words));
+    };
+    expect(linesWith(3)).toEqual(["app/board", "used by 3 files"]);
+    expect(linesWith(0)).toEqual(["app/board"]);
   });
 
   it("goes under the name otherwise, and leaves nothing out", () => {

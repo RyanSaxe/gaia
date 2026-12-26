@@ -11,7 +11,7 @@ import {
 } from "../../start/choice.ts";
 import type { StartAsks, StartFoyer } from "../before.ts";
 
-const GONE = "The folder of this world isn't on this computer any more.";
+const GONE = "This folder is no longer on this computer.";
 
 const button = (says: string, press: () => void): HTMLButtonElement => {
   const made = document.createElement("button");
@@ -61,7 +61,7 @@ export class PlainStart implements StartFoyer {
           forget(world.root);
           own.remove();
         };
-        own.append(words(GONE), button("Take it off", takeDown));
+        own.append(words(GONE), button("Remove", takeDown));
         return own;
       }),
       button("Open the example", () => choose({ example: true })),

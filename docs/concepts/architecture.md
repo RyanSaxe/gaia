@@ -227,9 +227,10 @@ are, and what is answered later waits for the next build.
 - **A world never fails for want of an answer.** Without a key, a network or
   money the plan's stand-in chooses. An entity carries what Jev judged of it
   apart from the numbers it is painted by (`Entity.judged`), and null there
-  means that nobody has judged it. The dialog for the OpenRouter key says how
-  much is judged, what it cost and why the rest is not, and nothing of it shows
-  in the world.
+  means that nobody has judged it. Where there is no judgment the boards show
+  nothing in its place. The dialog for the OpenRouter key says what the project
+  has cost this month and what a person can mend, such as a limit that is
+  reached.
 
 The page loads the finished files from `gaia-world://`, a scheme that main
 serves ([`world-scheme.ts`](../../app/main/world-scheme.ts)). An address can

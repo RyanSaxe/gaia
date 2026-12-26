@@ -25,6 +25,26 @@ about the code appear on paper the person chooses to open.
 - Preserve immersion. World objects do not gain hover outlines, click rings,
   floating labels or status text. The journal, map and compass provide the UI.
 
+## Words
+
+A person reads two kinds of text, in the world, on the boards and the map, on
+the start page, in dialogs and in menus:
+
+- **Content:** code, names, paths, line numbers, and numbers under their real
+  names, such as "readability 36". A number never becomes a word for its range,
+  such as "low".
+- **What somebody needs to act:** what is wrong and what helps, in plain words,
+  such as "GitHub can't be reached. Try again later."
+
+Nothing tells what Gaia did, is doing, guessed or could not find. Where
+something is missing, nothing stands in its place. An error goes to the console,
+and the page shows a sentence of its own only if a person can do something.
+Buttons say what they do: "Remove", "Cancel".
+
+The sentences about a world that can't be opened are in
+[`choice.ts`](../../app/renderer/start/choice.ts), those about Jev's costs in
+[`judging.ts`](../../app/world-service/judging.ts).
+
 ## Color and light
 
 Jev chooses one light, sky and wind for each world. For each region it chooses a

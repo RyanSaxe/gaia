@@ -1,6 +1,6 @@
 // What somebody sees before a world is there: the start room, where they choose one,
 // or the painter's room, where they wait for it. This is the one place that decides
-// which of them stands, and what is said in it while the engine is away.
+// which of them stands, and what is said in it when the engine stays away.
 
 import type {
   StartChoice,
@@ -33,12 +33,9 @@ export interface BeforeOptions {
   readonly startRoom: (asks: StartAsks) => StartFoyer;
 }
 
-/** Milliseconds after which somebody is told that the engine is away, and that it takes long. The first times it is back in a fraction of a second. */
-const AWAY = { first: 2000, long: 20_000 } as const;
-const LINES = {
-  first: "One moment, Gaia is still starting.",
-  long: "This takes longer than it should. Closing Gaia and opening it again may help.",
-} as const;
+/** Milliseconds without an engine after which somebody is told what to do. It is mostly back in a fraction of a second. */
+const AWAY = 20_000;
+const HELP = "Gaia isn't starting. Closing it and opening it again may help.";
 
 type Starting = { readonly is: "starting"; readonly room: StartFoyer };
 type Stands =
@@ -49,9 +46,9 @@ type Stands =
 export class Before {
   readonly #options: BeforeOptions;
   #stands: Stands;
-  /** What is said now, and what is still to be said while the engine is away. */
+  /** What is said now, and what is to be said if the engine stays away. */
   #line: string | undefined;
-  #timers: readonly ReturnType<typeof setTimeout>[] | undefined;
+  #timer: ReturnType<typeof setTimeout> | undefined;
   /** Stops listening. */
   readonly #end: () => void;
 
@@ -107,15 +104,12 @@ export class Before {
   }
 
   #isAway(): void {
-    this.#timers ??= [
-      setTimeout(() => this.#say(LINES.first), AWAY.first),
-      setTimeout(() => this.#say(LINES.long), AWAY.long),
-    ];
+    this.#timer ??= setTimeout(() => this.#say(HELP), AWAY);
   }
 
   #isBack(): void {
-    for (const timer of this.#timers ?? []) clearTimeout(timer);
-    this.#timers = undefined;
+    clearTimeout(this.#timer);
+    this.#timer = undefined;
     this.#say(undefined);
   }
 

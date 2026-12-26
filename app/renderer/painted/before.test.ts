@@ -101,7 +101,7 @@ it("the start room stays while its offer changes", () => {
   expect(offers).toHaveLength(2);
 });
 
-it("whoever waits is told when the engine stays away, but not of a short break", () => {
+it("whoever waits is told what to do when the engine stays away, and nothing before that", () => {
   page();
   engine("restarting");
   vi.advanceTimersByTime(500);
@@ -109,15 +109,14 @@ it("whoever waits is told when the engine stays away, but not of a short break",
   vi.advanceTimersByTime(30_000);
   expect(line).toBeUndefined();
   engine("restarting");
-  vi.advanceTimersByTime(1500);
+  vi.advanceTimersByTime(15_000);
   engine("restarting");
-  vi.advanceTimersByTime(600);
-  expect(line).toMatch(/still starting/);
+  expect(line).toBeUndefined();
+  vi.advanceTimersByTime(5000);
+  expect(line).toMatch(/opening it again/);
   line = undefined;
   start();
-  expect(line).toMatch(/still starting/);
-  vi.advanceTimersByTime(18_000);
-  expect(line).toMatch(/longer/);
+  expect(line).toMatch(/opening it again/);
   engine("connected");
   expect(line).toBeUndefined();
 });

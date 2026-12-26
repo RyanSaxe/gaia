@@ -267,10 +267,10 @@ export type ToRenderer =
       readonly total: number;
     }
   /**
-   * What the dialog for the OpenRouter key shows of the painted world's project: a sentence or two on how much of the
-   * code Jev has judged, what that cost and why not all of it is (`judging.ts`), and the project's limit in US dollars
-   * for a month. Sent once the project is known, when `says` is null, and again when Jev is done. It never goes into
-   * the world itself, and doesn't come for the example, whose answers are in the app.
+   * What the dialog for the OpenRouter key shows of the painted world's project: what it has cost this month and what a
+   * person can mend (`judging.ts`), or null when there is neither, and the project's limit in US dollars for a month.
+   * Sent once the project is known, when `says` is null, and again when Jev is done. It never goes into the world itself,
+   * and doesn't come for the example, whose answers are in the app.
    */
   | {
       readonly type: "world.jev";
