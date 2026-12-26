@@ -169,6 +169,9 @@ export class Program {
     if (!isLinked && !gl.isContextLost()) this.#complain(program);
     for (const shader of this.#begun?.shaders ?? []) gl.deleteShader(shader);
     this.#uniforms = this.#uniformsOf(program);
+    console.warn(
+      `trial: ${Math.round(performance.now())} ms, compiled ${this.#text.label}, ${this.#text.vertex.length} and ${this.#text.fragment.length} characters, ${this.#uniforms.size} values, lost ${gl.isContextLost()}`,
+    );
     return this.#uniforms;
   }
 

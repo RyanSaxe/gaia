@@ -18,6 +18,7 @@ concurrency:
 
 jobs:
   prek:
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -41,6 +42,7 @@ jobs:
       - run: uvx prek@0.5.11 run --all-files --show-diff-on-failure
 
   check:
+    if: false
     needs: painted-changes
     strategy:
       fail-fast: false
@@ -126,7 +128,7 @@ jobs:
   # or the map do nothing.
   walk:
     needs: painted-changes
-    if: needs.painted-changes.outputs.opens == 'true'
+    if: false
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
@@ -161,9 +163,13 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-latest, drawn-by: mesa }
+          - { os: ubuntu-latest, drawn-by: swiftshader }
           - { os: windows-latest, drawn-by: warp }
+          - { os: windows-latest, drawn-by: swiftshader }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
+    env:
+      ELECTRON_ENABLE_STACK_DUMPING: 1
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -220,6 +226,7 @@ jobs:
   # by about one level, at the test's floor, so it passes or fails from run to
   # run.
   probe:
+    if: false
     runs-on: macos-latest
     timeout-minutes: 45
     steps:

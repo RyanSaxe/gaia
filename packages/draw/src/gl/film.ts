@@ -252,6 +252,19 @@ export function contextOf(canvas: HTMLCanvasElement | OffscreenCanvas): Gl {
     powerPreference: "high-performance",
   });
   if (gl === null) throw new NoChip("This computer can't draw with WebGL 2.");
+  const told = gl.getExtension("WEBGL_debug_renderer_info");
+  const chip = String(
+    gl.getParameter(told?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER),
+  );
+  const limits = [
+    gl.MAX_TEXTURE_SIZE,
+    gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS,
+    gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS,
+    gl.MAX_VERTEX_UNIFORM_VECTORS,
+  ].map((of) => String(gl.getParameter(of)));
+  console.warn(
+    `trial: drawn by ${chip}, limits ${limits.join(", ")}, ${(gl.getSupportedExtensions() ?? []).join(" ")}`,
+  );
   // Metal takes a flat value from a triangle's first corner and WebGL from its last, so
   // every index list would be rewritten at every draw. All corners of a triangle hold the
   // same flat values here, so the picture is the same.
