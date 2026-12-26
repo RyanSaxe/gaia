@@ -637,7 +637,10 @@ fn a_clone_tells_how_far_it_is_is_updated_later_and_is_there_when_github_is_not(
         (answer, shares)
     };
 
+    let left = dir.join("data/clones/someone/thing.partial-1");
+    std::fs::create_dir_all(&left).unwrap();
     let (answer, shares) = ask("project.clone");
+    assert!(!left.exists());
     assert_eq!(
         (&answer["cloned"], &answer["fetched"]),
         (&json!(true), &json!(false))

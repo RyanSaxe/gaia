@@ -435,6 +435,15 @@ pub fn locate(address: &str) -> Result<Value, String> {
     })
 }
 
+/// Removes what clones left that never came to their end, such as when the app was closed meanwhile.
+fn clear_partial(parent: &Path, mark: &str) {
+    for entry in std::fs::read_dir(parent).into_iter().flatten().flatten() {
+        if entry.file_name().to_string_lossy().starts_with(mark) {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
 /// Handles `project.clone`. It clones the repository into Gaia's data folder, or updates the copy already there, and
 /// tells how far it is with a share from 0 to 1 that never falls.
 ///
@@ -498,8 +507,9 @@ pub fn clone(address: &str, tell: &mut dyn FnMut(f64)) -> Result<Value, String> 
     let name = root
         .file_name()
         .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-    let partial = parent.join(format!("{name}.partial-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&partial);
+    let mark = format!("{name}.partial-");
+    clear_partial(parent, &mark);
+    let partial = parent.join(format!("{mark}{}", std::process::id()));
     let mut cmd = git();
     cmd.args([
         "clone",
