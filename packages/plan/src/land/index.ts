@@ -23,7 +23,7 @@ export { type Box, type Files, boxAbout, drawerAt, filed } from "./drawers.ts";
 export type { LandRasters } from "./dry.ts";
 export { brimOf, isBrink, lastKept, leeway } from "./running.ts";
 export { type Cells, Sheet, softly } from "./sheet.ts";
-export { SKIRT, SPURS, type Wild, type WildLines } from "./wild.ts";
+export { ENDS, SKIRT, SPURS, type Wild, type WildLines } from "./wild.ts";
 
 /** The heights of the plan are drawn for a map. Walked at eye height they are twice too steep, so every height keeps this share of itself, water and earth alike, and nothing that ran downhill stops doing so. */
 const EASE = 0.52;
