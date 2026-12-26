@@ -325,7 +325,14 @@ every stroke himself. There are two places where he paints:
   over the time that the build takes. The builder hands over each large house as
   soon as it is made, and a second thread works out its walls and roofs for him.
   When there is nothing new he goes on over what is there, so the picture never
-  stands still. Once one can walk, he paints the first view over the map.
+  stands still. Once one can walk, he paints the first view over the map. A
+  world that somebody has seen before he paints from the first second on, as
+  they left it. Whenever a person stands still, the page keeps a small view of
+  that place in each settled light of a day
+  ([`last-view.ts`](../../app/renderer/painted/last-view.ts)). The service hands
+  it over before it reads the code (`world.remembered`), and it is mixed for the
+  hour that it is now
+  ([`view.ts`](../../app/renderer/painted/arrive/last/view.ts)).
 - **On the easel, before every jump**
   ([`cover.ts`](../../app/renderer/painted/arrive/cover.ts)). He paints the
   place over whatever hangs there, until it is loaded.

@@ -10,7 +10,8 @@ import type { Arrival } from "./arrival.ts";
 import { lightAt } from "./arrive/room/hours.ts";
 import { MATERIAL_DYES } from "./arrive/materials.ts";
 import type { Seen } from "./arrive/seen.ts";
-import { seenIn } from "./arrive/spots.ts";
+import { type Frame, HOURS } from "./arrive/last/view.ts";
+import { type Glimpsed, seenIn } from "./arrive/spots.ts";
 import { viewOf } from "./board/code-board.ts";
 import type { Change } from "./change.ts";
 import type { Ground as Furnished } from "./easel/furniture.ts";
@@ -22,6 +23,7 @@ import { type Sight, findPlace } from "./easel/stand/standpoint.ts";
 import type { Guide } from "./go/guide.ts";
 import { type Target, pick } from "./go/pick.ts";
 import { rayThrough } from "./go/ray.ts";
+import type { DyedGlimpse } from "./painter.ts";
 import { LENS, type Stroll } from "./stroll.ts";
 import type { Underfoot } from "./walk/underfoot.ts";
 
@@ -33,6 +35,7 @@ const GARDEN = 1.2;
 const FILM = 0.02;
 /** Spots that a painter looks at. His wide brushes need no more. */
 const SPOTS = 42_000;
+const ALL = { left: 0, top: 0, right: 1, bottom: 1 } as const;
 /** Meters within which he tells houses from trees. */
 const IN_VIEW = 150;
 const isLarge = ({ kind, stature, names }: Target): boolean =>
@@ -258,7 +261,7 @@ export class OpenedLand implements Land {
   }
 
   async look(place: Place, opening: Opening): Promise<Seen> {
-    const { stroll, ground } = this.#options;
+    const { stroll } = this.#options;
     const known = this.#known;
     const eye = eyeOf(place);
     const { glimpse, form } = await stroll.glimpseFrom(
@@ -269,16 +272,33 @@ export class OpenedLand implements Land {
     );
     // The land may have become another before the picture came.
     if (this.#known !== known) return this.look(place, opening);
-    const standing = known.targets
+    const from = { eye, upright: LENS.upright, form, part: opening };
+    return this.#seen(glimpse, from, known);
+  }
+  /** What one sees from a place at each hour of `HOURS`, in the middle of the view. */
+  async remember(place: Place, frame: Frame): Promise<Seen[]> {
+    const known = this.#known;
+    const eye = eyeOf(place);
+    const from = { eye, ...frame, part: ALL };
+    const glimpses = await this.#options.stroll.glimpsesAt(
+      HOURS,
+      { eye, frame, spots: SPOTS },
+      MATERIAL_DYES,
+    );
+    return glimpses.map((glimpse) => this.#seen(glimpse, from, known));
+  }
+  #seen(glimpse: DyedGlimpse, from: Glimpsed, { targets }: Known): Seen {
+    const { ground } = this.#options;
+    const [x0, , z0] = from.eye.at;
+    const standing = targets
       .filter(isLarge)
-      .filter(({ x, z }) => Math.hypot(x - place.x, z - place.z) < IN_VIEW)
+      .filter(({ x, z }) => Math.hypot(x - x0, z - z0) < IN_VIEW)
       .map(({ x, z, radius, scale, stature }) => ({
         x,
         z,
         radius: radius * scale,
         isHouse: stature === "walls",
       }));
-    const from = { eye, upright: LENS.upright, form, part: opening };
     return seenIn(glimpse, from, { ground: ground.floor, standing });
   }
 

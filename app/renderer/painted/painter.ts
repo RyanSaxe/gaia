@@ -153,12 +153,16 @@ const NOTHING_HIDDEN = new Float32Array(4);
 
 /** What a picture is drawn with that is no part of the walk. It has all for itself, so nothing is left in it of a walk or of another picture. */
 interface Aside {
+  readonly by: Onlooker;
   readonly film: Film;
-  /** Lights it. The walk is painted at its own hour in between, so it is asked again for each part. */
-  readonly surrounding: () => Scenery;
 }
 
-interface Puzzle extends Aside {
+/** Lights a picture. The walk is painted at its own hour in between, so it is asked again for each part. */
+type Surrounding = () => Scenery;
+
+interface Puzzle {
+  readonly film: Film;
+  readonly surrounding: Surrounding;
   readonly smaller: Program;
   readonly isBare: boolean;
   readonly take: (strip: PictureStrip) => void;
@@ -176,7 +180,7 @@ const stillAt = (hour: number): Pick<Shot, "hasNear" | "moment" | "time"> => ({
 
 /** Its marks are as wide as on a screen of its drawn size, and become finer with it. */
 const pictureCamera = (
-  { eye, lens, width, height, fine }: PictureOrder,
+  { eye, lens, width, height, fine }: Omit<PictureOrder, "hour">,
   { isTurned }: Film,
 ): Camera =>
   cameraOf(
@@ -470,12 +474,19 @@ export class Painter {
     order: PictureOrder,
     take: (strip: PictureStrip) => void,
   ): Promise<void> {
-    return this.#aside(order, async (aside) => {
+    return this.#aside(async ({ by, film }) => {
+      const surrounding = await this.#surrounding(by, order);
       const smaller = smallerOn(this.#gl);
       try {
         await prepared([smaller]);
         for (const isBare of order.isBareToo ? [false, true] : [false]) {
-          await this.#puzzle(order, { ...aside, smaller, isBare, take });
+          await this.#puzzle(order, {
+            film,
+            surrounding,
+            smaller,
+            isBare,
+            take,
+          });
         }
       } finally {
         smaller.drop();
@@ -484,32 +495,42 @@ export class Painter {
   }
 
   /** What `glimpse` tells, of the view of a picture. The order is that of `picture`, and has to fit on one part of it. */
-  survey(order: PictureOrder, dyes: Dyes): Promise<DyedGlimpse> {
+  async survey(order: PictureOrder, dyes: Dyes): Promise<DyedGlimpse> {
+    const [glimpse] = await this.surveyDay(order, [order.hour], dyes);
+    return glimpse as DyedGlimpse;
+  }
+  /** The same at several hours, one after the other. */
+  surveyDay(
+    order: Omit<PictureOrder, "hour">,
+    hours: readonly number[],
+    dyes: Dyes,
+  ): Promise<DyedGlimpse[]> {
     const { width, height, fine } = order;
-    return this.#aside(order, async ({ film, surrounding }) => {
+    return this.#aside(async ({ by, film }) => {
       const camera = pictureCamera(order, film);
-      const shot = { ...stillAt(order.hour), camera };
       const [part, ...more] = partsOf(camera.film);
       if (part === undefined || more.length > 0) {
         throw new Error(`${width * fine} by ${height * fine} is too large.`);
       }
       const spots = { part: ALL, width, height };
-      const view = { film, shot, spots };
-      const glimpse = await this.#colorsOf({ ...view, around: surrounding() });
-      await this.#pause();
-      const around = surrounding();
-      return {
+      const glimpses: Glimpse[] = [];
+      let own: Uint8Array | undefined;
+      for (const hour of hours) {
+        const surrounding = await this.#surrounding(by, { ...order, hour });
+        const view = { film, shot: { ...stillAt(hour), camera }, spots };
+        glimpses.push(await this.#colorsOf({ ...view, around: surrounding() }));
+        await this.#pause();
+        own ??= await this.#dyesOf({ ...view, around: surrounding() }, dyes);
+      }
+      return glimpses.map((glimpse) => ({
         ...glimpse,
-        dyes: await this.#dyesOf({ ...view, around }, dyes),
-      };
+        dyes: own as Uint8Array,
+      }));
     });
   }
 
   /** Has something drawn that is no part of the walk, once all orders before it are done. */
-  #aside<Made>(
-    order: PictureOrder,
-    make: (aside: Aside) => Promise<Made>,
-  ): Promise<Made> {
+  #aside<Made>(make: (aside: Aside) => Promise<Made>): Promise<Made> {
     const made = this.#pictures.then(async () => {
       const { world } = this;
       this.#mustHave(world);
@@ -517,8 +538,7 @@ export class Painter {
       try {
         await prepared(by.shadows.programs);
         this.#mustHave(world);
-        const surrounding = await this.#surrounding(by, order);
-        return await make({ film, surrounding });
+        return await make({ by, film });
       } finally {
         by.drop();
         film.drop();
@@ -531,7 +551,7 @@ export class Painter {
   async #surrounding(
     by: Onlooker,
     { about: { x, z }, hour, air }: PictureOrder,
-  ): Promise<Aside["surrounding"]> {
+  ): Promise<Surrounding> {
     const { world } = this;
     const at: Vec3 = [x, this.floor(x, z), z];
     const { moment } = stillAt(hour);
@@ -542,7 +562,8 @@ export class Painter {
     }
     return () => {
       this.#mustHave(world);
-      const lit = withAir(this.#lighting(at, moment, true), air);
+      const own = this.#lighting(at, moment, true);
+      const lit = air === undefined ? own : withAir(own, air);
       return { by, lit, shading: by.shadows.step(at, lit, 0), clouds };
     };
   }

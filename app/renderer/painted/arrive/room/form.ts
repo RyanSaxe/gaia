@@ -1,5 +1,7 @@
 // The three rooms there are, and which of them a window shows.
 
+import type { Frame } from "../last/view.ts";
+
 /** `wide` for most windows, `even` for one about as wide as high, `tall` for a slim one. */
 export type Form = "wide" | "even" | "tall";
 
@@ -48,6 +50,19 @@ export function formFor(window: { width: number; height: number }): Form {
     return (canvas.right - canvas.left) * aspect + FRAME <= shape;
   };
   return WIDEST_FIRST.find(fits) ?? "tall";
+}
+
+/** What of a view with such an upright angle the canvas shows. It hangs in the middle of the window. */
+export function frameIn(
+  window: { width: number; height: number },
+  upright: number,
+): Frame {
+  const { canvas } = hangingIn(window, formFor(window), 1);
+  const share = canvas.height / window.height;
+  return {
+    upright: 2 * Math.atan(Math.tan(upright / 2) * share),
+    form: canvas.width / canvas.height,
+  };
 }
 
 interface Box {
