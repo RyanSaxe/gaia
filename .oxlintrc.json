@@ -506,6 +506,41 @@
       }
     },
     {
+      "files": ["packages/draw/src/**"],
+      "rules": {
+        "no-restricted-globals": [
+          "error",
+          "window",
+          "document",
+          "localStorage",
+          "fetch"
+        ],
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [],
+            "patterns": [
+              {
+                "group": ["three", "three/**", "node:*"],
+                "message": "The painted world is drawn with WebGL alone, and its files are loaded by the app."
+              },
+              {
+                "group": [
+                  "@gaia/*",
+                  "!@gaia/forms",
+                  "!@gaia/numbers",
+                  "!@gaia/palettes",
+                  "!@gaia/pieces",
+                  "!@gaia/sky"
+                ],
+                "message": "It draws packed pieces, and does not know what in the code they stand for."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       // Tests check behavior through public entry points, so changing an
       // internal never breaks a test that does not depend on it.
       "files": ["packages/*/test/**", "app/**/*.test.ts", "tools/**/*.test.ts"],
