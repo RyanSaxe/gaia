@@ -5,11 +5,11 @@ import type {
   BuiltWorld,
   FromBuilder,
   ToBuilder,
-  WorldPlan,
+  WorldOrder,
 } from "../builder/protocol.ts";
 
 export interface BuildOrder {
-  readonly plan: WorldPlan;
+  readonly world: WorldOrder;
   readonly folder: string;
   readonly progress: (done: number, total: number) => void;
 }
@@ -43,12 +43,12 @@ export function createBuilderClient(
     return build;
   };
   return {
-    build({ plan, folder, progress }): Promise<BuiltWorld> {
+    build({ world, folder, progress }): Promise<BuiltWorld> {
       if (gone !== null) return Promise.reject(new Error(gone));
       const id = nextId++;
       return new Promise((resolve, reject) => {
         pending.set(id, { progress, resolve, reject });
-        send({ type: "build", id, plan, folder });
+        send({ type: "build", id, world, folder });
       });
     },
     cancel(): void {

@@ -200,7 +200,7 @@ export interface Settled {
 export interface PaintedWorld {
   readonly name: string;
   /** The addresses of its files, under the app's own scheme (`world-files.ts`). */
-  readonly files: { readonly sky: string };
+  readonly files: { readonly sky: string; readonly land: readonly string[] };
 }
 
 /** World service → renderer. */

@@ -1,0 +1,79 @@
+// The first look at a world: it is laid out from the code, its land is measured, and
+// everything finds its foot.
+
+import { Parts } from "@gaia/forms";
+import {
+  type LandPlan,
+  type Measured,
+  type MeasuredLand,
+  type YardPlace,
+  bayCells,
+  footingOf,
+  landOf,
+  measured,
+  paintsOf,
+} from "@gaia/land";
+import { CATALOG, type Plan, compose } from "@gaia/plan";
+import type { CodeGraph } from "@gaia/schema";
+import type { Stood } from "../world.ts";
+import { COVER, type CoverCell } from "./cover.ts";
+import { standOf } from "./standing.ts";
+
+export interface SurveyOrder {
+  readonly type: "survey";
+  readonly graph: CodeGraph;
+}
+
+export interface Surveyed {
+  /** The plan as all threads need it. */
+  readonly plan: LandPlan;
+  readonly held: Measured;
+  readonly stood: readonly Stood[];
+  /** The squares that have earth in them, and how many waters there are. */
+  readonly squares: readonly (readonly [i: number, j: number])[];
+  readonly waters: number;
+  readonly cover: readonly CoverCell[];
+  readonly yards: readonly YardPlace[];
+}
+
+/** The plan without the raster that nobody reads once the land is measured. */
+function lighter({ ground, ...plan }: Plan): LandPlan {
+  const { n, step, min } = ground.grid;
+  return { ...plan, ground: { ...ground, grid: { n, step, min } } };
+}
+
+/** The cells of ground cover: a square of them over the land, and those of a beach that a person can walk down to. */
+function coverCells(land: MeasuredLand): CoverCell[] {
+  const { size } = land.plan;
+  const n = Math.ceil(size / COVER);
+  const middle = (k: number): number => -size / 2 + (k + 0.5) * COVER;
+  const inner = Array.from({ length: n * n }, (_, k): CoverCell => {
+    const [i, j] = [k % n, Math.floor(k / n)];
+    return { i, j, x: middle(i), z: middle(j) };
+  });
+  const bays = bayCells(land, COVER);
+  return [
+    ...inner,
+    ...bays.map(({ gx, gz, x, z }) => ({ i: gx, j: gz, x, z })),
+  ];
+}
+
+export function survey({ graph }: SurveyOrder): Surveyed {
+  const plan = compose(graph, CATALOG);
+  const held = measured(plan);
+  const light = lighter(plan);
+  const land = landOf(light, held);
+  const { squares, waters } = paintsOf(land, new Parts());
+  return {
+    plan: light,
+    held,
+    stood: plan.placed.map((thing) => {
+      const footing = footingOf(land, thing);
+      return { thing, footing, stand: standOf(land, light, thing, footing) };
+    }),
+    squares,
+    waters: waters.length,
+    cover: coverCells(land),
+    yards: held.yards.places,
+  };
+}
