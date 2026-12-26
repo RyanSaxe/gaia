@@ -1,0 +1,142 @@
+import { describe, expect, it } from "vitest";
+import { KINDS, type Seen, type SpotKind } from "../seen.ts";
+import { type Point, type Way, middleOf } from "./lines.ts";
+import { plan } from "./plan.ts";
+import type { Color, Stage, Step, Stroke } from "./stroke.ts";
+
+const WIDTH = 140;
+const HEIGHT = 80;
+const SCALE = 8;
+const CANVAS = { width: WIDTH * SCALE, height: HEIGHT * SCALE };
+const SKY: Color = [0.3, 0.6, 0.9];
+const WALL: Color = [0.9, 0.8, 0.6];
+const ROOF: Color = [0.55, 0.25, 0.2];
+const LEAF: Color = [0.25, 0.5, 0.2];
+const GRASS: Color = [0.45, 0.65, 0.3];
+
+type Spot = readonly [kind: SpotKind, color: Color, far: number];
+const isWithin = (x: number, y: number, far: number): boolean =>
+  Math.hypot(x, y) < far;
+
+function spotAt(x: number, y: number): Spot {
+  const beside = Math.abs(x - 50);
+  if (y > 18 && y < 34 && beside < 10 + (y - 18) * 1.3) {
+    return ["house", ROOF, 30];
+  }
+  if (y >= 34 && y < 58 && beside < 26) return ["house", WALL, 30];
+  if (isWithin(x - 110, y - 32, 22)) return ["tree", LEAF, 25];
+  if (y < 56) return ["air", SKY, Infinity];
+  return ["ground", GRASS, 1700 / (y - 40)];
+}
+/** A house with a roof before a sky, a tree beside it, and a meadow below. */
+function place(): Seen {
+  const count = WIDTH * HEIGHT;
+  const colors = new Float32Array(count * 3);
+  const kinds = new Uint8Array(count);
+  const distances = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    const [kind, color, far] = spotAt(i % WIDTH, Math.floor(i / WIDTH));
+    colors.set(color, i * 3);
+    kinds[i] = KINDS.indexOf(kind);
+    distances[i] = far;
+  }
+  return { width: WIDTH, height: HEIGHT, colors, kinds, distances };
+}
+/** All until sky and land are closed. */
+function planned(isOver: boolean): Step[] {
+  const steps: Step[] = [];
+  for (const step of plan(place(), { canvas: CANVAS, isOver })) {
+    steps.push(step);
+    if (step.is === "reached" && step.stage === "closed") break;
+  }
+  return steps;
+}
+const onLinen = planned(false);
+const overPicture = planned(true);
+function strokesUntil(stage: Stage, isOver = false): Stroke[] {
+  const steps = isOver ? overPicture : onLinen;
+  const end = steps.findIndex(
+    (step) => step.is === "reached" && step.stage === stage,
+  );
+  return steps
+    .slice(0, end)
+    .flatMap((step) => (step.is === "stroke" ? [step.stroke] : []));
+}
+
+function off(way: Way, [x, y]: Point): number {
+  return Math.min(
+    ...way.slice(1).map(([bx, by], i) => {
+      const [ax, ay] = way[i] as Point;
+      const dx = bx - ax;
+      const dy = by - ay;
+      const along = ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy);
+      const share = Math.min(1, Math.max(0, along));
+      return Math.hypot(x - ax - share * dx, y - ay - share * dy);
+    }),
+  );
+}
+/** The share of the canvas that some stroke goes over. */
+function coveredBy(strokes: readonly Stroke[]): number {
+  let covered = 0;
+  let all = 0;
+  for (let y = 4; y < CANVAS.height; y += 16) {
+    for (let x = 4; x < CANVAS.width; x += 16) {
+      all++;
+      if (strokes.some((s) => off(s.way, [x, y]) < s.width / 2)) covered++;
+    }
+  }
+  return covered / all;
+}
+const isLike = (a: Color, b: Color): boolean =>
+  Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 0.16;
+const lightOf = ({ from }: Stroke): number => from[0] + from[1] + from[2];
+/** The middle of a stroke, in spots. */
+const spotOf = ({ way }: Stroke): Point => {
+  const [x, y] = middleOf(way);
+  return [x / SCALE, y / SCALE];
+};
+
+describe("what the painter does with a place", () => {
+  it("is the same every time", () => {
+    expect(planned(true)).toEqual(overPicture);
+  });
+  it("begins with the pencil on an empty canvas", () => {
+    const [first] = strokesUntil("covered");
+    expect(first?.tool).toBe("pencil");
+  });
+  it("begins with his widest brush over another picture, and without a pencil", () => {
+    const strokes = strokesUntil("covered", true);
+    expect(strokes.every(({ tool }) => tool === "brush")).toBe(true);
+    const widest = Math.max(...strokes.map(({ width }) => width));
+    expect(strokes[0]?.width).toBeGreaterThan(widest * 0.6);
+  });
+  it("leaves nothing of the other picture after a hundred strokes or so", () => {
+    const strokes = strokesUntil("washed", true);
+    expect(strokes.length).toBeLessThan(130);
+    expect(coveredBy(strokes)).toBeGreaterThan(0.985);
+  });
+  it("lays coats over the washes on the land too, below a sky without end", () => {
+    const washes = strokesUntil("washed", true);
+    const coats = strokesUntil("closed", true).slice(washes.length);
+    const onLand = coats.filter((stroke) => stroke.on === "ground");
+    expect(onLand.length).toBeGreaterThan(20);
+  });
+  it("paints roof and wall apart, each in its own color", () => {
+    const house = strokesUntil("covered", true).filter(
+      (stroke) => stroke.on === "house",
+    );
+    const roof = house.filter((stroke) => spotOf(stroke)[1] < 32);
+    const wall = house.filter((stroke) => spotOf(stroke)[1] > 38);
+    expect(roof.some(({ from }) => isLike(from, ROOF))).toBe(true);
+    expect(wall.some(({ from }) => isLike(from, WALL))).toBe(true);
+  });
+  it("lays a tree in dark, and its light on top", () => {
+    const crown = strokesUntil("covered", true).filter((stroke) => {
+      const [x, y] = spotOf(stroke);
+      return isWithin(x - 110, y - 32, 16);
+    });
+    const [first, last] = [crown[0], crown.at(-1)] as [Stroke, Stroke];
+    expect(crown.length).toBeGreaterThan(3);
+    expect(lightOf(first)).toBeLessThan(lightOf(last));
+  });
+});
