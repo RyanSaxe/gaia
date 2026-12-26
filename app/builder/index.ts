@@ -66,6 +66,9 @@ function serve(port: MessagePortMain): void {
       case "build":
         builds.start(message, (answer) => port.postMessage(answer));
         break;
+      case "watch":
+        builds.watch(message.id, message.things);
+        break;
       case "cancel":
         builds.cancel(message.id);
         break;

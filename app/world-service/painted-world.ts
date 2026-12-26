@@ -25,10 +25,17 @@ export interface PaintedOptions {
 type Picture = Extract<FromRenderer, { type: "world.picture" }>;
 type Broken = Extract<FromRenderer, { type: "world.broken" }>;
 type Shown = Extract<FromRenderer, { type: "world.shown" }>;
+type Watch = Extract<FromRenderer, { type: "world.watch" }>;
 /** What a page says of the painted world it shows. */
-export type FromPainted = Picture | Broken | Shown;
+export type FromPainted = Picture | Broken | Shown | Watch;
+const FROM_PAINTED: ReadonlySet<string> = new Set([
+  "world.picture",
+  "world.broken",
+  "world.shown",
+  "world.watch",
+]);
 export const isFromPainted = (message: FromRenderer): message is FromPainted =>
-  ["world.picture", "world.broken", "world.shown"].includes(message.type);
+  FROM_PAINTED.has(message.type);
 
 export class PaintedPage {
   readonly #options: PaintedOptions;
@@ -77,6 +84,8 @@ export class PaintedPage {
         return this.#mend(message.file);
       case "world.picture":
         return this.#keep(message);
+      case "world.watch":
+        return this.#options.builder.watch(message.things);
       case "world.shown":
         return this.#showing(message.world);
       default:
@@ -202,6 +211,7 @@ export class PaintedPage {
       ...how,
       progress: (done, total) => tell({ type: "world.building", done, total }),
       laid: (land) => tell({ type: "world.laid", land }),
+      finished: (thing) => tell({ type: "world.thing", thing }),
     });
     const { name: world, sky, land } = built;
     const urlOf = (file: string): string =>

@@ -162,7 +162,9 @@ A first build takes minutes, and the page has something to paint meanwhile. As
 soon as the land is measured it gets the plan, the heights and colors as they
 look from high above, and when each cell will be done
 ([`overview.ts`](../../app/builder/work/overview.ts)). Progress counts work and
-not pieces, so it goes evenly.
+not pieces, so it goes evenly. The page can also ask for single things, such as
+a large house, and gets each as soon as it is finished, with a library of the
+shared parts it uses ([`watched.ts`](../../app/builder/watched.ts)).
 
 The page loads the finished files from `gaia-world://`, a scheme that main
 serves ([`world-scheme.ts`](../../app/main/world-scheme.ts)). An address can

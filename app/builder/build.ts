@@ -18,6 +18,7 @@ import type { CloudOrder } from "./work/cloud.ts";
 import type { Overview } from "./work/overview.ts";
 import type { PlanOrder, SurveyOrder, Surveyed } from "./work/survey.ts";
 import type { ThreadData } from "./thread.ts";
+import type { Watched } from "./watched.ts";
 import { type WorldJobs, worldJobs } from "./world.ts";
 import { CELL } from "./records.ts";
 import {
@@ -47,8 +48,10 @@ export interface BuildOptions extends Offered {
   readonly progress: (done: number, total: number) => void;
   /** Takes the look of the whole land, long before the world is built. */
   readonly laid: (land: Overview) => void;
+  /** The things that the page wants as soon as they are finished. */
+  readonly watched: Watched;
 }
-type Telling = Pick<BuildOptions, "progress" | "laid">;
+type Telling = Pick<BuildOptions, "progress" | "laid" | "watched">;
 
 const SKY_FILE = "sky.bin.gz";
 /** The folder of the kept pieces. */
@@ -121,23 +124,32 @@ interface Planned {
 async function buildInto(
   folder: string,
   { sky: seed, plan }: Planned,
-  { progress, laid, ...offered }: Threads & Telling,
+  { progress, laid, watched, ...offered }: Threads & Telling,
 ): Promise<Omit<BuiltWorld, "name">> {
   const sky = skyJobs(seed);
   const land = await answered<Surveyed>({ type: "survey", plan }, offered);
   const { size } = plan;
   const pool = { ...offered, threads: threadsFor(offered.threads, size) };
   const shelf = new Shelf(folder);
-  const world = worldJobs(land, shelf);
+  const world = worldJobs(land, shelf, watched);
   const first = effortOf(world.jobs);
   const total = first + effortOf(sky.jobs);
+  const data = { ...pool.data, world: { plan: land.plan, held: land.held } };
+  watched.begin(land.stood, (one) => {
+    const once = { ...pool, data, threads: 1, progress: (): void => {} };
+    runJobs([world.again(one)], once).catch((error: unknown) => {
+      if (pool.signal.aborted) return;
+      // The world comes all the same, only this picture lacks a thing.
+      console.error("gaia: could not show a thing before its world:", error);
+    });
+  });
   laid({ ...land.view, built: builtBy(world, size, total) });
   progress(0, total);
   let files: readonly string[];
   try {
     await runJobs(world.jobs, {
       ...pool,
-      data: { ...pool.data, world: { plan: land.plan, held: land.held } },
+      data,
       progress: (done) => progress(done, total),
     });
     await world.finish();
@@ -166,6 +178,7 @@ export async function buildWorld(
     broken,
     progress,
     laid,
+    watched,
     ...offered
   }: BuildOptions,
 ): Promise<BuiltWorld> {
@@ -200,6 +213,7 @@ export async function buildWorld(
       ...poolFor(left > PIECES),
       progress,
       laid,
+      watched,
     });
     offered.signal.throwIfAborted();
     const world = { name, ...files };

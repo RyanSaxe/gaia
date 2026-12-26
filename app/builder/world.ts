@@ -34,6 +34,7 @@ import type {
 import { regionPalette } from "./work/palettes.ts";
 import type { NewPart } from "./work/site.ts";
 import type { Surveyed } from "./work/survey.ts";
+import type { Watched } from "./watched.ts";
 import type { YardMade, YardOrder } from "./work/yard.ts";
 
 /** The file that is read before all others: where everything stands, and the parts that all marks point at. */
@@ -92,9 +93,9 @@ class Parts {
     }
   }
 
-  /** The parts that are used, as painted. */
-  of(uses: readonly Use[]): NewPart[] {
-    const ids = new Set(uses.map(({ id }) => id));
+  /** The parts with these names, as painted. */
+  of(names: readonly string[]): NewPart[] {
+    const ids = new Set(names);
     return [...ids].map((id) => [id, this.#painted.get(id) as Float32Array]);
   }
 
@@ -163,8 +164,16 @@ const sizes = (
     ),
   );
 
+/** Where all goes that is taken from the threads. */
+interface Taking {
+  readonly parts: Parts;
+  readonly files: Files;
+  readonly watched: Watched;
+}
+
 /** One cell of the land, with all that stands and lies in it. */
 class Cell {
+  readonly #watched: Watched;
   readonly i: number;
   readonly j: number;
   readonly #parts: Parts;
@@ -175,7 +184,8 @@ class Cell {
   readonly filed: BuiltIn[] = [];
   #ground: Use[] = [];
 
-  constructor(i: number, j: number, parts: Parts, files: Files) {
+  constructor(i: number, j: number, { parts, files, watched }: Taking) {
+    this.#watched = watched;
     this.i = i;
     this.j = j;
     this.#parts = parts;
@@ -206,6 +216,9 @@ class Cell {
           ...sizes(records),
         });
       }
+      this.#watched.finish(name, records[0] as LaidRecord, (names) =>
+        this.#parts.of(names),
+      );
       return this.#put(records);
     });
     this.#jobs.push(build.job);
@@ -274,7 +287,7 @@ class Cell {
     const ground = this.#ground;
     this.#ground = [];
     const uses = things.flatMap(({ afar }) => afar.uses ?? []);
-    const parts = this.#parts.of([...uses, ...ground]);
+    const parts = this.#parts.of([...uses, ...ground].map(({ id }) => id));
     return { type: "cell", i: this.i, j: this.j, things, ground, parts };
   }
 
@@ -308,19 +321,17 @@ export interface Joining {
 /** The cells of the land, by rows. */
 class Cells {
   readonly #all = new Map<string, Cell>();
-  readonly #parts: Parts;
-  readonly #files: Files;
+  readonly #taking: Taking;
 
-  constructor(parts: Parts, files: Files) {
-    this.#parts = parts;
-    this.#files = files;
+  constructor(taking: Taking) {
+    this.#taking = taking;
   }
 
   at(x: number, z: number): Cell {
     const [i, j] = [Math.floor(x / CELL), Math.floor(z / CELL)];
     const had = this.#all.get(`${i},${j}`);
     if (had !== undefined) return had;
-    const cell = new Cell(i, j, this.#parts, this.#files);
+    const cell = new Cell(i, j, this.#taking);
     this.#all.set(`${i},${j}`, cell);
     return cell;
   }
@@ -415,6 +426,8 @@ function waterJobs(
 export interface WorldJobs {
   readonly jobs: readonly Job[];
   readonly cells: readonly Joining[];
+  /** Makes a thing once more for whoever watches, after it was finished. */
+  readonly again: (first: Stood) => Job;
   /** Writes what is only known after all jobs. */
   readonly finish: () => Promise<void>;
 }
@@ -423,9 +436,10 @@ export interface WorldJobs {
 export function worldJobs(
   { plan, held, maps, start, stood, squares, waters, cover, yards }: Surveyed,
   files: Files,
+  watched: Watched,
 ): WorldJobs {
   const parts = new Parts();
-  const cells = new Cells(parts, files);
+  const cells = new Cells({ parts, files, watched });
   for (const yard of yards) cells.at(yard.x, yard.z).yard(yard);
   for (const [i, j] of squares) {
     cells.at((i + 0.5) * CHUNK, (j + 0.5) * CHUNK).square(i, j);
@@ -448,6 +462,16 @@ export function worldJobs(
   return {
     jobs: [woods, hills, ...water, ...all],
     cells: last,
+    again: ({ thing, footing }) =>
+      job<ThingMade>({
+        order: (): ThingOrder => ({ type: "thing", thing, footing }),
+        take: ({ records }) =>
+          watched.finish(
+            buildOf(thing).name,
+            records[0] as LaidRecord,
+            (names) => parts.of(names),
+          ),
+      }),
     finish: async (): Promise<void> => {
       const things = stood.map(({ thing, stand }) => ({
         id: thing.entity.id,

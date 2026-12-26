@@ -3,6 +3,7 @@
 
 import type {
   BuiltWorld,
+  FinishedThing,
   FromBuilder,
   Overview,
   ToBuilder,
@@ -14,6 +15,7 @@ export interface BuildOrder extends Pick<
 > {
   readonly progress: (done: number, total: number) => void;
   readonly laid: (land: Overview) => void;
+  readonly finished: (thing: FinishedThing) => void;
 }
 
 export interface BuilderClient {
@@ -21,6 +23,8 @@ export interface BuilderClient {
   build(order: BuildOrder): Promise<BuiltWorld>;
   /** Says that the page shows this world from now on, and reads no file of any other. */
   shown(worlds: string, name: string): void;
+  /** Asks for things of the build that runs as soon as each is finished. */
+  watch(things: readonly string[]): void;
   /** Stops the build that runs, if any. */
   cancel(): void;
   receive(message: FromBuilder): void;
@@ -28,7 +32,7 @@ export interface BuilderClient {
   disconnect(reason: string): void;
 }
 
-interface Pending extends Pick<BuildOrder, "progress" | "laid"> {
+interface Pending extends Pick<BuildOrder, "progress" | "laid" | "finished"> {
   readonly resolve: (world: BuiltWorld) => void;
   readonly reject: (error: Error) => void;
 }
@@ -41,15 +45,18 @@ export function createBuilderClient(
   let gone: string | null = null;
   const pending = new Map<number, Pending>();
   return {
-    build({ progress, laid, ...order }): Promise<BuiltWorld> {
+    build({ progress, laid, finished, ...order }): Promise<BuiltWorld> {
       if (gone !== null) return Promise.reject(new Error(gone));
       const id = nextId++;
       return new Promise((resolve, reject) => {
-        pending.set(id, { progress, laid, resolve, reject });
+        pending.set(id, { progress, laid, finished, resolve, reject });
         send({ type: "build", id, ...order });
       });
     },
     shown: (worlds, name): void => send({ type: "shown", worlds, name }),
+    watch(things): void {
+      for (const id of pending.keys()) send({ type: "watch", id, things });
+    },
     cancel(): void {
       for (const id of pending.keys()) send({ type: "cancel", id });
     },
@@ -57,7 +64,7 @@ export function createBuilderClient(
       const { id, type } = message;
       const build = pending.get(id);
       if (build === undefined) return;
-      const goesOn = type === "progress" || type === "laid";
+      const goesOn = ["progress", "laid", "thing"].includes(type);
       if (!goesOn) pending.delete(id);
       switch (type) {
         case "progress":
@@ -65,6 +72,9 @@ export function createBuilderClient(
           break;
         case "laid":
           build.laid(message.land);
+          break;
+        case "thing":
+          build.finished(message.thing);
           break;
         case "built":
           build.resolve(message.world);

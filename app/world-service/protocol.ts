@@ -2,7 +2,7 @@
 // renderer. Main only relays engine lines to and from the world service. The
 // world service talks to the renderer over its own MessagePort.
 
-import type { Overview } from "../builder/protocol.ts";
+import type { FinishedThing, Overview } from "../builder/protocol.ts";
 import type { CodeFacts, PatchPlace, Span, Unreachable } from "@gaia/schema";
 import type { Outline, LastSpot } from "@gaia/terrain";
 import type { CodeWorld, DefinitionLines, LotPlace } from "@gaia/world";
@@ -231,6 +231,8 @@ export type ToRenderer =
     }
   /** The land of the painted world that is being built, as it looks from high above. The page can paint a first view of it. It doesn't come for a world that is there already. */
   | { readonly type: "world.laid"; readonly land: Overview }
+  /** A thing of the painted world that is being built is finished, and the page had asked for it (`world.watch`). */
+  | { readonly type: "world.thing"; readonly thing: FinishedThing }
   /** The painted world is whole. It comes again when the code has a new commit whose world looks different: that one was built in the background, and lies beside the first until the page has taken it over (`world.shown`). */
   | { readonly type: "world.built"; readonly world: PaintedWorld }
   /** The code of the painted world as `packCode` packs it, for the board and the search. It comes as soon as it is read, and again after a new commit. A world that follows one is told of before its code. */
@@ -281,6 +283,8 @@ export type FromRenderer =
   | { readonly type: "world.open" }
   /** A file of the painted world that the page shows, by its address, is gone or can't be read. The world is built anew and comes with another `world.built`. If the page finds that one broken too, it gets `world.failed`. */
   | { readonly type: "world.broken"; readonly file: string }
+  /** Asks for things of the painted world that is being built, by the ids of their code in the plan of `world.laid`. Each comes as `world.thing` when it is finished, or at once if it is. More may be asked for later. */
+  | { readonly type: "world.watch"; readonly things: readonly string[] }
   /** The page shows the painted world with this name now, and reads no file of any other, so those can go. Only needed after another `world.built`. */
   | { readonly type: "world.shown"; readonly world: string }
   /** Keeps a picture that the page has made of a painted world, which comes back in `PaintedWorld.pictures` as long as that world is there. A name has small letters and digits only. */
