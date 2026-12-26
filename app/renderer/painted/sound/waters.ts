@@ -31,7 +31,7 @@ export const WATERS = {
   },
   lake: {
     reach: 60,
-    voices: 1,
+    voices: 2,
     carries: {
       home: 6,
       falls: 1.3,
@@ -67,15 +67,21 @@ interface Near {
   readonly n: number;
   readonly heard: Heard;
 }
+interface Voice {
+  /** Its point, or undefined while it moves. */
+  point: number | undefined;
+  /** When it may speak again. */
+  from: number;
+}
 const powerOf = (all: readonly Near[]): number =>
   totalOf(all.map(({ heard }) => heard.level ** 2));
 
-/** Follows a water through its points. A voice stays at its point as long as that is among the nearest, and it is silent while it moves to another. */
+/** Follows a water through its points. A voice stays at its point as long as that is among the nearest, and it is silent while it moves to another. The others speak for it meanwhile, so the last one that speaks stays until another does. */
 class Flow {
   readonly #points: Float32Array;
   readonly #water: Water;
   readonly #near: (x: number, z: number) => number[];
-  readonly #voices: { point: number | undefined; from: number }[];
+  readonly #voices: Voice[];
 
   constructor(points: Float32Array, water: Water) {
     this.#points = points;
@@ -98,20 +104,29 @@ class Flow {
       .toSorted((a, b) => b.heard.level - a.heard.level);
   }
 
+  /** Whether nobody would speak for the water if this voice moved now. */
+  #isAlone(voice: Voice, all: readonly Near[]): boolean {
+    const speaks = ({ point }: Voice): boolean =>
+      all.some(({ n }) => n === point);
+    const others = this.#voices.filter((other) => other !== voice);
+    return speaks(voice) && !others.some(speaks);
+  }
+
   #move(all: readonly Near[], now: number): void {
     const { voices } = this.#water;
     const isHeld = (n: number): boolean =>
       this.#voices.some(({ point }) => point === n);
-    const kept = new Set(all.slice(0, voices + 1).map(({ n }) => n));
-    for (const voice of this.#voices) {
-      if (voice.point === undefined || kept.has(voice.point)) continue;
-      voice.point = undefined;
-      voice.from = now + MOVES;
-    }
     const first = all.slice(0, voices);
     for (const voice of this.#voices) {
       if (voice.point !== undefined || now < voice.from) continue;
       voice.point = first.find(({ n }) => !isHeld(n))?.n;
+    }
+    const kept = new Set(all.slice(0, voices + 1).map(({ n }) => n));
+    for (const voice of this.#voices) {
+      if (voice.point === undefined || kept.has(voice.point)) continue;
+      if (this.#isAlone(voice, all)) continue;
+      voice.point = undefined;
+      voice.from = now + MOVES;
     }
   }
 
