@@ -242,7 +242,7 @@ export interface PaintedWorld {
   readonly files: { readonly sky: string; readonly land: readonly string[] };
   /** The addresses of the pictures that the page has made of this world before, by their names (`world.picture`). */
   readonly pictures: Readonly<Record<string, string>>;
-  /** Where the person stood in the last world of this folder (`world.standing`). The land may have changed there since. */
+  /** Where the person stood last in a world of this project (`world.standing`). The land may have changed there since. */
   readonly standing?: Standing;
 }
 

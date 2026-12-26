@@ -71,7 +71,7 @@ const PLANNER: Planner = {
 };
 
 /** Opens the example, with a builder that finds nothing and builds `w2`, and that tidies up like the real one. Tells what the page and the builder heard. */
-async function visit(): Promise<{
+async function visit(project?: string): Promise<{
   readonly page: PaintedPage;
   readonly told: readonly ToRenderer[];
   readonly asked: readonly ToBuilder["type"][];
@@ -100,9 +100,8 @@ async function visit(): Promise<{
     ready: (): Promise<void> => Promise.resolve(),
     root: "gaia:example",
     dataDir,
-    project: undefined,
+    project,
     opened: (): void => {},
-    standing: (): Promise<undefined> => Promise.resolve(undefined),
     failed: (why): void => expect.fail(why),
   });
   await page.open();
@@ -132,6 +131,16 @@ describe("the example that comes with the app", () => {
       { path: "a.ts", text: "first", quality: null },
       { path: "b.ts", text: "second", quality: null },
     ]);
+  });
+
+  it("opens like the first time when somebody comes back", async () => {
+    await ship();
+    const first = await visit();
+    await first.page.hear({ type: "world.shown", world: "w1" });
+    const { told, asked } = await visit(PROJECT);
+    expect(worldIn(told)).toEqual(worldIn(first.told));
+    expect(filesIn(told)).toEqual(filesIn(first.told));
+    expect(asked).not.toContain("build");
   });
 
   it("keeps what the page makes of it in the app data, and only of the world that is shown", async () => {

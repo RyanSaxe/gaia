@@ -2,18 +2,15 @@
 // gives its world.
 
 import type { PaintedOptions } from "../world-service/painted-world.ts";
-import type { Standing, ToRenderer } from "../world-service/protocol.ts";
+import type { ToRenderer } from "../world-service/protocol.ts";
 import { exampleEngine } from "./engine.ts";
 import { readExample } from "./read.ts";
 import { shippedWorld, withShipped } from "./shipped.ts";
 
-interface ExampleSource extends Pick<
+type ExampleSource = Pick<
   PaintedOptions,
-  "engine" | "builder" | "tell"
-> {
-  /** Where a person begins who has never been there. */
-  readonly start?: Standing;
-}
+  "engine" | "builder" | "tell" | "start"
+>;
 
 /** The example in `folder`. If a finished world lies there, it is shown from there, and else it is built. */
 export async function openExample(

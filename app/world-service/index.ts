@@ -29,7 +29,6 @@ import type {
   FromRenderer,
   StartChoice,
   StartOffer,
-  Standing,
   ToMain,
   ToRenderer,
   WorldDocument,
@@ -39,13 +38,12 @@ import {
   keepPainting,
   keepRecent,
   keepLastSpot,
-  keepStanding,
   offeredWorlds,
   lastSpotIn,
   recentWorlds,
-  standingIn,
 } from "./recent.ts";
 import { paintingsOf, takeDown } from "./lasting-pictures.ts";
+import { standingsKept } from "./standing.ts";
 import type { Why } from "./unbuilt.ts";
 
 const parent = process.parentPort;
@@ -289,9 +287,7 @@ async function paint(
     builder: painter,
     tell: (message: ToRenderer): void => send(port, message),
   };
-  const { start, ...source } = isExample
-    ? await openExample(exampleFolder(), usual)
-    : { ...usual, start: undefined };
+  const source = isExample ? await openExample(exampleFolder(), usual) : usual;
   // It may have been reloaded while the engine started or a repository was cloned.
   if (port !== renderer) return;
   const opened = ({ projectId, name: called, commit }: OpenedCode): void => {
@@ -320,11 +316,6 @@ async function paint(
     project: last?.project,
     opened,
     failed: (why): void => void offerFailed(port, folder, why, github),
-    standing: async (): Promise<Standing | undefined> => {
-      // A page that is loaded again has just sent it.
-      await keeping;
-      return (await standingIn(engine, folder)) ?? start;
-    },
   });
   painted = page;
   openedOn.set(port, { folder });
@@ -441,13 +432,12 @@ function keepForPort(
 type ForRecent = Extract<
   FromRenderer,
   {
-    type: "world.painting" | "world.standing" | "world.stood" | "world.forget";
+    type: "world.painting" | "world.stood" | "world.forget";
   }
 >;
 
 const FOR_RECENT: ReadonlySet<string> = new Set<ForRecent["type"]>([
   "world.painting",
-  "world.standing",
   "world.stood",
   "world.forget",
 ]);
@@ -459,9 +449,6 @@ function changeRecent(port: MessagePortMain, m: ForRecent): void {
   switch (m.type) {
     case "world.painting":
       keepForPort(port, (folder) => keepPainting(engine, folder, m.painting));
-      break;
-    case "world.standing":
-      keepForPort(port, (folder) => keepStanding(engine, folder, m.standing));
       break;
     case "world.stood":
       keepForPort(port, (folder) => keepLastSpot(engine, folder, m.stood));
@@ -529,6 +516,7 @@ function attachRendererPort(
 /** Keeps what the last page said as it went away. */
 async function settle(): Promise<void> {
   await rendererGone;
+  await standingsKept();
   await keeping;
   toMain({ type: "service.settled" });
 }

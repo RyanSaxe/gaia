@@ -10,7 +10,7 @@ import { COMMIT_EVERY_MS } from "./commits.ts";
 import { PaintedPage } from "./painted-world.ts";
 import type { Planner } from "./planner.ts";
 import { packCode, unpackCode } from "./project-code.ts";
-import type { PaintedWorld, Standing, ToRenderer } from "./protocol.ts";
+import type { PaintedWorld, ToRenderer } from "./protocol.ts";
 import type { Why } from "./unbuilt.ts";
 import { codeIn as codeKeptIn, keepCode } from "./world-code.ts";
 import { worldFileAt, worldsOf } from "./world-files.ts";
@@ -117,7 +117,6 @@ function pageOf({
     root: "/code",
     dataDir,
     opened: ({ commit: at }): void => void opened.push(at),
-    standing: (): Promise<Standing> => Promise.resolve(STANDING),
     project,
     failed: (why): void => void failed.push(why),
     tell,
@@ -154,14 +153,30 @@ it("a page gets its world, and later the pictures it has made of it", async () =
   await page.open();
   const sky = "gaia-world://files/p1/w1/sky.bin.gz";
   expect(builtIn(told)).toMatchObject([
-    { world: "w1", files: { sky }, pictures: {}, standing: STANDING },
+    { world: "w1", files: { sky }, pictures: {} },
   ]);
+  expect(builtIn(told)[0]?.standing).toBeUndefined();
   const bytes = Uint8Array.of(1);
   await page.hear({ type: "world.picture", world: "w1", name: "map", bytes });
   await page.open();
   expect(builtIn(told)[1]?.pictures).toEqual({
     map: "gaia-world://files/p1/w1/picture.map",
   });
+});
+
+it("somebody comes back to the place they told last, however quickly they told it", async () => {
+  const first = pageOf();
+  await first.page.open();
+  const places = Array.from({ length: 20 }, (_, x) => ({ ...STANDING, x }));
+  for (const standing of places) {
+    void first.page.hear({ type: "world.standing", standing });
+  }
+  const nowhere = { ...STANDING, x: Number.NaN };
+  void first.page.hear({ type: "world.standing", standing: nowhere });
+  first.page.close();
+  const { page, told } = pageOf({ project: "p1" });
+  await page.open();
+  expect(builtIn(told)[0]?.standing).toEqual(places.at(-1));
 });
 
 it("the painting for the wall and the side of a map outlive their world, and the next ones take their place", async () => {

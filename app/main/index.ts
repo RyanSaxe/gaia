@@ -133,7 +133,7 @@ void app.whenReady().then(() => {
   });
   let isSettling = false;
   app.on("will-quit", (event) => {
-    // The page said where the person stands as its window closed, and the engine has to keep that.
+    // The page said where the person stands as its window closed, and the service has to keep that.
     if (!isSettling) {
       isSettling = true;
       event.preventDefault();

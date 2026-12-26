@@ -30,6 +30,7 @@ import type {
   ToRenderer,
 } from "./protocol.ts";
 import { isLasting, keepLasting, lastingPictures } from "./lasting-pictures.ts";
+import { keepStanding, standingIn } from "./standing.ts";
 import { Unbuilt, type Why, whyOf } from "./unbuilt.ts";
 import { codeIn, keepCode } from "./world-code.ts";
 import { placeAt, worldsOf } from "./world-files.ts";
@@ -48,8 +49,8 @@ export interface PaintedOptions {
   readonly project: string | undefined;
   /** Called with the code whose world is there now: when the page gets one, and when its world has followed a commit. */
   readonly opened: (code: OpenedCode) => void;
-  /** Where the person stood last in a world of this folder. */
-  readonly standing: () => Promise<Standing | undefined>;
+  /** Where somebody begins who has never been in a world of this project, if that isn't where everybody does. */
+  readonly start?: Standing;
   /** Called when there is no world to show, neither of the code as it is nor an older one. */
   readonly failed: (why: Why) => void;
   /** Sends a message to the page. */
@@ -64,14 +65,16 @@ type Broken = Extract<FromRenderer, { type: "world.broken" }>;
 type Shown = Extract<FromRenderer, { type: "world.shown" }>;
 type Watch = Extract<FromRenderer, { type: "world.watch" }>;
 type Limit = Extract<FromRenderer, { type: "world.limit" }>;
+type Stands = Extract<FromRenderer, { type: "world.standing" }>;
 /** What a page says of the painted world it shows. */
-export type FromPainted = Picture | Broken | Shown | Watch | Limit;
+export type FromPainted = Picture | Broken | Shown | Watch | Limit | Stands;
 const FROM_PAINTED: ReadonlySet<string> = new Set([
   "world.picture",
   "world.broken",
   "world.shown",
   "world.watch",
   "world.limit",
+  "world.standing",
 ]);
 export const isFromPainted = (message: FromRenderer): message is FromPainted =>
   FROM_PAINTED.has(message.type);
@@ -186,6 +189,8 @@ export class PaintedPage {
         return this.#showing(message.world);
       case "world.limit":
         return this.#limit(message.usd);
+      case "world.standing":
+        return this.#keepStanding(message.standing);
       default:
         return message satisfies never;
     }
@@ -308,6 +313,10 @@ export class PaintedPage {
       // The world may be gone by now. The page has its picture either way.
       console.error(`gaia: could not keep the picture ${name}:`, error);
     }
+  }
+
+  async #keepStanding(standing: Stands["standing"]): Promise<void> {
+    await keepStanding(this.#options.dataDir, this.#projectId, standing);
   }
 
   async #limit(usd: number): Promise<void> {
@@ -460,8 +469,9 @@ export class PaintedPage {
   }
 
   async #pageWorld(name: string, built: BuiltWorld): Promise<PaintedWorld> {
-    const { dataDir, standing } = this.#options;
-    const place = { dataDir, projectId: this.#projectId, name };
-    return pageWorld(place, built, await standing());
+    const { dataDir, start } = this.#options;
+    const projectId = this.#projectId;
+    const standing = (await standingIn(dataDir, projectId)) ?? start;
+    return pageWorld({ dataDir, projectId, name }, built, standing);
   }
 }
