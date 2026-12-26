@@ -17,6 +17,7 @@ import {
   type Opening,
   type Profile,
   type Sheet,
+  awayFrom,
   brokenTop,
   drumOf,
   turned,
@@ -87,8 +88,30 @@ export function winding(draw: Draw, asked: Winding): Opening[] {
   return out;
 }
 
+/** The two places over the head of an opening that say whether the wall still stands there. */
+const overHead = (
+  sheet: Sheet,
+  { t, v, w, h }: Opening,
+): (readonly [t: number, v: number])[] =>
+  SIDES.map((k) => [turned(t + (k * w * 0.75) / sheet.long(v)), v + h + 0.25]);
+
+/** The openings of a wall with a door. A window that would take the wall over one side of its head is left out, for a porch stands there. */
+export const withDoor = (
+  sheet: Sheet,
+  way: Opening,
+  windows: readonly Opening[],
+): Opening[] => [
+  way,
+  ...windows.filter((window) =>
+    overHead(sheet, way).every(
+      ([t, v]) => awayFrom(sheet, window, t, v, 0.05) >= 0,
+    ),
+  ),
+];
+
 export interface Fitting {
-  readonly field?: Field | undefined;
+  /** Meters to where the wall has fallen, if it can have. */
+  readonly standing?: Field | undefined;
   /** The shares of its windows that may be lit, and that have flowers, shutters and hoods. */
   readonly lit: number;
   readonly box: number;
@@ -116,14 +139,11 @@ export function fit(
   asked: Fitting,
 ): void {
   const how = { ...FITTING, ...asked, row: oneOf<number>(SHUTTERS, draw) };
-  const { field } = asked;
+  const { standing } = asked;
   /** Whether the wall over an opening has fallen, so that nothing is left of it. */
-  const isLost = ({ t, v, w, h }: Opening): boolean =>
-    field !== undefined &&
-    SIDES.some(
-      (k) =>
-        field(turned(t + (k * w * 0.75) / sheet.long(v)), v + h + 0.25) < 0,
-    );
+  const isLost = (opening: Opening): boolean =>
+    standing !== undefined &&
+    overHead(sheet, opening).some(([t, v]) => standing(t, v) < 0);
   for (const opening of openings) {
     if (isLost(opening)) continue;
     const { t, v, h, kind, hasPortal } = opening;
@@ -150,7 +170,7 @@ function pane(
   frame: Matrix4,
   opening: Opening,
   draw: Draw,
-  how: Required<Omit<Fitting, "field">> & { readonly row: number },
+  how: Required<Omit<Fitting, "standing">> & { readonly row: number },
 ): void {
   if (opening.kind === "slit") {
     const hasHood = draw() < how.hood;
@@ -238,7 +258,7 @@ export function turret(
   const openings = how.hasWindows
     ? turretWindows(draw, radius, tall, isHanging)
     : [];
-  const { sheet, field } = roundWall(site, frame, profile, seed, {
+  const { sheet, standing } = roundWall(site, frame, profile, seed, {
     openings,
     top: site.isRuined
       ? brokenTop(whole, seed + 2, tall * 0.4, tall * 0.95, { breach: 0.6 })
@@ -249,7 +269,8 @@ export function turret(
     per: 220,
     base: isHanging ? -9 : 0,
   });
-  fit(site, sheet, openings, draw, { field, lit: 0.35, box: 0.2, shutter: 0 });
+  const fitting = { standing, lit: 0.35, box: 0.2, shutter: 0 };
+  fit(site, sheet, openings, draw, fitting);
   const { elements: e } = frame;
   site.post(e[12], e[14], radius * 1.1, tall);
   if (site.isRuined) return;
