@@ -170,7 +170,6 @@ class Coating {
     const second = this.#isBlushing ? R.rosy : R.stone;
     paint.washes.push({
       mesh: sheet,
-      row: this.#row,
       rows: [
         this.#row,
         coat === "boards" ? like.wall : second,

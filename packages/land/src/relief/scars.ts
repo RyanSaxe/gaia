@@ -271,7 +271,6 @@ export function bandsOn(paint: Paint, land: Land): void {
     Math.hypot(...normals.slice(k - (k % 3), k - (k % 3) + 3));
   paint.washes.push({
     mesh: { positions, normals: normals.map((v, k) => v / long(k)), index },
-    row: R.stone,
     rows: [R.stone, R.soil, R.moss, R.lawn],
     share,
     patch: 6,

@@ -94,7 +94,7 @@ function styleOf(wash: Wash, mix: Float32Array): Style {
 }
 
 function sheetOf(wash: Wash): Sheet {
-  const { mesh, row, rows, second } = wash;
+  const { mesh, row = 0, rows, second } = wash;
   const n = mesh.positions.length / 3;
   const mix = filled(second?.mix, n, 0);
   return {
