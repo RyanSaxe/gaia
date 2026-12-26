@@ -286,3 +286,13 @@ function contextOf(canvas: OffscreenCanvas): OffscreenCanvasRenderingContext2D {
   if (context === null) throw new Error("A canvas gave nothing to paint on.");
   return context;
 }
+
+/** The strokes of a name, for somebody who writes it with a brush of his own: how hard it is pressed at every place, in heights of an x from the beginning of the baseline, up. Nothing if it has a sign that the letterer never drew. */
+export function strokesOf(
+  text: string,
+  seed: number,
+): { readonly strokes: readonly (readonly Pass[])[]; readonly width: number } {
+  const { letters, width } = layOut(text, seed);
+  const isKnown = letters.every(({ unknown }) => unknown === undefined);
+  return { strokes: isKnown ? letters.flatMap((l) => l.strokes) : [], width };
+}

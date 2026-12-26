@@ -10,6 +10,11 @@ export interface Part {
   readonly right: number;
   readonly bottom: number;
 }
+/** How bright each part of a room is, and which part of it the canvas takes. */
+export interface Glow {
+  readonly picture: ImageBitmap;
+  readonly part: Part;
+}
 export interface RoomForm {
   /** Its width as a share of its height. */
   readonly aspect: number;
@@ -43,4 +48,36 @@ export function formFor(window: { width: number; height: number }): Form {
     return (canvas.right - canvas.left) * aspect + FRAME <= shape;
   };
   return WIDEST_FIRST.find(fits) ?? "tall";
+}
+
+interface Box {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+/** Where a room and the canvas in it lie in a window, in pixels of the page. The room is as high as the window, or lower if its frame would not fit. The canvas begins and ends at whole real pixels. */
+export function hangingIn(
+  window: { width: number; height: number },
+  form: Form,
+  density: number,
+): { room: Box; canvas: Box } {
+  const { aspect, canvas } = ROOMS[form];
+  const needs = (canvas.right - canvas.left) * aspect + FRAME;
+  const height = Math.min(window.height, window.width / needs);
+  const width = height * aspect;
+  const x = (window.width - width) / 2;
+  const y = (window.height - height) / 2;
+  const snap = (v: number): number => Math.round(v * density) / density;
+  const left = snap(x + canvas.left * width);
+  const top = snap(y + canvas.top * height);
+  return {
+    room: { x, y, width, height },
+    canvas: {
+      x: left,
+      y: top,
+      width: snap(x + canvas.right * width) - left,
+      height: snap(y + canvas.bottom * height) - top,
+    },
+  };
 }
