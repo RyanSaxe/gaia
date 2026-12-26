@@ -311,6 +311,30 @@ the page goes over to a newer world, the old map stays until the new one is done
 and nothing is open on the easel. It looks at the land from the same side, which
 the project remembers, unless another has become clearly better.
 
+Every way into the world leads through a painting. One painter
+([`Painter`](../../app/renderer/painted/arrive/painter.ts)) works in a thread of
+his own, so his brush goes on while the page unpacks a world. He gets a small
+picture of the place, with what every spot of it is and how far off, and decides
+every stroke himself. There are two places where he paints:
+
+- **In his room, until the world is there**
+  ([`entrance.ts`](../../app/renderer/painted/entrance.ts)). While a world is
+  built for the first time he paints its map
+  ([`wait`](../../app/renderer/painted/arrive/wait)). He knows the land, the
+  ways and the names from the plan, and goes from village to village, evenly
+  over the time that the build takes. The builder hands over each large house as
+  soon as it is made, and a second thread works out its walls and roofs for him.
+  When there is nothing new he goes on over what is there, so the picture never
+  stands still. Once one can walk, he paints the first view over the map.
+- **On the easel, before every jump**
+  ([`cover.ts`](../../app/renderer/painted/arrive/cover.ts)). He paints the
+  place over whatever hangs there, until it is loaded.
+
+Both end the same way
+([`ending.ts`](../../app/renderer/painted/arrive/ending.ts)): the canvas is
+carried aside, and in its frame is the world itself, drawn at the same spot. A
+key or a click hurries him. If he can't paint, one gets in all the same.
+
 A person can open the code that stands in the world, and search in it. The world
 service reads all texts from the engine, at the commit the world is built from,
 and sends them to the page with what the graph knows of them. A new commit

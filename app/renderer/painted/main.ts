@@ -9,7 +9,8 @@ import type { PaintedWorld } from "../../world-service/protocol.ts";
 import { type WorldService, worldService } from "../service.ts";
 import { offerKey } from "./key.ts";
 import LoadWorker from "./load.ts?worker";
-import { Room } from "./arrive/room/room.ts";
+import { coverOf } from "./arrive/cover.ts";
+import { Painter as Artist } from "./arrive/painter.ts";
 import type { NameOf } from "./board/called.ts";
 import { CodeBoard } from "./board/code-board.ts";
 import { Library } from "./board/code/library.ts";
@@ -19,6 +20,7 @@ import { Change, type Readied } from "./change.ts";
 import { SearchBoard } from "./board/search-board.ts";
 import { rest } from "./beat/rest.ts";
 import { Before } from "./before.ts";
+import { Entrance } from "./entrance.ts";
 import { openGiven } from "./given.ts";
 import { HungMaps } from "./hung-maps.ts";
 import { Guide } from "./go/guide.ts";
@@ -28,7 +30,7 @@ import { OpenedLand } from "./opened-land.ts";
 import { Painter } from "./painter.ts";
 import { listen } from "./person/hands.ts";
 import { HeldKeys } from "./easel/held.ts";
-import { type Cover, type Leaving, Owner } from "./easel/owner.ts";
+import { Owner } from "./easel/owner.ts";
 import { WoodenEasel } from "./easel/wood/easel.ts";
 import type { Place } from "./person/person.ts";
 import { LENS, Stroll, hourOf } from "./stroll.ts";
@@ -71,19 +73,6 @@ const pace: Pace = {
   clock: () => performance.now(),
   rest,
 };
-
-const GONE: Leaving = { isAway: true, hurry: () => {}, finish: () => {} };
-/** Until there is a painter, one simply stands where one wanted to go. */
-const NO_PAINTER: Cover = {
-  isDry: true,
-  ready: () => {},
-  hurry: () => {},
-  drop: () => {},
-  leave: () => GONE,
-  melt: () => GONE,
-};
-
-const cover = (): Cover => NO_PAINTER;
 
 async function hangBoards(owner: Owner, nameOf: NameOf): Promise<void> {
   const boards = await bringBoards();
@@ -173,14 +162,22 @@ async function readied(
 
 async function opened(canvas: HTMLCanvasElement): Promise<Opened> {
   const service = connected();
-  const into = document.body;
+  const comeIn = (): Entrance =>
+    new Entrance({
+      painter: artist,
+      hour: hourOf(new Date()),
+      isCalm,
+      service,
+    });
+  let entrance: Entrance | undefined;
   const before = new Before({
     service,
-    waitingRoom: (): Room => new Room({ into, hour: hourOf(new Date()) }),
-    startRoom: (asks): PlainStart => new PlainStart(into, asks),
+    // Whoever chooses another world on the start page waits anew.
+    waitingRoom: (): Entrance => (entrance = comeIn()),
+    startRoom: (asks): PlainStart => new PlainStart(document.body, asks),
   });
   try {
-    return await entered(canvas, service);
+    return await entered(canvas, service, () => entrance ?? comeIn());
   } finally {
     before.over();
   }
@@ -189,6 +186,7 @@ async function opened(canvas: HTMLCanvasElement): Promise<Opened> {
 async function entered(
   canvas: HTMLCanvasElement,
   service: WorldService,
+  entranceNow: () => Entrance,
 ): Promise<Opened> {
   const gl = contextOf(canvas);
   const broken = (error: BrokenWorld): void =>
@@ -200,8 +198,6 @@ async function entered(
   const { world } = painter;
   const { ground, targets } = knownOf(given.painted);
   const keys = new HeldKeys();
-  const calm = matchMedia("(prefers-reduced-motion: reduce)");
-  const isCalm = (): boolean => calm.matches;
   const stroll = new Stroll({
     gl,
     canvas,
@@ -255,15 +251,32 @@ async function entered(
     clock: pace.clock,
     rest,
   });
+  const cover = coverOf(
+    {
+      canvas,
+      opening: () => easel.opening(),
+      lantern: (light) => easel.lantern(light),
+    },
+    artist,
+  );
   const owner = new Owner({ land, easel, cover });
   await Promise.all([
     stroll.arrive(beginsAt(ground, world.land.start, given.world.standing)),
     prepared(easel.programs),
   ]);
+  // Nobody sees the land yet, and he needs the chip.
+  stroll.leave();
+  const { at, yaw, pitch } = person.eye;
+  const start = { x: at[0], y: at[1], z: at[2], yaw, pitch };
+  const entrance = entranceNow();
+  const leaving = await entrance.open((opening) => land.look(start, opening));
+  stroll.begin();
   heard.enter();
+  const held = await entrance.away(leaving);
   tellStanding(service, () => person.place);
   stroll.open(owner);
   listen({ canvas, owner, person, keys });
+  land.hold(false, held);
   const maps = new HungMaps(
     { painter, easel, owner, person, cover, land },
     { built: given.world, targets },
@@ -320,6 +333,10 @@ async function shown(
 }
 
 const canvas = document.querySelector("canvas") as HTMLCanvasElement;
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+const isCalm = (): boolean => calm.matches;
+/** The one painter, for every way into a world and for all jumps. */
+const artist = new Artist();
 const world = opened(canvas);
 world.catch((error: Error) => canvas.replaceWith(error.message));
 
