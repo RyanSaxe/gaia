@@ -8,6 +8,7 @@ import { tidy } from "../builder/build.ts";
 import type { ToBuilder } from "../builder/protocol.ts";
 import { noteFinished } from "../builder/worlds.ts";
 import { createBuilderClient } from "../world-service/builder-client.ts";
+import { filesJudged } from "../world-service/judging.ts";
 import { PaintedPage } from "../world-service/painted-world.ts";
 import type { Planner } from "../world-service/planner.ts";
 import type { ToRenderer } from "../world-service/protocol.ts";
@@ -192,6 +193,12 @@ describe("the example that comes with the app", () => {
     await writeCode({ judged: { "file:gone.ts": judged(0.9) } });
     await expect(readExample(folder)).rejects.toThrow("file:gone.ts");
   });
+});
+
+it("comes with answers that judge every file", async () => {
+  const { graph } = await readExample(import.meta.dirname);
+  const { files, of } = filesJudged(graph);
+  expect(files).toBe(of);
 });
 
 describe("packaging", () => {
