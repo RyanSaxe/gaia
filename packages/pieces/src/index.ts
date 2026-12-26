@@ -36,3 +36,4 @@ export {
   shaped,
 } from "./shapes/index.ts";
 export type { Ramp } from "./shapes/far/index.ts";
+export { type Kept, Planes, PlanesReader } from "./planes.ts";
