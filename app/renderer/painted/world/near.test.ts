@@ -1,0 +1,128 @@
+import { type Camera, cameraOf } from "@gaia/draw";
+import { describe, expect, it } from "vitest";
+import type { WorldRecord } from "../../../builder/records.ts";
+import { type Item, Near } from "./near.ts";
+import type { Place } from "./sight.ts";
+
+const MB = 2 ** 20;
+
+/** The marks of a tree that stands so many meters toward -z, and is in a file of its own. */
+const tree = (build: string, ...ahead: readonly number[]): Item => ({
+  name: `near ${build}`,
+  file: build,
+  bytes: MB,
+  places: ahead.map((z) => ({ x: 0, z: -z })),
+  wide: 10,
+  shows: [0, 110],
+  from: 200,
+  needs: [],
+});
+
+const recordOf = (name: string): WorldRecord =>
+  ({ type: "near", build: name.replace("near ", ""), bags: {} }) as const;
+
+/** Somebody who stands so many meters toward -z and looks there, or back. */
+const looking = (z: number, back = false): Camera =>
+  cameraOf(
+    { at: [0, 2, -z], yaw: back ? Math.PI : 0, pitch: 0 },
+    { upright: 0.6, near: 0.1, far: 1e4, width: 1600, height: 900, fine: 2 },
+    true,
+  );
+const placeOf = ({ eye: { at } }: Camera): Place => ({ x: at[0], z: at[2] });
+
+interface Stage {
+  readonly near: Near;
+  /** The names of all that is on the chip, in the order in which it came. */
+  readonly held: readonly string[];
+  readonly lost: readonly string[];
+  /** Files that can't be read. */
+  readonly broken: Set<string>;
+  /** Lets some pictures go by, with somebody who looks or with nobody. */
+  readonly pass: (camera: Camera, isSeen?: boolean) => Promise<void>;
+}
+
+function stage(items: readonly Item[], most = 100 * MB): Stage {
+  const held: string[] = [];
+  const lost: string[] = [];
+  const broken = new Set<string>();
+  const near = new Near(items, {
+    most,
+    read: async (file, names): Promise<readonly WorldRecord[]> => {
+      if (broken.has(file)) throw new Error("cut short");
+      return [...names].map(recordOf);
+    },
+    hold: (record): number => {
+      held.push(record.type === "near" ? `near ${record.build}` : "");
+      return MB;
+    },
+    release: (name): void => void held.splice(held.indexOf(name), 1),
+    lost: (names): void => void lost.push(...names),
+    clock: (): number => 0,
+  });
+  const pass = async (camera: Camera, isSeen = true): Promise<void> => {
+    for (let i = 0; i < 20; i++) {
+      near.follow([placeOf(camera)], isSeen ? camera : undefined);
+      near.take(1, isSeen ? camera : undefined);
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    }
+  };
+  return { near, held, lost, broken, pass };
+}
+
+describe("what is near", () => {
+  it("comes with the person and goes when they have left", async () => {
+    const { held, pass } = stage([tree("oak", 100), tree("ash", 600)]);
+    await pass(looking(0), false);
+    expect(held).toEqual(["near oak"]);
+    await pass(looking(500), false);
+    expect(held).toEqual(["near ash"]);
+  });
+
+  it("stays while somebody walks to and fro at its edge", async () => {
+    const { held, pass } = stage([tree("oak", 300)]);
+    await pass(looking(105));
+    await pass(looking(90));
+    expect(held).toEqual(["near oak"]);
+  });
+
+  it("never changes before somebody's eyes", async () => {
+    const { held, pass } = stage([tree("oak", 60)]);
+    await pass(looking(0));
+    expect(held).toEqual([]);
+    await pass(looking(0, true));
+    expect(held).toEqual(["near oak"]);
+  });
+
+  it("keeps to its limit, and has the nearest", async () => {
+    const items = [tree("elm", 150), tree("oak", 50), tree("ash", 90)];
+    const { near, held, pass } = stage(items, 2 * MB);
+    await pass(looking(0), false);
+    expect(held).toEqual(["near oak", "near ash"]);
+    await pass(looking(140), false);
+    expect(held.toSorted()).toEqual(["near ash", "near elm"]);
+    expect(near.bytes).toBe(2 * MB);
+  });
+
+  it("has what others need before them, and until they have gone", async () => {
+    const list = { ...tree("cell", 100), needs: ["near set"] };
+    const { held, pass } = stage([{ ...tree("set"), places: [] }, list]);
+    await pass(looking(0), false);
+    expect(held).toEqual(["near set", "near cell"]);
+    await pass(looking(900), false);
+    expect(held).toEqual([]);
+  });
+
+  it("goes on without a file that can't be read, and says so once", async () => {
+    const { near, held, lost, broken, pass } = stage([
+      tree("oak", 50),
+      tree("ash", 90),
+    ]);
+    broken.add("oak");
+    await pass(looking(0), false);
+    expect(held).toEqual(["near ash"]);
+    expect(lost).toEqual(["near oak"]);
+    expect(near.lacks({ x: 0, z: 0 })).toBe(false);
+  });
+});

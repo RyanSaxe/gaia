@@ -9,7 +9,7 @@ import {
   Shadows,
   type Slice,
 } from "@gaia/draw";
-import { idleChip } from "./chip.ts";
+import { PaperChip } from "./chip.ts";
 
 const THINGS = 240;
 /** Things of three builds, all of them in reach of every map. */
@@ -59,7 +59,7 @@ function watched(): {
     cast: (slice): void => void cast.push(...standsIn(slice)),
     drop: (): void => {},
   };
-  const shadows = new Shadows(idleChip(), {
+  const shadows = new Shadows(new PaperChip().gl, {
     castersIn: (): Seen => SEEN,
     drawers: [drawer],
     ground: (): number => 0,

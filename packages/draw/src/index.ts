@@ -27,6 +27,18 @@ export type { LandEndOf } from "./sky/land-end/pictures.ts";
 export { Sky } from "./sky/sky.ts";
 export { VERSION, lightOfMarks, lightOfPixels } from "./light/text/index.ts";
 export {
+  type Joined,
+  Marks,
+  type Range,
+  type Still as StillMarks,
+  type Thing as ThingMarks,
+  cellName,
+  clumpsName,
+  fineName,
+  nearName,
+} from "./marks/index.ts";
+export type { Patch } from "./marks/patch.ts";
+export {
   type Camera,
   type Eye,
   type Lens,
@@ -52,3 +64,23 @@ export {
   packedColors,
   writeStand,
 } from "./view/stand.ts";
+export {
+  type IsCrowded,
+  RINGS,
+  type Still,
+  Surfaces,
+  type Thing,
+} from "./surfaces/index.ts";
+export {
+  type Bounds,
+  type BuildFacts,
+  type CellFacts,
+  type PieceFacts,
+  type SceneFacts,
+} from "./seen/facts.ts";
+export { Lookout, type Sight } from "./seen/lookout.ts";
+export { Scene } from "./seen/scene.ts";
+export { EASE, WHOLE, earlyFrom } from "./seen/takeover.ts";
+export { Pyramid } from "./seen/pyramid.ts";
+export { Sunward } from "./seen/sunward.ts";
+export { SunViewer, Viewer } from "./seen/viewers.ts";

@@ -138,6 +138,16 @@ serves ([`world-scheme.ts`](../../app/main/world-scheme.ts)). An address can
 name only a file in a built world's folder. Two running Gaias share those
 folders, so one can replace or remove a world that the other is still reading.
 
+Threads of the page fetch and unpack them, and the page hands every record to
+whoever draws it ([`world.ts`](../../app/renderer/painted/world/world.ts)).
+`land.*` stays on the graphics chip as long as the world is open: all of it as
+it is seen from afar, and every thing but its finest marks. The rest comes and
+goes with the person. It is asked for long before it is needed, the nearest
+first, and let go some way behind them. One limit holds for all of it. Without
+it everything is still drawn, only coarser, so nobody ever waits for it.
+Whatever comes late or has to go waits until nobody looks at it
+([`near.ts`](../../app/renderer/painted/world/near.ts)).
+
 The same code has to give the same files on every machine. The packages
 therefore paint from seeds alone, and the builder runs without V8's Maglev
 compiler, which has been seen to mix up numbers. One difference stays: Electron
@@ -216,6 +226,46 @@ What a map holds depends on its place and its sun alone. Maps stand on a grid of
 nobody sees which one is read. The next one is made in slices before a person
 gets there. When the sun has moved on, the light turns slowly from the old map
 to a new one.
+
+`Surfaces` in `draw` draws ground, water, walls, roofs and wood. It holds what
+it is given by name and draws what the list of visible things names, so a piece
+that isn't loaded yet is only left out. Each surface has levels, and it draws
+the coarsest one that strays less than two pixels from what was painted. Trunks
+and branches have no triangles in memory. The chip reads the rings of each limb
+and works out its corners, fewer of them from afar, and moves them onto each
+other little by little, so nothing jumps. Limbs of many trees are drawn in one
+go. The order of the waters never depends on the eye, because a brook and the
+lake it runs into lie on each other.
+
+That list comes from a `Lookout`, one for each eye
+([`lookout.ts`](../../packages/draw/src/seen/lookout.ts)). It knows of every
+thing only where it stands and how far it reaches, so it needs nothing that has
+to be loaded first, and the same look always finds the same. Past 110 meters a
+cell of the land stands for all that is in it. What hills and houses hide is
+left out: for each column of the picture the lookout keeps how steep one has to
+look up to see over them.
+
+What throws a shadow into a map is found by the box of the map alone, so a place
+has the same shadows whoever looks at it and when.
+
+Marks are small and many, so their shaders ask for themselves what is hidden.
+Before a picture is drawn, all that is large enough to hide other things goes
+into a `Pyramid` ([`pyramid.ts`](../../packages/draw/src/seen/pyramid.ts)): the
+depth of the same picture, small, with coarser and coarser levels that keep what
+is farthest away.
+
+[`Marks`](../../packages/draw/src/marks/index.ts) draws every stroke that is no
+surface: leaves, blades of grass, tiles, stones and the soft washes over them. A
+stroke is an opaque dab of one color, lit once. Most of them belong to shared
+parts, and a few large ones, the clumps, stand for them from afar. Four marks
+join into one as they become too small to be told apart. On the way they move
+there, so nobody sees a level begin. Each thing keeps what it chose until a
+person has walked so far that some of it would be chosen otherwise, so a picture
+only asks what is in view, and all marks of a picture take some tens of draws.
+The clumps of a tree lie on the chip once. Every cell that uses them has a small
+table that says where, so they have to be there before the cell and go after it.
+A shadow is cast by a few marks of each thing that are always there, the same
+from everywhere, so it stays as it is while a person walks.
 
 The world, terrain, kinds, primitives, realize, numbers, palettes, plan, forms,
 land, pieces and sky packages stay pure: no DOM, clock, filesystem,

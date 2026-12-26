@@ -12,6 +12,7 @@ export {
 } from "./countries.ts";
 export { type Packed, type PackedBag, type Packing, packed } from "./pack.ts";
 export {
+  COVER,
   type PackedMarks,
   type Strokes,
   packMarks,
@@ -19,22 +20,46 @@ export {
 } from "./marks.ts";
 export { merged } from "./merge.ts";
 export { Box } from "./box.ts";
-export { type Index, type Skin, indexOf, skinsOf } from "./skins.ts";
 export {
+  type Ball,
+  type Index,
+  type Skin,
+  ballOf,
+  indexOf,
+  skinsOf,
+} from "./skins.ts";
+export {
+  PART_STEPS,
   type PartFacts,
   type Placements,
+  type Run,
+  STEMS,
   type Use,
   factsOf,
   packPlacements,
 } from "./placements.ts";
 export {
+  FACES,
   Growing,
+  LIFTS,
   type Library,
+  OPENS,
   type PackedPart,
+  SWAYS,
+  TINTED,
   packLibrary,
 } from "./parts/library.ts";
 export { numbered } from "./parts/numbered.ts";
-export { packSweeps } from "./sweeps/index.ts";
+export {
+  type Growth,
+  HALVE,
+  type Head,
+  type Ring,
+  growthOf,
+  headOf,
+  ringOf,
+} from "./sweeps/format.ts";
+export { type PackedSweeps, packSweeps } from "./sweeps/index.ts";
 export {
   DOORSTEP,
   FAR,
