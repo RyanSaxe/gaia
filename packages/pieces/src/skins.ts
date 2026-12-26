@@ -244,7 +244,11 @@ function writeCorners(
   }
 }
 
-export function ballOf({ low, high }: Box, spare: number): Ball {
+/** A ball round a box, so many meters larger. */
+export function ballOf(
+  { low, high }: Pick<Box, "high" | "low">,
+  spare: number,
+): Ball {
   const middle = (a: 0 | 1 | 2): number => (low[a] + high[a]) * 0.5;
   const [x, y, z]: Vec3 = [middle(0), middle(1), middle(2)];
   const radius = Math.hypot(high[0] - x, high[1] - y, high[2] - z);

@@ -19,7 +19,14 @@ export {
 } from "./marks.ts";
 export { merged } from "./merge.ts";
 export { Box } from "./box.ts";
-export { type Index, type Skin, indexOf, skinsOf } from "./skins.ts";
+export {
+  type Ball,
+  type Index,
+  type Skin,
+  ballOf,
+  indexOf,
+  skinsOf,
+} from "./skins.ts";
 export {
   type PartFacts,
   type Placements,
@@ -34,7 +41,16 @@ export {
   packLibrary,
 } from "./parts/library.ts";
 export { numbered } from "./parts/numbered.ts";
-export { packSweeps } from "./sweeps/index.ts";
+export {
+  type Growth,
+  HALVE,
+  type Head,
+  type Ring,
+  growthOf,
+  headOf,
+  ringOf,
+} from "./sweeps/format.ts";
+export { type PackedSweeps, packSweeps } from "./sweeps/index.ts";
 export {
   DOORSTEP,
   FAR,
