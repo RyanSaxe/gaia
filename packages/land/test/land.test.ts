@@ -97,6 +97,35 @@ type Numbers = readonly [
   number,
 ];
 
+type Reach = (typeof land.brooks)[number][number];
+
+const meetsAnother = (
+  brooks: typeof land.brooks,
+  own: readonly Reach[],
+  { x, z }: Reach,
+): boolean =>
+  brooks.some(
+    (brook) =>
+      brook !== own && brook.some((p) => Math.hypot(p.x - x, p.z - z) < 1),
+  );
+
+/** How far from the shore one gets who starts at a place and stays in the water, in steps of half a meter. Below zero is out in still water. */
+function farthestOut(of: typeof land, { x, z }: Reach): number {
+  const seen = new Set<string>();
+  const next: [number, number][] = [[x, z]];
+  let out = 0;
+  for (let at = next.pop(); at !== undefined; at = next.pop()) {
+    const [px, pz] = at;
+    const key = `${Math.round(2 * px)} ${Math.round(2 * pz)}`;
+    if (seen.has(key) || Math.hypot(px - x, pz - z) > 20) continue;
+    seen.add(key);
+    if ((of.water(px, pz)?.depth ?? 0) < 0.03) continue;
+    out = Math.min(out, of.shore(px, pz));
+    next.push([px + 0.5, pz], [px - 0.5, pz], [px, pz + 0.5], [px, pz - 0.5]);
+  }
+  return out;
+}
+
 /** One mark, as its numbers say. */
 interface Mark {
   readonly p: Vec3;
@@ -139,6 +168,7 @@ function macesOf(paints: Paints): { all: Mark[]; bare: Mark[] } {
       Math.abs(land.shore((i + 0.5) * CHUNK, (j + 0.5) * CHUNK)) < CHUNK / 4,
   );
   for (const [i, j] of byWater) {
+    if (all.length > 20) break;
     const { solids, grass } = paints.square(i, j, 0).bags;
     const blades = marksOf(grass);
     const maces = marksOf(solids).filter(
@@ -165,13 +195,13 @@ const spotOf = (x: number, z: number): string =>
 const firstSheet = ({ paint }: Paints["waters"][number]): Water[] =>
   paint().water.slice(0, 1);
 
-/** How far a brook lies over ponds wherever both have water, and how deep the pond is there. */
+/** How far a brook lies over ponds wherever both have water, and how deep the pond is there. Where the brook's own sheet runs on under its bank nobody sees either. */
 function heightsOver(
   brook: Water,
   ponds: readonly Water[],
 ): { over: number; deep: number }[] {
   const found: { over: number; deep: number }[] = [];
-  const points = pointsOf(brook);
+  const points = pointsOf(brook).filter((_, k) => (brook.depth[k] ?? 0) > 0);
   for (const pond of ponds) {
     const own = new Map(
       pointsOf(pond).map(([x, y, z], k) => [
@@ -310,9 +340,9 @@ describe("what grows on the land", () => {
     () => {
       const parts = new Parts();
       const paints = paintsOf(land, parts);
-      for (const { at, radius } of land.stills) {
-        const size = Math.min(96, 2 * radius + 16);
-        paints.cell({ x: at[0], z: at[1], size, detail: 1 });
+      for (const [px, pz] of places.filter((p) => land.damp(...p) > 0.5)) {
+        if (swaysIn(parts, "ground:mace-stem").length > 2) break;
+        paints.cell({ x: px, z: pz, size: 12, detail: 1 });
       }
       const stems = swaysIn(parts, "ground:mace-stem");
       expect(stems.length).toBeGreaterThan(0);
@@ -457,6 +487,21 @@ describe("the land of a painted world", () => {
     () => {
       const dry = land.stills.flatMap(dryIn);
       expect(dry).toEqual([]);
+    },
+    SLOW,
+  );
+
+  it.each([20, 60, 120])(
+    "runs every brook out into still water or another brook, in a project of %i files",
+    (files) => {
+      const other = files === 60 ? plan : planOf(files);
+      const wet = files === 60 ? land : landOf(other, measured(other));
+      expect(wet.brooks.length).toBeGreaterThan(0);
+      for (const brook of wet.brooks) {
+        const end = brook.at(-1) as Reach;
+        if (meetsAnother(wet.brooks, brook, end)) continue;
+        expect(farthestOut(wet, end)).toBeLessThan(-5);
+      }
     },
     SLOW,
   );

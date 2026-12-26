@@ -154,6 +154,9 @@ function bendAt(line: readonly Course[], i: number): number {
   return Math.sin(v - u) / (4 * STEP);
 }
 
+/** How many times as wide a brook is where it runs into still water, and the meters over which it opens. */
+const MOUTH = { wide: 1.4, long: 6 } as const;
+
 /** A place where a brook's bed must stay as it was planned. */
 interface Fixed {
   readonly x: number;
@@ -188,10 +191,13 @@ function brookOf(
       0.66 + 0.75 * noise(i / 10 + off, 13.5),
       0.35 + 0.65 * (free[i] as number),
     );
+    const left = (line.length - 1 - i) * STEP;
+    const open =
+      stream.joins < 0 ? lerp(MOUTH.wide, 1, smooth(0, MOUTH.long, left)) : 1;
     return {
       x: p.x,
       z: p.z,
-      half: p.half * lerp(1.18, 0.86, quick) * varied,
+      half: p.half * lerp(1.18, 0.86, quick) * varied * open,
       level: level[i] as number,
       rush: Math.max(rush[i] as number, quick * 0.55),
       bend: bendAt(line, i),
