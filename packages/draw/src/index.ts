@@ -53,9 +53,6 @@ export {
   writeStand,
 } from "./view/stand.ts";
 export {
-  type IsCrowded,
-  RINGS,
-  type Still,
-  Surfaces,
-  type Thing,
-} from "./surfaces/index.ts";
+export { Lookout, type Sight } from "./seen/lookout.ts";
+export { Scene } from "./seen/scene.ts";
+export { EASE, WHOLE, earlyFrom } from "./seen/takeover.ts";
