@@ -3,7 +3,7 @@
 // that a block of them could choose otherwise.
 
 import { PER_STAND } from "../../view/stand.ts";
-import { type Vec3, distance } from "@gaia/numbers";
+import type { Vec3 } from "@gaia/numbers";
 import type { Call } from "../chip/calls.ts";
 import type { Sizes } from "../sizes.ts";
 
@@ -88,7 +88,12 @@ export class Since {
 
   /** How far any distance to the eye, or the reach of the shadows, can have changed. */
   moved({ eye, shaded }: Moment): number {
-    return distance(eye, this.#eye) + Math.abs(shaded - this.#shaded);
+    const was = this.#eye;
+    const x = eye[0] - was[0];
+    const y = eye[1] - was[1];
+    const z = eye[2] - was[2];
+    const far = Math.sqrt(x * x + y * y + z * z);
+    return far + Math.abs(shaded - this.#shaded);
   }
 
   /** Whether the same would be chosen now. */
