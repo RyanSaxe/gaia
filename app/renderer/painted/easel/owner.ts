@@ -252,6 +252,8 @@ export class Owner implements Hand {
   /** When the first page opened, when the last frame was, and when the land behind the page was drawn. */
   #since = 0;
   #framed = 0;
+  /** How far the land had stepped back in the last frame. Frames may be left out, so the last one before it is still may not show all of it. */
+  #quiet = 0;
   #drawn = 0;
 
   constructor({
@@ -300,6 +302,7 @@ export class Owner implements Hand {
       this.#surround();
       this.#since = this.#clock();
       this.#framed = this.#since;
+      this.#quiet = 0;
     }
     this.#bringUp(before);
   }
@@ -379,6 +382,11 @@ export class Owner implements Hand {
     this.#stepping?.held.release(event);
   }
 
+  /** The window was left, and what is let go from now on nobody hears. */
+  forget(): void {
+    this.#stepping?.held.forget();
+  }
+
   /** Whatever a pointer does comes here first, too. */
   pointer(
     gesture: Exclude<Gesture, "click">,
@@ -430,8 +438,9 @@ export class Owner implements Hand {
     this.#front?.frame?.(passed);
     this.#small?.frame(passed);
     const quiet = Math.min(1, Math.max(0, (now - this.#since) / SETTLE));
-    if (this.easel.isStale || quiet < 1) {
+    if (this.easel.isStale || this.#quiet < 1) {
       this.easel.stand(this.#land.light(), quiet);
+      this.#quiet = quiet;
     }
     return true;
   }
