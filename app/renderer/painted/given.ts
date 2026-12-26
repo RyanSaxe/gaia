@@ -39,7 +39,8 @@ export async function openGiven<Painted>(
   { load }: Opening<Painted>,
 ): Promise<Given<Painted>> {
   let coming = nextWorld();
-  let take = (world: PaintedWorld): void => coming.resolve(world);
+  const awaited = (world: PaintedWorld): void => coming.resolve(world);
+  let take = awaited;
   service.on((message) => {
     if (message.type === "world.built") take(message.world);
     if (message.type === "world.failed") {
@@ -49,12 +50,13 @@ export async function openGiven<Painted>(
   service.send({ type: "world.open" });
   for (;;) {
     const world = await coming.promise;
+    // That of a new commit may come while this one is still loading.
+    let early: PaintedWorld | undefined;
+    take = (next): void => {
+      early = next;
+    };
     try {
       const painted = await load(world);
-      let early: PaintedWorld | undefined;
-      take = (next): void => {
-        early = next;
-      };
       return {
         painted,
         world,
@@ -66,6 +68,7 @@ export async function openGiven<Painted>(
     } catch (error) {
       if (!(error instanceof BrokenWorld)) throw error;
       coming = nextWorld();
+      take = awaited;
       service.send({ type: "world.broken", file: error.file, isShown: false });
     }
   }
