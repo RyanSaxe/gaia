@@ -97,6 +97,20 @@ function* near(
 
 const NOTHING: ReadonlySet<Hold> = new Set();
 
+/** What is let pass between two discs: an overlap of so many meters, and houses that keep only so many between their walls. */
+interface Allowance {
+  readonly slack: number;
+  readonly walls?: number;
+}
+const NONE: Allowance = { slack: 0 };
+
+function apartAllowed(a: Disc, b: Disc, { slack, walls }: Allowance): number {
+  const areHouses = a.as === "walls" && b.as === "walls";
+  return walls !== undefined && areHouses
+    ? a.foot + b.foot + walls
+    : apart(a, b) - slack;
+}
+
 export class Occupied {
   /** The widest first. Wide things turn most places down, so they are asked first. */
   readonly #levels: readonly Level[] = [
@@ -134,7 +148,11 @@ export class Occupied {
   }
 
   /** Whether the disc stands clear of everything here. `but` leaves some kinds of thing out. */
-  fits(d: Disc, but: ReadonlySet<Hold> = NOTHING): boolean {
+  fits(
+    d: Disc,
+    but: ReadonlySet<Hold> = NOTHING,
+    allowance: Allowance = NONE,
+  ): boolean {
     const wide = widthOf(d);
     // Two houses keep 2 m between them, the most any two discs ask for beyond their own size.
     const beyond = wide + (d.as === "walls" ? 2 : 1);
@@ -143,11 +161,22 @@ export class Occupied {
         const away = (d.x - o.x) ** 2 + (d.z - o.z) ** 2;
         const most = wide + widthOf(o) + 2;
         if (away >= most * most || but.has(o.as)) continue;
-        const need = apart(d, o);
+        const need = apartAllowed(d, o, allowance);
         if (need > 0 && away < need * need) return false;
       }
     }
     return true;
+  }
+
+  /** How many things stand within `far` meters. */
+  crowd(x: number, z: number, far: number): number {
+    let sum = 0;
+    for (const level of this.#levels) {
+      for (const o of near(level, x, z, far + level.widest)) {
+        if (Math.hypot(o.x - x, o.z - z) < far + o.foot) sum++;
+      }
+    }
+    return sum;
   }
 
   /** Meters to the nearest edge of a thing of one kind, up to `most`. */

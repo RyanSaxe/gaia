@@ -38,6 +38,8 @@ const loweredWater = (w: Water): Water => ({ ...w, level: w.level * EASE });
 export interface Planned extends Cells {
   readonly seed: number;
   readonly size: number;
+  /** The width its heights are drawn for, where it has grown since. */
+  readonly drawn?: number;
   /** The lake first. */
   readonly waters: readonly Water[];
   readonly streams: readonly Stream[];
@@ -113,9 +115,19 @@ export function landOf(
   relief: Relief,
   seed: number,
 ): Field {
-  const { n, step, min, size } = d;
+  const { n, step, min, size, drawn } = d;
   const { waters, streams } = relief;
-  const planned = { n, step, min, size, seed, waters, streams, crossings: [] };
+  const planned = {
+    n,
+    step,
+    min,
+    size,
+    drawn,
+    seed,
+    waters,
+    streams,
+    crossings: [],
+  };
   const rasters = rastersFor(
     planned,
     { region: d.region, base: relief.base },

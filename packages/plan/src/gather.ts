@@ -12,6 +12,7 @@ import type { CodeFile, Coded } from "./model.ts";
 import { byText, cents, sumOf } from "./numbers.ts";
 import type { Hold, Occupied } from "./occupied.ts";
 import { type Rand, type Seeds, chanceIn, rand, seedOf } from "./seeds.ts";
+import { SMALLER } from "./stay.ts";
 import { byImportance, sizeOf } from "./steps.ts";
 import { type Standing, tallIn } from "./thing.ts";
 import type { Gathering, Point, Quiet } from "./world.ts";
@@ -36,6 +37,8 @@ interface Group {
 
 /** The things of a household stand within this many meters of its walls. */
 const HOUSEHOLD = 16;
+/** What is new on a land that is laid out again looks this far for room, in meters, before it makes do with less. */
+const CLOSE = 45;
 const NOWHERE: ReadonlySet<Hold> = new Set();
 /** What gives way where a thing finds no room on its own ground. */
 const GIVES_WAY: ReadonlySet<Hold> = new Set<Hold>(["quiet"]);
@@ -90,6 +93,10 @@ export interface Gathers {
   readonly woodland: RegionChosen["woodland"];
   /** How many of each block the focus keeps for other files already. */
   readonly kept: ReadonlyMap<string, number>;
+  /** What of the file stands already, where it stood before. */
+  readonly stood: readonly Standing[];
+  /** Whether the ground may be full of what stood there before. */
+  readonly isCrowded: boolean;
 }
 
 const bySize = (a: Member, b: Member): number =>
@@ -147,8 +154,14 @@ class Gatherer {
 
   gather(): Standing[] {
     const { file, gathering } = this.#f;
-    const byRank = file.defs.toSorted((a, b) => b.entity.rank - a.entity.rank);
-    const shown = byRank.slice(0, Math.max(0, this.#room()));
+    const { stood } = this.#gathers;
+    this.#stood.push(...stood);
+    const there = new Set(stood.map((s) => s.entity.id));
+    const byRank = file.defs
+      .filter((def) => !there.has(def.entity.id))
+      .toSorted((a, b) => b.entity.rank - a.entity.rank);
+    const inGarden = stood.filter((s) => s.seat === "garden").length;
+    const shown = byRank.slice(0, Math.max(0, this.#room() - inGarden));
     const lean = tallIn(gathering, this.#gathers.woodland);
     // Also chosen for what the garden may have no room for. Whoever judges over a network can then answer all of it at once.
     const company = byRank.map((def) =>
@@ -177,7 +190,7 @@ class Gatherer {
   }
 
   #member(def: Coded, seat: Seat, block: Block): Member {
-    const scale = scaleOf(def.entity.id, block, this.#seeds);
+    const scale = scaleOf(def.entity, block, this.#seeds);
     return {
       entity: def.entity,
       facts: def.facts,
@@ -276,6 +289,9 @@ class Gatherer {
       readonly within?: number;
     } = {},
   ): boolean {
+    if (within > CLOSE && this.#standClose(m, at, { start, worth })) {
+      return true;
+    }
     const r = rand(this.#seeds(m.entity.id)).fork("stand");
     const most = Math.min(within, this.#d.size);
     for (
@@ -293,6 +309,23 @@ class Gatherer {
     }
     if (within < this.#d.size) return false;
     throw new NoRoom(m.entity.id);
+  }
+
+  /** On ground that filled up over time a thing rather stays small than goes far. Returns whether it found room close by. */
+  #standClose(
+    m: Member,
+    at: Point,
+    where: { readonly start: number; readonly worth: Worth },
+  ): boolean {
+    if (!this.#gathers.isCrowded) return false;
+    return SMALLER.some((share) => {
+      const scale = share === 1 ? m.scale : cents(m.scale * share);
+      const size = sizeOf(m.block, m.entity, scale);
+      return this.#stand({ ...m, scale, ...size }, at, {
+        ...where,
+        within: CLOSE,
+      });
+    });
   }
 
   /** What stands in a garden faces away from the house that keeps it. */

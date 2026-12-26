@@ -31,7 +31,7 @@ export interface PlanOrder extends Pick<WorldOrder, "graph" | "says"> {
 }
 
 export const planned = ({ graph, says }: PlanOrder): Plan =>
-  compose(graph, CATALOG, judgeBy(graph, says));
+  compose(graph, CATALOG, judgeBy(graph, says)).plan;
 
 export interface SurveyOrder {
   readonly type: "survey";

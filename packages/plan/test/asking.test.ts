@@ -78,7 +78,7 @@ describe("asking what stands for the code", () => {
     () => {
       expect(rounds).toBe(5);
       expect(openIn(graph)).toBe(0);
-      const { placed } = compose(graph, CATALOG, judgeBy(graph, says));
+      const { placed } = compose(graph, CATALOG, judgeBy(graph, says)).plan;
       const trees = placed.filter((p) => p.kind === "tree");
       expect(trees.length).toBeGreaterThan(0);
       expect(new Set(trees.map((p) => p.chosen.stance))).toEqual(
