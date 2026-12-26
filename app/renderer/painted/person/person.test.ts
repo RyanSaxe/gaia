@@ -48,6 +48,21 @@ describe("a person", () => {
     expect(person.eye.at[2]).toBeCloseTo(z, 1);
   });
 
+  it("stands where they stopped to look at something, until a key is held again", () => {
+    const { person, keys } = set();
+    keys.press(key("w"));
+    goOn(person, 2);
+    person.halt();
+    keys.forget();
+    const { x, z } = person.place;
+    goOn(person, 1);
+    expect(person.place.x).toBeCloseTo(x, 3);
+    expect(person.place.z).toBeCloseTo(z, 3);
+    keys.press(key("w"));
+    goOn(person, 1);
+    expect(person.place.z).toBeLessThan(z - 1);
+  });
+
   it("turns a little with a tap that is over before the next picture", () => {
     const { person, keys } = set();
     keys.press(key("ArrowLeft"));
