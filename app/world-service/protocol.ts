@@ -199,9 +199,14 @@ export interface Settled {
 
 /** A painted world as its page receives it. */
 export interface PaintedWorld {
+  /** The name of the codebase. */
   readonly name: string;
+  /** The name of this very world. Another plan or another version of the builder gives another. */
+  readonly world: string;
   /** The addresses of its files, under the app's own scheme (`world-files.ts`). */
   readonly files: { readonly sky: string; readonly land: readonly string[] };
+  /** The addresses of the pictures that the page has made of this world before, by their names (`world.picture`). */
+  readonly pictures: Readonly<Record<string, string>>;
 }
 
 /** World service → renderer. */
@@ -226,9 +231,9 @@ export type ToRenderer =
     }
   /** The land of the painted world that is being built, as it looks from high above. The page can paint a first view of it. It doesn't come for a world that is there already. */
   | { readonly type: "world.laid"; readonly land: Overview }
-  /** The painted world is whole. */
+  /** The painted world is whole. It comes again when the code has a new commit whose world looks different: that one was built in the background, and lies beside the first until the page has taken it over (`world.shown`). */
   | { readonly type: "world.built"; readonly world: PaintedWorld }
-  /** The code of the painted world as `packCode` packs it, for the board and the search. It is sent once, as soon as it is read. */
+  /** The code of the painted world as `packCode` packs it, for the board and the search. It comes as soon as it is read, and again after a new commit. A world that follows one is told of before its code. */
   | { readonly type: "world.code"; readonly code: Uint8Array }
   /** The painted world stands, but its code could not be read. */
   | { readonly type: "world.codeless"; readonly message: string }
@@ -274,6 +279,17 @@ export type VitalityUpdate = Extract<
 export type FromRenderer =
   /** Opens the folder that main named for this page. */
   | { readonly type: "world.open" }
+  /** A file of the painted world that the page shows, by its address, is gone or can't be read. The world is built anew and comes with another `world.built`. If the page finds that one broken too, it gets `world.failed`. */
+  | { readonly type: "world.broken"; readonly file: string }
+  /** The page shows the painted world with this name now, and reads no file of any other, so those can go. Only needed after another `world.built`. */
+  | { readonly type: "world.shown"; readonly world: string }
+  /** Keeps a picture that the page has made of a painted world, which comes back in `PaintedWorld.pictures` as long as that world is there. A name has small letters and digits only. */
+  | {
+      readonly type: "world.picture";
+      readonly world: string;
+      readonly name: string;
+      readonly bytes: Uint8Array;
+    }
   /** The person's answer to `world.consent`. */
   | { readonly type: "world.consent"; readonly approve: boolean }
   /** The place chosen on the start page. */

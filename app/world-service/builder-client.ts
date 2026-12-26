@@ -10,7 +10,7 @@ import type {
 
 export interface BuildOrder extends Pick<
   Extract<ToBuilder, { type: "build" }>,
-  "world" | "folder"
+  "world" | "worlds" | "broken" | "inBackground"
 > {
   readonly progress: (done: number, total: number) => void;
   readonly laid: (land: Overview) => void;
@@ -19,6 +19,8 @@ export interface BuildOrder extends Pick<
 export interface BuilderClient {
   /** Builds a world. It rejects when a piece fails, when a later order takes its place and when the builder's process ends. */
   build(order: BuildOrder): Promise<BuiltWorld>;
+  /** Says that the page shows this world from now on, and reads no file of any other. */
+  shown(worlds: string, name: string): void;
   /** Stops the build that runs, if any. */
   cancel(): void;
   receive(message: FromBuilder): void;
@@ -47,6 +49,7 @@ export function createBuilderClient(
         send({ type: "build", id, ...order });
       });
     },
+    shown: (worlds, name): void => send({ type: "shown", worlds, name }),
     cancel(): void {
       for (const id of pending.keys()) send({ type: "cancel", id });
     },

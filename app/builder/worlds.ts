@@ -1,26 +1,29 @@
-// The finished worlds on this computer, one for each project. Each has a note
-// beside its files that says what it was made of, so that it can be opened again
-// without being built. When all of them take too much of the disk, those that were
-// opened longest ago go.
+// The finished worlds on this computer. Each lies in a folder named after its plan,
+// with a note beside its files that says what it was made of, so that it can be
+// opened again without being built. A project has one, and when all of them take
+// too much of the disk, those that were opened longest ago go.
 
-import { readFile, readdir, rename, stat, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import {
+  readFile,
+  readdir,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { worldFolders } from "../world-service/world-files.ts";
 import type { BuiltWorld } from "./protocol.ts";
 import { clear } from "./scratch.ts";
-
-/** What a world was made of, by names from `nameOf`. */
-interface Origin {
-  /** What was ordered. */
-  readonly order: string;
-  /** The plan it came to, which alone decides the files. Different orders may come to the same. */
-  readonly plan: string;
-}
+import { isShown } from "./uses.ts";
 
 type Sizes = Readonly<Record<string, number>>;
 
-interface Finished extends Origin {
+interface Finished {
+  /** What was ordered when it was last opened, by a name from `nameOf`. Different orders may come to the same plan. */
+  readonly order: string;
   readonly world: BuiltWorld;
   /** The bytes of each file. */
   readonly sizes: Sizes;
@@ -38,6 +41,17 @@ async function sizesOf(
     return [name, size] as const;
   });
   return Object.fromEntries(await Promise.all(sizes));
+}
+
+/** The world of a project that was opened for an order before, if it is there. */
+export async function finishedFor(
+  order: string,
+  worlds: string,
+): Promise<Finished | undefined> {
+  if (!existsSync(worlds)) return undefined;
+  const folders = (await readdir(worlds)).map((name) => join(worlds, name));
+  const all = await Promise.all(folders.map(finishedIn));
+  return all.find((world) => world?.order === order);
 }
 
 /** The finished world in a folder, unless there is none, or one of its files is missing or was cut short. */
@@ -79,11 +93,11 @@ export async function reopen(
 /** Notes what the world in a folder was made of, once all its files are there. */
 export async function noteFinished(
   folder: string,
-  origin: Origin,
+  order: string,
   world: BuiltWorld,
 ): Promise<void> {
   const sizes = await sizesOf(folder, await readdir(folder));
-  await write(folder, { ...origin, world, sizes });
+  await write(folder, { order, world, sizes });
 }
 
 interface Kept {
@@ -105,14 +119,24 @@ async function keptIn(folder: string): Promise<Kept> {
 const bytesOf = (worlds: readonly Kept[]): number =>
   worlds.reduce((sum, { bytes }) => sum + bytes, 0);
 
-/** All worlds but the one in `needed`, and those that were opened longest ago first. */
+const isOf = (worlds: string, folder: string): boolean =>
+  dirname(folder) === worlds;
+
+/** The worlds that no page shows. */
+async function unshown(dataDir: string): Promise<readonly string[]> {
+  const folders = await worldFolders(dataDir);
+  const areShown = await Promise.all(folders.map(isShown));
+  return folders.filter((_, i) => !areShown[i]);
+}
+
+/** The worlds of all other projects than that of `worlds`, and those that were opened longest ago first. */
 async function others(
   dataDir: string,
-  needed: string,
+  worlds: string,
 ): Promise<readonly Kept[]> {
-  const folders = (await worldFolders(dataDir)).filter((f) => f !== needed);
-  const worlds = await Promise.all(folders.map(keptIn));
-  return worlds.toSorted((a, b) => a.opened - b.opened);
+  const folders = await unshown(dataDir);
+  const all = folders.filter((folder) => !isOf(worlds, folder)).map(keptIn);
+  return (await Promise.all(all)).toSorted((a, b) => a.opened - b.opened);
 }
 
 /** Removes worlds, the first ones first, until so many bytes are free or none is left. */
@@ -125,25 +149,33 @@ async function letGo(worlds: readonly Kept[], bytes: number): Promise<void> {
   }
 }
 
-/** Frees so many bytes of the disk, if worlds other than the one in `needed` have them. Says whether they had. */
+/** Frees so many bytes of the disk, if the worlds of other projects than that of `worlds` have them. Says whether they had. */
 export async function freeBytes(
   dataDir: string,
-  needed: string,
+  worlds: string,
   bytes: number,
 ): Promise<boolean> {
-  const worlds = await others(dataDir, needed);
-  const isEnough = bytesOf(worlds) >= bytes;
-  if (isEnough) await letGo(worlds, bytes);
+  const all = await others(dataDir, worlds);
+  const isEnough = bytesOf(all) >= bytes;
+  if (isEnough) await letGo(all, bytes);
   return isEnough;
 }
 
-/** Lets other worlds go until they and the one in `needed` have at most so many bytes together. */
+/** Keeps the one world in `needed` for its project, and lets those of others go until all have at most so many bytes together. A world that a page shows stays either way. */
 export async function keepWithin(
   dataDir: string,
   needed: string,
   most: number,
 ): Promise<void> {
-  const worlds = await others(dataDir, needed);
+  const worlds = dirname(needed);
+  for (const folder of await unshown(dataDir)) {
+    if (isOf(worlds, folder) && folder !== needed) await clear(folder);
+  }
+  const all = await others(dataDir, worlds);
   const { bytes } = await keptIn(needed);
-  await letGo(worlds, bytesOf(worlds) + bytes - most);
+  await letGo(all, bytesOf(all) + bytes - most);
 }
+
+/** Makes sure that nobody opens a world again, because the page found it broken. */
+export const forget = (folder: string): Promise<void> =>
+  rm(join(folder, NOTE), { force: true });

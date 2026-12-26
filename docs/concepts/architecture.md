@@ -91,22 +91,23 @@ the page lets a person walk through it. It has no map, journal or sound yet.
 Main forks one more utility process than the diagram above shows, the builder
 (`app/builder`), and hands it and the world service a `MessagePort` to each
 other. The world service reads the code graph and orders the world. The builder
-makes it in `projects/<project ID>/world` in Gaia's app data. It works in a
-folder of its own, and the finished world takes the place of the last one. A
-piece that can't be made fails the build, so a world never has a hole in it. The
-messages are declared in
+makes it in a scratch folder, and moves it to `projects/<project ID>/worlds` in
+Gaia's app data when it is whole. A piece that can't be made fails the build, so
+a world never has a hole in it. The messages are declared in
 [`app/builder/protocol.ts`](../../app/builder/protocol.ts).
 
 A world whose code hasn't changed is opened without being built, because the
-builder uses the finished one again. A note beside its files
-([`worlds.ts`](../../app/builder/worlds.ts)) names the graph it was ordered with
-and the plan that came of it. If only the graph differs, the plan is made again,
-which takes seconds, and compared. Both names also hold the version of the code
-that builds. The builder takes it from its own bundle, which has every package
-in it ([`names.ts`](../../app/builder/names.ts)), so nobody has to raise a
-number after a change. In development, a change to anything a world is painted
-by therefore builds the next one anew, and a change to the page doesn't. A world
-with a file that is gone or was cut short is built anew as well.
+builder uses the finished one again. It lies in a folder named after its plan,
+and a note beside its files ([`worlds.ts`](../../app/builder/worlds.ts)) names
+the graph it was ordered with. If only the graph differs, the plan is made
+again, which takes seconds, and may lead to the same folder. Both names also
+hold the version of the code that builds. The builder takes it from its own
+bundle, which has every package in it
+([`names.ts`](../../app/builder/names.ts)), so nobody has to raise a number
+after a change. In development, a change to anything a world is painted by
+therefore builds the next one anew, and a change to the page doesn't. A world
+with a file that is gone or was cut short is built anew as well, and so is one
+of which the page can't read a file.
 
 When code has changed, only what is new has to be made. Every thread keeps the
 pieces it finishes ([`keep.ts`](../../app/builder/keep.ts)) under a name of all
@@ -119,10 +120,18 @@ the same way. The paint of the land itself is not kept, since what a piece of it
 depends on reaches far. A world put together from kept pieces has the same
 files, byte for byte, as one built from nothing.
 
-There is one finished world for each project. When all of them take too much of
-the disk, or a new one finds no room, those that were opened longest ago go. Of
-the kept pieces, those that were used longest ago go
+A project keeps one finished world. When all of them take too much of the disk,
+or a new one finds no room, those that were opened longest ago go. Of the kept
+pieces, those that were used longest ago go
 ([`limits.ts`](../../app/builder/limits.ts)).
+
+While a page shows a world, the world service looks for new commits. The world
+of a new commit is built in the background, with fewer threads, and the page
+gets it if it looks different. Both lie side by side until the page says that it
+shows the new one. Until then a further commit waits, so there are never more
+than two ([`painted-world.ts`](../../app/world-service/painted-world.ts)). A
+world that a page shows has a mark with the builder's process number
+([`uses.ts`](../../app/builder/uses.ts)), and no running Gaia removes it.
 
 One thread first lays out the land from the graph, and then measures it. The
 other threads read those tables from shared memory. Then each makes one piece
@@ -157,8 +166,8 @@ not pieces, so it goes evenly.
 
 The page loads the finished files from `gaia-world://`, a scheme that main
 serves ([`world-scheme.ts`](../../app/main/world-scheme.ts)). An address can
-name only a file in a built world's folder. Two running Gaias share those
-folders, so one can replace or remove a world that the other is still reading.
+name only a file in a built world's folder, and always means the same bytes. If
+the page can't read one, it says that its world is broken and gets another.
 
 Threads of the page fetch and unpack them, and the page hands every record to
 whoever draws it ([`world.ts`](../../app/renderer/painted/world/world.ts)).
@@ -172,7 +181,8 @@ Whatever comes late or has to go waits until nobody looks at it
 
 A person can open the code that stands in the world, and search in it. The world
 service reads all texts from the engine, at the commit the world is built from,
-and sends them to the page once with what the graph knows of them
+and sends them to the page with what the graph knows of them. A new commit
+brings its own, also where it doesn't change how the world looks
 ([`project-code.ts`](../../app/world-service/project-code.ts)). They are not
 written into the world's files. The page hands them to a worker
 ([`desk.ts`](../../app/renderer/painted/board/code/desk.ts)), which follows

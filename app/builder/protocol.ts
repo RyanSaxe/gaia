@@ -15,8 +15,9 @@ export interface WorldOrder {
   readonly graph: CodeGraph;
 }
 
-/** The names of a finished world's files in its folder. */
+/** A finished world: its own name, which is that of its folder, and the names of its files there. */
 export interface BuiltWorld {
+  readonly name: string;
   readonly sky: string;
   /** What stands under it, a list of records in each (`records.ts`). `first.*` and then `land.*` are read before anybody sees it, and the others when a person comes near. */
   readonly land: readonly string[];
@@ -24,13 +25,17 @@ export interface BuiltWorld {
 
 /** World service → builder. */
 export type ToBuilder =
-  /** Builds a world into `folder`. The builder makes one world at a time, so this cancels the build that runs. */
+  /** Makes sure that a world lies in `worlds`, the folder of its project's worlds. The builder makes one world at a time, so this cancels the build that runs. `broken` names a world that must not be used again. In the background it is built slowly, so that a person can go on walking in the one that is shown, which stays there. */
   | {
       readonly type: "build";
       readonly id: number;
       readonly world: WorldOrder;
-      readonly folder: string;
+      readonly worlds: string;
+      readonly broken?: string;
+      readonly inBackground?: boolean;
     }
+  /** The page shows this world from now on, and reads no file of any other. */
+  | { readonly type: "shown"; readonly worlds: string; readonly name: string }
   /** Stops a build. Nothing happens when it has already ended. */
   | { readonly type: "cancel"; readonly id: number };
 

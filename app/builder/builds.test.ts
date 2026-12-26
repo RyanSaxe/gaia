@@ -3,10 +3,10 @@ import { Builds } from "./builds.ts";
 import type { BuiltWorld, FromBuilder, ToBuilder } from "./protocol.ts";
 
 type Order = Extract<ToBuilder, { type: "build" }>;
-const WORLD: BuiltWorld = { sky: "sky.bin.gz", land: [] };
+const WORLD: BuiltWorld = { name: "world", sky: "sky.bin.gz", land: [] };
 
 const orderOf = (id: number): Order =>
-  ({ type: "build", id, folder: `world ${id}` }) as unknown as Order;
+  ({ type: "build", id, worlds: `worlds ${id}` }) as unknown as Order;
 
 /** A build that ends when it is told to, or when it is stopped. */
 function byHand(): {
