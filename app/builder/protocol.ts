@@ -52,6 +52,13 @@ export type ToBuilder =
   | { readonly type: "shown"; readonly worlds: string; readonly name: string }
   /** Asks for the world of this code, if it is there and its answers were complete. Nothing has to be planned or judged for it. */
   | ({ readonly type: "find"; readonly id: number } & Finding)
+  /** Asks for the world in `worlds` that was opened last, whatever code it shows, if this builder could have made it. `except` names one that is broken. */
+  | {
+      readonly type: "last";
+      readonly id: number;
+      readonly worlds: string;
+      readonly except?: string;
+    }
   /** Asks for things of a build as soon as each is finished, by the ids of their code. More may be asked for later. */
   | {
       readonly type: "watch";
@@ -63,7 +70,7 @@ export type ToBuilder =
 
 /** Builder → world service. Every build ends with exactly one of `built`, `failed` and `cancelled`. */
 export type FromBuilder =
-  /** Answers `find`. */
+  /** Answers `find` and `last`. */
   | {
       readonly type: "found";
       readonly id: number;
@@ -87,5 +94,11 @@ export type FromBuilder =
   /** Every file of the world is written. */
   | { readonly type: "built"; readonly id: number; readonly world: BuiltWorld }
   /** The world could not be made or put in its place. The last one is still there. */
-  | { readonly type: "failed"; readonly id: number; readonly message: string }
+  | {
+      readonly type: "failed";
+      readonly id: number;
+      readonly message: string;
+      /** The disk has no room for it. */
+      readonly why?: "room";
+    }
   | { readonly type: "cancelled"; readonly id: number };

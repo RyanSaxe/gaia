@@ -4,7 +4,7 @@
 import { availableParallelism, getPriority, setPriority } from "node:os";
 import { join } from "node:path";
 import type { MessagePortMain } from "electron";
-import { buildWorld, findWorld, tidy } from "./build.ts";
+import { buildWorld, findWorld, lastWorld, tidy } from "./build.ts";
 import { Builds } from "./builds.ts";
 import { codeVersion } from "./names.ts";
 import type { BuiltWorld, Finding, ToBuilder } from "./protocol.ts";
@@ -53,18 +53,34 @@ async function use(folder: string, inBackground = false): Promise<void> {
   await tidy(dataDir as string, folder);
 }
 
-async function find(finding: Finding): Promise<BuiltWorld | null> {
+/** Gives a finished world to the page, if `look` finds one. */
+async function found(
+  look: () => Promise<BuiltWorld | undefined>,
+  worlds: string,
+  inBackground?: boolean,
+): Promise<BuiltWorld | null> {
   try {
-    const world = await findWorld(finding, await version);
+    const world = await look();
     if (world === undefined) return null;
-    await use(join(finding.worlds, world.name), finding.inBackground);
+    await use(join(worlds, world.name), inBackground);
     return world;
   } catch (error) {
-    // It is then ordered like any other.
+    // The service goes on as if there were none.
     console.error("gaia: could not look for a finished world:", error);
     return null;
   }
 }
+
+const find = (finding: Finding): Promise<BuiltWorld | null> =>
+  found(
+    async () => findWorld(finding, await version),
+    finding.worlds,
+    finding.inBackground,
+  );
+
+type Last = Extract<ToBuilder, { type: "last" }>;
+const last = ({ worlds, except }: Last): Promise<BuiltWorld | null> =>
+  found(async () => lastWorld(worlds, await version, except), worlds);
 
 async function show(folder: string): Promise<void> {
   try {
@@ -76,16 +92,22 @@ async function show(folder: string): Promise<void> {
 }
 
 function serve(port: MessagePortMain): void {
+  const answer = async (
+    id: number,
+    world: Promise<BuiltWorld | null>,
+  ): Promise<void> =>
+    port.postMessage({ type: "found", id, world: await world });
   port.on("message", (event) => {
     const message = event.data as ToBuilder;
     switch (message.type) {
       case "build":
-        builds.start(message, (answer) => port.postMessage(answer));
+        builds.start(message, (told) => port.postMessage(told));
         break;
       case "find":
-        void find(message).then((world) =>
-          port.postMessage({ type: "found", id: message.id, world }),
-        );
+        void answer(message.id, find(message));
+        break;
+      case "last":
+        void answer(message.id, last(message));
         break;
       case "watch":
         builds.watch(message.id, message.things);

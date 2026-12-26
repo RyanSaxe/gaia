@@ -230,6 +230,14 @@ built anew, once. While a person walks in it that happens behind them. The same
 code gives the same files, so the page then reads again what it lacked
 ([`given.ts`](../../app/renderer/painted/given.ts)).
 
+When no world can be built of the code as it is, the page gets the project's
+last one, and the next commit is tried again. The code that a world shows lies
+packed beside it ([`world-code.ts`](../../app/world-service/world-code.ts)), so
+the boards still show what belongs to its houses. Without an older world the
+start page says why there is none
+([`unbuilt.ts`](../../app/world-service/unbuilt.ts)). Main starts the builder
+again when its process ends.
+
 The start page lists the worlds that were opened last
 ([`recent.ts`](../../app/world-service/recent.ts)). A painted one hangs there as
 a painting, which the page makes from the finished map. It lies beside the

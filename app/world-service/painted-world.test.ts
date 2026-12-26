@@ -9,8 +9,10 @@ import { createBuilderClient } from "./builder-client.ts";
 import { COMMIT_EVERY_MS } from "./commits.ts";
 import { PaintedPage } from "./painted-world.ts";
 import type { Planner } from "./planner.ts";
-import { unpackCode } from "./project-code.ts";
+import { packCode, unpackCode } from "./project-code.ts";
 import type { PaintedWorld, Standing, ToRenderer } from "./protocol.ts";
+import type { Why } from "./unbuilt.ts";
+import { codeIn as codeKeptIn, keepCode } from "./world-code.ts";
 import { worldFileAt, worldsOf } from "./world-files.ts";
 
 let dataDir = "";
@@ -33,18 +35,26 @@ const PLANNER: Planner = {
 const STANDING = { x: 1, z: 2, yaw: 3, pitch: 0 };
 
 /** A page whose builder makes an empty world at once, and what both were told. A commit's first letter names the world that comes of it. */
-function pageOf({ isSlow = false, isThere = false } = {}): {
+function pageOf({
+  isSlow = false,
+  isThere = false,
+  isEmpty = false,
+  hasLast = false,
+} = {}): {
   readonly page: PaintedPage;
   readonly commit: (commit: string) => Promise<void>;
   readonly told: ToRenderer[];
   readonly ordered: ToBuilder[];
   readonly opened: (string | undefined)[];
+  readonly failed: Why[];
 } {
   const told: ToRenderer[] = [];
   const ordered: ToBuilder[] = [];
   const opened: (string | undefined)[] = [];
+  const failed: Why[] = [];
   let commit = "w1";
-  const nodes = [{ kind: "file", id: "file:a.ts", path: "a.ts" }];
+  const file = { kind: "file", id: "file:a.ts", path: "a.ts" };
+  const nodes = isEmpty ? [] : [file];
   const graph = { projectId: "p1", name: "code", nodes, edges: [] };
   /** An engine without a key for Jev. */
   const answers: Readonly<Record<string, () => unknown>> = {
@@ -62,21 +72,32 @@ function pageOf({ isSlow = false, isThere = false } = {}): {
   } as unknown as EngineClient;
   const files = { sky: "sky.bin.gz", land: ["land.0.bin.gz"] };
   const builder = createBuilderClient();
+  /** Tells of a finished world, if there is one. */
+  const look = (
+    message: Extract<ToBuilder, { type: "find" | "last" }>,
+  ): void => {
+    const isIt =
+      message.type === "find" ? isThere : hasLast && message.except !== "w0";
+    const world = isIt ? { name: "w0", ...files } : null;
+    builder.receive({ type: "found", id: message.id, world });
+  };
   builder.connect((message) => {
     // Whether a world is there is asked before each build.
-    if (message.type !== "find") ordered.push(message);
-    if (message.type === "find") {
-      builder.receive({
-        type: "found",
-        id: message.id,
-        world: isThere ? { name: "w0", ...files } : null,
-      });
+    if (message.type === "find" || message.type === "last") {
+      look(message);
+      return;
     }
+    ordered.push(message);
     if (message.type === "cancel") {
       builder.receive({ type: "cancelled", id: message.id });
     }
     if (message.type !== "build" || isSlow) return;
     const { id, worlds } = message;
+    // Nothing can be built of a commit that begins with this.
+    if (message.world.graph.commit?.startsWith("no") === true) {
+      builder.receive({ type: "failed", id, message: "none", why: "room" });
+      return;
+    }
     const world = {
       name: message.world.graph.commit?.slice(0, 2) ?? "",
       ...files,
@@ -95,6 +116,8 @@ function pageOf({ isSlow = false, isThere = false } = {}): {
     dataDir,
     opened: ({ commit: at }): void => void opened.push(at),
     standing: (): Promise<Standing> => Promise.resolve(STANDING),
+    project: undefined,
+    failed: (why): void => void failed.push(why),
     tell,
   });
   const commits = async (next: string): Promise<void> => {
@@ -103,7 +126,7 @@ function pageOf({ isSlow = false, isThere = false } = {}): {
     // Only intervals are faked. The builder's folder comes from the real disk.
     await sleep(50);
   };
-  return { page, told, ordered, opened, commit: commits };
+  return { page, told, ordered, opened, failed, commit: commits };
 }
 
 const builtIn = (told: readonly ToRenderer[]): PaintedWorld[] =>
@@ -177,7 +200,7 @@ it("a world that broke while somebody walks is mended behind them, once", async 
 });
 
 it("a broken world that nobody can walk in is built anew once, and then it has failed", async () => {
-  const { page, told, ordered } = pageOf();
+  const { page, told, ordered, failed } = pageOf();
   await page.open();
   const file = builtIn(told)[0]?.files.sky ?? "";
   const broken = { type: "world.broken", file, isShown: false } as const;
@@ -189,7 +212,56 @@ it("a broken world that nobody can walk in is built anew once, and then it has f
   expect(builtIn(told)).toHaveLength(2);
   await page.hear(broken);
   expect(ordered).toHaveLength(2);
-  expect(told.at(-1)).toMatchObject({ type: "world.failed" });
+  expect(failed).toEqual(["build"]);
+});
+
+it("a page hears why no world came of the code when there is no older one", async () => {
+  const empty = pageOf({ isEmpty: true });
+  await empty.page.open();
+  expect(empty.failed).toEqual(["empty"]);
+  const full = pageOf();
+  await full.commit("no room");
+  await full.page.open();
+  expect(full.failed).toEqual(["room"]);
+  expect(builtIn(full.told)).toEqual([]);
+});
+
+it("a page gets the last world with its own code when none can be built, and that of the next commit", async () => {
+  const { page, told, opened, failed, commit } = pageOf({ hasLast: true });
+  const folder = join(worldsOf(dataDir, "p1"), "w0");
+  await mkdir(folder, { recursive: true });
+  const old = packCode({
+    files: [
+      { path: "a.ts", text: "old", weight: 1, quality: 1, importance: 1 },
+    ],
+    definitions: [],
+    links: [],
+  });
+  await keepCode(folder, { name: "code", commit: "c0" }, old);
+  await commit("no room");
+  await page.open();
+  expect(failed).toEqual([]);
+  expect(builtIn(told).map(({ world }) => world)).toEqual(["w0"]);
+  expect(codeIn(told).at(-1)).toBe("old");
+  expect(opened).toEqual(["c0"]);
+  await commit("w2");
+  expect(builtIn(told).at(-1)?.world).toBe("w2");
+  expect((await codeKeptIn(join(worldsOf(dataDir, "p1"), "w2")))?.commit).toBe(
+    "w2",
+  );
+});
+
+it("a page whose older world is broken as well goes back to the start", async () => {
+  const { page, told, failed, commit } = pageOf({ hasLast: true });
+  const folder = join(worldsOf(dataDir, "p1"), "w0");
+  await mkdir(folder, { recursive: true });
+  const code = packCode({ files: [], definitions: [], links: [] });
+  await keepCode(folder, { name: "code" }, code);
+  await commit("no room");
+  await page.open();
+  const file = builtIn(told)[0]?.files.sky ?? "";
+  await page.hear({ type: "world.broken", file, isShown: false });
+  expect(failed).toEqual(["build"]);
 });
 
 it("a page that is gone stops its build and hears nothing more", async () => {

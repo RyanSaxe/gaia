@@ -23,6 +23,8 @@ type Sizes = Readonly<Record<string, number>>;
 
 /** What was ordered when a world was last opened, by names from `nameOf`. Different orders may come to the same plan. */
 export interface Ordered {
+  /** The code that built it (`codeVersion`). Another may write other files, which a page can't read. */
+  readonly version: string;
   readonly order: string;
   /** Of the code alone, if that decides the rest because its answers were complete. */
   readonly code?: string;
@@ -51,13 +53,35 @@ async function sizesOf(
 /** The world of a project that was opened under the name `asked` before, if it is there. */
 export async function finishedFor(
   worlds: string,
-  by: keyof Ordered,
+  by: "order" | "code",
   asked: string,
 ): Promise<Finished | undefined> {
-  if (!existsSync(worlds)) return undefined;
+  return (await allFinished(worlds)).find((world) => world[by] === asked);
+}
+
+/** The world of a project that was opened last and that this version built, but not the one named `except`. */
+export async function lastFinished(
+  worlds: string,
+  version: string,
+  except?: string,
+): Promise<Finished | undefined> {
+  const all = (await allFinished(worlds)).filter(
+    (one) => one.version === version && one.world.name !== except,
+  );
+  const opened = await Promise.all(
+    all.map(async (one) => {
+      const note = join(worlds, one.world.name, NOTE);
+      return { one, at: (await stat(note)).mtimeMs };
+    }),
+  );
+  return opened.toSorted((a, b) => b.at - a.at)[0]?.one;
+}
+
+async function allFinished(worlds: string): Promise<readonly Finished[]> {
+  if (!existsSync(worlds)) return [];
   const folders = (await readdir(worlds)).map((name) => join(worlds, name));
   const all = await Promise.all(folders.map(finishedIn));
-  return all.find((world) => world?.[by] === asked);
+  return all.filter((world) => world !== undefined);
 }
 
 /** The folder of the project's world that was opened last, if one is there. */

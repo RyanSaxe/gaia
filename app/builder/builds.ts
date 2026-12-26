@@ -7,6 +7,8 @@ import type {
   Overview,
   ToBuilder,
 } from "./protocol.ts";
+import { NoRoom } from "./limits.ts";
+import { codeOf } from "./processes.ts";
 import { Watched } from "./watched.ts";
 
 type Order = Extract<ToBuilder, { type: "build" }>;
@@ -77,9 +79,10 @@ export class Builds {
       });
       return { type: "built", id, world };
     } catch (error) {
-      return signal.aborted
-        ? { type: "cancelled", id }
-        : { type: "failed", id, message: (error as Error).message };
+      if (signal.aborted) return { type: "cancelled", id };
+      const isFull = error instanceof NoRoom || codeOf(error) === "ENOSPC";
+      const { message } = error as Error;
+      return { type: "failed", id, message, ...(isFull && { why: "room" }) };
     }
   }
 }

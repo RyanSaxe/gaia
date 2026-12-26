@@ -31,6 +31,7 @@ import {
   forget,
   freeBytes,
   keepWithin,
+  lastFinished,
   lastOpened,
   noteFinished,
   reopen,
@@ -214,6 +215,16 @@ export async function findWorld(
   return last && reopen(join(worlds, last.world.name), last, last);
 }
 
+/** Gives the world in `worlds` that was opened last, if this version built it. `except` names a broken one. */
+export async function lastWorld(
+  worlds: string,
+  version: string,
+  except?: string,
+): Promise<BuiltWorld | undefined> {
+  const last = await lastFinished(worlds, version, except);
+  return last && reopen(join(worlds, last.world.name), last, last);
+}
+
 /** Gives the world that was ordered. If it is there already, it is used again. Else it is built beside the last one. */
 export async function buildWorld(
   ordered: WorldOrder,
@@ -233,6 +244,7 @@ export async function buildWorld(
   const { memory, isComplete, ...what } = ordered;
   const { sky, graph, says } = what;
   const names: Ordered = {
+    version,
     order: nameOf([version, what]),
     ...(isComplete && { code: codeName(version, what) }),
   };

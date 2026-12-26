@@ -18,7 +18,8 @@ import type { BuildOrder, BuilderClient } from "./builder-client.ts";
 import { followCommits } from "./commits.ts";
 import { setLimit } from "./jev-terms.ts";
 import { rememberedLand } from "./land-memory.ts";
-import { keepPicture, picturesIn } from "./pictures.ts";
+import { pageWorld } from "./page-world.ts";
+import { keepPicture } from "./pictures.ts";
 import type { PlannedCode } from "./plan-thread.ts";
 import type { Planner } from "./planner.ts";
 import { packCode, projectCode, textsOf } from "./project-code.ts";
@@ -28,8 +29,10 @@ import type {
   Standing,
   ToRenderer,
 } from "./protocol.ts";
-import { isLasting, keepLasting, lastingPictures } from "./lasting-pictures.ts";
-import { placeAt, worldUrl, worldsOf } from "./world-files.ts";
+import { isLasting, keepLasting } from "./lasting-pictures.ts";
+import { Unbuilt, type Why, whyOf } from "./unbuilt.ts";
+import { codeIn, keepCode } from "./world-code.ts";
+import { placeAt, worldsOf } from "./world-files.ts";
 
 export interface PaintedOptions {
   readonly engine: EngineClient;
@@ -41,10 +44,14 @@ export interface PaintedOptions {
   readonly root: string;
   /** Gaia's app data. */
   readonly dataDir: string;
+  /** The ID of the project, if the folder was opened before. */
+  readonly project: string | undefined;
   /** Called with the code whose world is there now: when the page gets one, and when its world has followed a commit. */
   readonly opened: (code: OpenedCode) => void;
   /** Where the person stood last in a world of this folder. */
   readonly standing: () => Promise<Standing | undefined>;
+  /** Called when there is no world to show, neither of the code as it is nor an older one. */
+  readonly failed: (why: Why) => void;
   /** Sends a message to the page. */
   readonly tell: (message: ToRenderer) => void;
 }
@@ -74,12 +81,16 @@ type Judging = Pick<Parameters<typeof judgedByJev>[0], "memory" | "check">;
 
 export class PaintedPage {
   readonly #options: PaintedOptions;
-  #projectId = "";
+  #projectId: string;
   #isClosed = false;
   /** The last world that the page found broken, and whether it was given a new one since. */
   #mended: { readonly world: string | undefined; isDone: boolean } | undefined;
   /** The last world the page was given, and whether it shows it by now. */
   #given = { world: "", isShown: false };
+  /** Whether that is an older one, because none could be built. */
+  #isOlder = false;
+  /** The commit that was read last. */
+  #commit: string | undefined;
   /** Whether a commit came while the page had a world it didn't show yet. */
   #isBehind = false;
   /** The last build that was ordered. One that comes later stops it. */
@@ -88,11 +99,11 @@ export class PaintedPage {
 
   constructor(options: PaintedOptions) {
     this.#options = options;
+    this.#projectId = options.project ?? "";
   }
 
   /** Opens the world, which is built if it isn't there or is the `broken` one. */
   async open(broken?: string): Promise<void> {
-    const { root, tell } = this.#options;
     // A commit that comes now would stop this build. It is found afterward.
     this.#stopFollowing();
     try {
@@ -105,11 +116,52 @@ export class PaintedPage {
       this.#give(world, true);
       this.#follow(graph.commit);
     } catch (error) {
-      if (this.#isClosed) return;
-      const { message } = error as Error;
-      console.error(`gaia: could not build ${root}: ${message}`);
-      tell({ type: "world.failed", root, message });
+      await this.#goBack(error, broken);
     }
+  }
+
+  /** No world came of the code. The page gets the project's last one instead, with the code that belongs to it. The next commit is tried again. */
+  async #goBack(error: unknown, broken?: string): Promise<void> {
+    if (this.#isClosed) return;
+    const { root, opened, failed, tell } = this.#options;
+    const { message } = error as Error;
+    console.error(`gaia: could not build ${root}: ${message}`);
+    const last = await this.#last(broken).catch((reason: Error) =>
+      console.error(`gaia: there is no older world: ${reason.message}`),
+    );
+    if (this.#isClosed) return;
+    if (!last) {
+      failed(whyOf(error));
+      return;
+    }
+    this.#isOlder = true;
+    const { world, commit, code } = last;
+    opened({
+      projectId: this.#projectId,
+      name: world.name,
+      ...(commit !== undefined && { commit }),
+    });
+    this.#give(world, true);
+    tell({ type: "world.code", code });
+    this.#follow(this.#commit ?? commit);
+  }
+
+  /** The project's world that was opened last, with its code, unless that is the `broken` one. */
+  async #last(broken?: string): Promise<
+    | {
+        readonly world: PaintedWorld;
+        readonly commit: string | undefined;
+        readonly code: Uint8Array;
+      }
+    | undefined
+  > {
+    if (this.#projectId === "") return undefined;
+    const built = await this.#options.builder.last(this.#worlds, broken);
+    if (built === null) return undefined;
+    const kept = await codeIn(this.#folderOf(built.name));
+    if (kept === undefined) return undefined;
+    const { name, commit, code } = kept;
+    return { world: await this.#pageWorld(name, built), commit, code };
   }
 
   async hear(message: FromPainted): Promise<void> {
@@ -170,9 +222,10 @@ export class PaintedPage {
       });
       if (own !== this.#builds || this.#isClosed) return;
       this.#options.opened(graph);
+      this.#isOlder = false;
       this.#offer(world);
       // Most commits change some text, also where the world stays as it is.
-      await this.#tellCode(graph);
+      await this.#keepCode(world.world, graph, this.#tellCode(graph));
     } catch (error) {
       if (own !== this.#builds || this.#isClosed) return;
       // The page goes on with the world it has.
@@ -183,11 +236,25 @@ export class PaintedPage {
   }
 
   /** Sends the page the code of a graph, as it is in the commit the graph was built from. */
-  async #tellCode(graph: CodeGraph): Promise<void> {
+  async #tellCode(graph: CodeGraph): Promise<Uint8Array> {
     const { engine, root, tell } = this.#options;
     const texts = await textsOf(engine, root, graph);
-    if (this.#isClosed) return;
-    tell({ type: "world.code", code: packCode(projectCode(graph, texts)) });
+    const code = packCode(projectCode(graph, texts));
+    if (!this.#isClosed) tell({ type: "world.code", code });
+    return code;
+  }
+
+  /** Keeps the code beside its world, for a time when no newer one can be built. */
+  async #keepCode(
+    world: string,
+    graph: CodeGraph,
+    code: Promise<Uint8Array>,
+  ): Promise<void> {
+    try {
+      await keepCode(this.#folderOf(world), graph, await code);
+    } catch (error) {
+      console.error("gaia: could not keep the code of a world:", error);
+    }
   }
 
   readonly #tellCodeless = (error: Error): void => {
@@ -201,6 +268,11 @@ export class PaintedPage {
   async #mend({ file, isShown }: Broken): Promise<void> {
     const world = placeAt(file)?.world;
     const last = this.#mended;
+    if (this.#isOlder && !isShown) {
+      // Neither the code as it is nor what was there before gives a world.
+      this.#options.failed("build");
+      return;
+    }
     if (last === undefined || last.world !== world) {
       console.error(`gaia: a file of the painted world is broken: ${file}`);
       this.#mended = { world, isDone: false };
@@ -211,13 +283,8 @@ export class PaintedPage {
     if (!last.isDone) return;
     const message =
       "The world was built anew, and its files still can't be read.";
-    console.error(`gaia: ${message} ${file}`);
-    if (isShown) return;
-    this.#options.tell({
-      type: "world.failed",
-      root: this.#options.root,
-      message,
-    });
+    if (isShown) console.error(`gaia: ${message} ${file}`);
+    else await this.#goBack(new Error(`${message} ${file}`), world);
   }
 
   /** Keeps a picture that the page has made of a world. */
@@ -351,10 +418,11 @@ export class PaintedPage {
         throw new Error("Nobody waits for this world any more.");
       }
     };
-    const read = await readGraph(this.#options.engine, this.#options.root);
+    const read = await this.#read();
     check();
     const { projectId, name } = read;
     this.#projectId = projectId;
+    this.#commit = read.commit;
     const found = await this.#found(read, how);
     const memory = found
       ? undefined
@@ -363,30 +431,27 @@ export class PaintedPage {
       ? undefined
       : await this.#judged(read, how, { memory, check });
     const graph = judged?.graph ?? read;
-    if (how.inBackground !== true) {
-      this.#tellCode(graph).catch(this.#tellCodeless);
-    }
-    const built = judged ? await this.#ordered(judged, how, memory) : found;
-    const { name: world, sky, land } = built as BuiltWorld;
-    const urlOf = (file: string): string =>
-      worldUrl({ projectId, world }, file);
-    const pictures = Object.entries(await picturesIn(this.#folderOf(world)));
-    const lasting = await lastingPictures(this.#options.dataDir, projectId);
-    const standing = await this.#options.standing();
-    return {
-      world: {
-        name,
-        world,
-        files: { sky: urlOf(sky), land: land.map(urlOf) },
-        pictures: {
-          ...Object.fromEntries(
-            pictures.map(([picture, file]) => [picture, urlOf(file)]),
-          ),
-          ...lasting,
-        },
-        ...(standing !== undefined && { standing }),
-      },
-      graph,
-    };
+    const code = how.inBackground === true ? undefined : this.#tellCode(graph);
+    code?.catch(this.#tellCodeless);
+    const built = (
+      judged ? await this.#ordered(judged, how, memory) : found
+    ) as BuiltWorld;
+    if (code !== undefined) void this.#keepCode(built.name, graph, code);
+    return { world: await this.#pageWorld(name, built), graph };
+  }
+
+  async #read(): Promise<CodeGraph> {
+    const { engine, root } = this.#options;
+    const graph = await readGraph(engine, root).catch((error: Error) => {
+      throw new Unbuilt("read", error.message);
+    });
+    if (graph.nodes.some(({ kind }) => kind === "file")) return graph;
+    throw new Unbuilt("empty", "There is no code in it.");
+  }
+
+  async #pageWorld(name: string, built: BuiltWorld): Promise<PaintedWorld> {
+    const { dataDir, standing } = this.#options;
+    const place = { dataDir, projectId: this.#projectId, name };
+    return pageWorld(place, built, await standing());
   }
 }
