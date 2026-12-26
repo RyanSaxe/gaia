@@ -153,7 +153,7 @@ describe("judging a codebase for the painted world", () => {
         spentUsd: 0,
       });
       expect(sentenceOf(offline.judging)).toBe(
-        "Jev judged 0 of 9 files of this project, for $0 of at most $1 this month. The other 9 are not judged, and what stands for the code is partly guessed, because OpenRouter could not be reached.",
+        "Jev judged 0 of 9 files of this project, for $0 of at most $1 this month. The other 9 are not judged, and what stands for the code is guessed where he has not chosen it, because OpenRouter could not be reached.",
       );
       expect(standIn.received.length).toBe(sent);
     },
