@@ -158,9 +158,11 @@ interface Posy extends Pick<Sheet, "grass" | "bloom"> {
   readonly inner: Strokes;
 }
 
-/** How many flowers are in one bunch. */
+/** How many flowers are in a whole bunch. */
 export const bunchOf = ({ form }: Flower): number =>
   form === "spire" ? 9 : 12;
+/** Bunches differ by so many flowers. */
+const STEP = 3;
 
 /** Every flower stands in its own leaves, so a drift has a green body and is never loose dots on a lawn. */
 function leafOf(
@@ -269,10 +271,13 @@ function headOf(
   }
 }
 
-function posyOf(draw: Draw, f: Flower): Posy {
+/** Half the width of the stalk under a head that is no cup, in meters. */
+const STALK = 0.008;
+
+function posyOf(draw: Draw, f: Flower, many: number): Posy {
   const { grass, bloom } = sheet();
   const to: Posy = { grass, bloom, inner: new Strokes() };
-  for (let i = 0; i < bunchOf(f); i++) {
+  for (let i = 0; i < many; i++) {
     const out = 0.34 * Math.sqrt(draw());
     const way = draw() * ROUND;
     const root = [out * Math.cos(way), out * Math.sin(way)] as const;
@@ -308,6 +313,15 @@ function posyOf(draw: Draw, f: Flower): Posy {
       });
       continue;
     }
+    const long = y - s * 0.35;
+    blade(to, draw, {
+      p: [root[0], 0, root[1]],
+      long,
+      lean: [lx, lz],
+      tone: -0.16,
+      thin: STALK / long,
+      flex,
+    });
     headOf(draw, f, head, [tall, s], ({ p, w, mark, tone, face, wide = 1 }) =>
       bloom.add({
         p,
@@ -327,22 +341,25 @@ function posyOf(draw: Draw, f: Flower): Posy {
   return to;
 }
 
-/** Puts down a bunch of one flower. `key` names it: its cover and its place in that cover's list. */
+/** Puts down a bunch of one flower. `key` names it: its cover and its place in that cover's list. Bunches of fewer flowers are parts of their own: a part that shows only a share of its marks would lose the stalk of one flower and the head of another. */
 export function bunch(
   planter: Planter,
   key: string,
   f: Flower,
-  look: number,
+  { look, full }: { readonly look: number; readonly full: number },
   at: At,
   petals: number,
 ): void {
-  const of = (): Posy => planned(`${key}:of`, look, (draw) => posyOf(draw, f));
+  const many = STEP * Math.max(1, Math.round((full * bunchOf(f)) / STEP));
+  const name = `${key}-${many}`;
+  const of = (): Posy =>
+    planned(`${name}:of`, look, (draw) => posyOf(draw, f, many));
   const leaves = (): readonly Stroke[] => of().grass.all;
-  put(planter, "grass", `${key}-leaf`, look, leaves, at);
+  put(planter, "grass", `${name}-leaf`, look, leaves, at);
   const petal: At = { ...at, light: [-0.3, 0.85, 0.35], own: 0.3, row: petals };
-  put(planter, "bloom", key, look, () => of().bloom.all, petal);
+  put(planter, "bloom", name, look, () => of().bloom.all, petal);
   if (f.form !== "cup") return;
   // The heart and the green of a cup fade before they are a dot of a pixel or two.
   const inner = { ...petal, stem: 0.0065 };
-  put(planter, "bloom", `${key}-in`, look, () => of().inner.all, inner);
+  put(planter, "bloom", `${name}-in`, look, () => of().inner.all, inner);
 }
