@@ -79,10 +79,7 @@ impl Snapshot {
         match &self.at {
             Some(at) => {
                 let files = at.files(&self.root);
-                let texts = files
-                    .iter()
-                    .map(|f| (f.path.clone(), f.text.as_deref().map(Arc::from)))
-                    .collect();
+                let texts = texts_of(&files);
                 if let Ok(mut cache) = texts_cache().lock() {
                     cache.insert(self.root.clone(), (at.commit.clone(), Arc::new(texts)));
                 }
@@ -108,23 +105,41 @@ impl Snapshot {
         let Some(at) = &self.at else {
             return disk_text(&self.root, relative);
         };
-        let cached = |cache: &Texts| {
-            cache
-                .get(&self.root)
-                .filter(|(c, _)| *c == at.commit)
-                .map(|(_, t)| t.clone())
+        self.committed(at)?.get(path).cloned().flatten()
+    }
+
+    /// Every file's text by its path relative to the root, and None for a
+    /// binary file. These are the files of the graph built from this snapshot.
+    pub fn texts(&self) -> Arc<TextByPath> {
+        self.at
+            .as_ref()
+            .and_then(|at| self.committed(at))
+            .unwrap_or_else(|| Arc::new(texts_of(&self.files())))
+    }
+
+    /// The texts of the commit, read from git only when the cache holds another commit's.
+    fn committed(&self, at: &At) -> Option<Arc<TextByPath>> {
+        let cached = || {
+            let cache = texts_cache().lock().ok()?;
+            let (_, texts) = cache.get(&self.root).filter(|(c, _)| *c == at.commit)?;
+            Some(texts.clone())
         };
-        let texts = if let Some(t) = texts_cache().lock().ok().and_then(|c| cached(&c)) {
-            t
-        } else {
+        cached().or_else(|| {
             self.files();
-            texts_cache().lock().ok().and_then(|c| cached(&c))?
-        };
-        texts.get(path).cloned().flatten()
+            cached()
+        })
     }
 }
 
-type Texts = HashMap<PathBuf, (String, Arc<HashMap<String, Option<Arc<str>>>>)>;
+type TextByPath = HashMap<String, Option<Arc<str>>>;
+type Texts = HashMap<PathBuf, (String, Arc<TextByPath>)>;
+
+fn texts_of(files: &[Walked]) -> TextByPath {
+    files
+        .iter()
+        .map(|f| (f.path.clone(), f.text.as_deref().map(Arc::from)))
+        .collect()
+}
 
 /// The last commit's texts read for each root.
 fn texts_cache() -> &'static Mutex<Texts> {

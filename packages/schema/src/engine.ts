@@ -36,6 +36,17 @@ export interface EngineMethods {
     result: { lines: readonly string[] | null };
   };
   /**
+   * The text of every file at once, by its path relative to the root, from the
+   * snapshot that `project.source` reads. The paths are those of the graph's
+   * files: the engine leaves a file over 2 MB out of both. A binary file has
+   * null for its text. `texts` is null when `commit` has nothing under the
+   * root or git doesn't know it.
+   */
+  "project.texts": {
+    params: { root: string; commit?: string };
+    result: { texts: Readonly<Record<string, string | null>> | null };
+  };
+  /**
    * The commit `project.graph` would read `root` at now: the checked-out
    * commit, or null when it would read the disk. The start screen compares it
    * with the last opened commit to show whether the code has changed.
