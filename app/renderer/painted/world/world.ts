@@ -170,6 +170,12 @@ export class World {
     return places;
   }
 
+  /** Nobody goes anywhere: what was asked for is given up. */
+  stay(): void {
+    this.#goal = undefined;
+    this.#asked = undefined;
+  }
+
   /** Waits until all is there that makes a difference to somebody at a place, and works on it for so many milliseconds at a time. It says false when another place was asked for meanwhile, or the world was left. */
   async ready(place: Place, ms: number): Promise<boolean> {
     this.#goal = place;

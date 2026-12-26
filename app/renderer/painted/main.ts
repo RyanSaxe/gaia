@@ -2,22 +2,31 @@
 // service for the world, loads it once the builder has made it, and lets a person walk
 // through it.
 
-import { cameraOf, contextOf } from "@gaia/draw";
+import { cameraOf, contextOf, prepared } from "@gaia/draw";
 import { Day } from "@gaia/palettes";
+import type { LandRecord } from "../../builder/records.ts";
 import type { PaintedWorld } from "../../world-service/protocol.ts";
 import { worldService } from "../service.ts";
 import { offerKey } from "./key.ts";
 import LoadWorker from "./load.ts?worker";
+import { Room } from "./arrive/room/room.ts";
+import { namesIn } from "./board/called.ts";
+import { CodeBoard } from "./board/code-board.ts";
 import { Library } from "./board/code/library.ts";
 import CodeWorker from "./board/code/worker.ts?worker";
+import { bringBoards } from "./board/layer.ts";
+import { SearchBoard } from "./board/search-board.ts";
 import { rest } from "./beat/rest.ts";
 import { Guide } from "./go/guide.ts";
 import { Targets } from "./go/targets.ts";
+import { OpenedLand } from "./opened-land.ts";
 import { Painter } from "./painter.ts";
 import { listen } from "./person/hands.ts";
 import { HeldKeys } from "./easel/held.ts";
+import { type Cover, type Leaving, Owner } from "./easel/owner.ts";
+import { WoodenEasel } from "./easel/wood/easel.ts";
 import type { Place } from "./person/person.ts";
-import { LENS, Stroll } from "./stroll.ts";
+import { LENS, Stroll, hourOf } from "./stroll.ts";
 import { Obstacles, Underfoot } from "./walk/underfoot.ts";
 import type { Pace } from "./world/opening.ts";
 import { Reader } from "./world/reader.ts";
@@ -64,6 +73,26 @@ const pace: Pace = {
   rest,
 };
 
+/** Until there is a painter, one simply stands where one wanted to go. */
+const NO_PAINTER: Cover = {
+  isDry: true,
+  ready: () => {},
+  hurry: () => {},
+  drop: () => {},
+  leave: (): Leaving => ({
+    isAway: true,
+    hurry: (): void => {},
+    finish: (): void => {},
+  }),
+};
+
+async function hangBoards(owner: Owner, { plan }: LandRecord): Promise<void> {
+  const boards = await bringBoards();
+  const nameOf = namesIn(plan);
+  owner.plug("code", new CodeBoard(code, nameOf, boards));
+  owner.plug("search", new SearchBoard(code, nameOf, boards));
+}
+
 interface Opened {
   readonly painter: Painter;
   readonly stroll: Stroll;
@@ -97,27 +126,43 @@ async function opened(canvas: HTMLCanvasElement): Promise<Opened> {
   obstacles.place(world.land.things);
   const keys = new HeldKeys();
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
-  const ground = new Underfoot(land, world.heights, obstacles);
+  const isCalm = (): boolean => calm.matches;
+  const ground = new Underfoot(land, painter.floor, obstacles);
   const stroll = new Stroll({
     gl,
     canvas,
     painter,
     ground,
     keys,
-    isCalm: (): boolean => calm.matches,
+    isCalm,
   });
-  await stroll.arrive(world.land.start);
   const { person } = stroll;
   const targets = sizes.all(world.land);
   const guide = new Guide(person, ground, { land: world.land, targets });
-  listen(
-    canvas,
-    { person, keys },
-    {
-      once: (spot) => guide.touch(stroll.camera, spot),
-      twice: () => guide.hurry(),
-    },
-  );
+  const easel = new WoodenEasel({ gl, lens: (): number => LENS.upright });
+  const owner = new Owner({
+    land: new OpenedLand({
+      canvas,
+      record: world.land,
+      stroll,
+      guide,
+      ground,
+      targets,
+      keys,
+      isCalm,
+    }),
+    easel,
+    cover: (): Cover => NO_PAINTER,
+  });
+  await Promise.all([
+    stroll.arrive(world.land.start),
+    prepared(easel.programs),
+  ]);
+  stroll.open(owner);
+  listen({ canvas, owner, person, keys });
+  hangBoards(owner, world.land).catch((error: Error) => {
+    console.error(`gaia: there are no boards: ${error.message}`);
+  });
   // The world takes a second or two to load again. Nothing else can bring back what the chip has lost.
   canvas.addEventListener("webglcontextlost", () => window.location.reload());
   return { painter, stroll };
@@ -163,10 +208,16 @@ async function shown(
 }
 
 const canvas = document.querySelector("canvas") as HTMLCanvasElement;
+/** Before a world is there one stands in the painter's room. */
+const room = new Room({ into: document.body, hour: hourOf(new Date()) });
 const world = opened(canvas);
-world.catch((error: Error) => {
-  canvas.replaceWith(error.message);
-});
+world.then(
+  () => room.leave(),
+  (error: Error) => {
+    room.leave();
+    canvas.replaceWith(error.message);
+  },
+);
 
 /** What scripted checks ask of the page. */
 interface Checks {
