@@ -1,6 +1,6 @@
 // Arriving in a world: a canvas stands in the painter's room, and while the world
-// loads he paints there what one will see. When the world is there and his brush is
-// empty, the canvas is carried aside, and there is the view itself.
+// loads he paints there what one will see. When the world is there, the canvas is carried
+// aside, however far he is, and there is the view itself.
 
 import { type HeldKey, HeldKeys } from "../easel/held.ts";
 import type { Leaving } from "../easel/owner.ts";
@@ -21,8 +21,8 @@ import MapWorker from "./wait/worker.ts?worker";
 const FINE = { view: 4, over: 8 } as const;
 /** Spots of a map that is painted, about, for a wide canvas and for an upright one. */
 const MAP = { wide: 672_000, tall: 389_000 } as const;
-/** Seconds after which a painter who should long be finished is taken for lost. */
-const SILENT = 9;
+/** Milliseconds after which the canvas goes, whatever he is at. */
+const LATEST = 800;
 
 /** From where the map is seen, and how many spots it has. */
 export interface MapView extends Setting {
@@ -55,6 +55,8 @@ export class Arrival {
   #isMap = false;
   #ending: Ending | undefined;
   #isEager = false;
+  /** Whether the canvas is on its way or gone. Whatever was still being prepared for it comes too late: he may be at a picture elsewhere by then. */
+  #isLate = false;
 
   constructor(order: ArrivalOrder) {
     const { into, hour } = order;
@@ -98,7 +100,7 @@ export class Arrival {
   async map(laid: Laid, portraits?: PortraitsFor): Promise<void> {
     const { width, height } = this.#room.hanging;
     const map = await mapOf({ laid, form: width / height });
-    if (map === null) return;
+    if (map === null || this.#isLate) return;
     if (!this.#isMap) {
       await this.#begin({ ...this.#mapOrder, onto: "painting" });
     }
@@ -111,6 +113,7 @@ export class Arrival {
   }
   async #begin(order: Begun): Promise<void> {
     const glow = await this.#room.glow();
+    if (this.#isLate) return;
     const { painter } = this.#order;
     const tint = this.#room.light;
     this.#hang();
@@ -127,20 +130,29 @@ export class Arrival {
   tell(share: number): void {
     this.#order.painter.tell({ share });
   }
-  /** The world can be drawn. `look` gives the view for a canvas that shows something else, like a map: he first paints it over that, as on every way from the map. Resolves once the canvas is on its way: from then on the world is drawn beneath. */
-  async leave(look?: (opening: Opening) => Promise<Seen>): Promise<Leaving> {
-    if (look !== undefined) this.#paintOver(await look(this.opening));
-    this.#order.painter.tell({ isReady: true, isEager: this.#isEager });
-    if (this.#picture !== undefined) {
+  /** The world can be drawn. `look` gives the view for a canvas that shows something else, like a map: he first paints it over that, as on every way from the map. `begun` is whatever he was just beginning. Nobody waits for him longer than a moment. Resolves once the canvas is on its way: from then on the world is drawn beneath. */
+  async leave(
+    begun: Promise<void>,
+    look?: (opening: Opening) => Promise<Seen>,
+  ): Promise<Leaving> {
+    const finish = async (): Promise<void> => {
+      await begun;
+      if (this.#isLate) return;
+      if (look !== undefined) {
+        const seen = await look(this.opening);
+        if (this.#isLate) return;
+        this.#paintOver(seen);
+      }
+      const { painter } = this.#order;
+      painter.tell({ isReady: true, isEager: this.#isEager });
+      await this.#picture?.dry;
+    };
+    const finished = finish().catch((error: Error) => {
       // A painter who can't go on lets one through all the same.
-      await Promise.race([this.#picture.dry, silence()]).catch(
-        (error: Error) => {
-          console.error(
-            `gaia: the painting stays unfinished: ${error.message}`,
-          );
-        },
-      );
-    }
+      console.error(`gaia: the painting stays unfinished: ${error.message}`);
+    });
+    await Promise.race([finished, passed(LATEST)]);
+    this.#isLate = true;
     const { into, isCalm } = this.#order;
     into.style.background = "none";
     this.#room.open();
@@ -155,6 +167,7 @@ export class Arrival {
   }
   /** Nothing opens here any more: the room and the painting are gone at once. */
   drop(): void {
+    this.#isLate = true;
     this.#listening.abort();
     this.#clear();
   }
@@ -245,13 +258,7 @@ const scaledUp = (
   width: width * by,
   height: height * by,
 });
-/** Fails after a while. A page that nobody looks at gets no frames, and neither does its painter. */
-async function silence(): Promise<never> {
-  for (let seconds = 0; seconds < SILENT;) {
-    await new Promise((resolve) => {
-      setTimeout(resolve, 1000);
-    });
-    if (!document.hidden) seconds++;
-  }
-  throw new Error("The painter is silent.");
-}
+const passed = (milliseconds: number): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, milliseconds);
+  });

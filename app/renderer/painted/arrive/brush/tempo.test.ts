@@ -18,7 +18,6 @@ const OVER = {
   painted: 61.6,
   ended: 400,
 };
-const dips = Array.from({ length: 560 }, (_, i) => 5 + i / 2 + (i % 3) / 9);
 
 interface Case {
   /** When the place is ready, and when somebody presses a key, in seconds. */
@@ -40,7 +39,9 @@ function play({
   most = 120,
   isOver = false,
 }: Case): Moment[] {
-  const planned: Planned = { marks: isOver ? OVER : LOADING, dips };
+  const planned: Planned = {
+    marks: isOver ? OVER : LOADING,
+  };
   const tempo = new Tempo(planned, isOver);
   const seen: Moment[] = [];
   for (let since = 0; since < most && !tempo.isDry; since += BEAT) {
@@ -92,30 +93,19 @@ const CASES: readonly Case[] = [
 ];
 
 describe("while a world loads", () => {
-  it.each(CASES)("closes sky and land before the brush is dry: %j", (one) => {
-    const end = endOf(one);
-    expect(end.isDry).toBe(true);
-    expect(end.clock).toBeGreaterThanOrEqual(LOADING.closed);
-    expect(end.since).toBeGreaterThanOrEqual(one.there);
-  });
-  it.each([0, 1.5, 5, 9])(
-    "lets somebody in soon after %d seconds, and sooner with a key",
-    (there) => {
-      const calm = waitOf({ there });
-      const hurried = waitOf({ there, wish: there });
-      expect(calm).toBeLessThan(2.6);
-      expect(hurried).toBeLessThan(1.9);
-      expect(hurried).toBeLessThanOrEqual(calm);
+  it.each(CASES)(
+    "lets somebody in at once when the world is there, however far he is: %j",
+    (one) => {
+      const end = endOf(one);
+      expect(end.isDry).toBe(true);
+      expect(end.since).toBeGreaterThanOrEqual(one.there);
+      expect(waitOf(one)).toBeLessThan(0.2);
     },
   );
-  it("hardly lets anybody wait once the coats are closed", () => {
-    expect(waitOf({ there: 30 })).toBeLessThan(0.6);
-    expect(waitOf({ there: 60 })).toBeLessThan(0.6);
-  });
-  it("empties the brush before it stops", () => {
-    const { clock } = endOf({ there: 30 });
-    const nearest = Math.min(...dips.map((dip) => Math.abs(dip - clock)));
-    expect(nearest).toBeLessThan(0.05);
+  it("closes sky and land in a world that takes a while", () => {
+    for (const there of [9, 30, 90]) {
+      expect(endOf({ there }).clock).toBeGreaterThanOrEqual(LOADING.closed);
+    }
   });
   it.each([...CASES, { there: 600, most: 600 }])(
     "never stands still: %j",
@@ -145,10 +135,20 @@ describe("while a world loads", () => {
 });
 
 describe("over another picture", () => {
-  it("always finishes the first big shapes, in less than a second", () => {
+  it("finishes the first big shapes, if that takes but a moment", () => {
     const end = endOf({ there: 0, isOver: true });
     expect(end.clock).toBeGreaterThanOrEqual(OVER.washed);
     expect(end.since).toBeLessThan(0.75);
+  });
+  it("doesn't finish even those if that takes long", () => {
+    const slow = { ...OVER, washed: 40, closed: 50 };
+    const tempo = new Tempo({ marks: slow }, true);
+    let since = 0;
+    while (!tempo.isDry && since < 9) {
+      tempo.step(BEAT, { since, share: 1, isReady: true, isEager: false });
+      since += BEAT;
+    }
+    expect(since).toBeLessThan(0.8);
   });
   it.each([0.7, 1.2, 4])("stops as soon as the place is ready: %d", (there) => {
     expect(waitOf({ there, isOver: true })).toBeLessThan(0.25);

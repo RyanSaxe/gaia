@@ -47,7 +47,8 @@ export class Entrance implements Foyer {
   #begun: Promise<void>;
   /** From where the view is seen that is on the canvas, if it is that of the last visit. */
   #view: Standpoint | undefined;
-  #isLeft = false;
+  /** Whether he begins nothing any more: one goes in, or another room takes the place of this one. */
+  #isOver = false;
   /** Stops listening to the service. */
   readonly #end: () => void;
   /** Ends the pictures of the houses that are being built. */
@@ -71,7 +72,7 @@ export class Entrance implements Foyer {
   /** Has him begin something once he is at work on what came before. */
   #next(begin: () => Promise<void>, what: string): void {
     const go = async (): Promise<void> => {
-      if (!this.#isLeft) await begin();
+      if (!this.#isOver) await begin();
     };
     this.#begun = this.#begun.then(go).catch((error: Error) => {
       console.error(`gaia: ${what}: ${error.message}`);
@@ -106,7 +107,7 @@ export class Entrance implements Foyer {
       LENS.upright,
     );
     const seen = seenAt(view, this.#hour, frame);
-    if (seen === undefined || this.#isLeft) return;
+    if (seen === undefined || this.#isOver) return;
     this.#view = view.from;
     await this.#arrival.paint(seen);
   }
@@ -133,9 +134,8 @@ export class Entrance implements Foyer {
     look: (opening: Opening) => Promise<Seen>,
   ): Promise<Leaving> {
     this.#listenNoMore();
-    await this.#begun;
     const isThere = this.#view !== undefined && isNear(this.#view, from);
-    return this.#arrival.leave(isThere ? undefined : look);
+    return this.#arrival.leave(this.#begun, isThere ? undefined : look);
   }
   /** Resolves with the keys that are held down, once nothing hides the world any more. */
   async away(leaving: Leaving): Promise<readonly HeldKey[]> {
@@ -149,10 +149,10 @@ export class Entrance implements Foyer {
   /** Another room takes the place of this one, or there will be no world. */
   leave(): void {
     this.#listenNoMore();
-    this.#isLeft = true;
     if (!this.#isAway) this.#arrival.drop();
   }
   #listenNoMore(): void {
+    this.#isOver = true;
     this.#end();
     this.#sitting.abort();
   }
