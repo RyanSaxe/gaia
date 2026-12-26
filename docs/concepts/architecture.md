@@ -247,6 +247,12 @@ the painted world opens the copy that is already here, and the service brings it
 up to date later ([`fetching.ts`](../../app/world-service/fetching.ts)). Its new
 commits then come into the world like any others.
 
+The engine can end at any time, and main starts it again. The painted world's
+service then asks once more what was not answered
+([`patient.ts`](../../app/world-service/patient.ts)), so a build or a clone goes
+on by itself. Only what Jev answers for money is not asked twice. The page knows
+of it from `engine.status`.
+
 Threads of the page fetch and unpack them, and the page hands every record to
 whoever draws it ([`world.ts`](../../app/renderer/painted/world/world.ts)).
 `land.*` stays on the graphics chip as long as the world is open: all of it as

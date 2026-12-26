@@ -11,9 +11,12 @@ export interface LineClient extends EngineClient {
   receive(line: string): void;
   /** Hears the notes of one name. Returns what stops that. */
   on<N extends keyof EngineNotes>(name: N, hear: NoteListener<N>): () => void;
-  /** Rejects every call in flight, because the engine that would answer them exited. */
+  /** Rejects every call in flight with `EngineGone`, because the engine that would answer them exited. */
   disconnect(reason: string): void;
 }
+
+/** What a call rejects with when the engine exited before it answered. */
+export class EngineGone extends Error {}
 
 interface Pending {
   readonly resolve: (result: unknown) => void;
@@ -81,7 +84,9 @@ export function createEngineClient(send: (line: string) => void): LineClient {
       }
     },
     disconnect(reason): void {
-      for (const call of pending.values()) call.reject(new Error(reason));
+      for (const call of pending.values()) {
+        call.reject(new EngineGone(reason));
+      }
       pending.clear();
     },
   };
