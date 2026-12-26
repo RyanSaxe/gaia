@@ -6,10 +6,13 @@ import {
   type Casters,
   type Drawn,
   Film,
+  type Glimpse,
+  Glimpser,
   Light,
   type Lighting,
   Marks,
   Paper,
+  type Part,
   Pyramid,
   RINGS,
   type Shading,
@@ -153,6 +156,7 @@ export class Painter {
   readonly #gl: Gl;
   readonly #pyramid: Pyramid;
   readonly #paper: Paper;
+  readonly #glimpser: Glimpser;
 
   private constructor(gl: Gl, parts: Parts) {
     const { world, land, film } = parts;
@@ -164,6 +168,7 @@ export class Painter {
     this.#walker = this.#onlooker();
     this.#pyramid = new Pyramid(gl, film);
     this.#paper = new Paper(gl);
+    this.#glimpser = new Glimpser(gl);
   }
 
   #onlooker(): Onlooker {
@@ -232,6 +237,7 @@ export class Painter {
       ...this.#walker.shadows.programs,
       ...this.#pyramid.programs,
       this.#paper.program,
+      this.#glimpser.program,
     ];
   }
 
@@ -252,12 +258,34 @@ export class Painter {
 
   /** The next picture of a walk, `seconds` after the last. */
   paint(shot: Shot, seconds: number, sheet: Sheet): void {
-    const { shadows } = this.#walker;
-    const eye = shot.camera.eye.at;
-    const lit = this.#lighting(eye, shot.moment);
-    const shading = shadows.step(eye, lit, seconds);
-    const clouds = this.#parts.clouds.follow(shot.moment);
-    this.#paint(shot, { by: this.#walker, lit, shading, clouds }, sheet);
+    this.#expose(shot, this.#walking(shot, seconds));
+    this.#paper.bring(this.film.develop(), sheet);
+  }
+
+  /** What surrounds whoever walks. */
+  #walking({ camera, moment }: Shot, seconds: number): Scenery {
+    const by = this.#walker;
+    const eye = camera.eye.at;
+    const lit = this.#lighting(eye, moment);
+    const shading = by.shadows.step(eye, lit, seconds);
+    const clouds = this.#parts.clouds.follow(moment);
+    return { by, lit, shading, clouds };
+  }
+
+  /**
+   * Reads back a part of what somebody sees from the place that `approach` has made ready:
+   * so many spots, each from four pixels where the camera's film is twice as fine.
+   */
+  glimpse(
+    shot: Shot,
+    part: Part,
+    { width, height }: Pick<Glimpse, "height" | "width">,
+  ): Glimpse {
+    const { film } = this.#parts;
+    this.#expose(shot, this.#walking(shot, 0));
+    const { film: size, lens } = shot.camera;
+    const [paper, glimpser] = [this.#paper, this.#glimpser];
+    return glimpser.take({ film, paper, size, lens, part, width, height });
   }
 
   /** A picture for itself, from anywhere and at any hour. It leaves the walk as it is. */
@@ -268,13 +296,14 @@ export class Painter {
     while (!by.shadows.approach(eye, lit));
     const shading = by.shadows.step(eye, lit, 0);
     const clouds = this.#parts.clouds.at(shot.moment);
-    this.#paint(shot, { by, lit, shading, clouds }, sheet);
+    this.#expose(shot, { by, lit, shading, clouds });
+    this.#paper.bring(this.film.develop(), sheet);
   }
 
-  #paint(
+  /** Draws a picture on the film. */
+  #expose(
     { camera, time, rings = NO_RINGS }: Shot,
     { by, lit, shading: { values, shaded }, clouds }: Scenery,
-    sheet: Sheet,
   ): void {
     const { film, sky, drawers } = this.#parts;
     const pyramid = this.#pyramid;
@@ -292,7 +321,6 @@ export class Painter {
       pyramid,
       sky: () => sky.draw(camera, lit, clouds),
     });
-    this.#paper.bring(film.develop(), sheet);
   }
 
   drop(): void {
@@ -301,7 +329,8 @@ export class Painter {
     for (const drawer of drawers) drawer.drop();
     this.#walker.drop();
     this.#visitor?.drop();
-    const own = [this.#pyramid, this.#paper, film, light, sky];
+    const papers = [this.#paper, this.#glimpser];
+    const own = [this.#pyramid, ...papers, film, light, sky];
     for (const part of own) part.drop();
   }
 }

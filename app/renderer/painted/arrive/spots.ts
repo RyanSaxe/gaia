@@ -1,0 +1,110 @@
+// What a glimpse of the land shows, spot by spot: from its color and how far off it is
+// follows where it stands, and from that what it is.
+
+import type { Eye, Glimpse, Part } from "@gaia/draw";
+import { KINDS, type Seen, type SpotKind } from "./seen.ts";
+
+/** Meters from which on something is as far as the sky. */
+const HORIZON = 846;
+/** Meters from which on a thing is only a shape in the distance. */
+const AFAR = 110;
+/** A thing whose spots reach no higher than this over the ground, in meters, is a bed of flowers or a stone. */
+const LOW = 1.3;
+/** What rises less than this over the ground, in meters and as a share of the distance, belongs to it. */
+const FLAT = { least: 0.35, share: 0.022 } as const;
+
+/** A house or a tree that may be seen, and how far it reaches round its middle. */
+export interface Standing {
+  readonly x: number;
+  readonly z: number;
+  readonly radius: number;
+  readonly isHouse: boolean;
+}
+
+export interface Surroundings {
+  readonly ground: (x: number, z: number) => number;
+  readonly standing: readonly Standing[];
+}
+
+/** From where a glimpse was taken: the eye, the upright angle of the whole view, its width by its height, and the part of it that was read. */
+export interface Glimpsed {
+  readonly eye: Eye;
+  readonly upright: number;
+  readonly form: number;
+  readonly part: Part;
+}
+
+/** Says whether what stands nearest to a place is a house. It is worked out once for every meter of the land. */
+function houseAt(
+  standing: readonly Standing[],
+): (x: number, z: number) => boolean {
+  const known = new Map<number, boolean>();
+  return (x, z) => {
+    const key = Math.round(x) * 65_536 + Math.round(z);
+    const had = known.get(key);
+    if (had !== undefined) return had;
+    let [isHouse, nearest] = [false, Infinity];
+    for (const own of standing) {
+      const away = Math.hypot(own.x - x, own.z - z) - own.radius;
+      if (away < nearest) [isHouse, nearest] = [own.isHouse, away];
+    }
+    known.set(key, isHouse);
+    return isHouse;
+  };
+}
+
+/** The way from the eye through a spot of the whole view, as long as it is when it goes one meter ahead. */
+function waysFrom({
+  eye: { yaw, pitch },
+  upright,
+  form,
+}: Glimpsed): (u: number, v: number) => readonly [number, number, number] {
+  const up = Math.tan(upright / 2);
+  const [cy, sy] = [Math.cos(yaw), Math.sin(yaw)];
+  const [cp, sp] = [Math.cos(pitch), Math.sin(pitch)];
+  return (u, v) => {
+    const [a, b] = [(2 * u - 1) * up * form, (1 - 2 * v) * up];
+    const ahead = cp - b * sp;
+    return [a * cy - ahead * sy, sp + b * cp, -a * sy - ahead * cy];
+  };
+}
+
+type Color = readonly [red: number, green: number, blue: number];
+/** Trodden earth is as red as green, and far from blue. */
+const isWay = ([red, green, blue]: Color): boolean =>
+  red > green * 0.99 && red > blue * 1.12;
+
+export function seenIn(
+  { width, height, colors, distances }: Glimpse,
+  from: Glimpsed,
+  { ground, standing }: Surroundings,
+): Seen {
+  const isHouse = houseAt(standing);
+  const wayTo = waysFrom(from);
+  const { left, right, top, bottom } = from.part;
+  const [ex, ey, ez] = from.eye.at;
+  const kindOf = (i: number, j: number): SpotKind => {
+    const spot = j * width + i;
+    const far = distances[spot] as number;
+    if (far > HORIZON) return "air";
+    const u = left + ((i + 0.5) / width) * (right - left);
+    const v = top + ((j + 0.5) / height) * (bottom - top);
+    const [dx, dy, dz] = wayTo(u, v);
+    const [x, y, z] = [ex + dx * far, ey + dy * far, ez + dz * far];
+    const over = y - ground(x, z);
+    if (over < Math.max(FLAT.least, far * FLAT.share)) {
+      const [r, g, b] = colors.subarray(spot * 3, spot * 3 + 3);
+      return isWay([r, g, b] as unknown as Color) ? "way" : "ground";
+    }
+    if (far > AFAR) return "afar";
+    if (isHouse(x, z)) return "house";
+    return over < LOW ? "beds" : "tree";
+  };
+  const kinds = new Uint8Array(width * height);
+  for (let j = 0; j < height; j++) {
+    for (let i = 0; i < width; i++) {
+      kinds[j * width + i] = KINDS.indexOf(kindOf(i, j));
+    }
+  }
+  return { width, height, colors, kinds, distances };
+}
