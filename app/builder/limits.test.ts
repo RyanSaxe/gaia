@@ -15,7 +15,15 @@ describe("a build", () => {
   });
 
   it("begins only where the disk has room for its world", async () => {
-    await expect(needRoom(tmpdir(), 10)).resolves.toBeUndefined();
-    await expect(needRoom(tmpdir(), 1e8)).rejects.toThrow(/needs about .* GB/);
+    const asked: number[] = [];
+    const room = (size: number): Promise<void> =>
+      needRoom(tmpdir(), size, (bytes) => {
+        asked.push(bytes);
+        return Promise.resolve();
+      });
+    await expect(room(10)).resolves.toBeUndefined();
+    expect(asked).toEqual([]);
+    await expect(room(1e8)).rejects.toThrow(/needs about .* GB/);
+    expect(asked).toHaveLength(1);
   });
 });

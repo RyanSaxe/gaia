@@ -97,12 +97,28 @@ piece that can't be made fails the build, so a world never has a hole in it. The
 messages are declared in
 [`app/builder/protocol.ts`](../../app/builder/protocol.ts).
 
-One thread first lays out the land from the graph and measures it. The other
-threads read those tables from shared memory. Then each makes one piece after
-another: a build of the plan, a yard, 32 meters of ground, a cell of 64 meters
-as it is seen from afar, a cloud. Every piece is a record of plain data and
-typed arrays ([`records.ts`](../../app/builder/records.ts)). Results are taken
-in the order of the jobs, so the files don't depend on which thread was faster.
+A world whose code hasn't changed is opened without being built, because the
+builder uses the finished one again. A note beside its files
+([`worlds.ts`](../../app/builder/worlds.ts)) names the graph it was ordered with
+and the plan that came of it. If only the graph differs, the plan is made again,
+which takes seconds, and compared. Both names also hold the version of the code
+that builds. The builder takes it from its own bundle, which has every package
+in it ([`names.ts`](../../app/builder/names.ts)), so nobody has to raise a
+number after a change. In development, a change to anything a world is painted
+by therefore builds the next one anew, and a change to the page doesn't. A world
+with a file that is gone or was cut short is built anew as well.
+
+There is one finished world for each project. When all of them take too much of
+the disk, or a new one finds no room, those that were opened longest ago go
+([`limits.ts`](../../app/builder/limits.ts)).
+
+One thread first lays out the land from the graph, and then measures it. The
+other threads read those tables from shared memory. Then each makes one piece
+after another: a build of the plan, a yard, 32 meters of ground, a cell of 64
+meters as it is seen from afar, a cloud. Every piece is a record of plain data
+and typed arrays ([`records.ts`](../../app/builder/records.ts)). Results are
+taken in the order of the jobs, so the files don't depend on which thread was
+faster.
 
 A large codebase has thousands of things, and the build has to stay within 4 GB.
 The jobs therefore go over the land row by row, and a cell is joined as soon as
@@ -117,9 +133,8 @@ read when a person comes near.
 
 The page loads the finished files from `gaia-world://`, a scheme that main
 serves ([`world-scheme.ts`](../../app/main/world-scheme.ts)). An address can
-name only a file in a built world's folder. Two running Gaias that open the same
-project share that folder, so one can replace the world that the other is still
-reading.
+name only a file in a built world's folder. Two running Gaias share those
+folders, so one can replace or remove a world that the other is still reading.
 
 The same code has to give the same files on every machine. The packages
 therefore paint from seeds alone, and the builder runs without V8's Maglev
