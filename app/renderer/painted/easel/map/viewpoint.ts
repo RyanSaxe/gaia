@@ -25,7 +25,7 @@ const SIZES = {
 const FRAMES = {
   wide: { left: 0.05, right: 0.95, top: 0.2, bottom: 0.95 },
   tall: { left: 0.05, right: 0.95, top: 0.16, bottom: 0.95 },
-  slim: { left: 0.01, right: 0.99, top: 0.08, bottom: 0.96 },
+  slim: { left: 0.01, right: 0.99, top: 0.08, bottom: 0.86 },
 } as const;
 type Frame = (typeof FRAMES)[keyof typeof FRAMES];
 function frameFor(form: number): Frame {
