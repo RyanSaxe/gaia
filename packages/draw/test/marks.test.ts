@@ -125,12 +125,12 @@ const NOTHING = {
 };
 
 /** What an eye at a place sees, looking toward -z. */
-function frameFrom(at: Vec3, seen: Partial<Seen>): Frame {
+function frameFrom(at: Vec3, seen: Partial<Seen>, shaded = 100): Frame {
   const lens = { upright: 0.9, near: 0.08, far: 20_000 };
   const film = { width: 2560, height: 1440, fine: 2 };
   const camera = cameraOf({ at, yaw: 0, pitch: 0 }, { ...lens, ...film }, true);
   const all = { ...NOTHING, stands: STILL, ...seen };
-  return frameOf(camera, { time: 0, shaded: 100, seen: all }, LIGHT);
+  return frameOf(camera, { time: 0, shaded, seen: all }, LIGHT);
 }
 
 /** What the sun sees from straight above. */
@@ -225,20 +225,32 @@ describe("marks", () => {
     "are the same after a walk as if they had been chosen where it ends",
     async () => {
       const own = grown({ leaves: 300, sprays: 200, washes: 100 });
-      const seen = rowOf(12, 15);
+      const row = rowOf(12, 15);
       const walked = new PaperChip();
       const marks = await holding(walked, own);
       for (let step = 0; step <= 150; step++) {
-        const frame = frameFrom([step * 0.05, 1.7, 30 - step * 0.4], seen);
+        const at: Vec3 = [step * 0.05, 1.7, 2 + step * 0.8];
+        const near = row.near.map((group) => ({
+          ...group,
+          nearest: Math.hypot(...at),
+          farthest: Math.hypot(at[0], at[1], at[2] + 11 * 15),
+          // A larger one comes into view on the way.
+          largest: step < 60 ? 1 : 1.4,
+        }));
+        // The sun has just moved where the marks are looked at.
+        const isAsked = step % 25 === 0;
+        const frame = frameFrom(at, { ...row, near }, isAsked ? 1 : 100);
         walked.written.length = 0;
+        walked.drawn.length = 0;
         marks.draw(frame);
         marks.blend(frame);
-        if (step % 25 !== 0) continue;
+        if (!isAsked) continue;
         const fresh = new PaperChip();
         const anew = await holding(fresh, own);
         anew.draw(frame);
         anew.blend(frame);
         expect(walked.written).toEqual(fresh.written);
+        expect(walked.drawn).toEqual(fresh.drawn);
       }
     },
     SLOW,

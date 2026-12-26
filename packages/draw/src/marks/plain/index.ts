@@ -12,14 +12,16 @@ import {
   type Bags,
   type HeldBag,
   type RankedLevel,
+  type Use,
   bytesOfBags,
   giveBags,
   holdBags,
+  rowsOf,
   withNear,
 } from "./bags.ts";
 import { ALWAYS, FLOWERS, type Fade, type Fading, fadeOf } from "./fades.ts";
 import { type Level, pagesOfMarks, shownOf } from "./level.ts";
-import { HERE, type Lot, MarkRows } from "./rows.ts";
+import { HERE, type LevelRows, type Lot, MarkRows } from "./rows.ts";
 import type { Call } from "../chip/calls.ts";
 
 /** What has to be known of a build to draw its marks. */
@@ -86,8 +88,12 @@ interface Seeing {
   /** Meters to the nearest of it. */
   readonly away: number;
   readonly isShaded: boolean;
-  readonly country?: Country;
+  readonly drape: number;
+  readonly country?: Country | undefined;
 }
+
+/** What a piece or a cell leans up to: it does so as a whole. */
+const AS_A_WHOLE = 1000;
 
 export class PlainMarks {
   readonly #pages: Pages;
@@ -159,16 +165,17 @@ export class PlainMarks {
     const reach = thing.radius * largest;
     const away = Math.max(1, nearest - reach - 2);
     if ((2 * reach * sizes.css) / away < LEAST_THING) return;
-    const { stands } = frame.seen;
     const seeing: Seeing = {
-      lot: { stands, first, count, drape: thing.drape },
+      lot: { stands: frame.seen.stands, first, count },
       away,
       isShaded: away < frame.shaded,
+      drape: thing.drape,
     };
+    const last = farthest + reach + 2;
     for (const bag of bags) {
-      if (bag.look.isSoft) this.#addSoft(sizes, bag, seeing, largest);
-      else if (!isFar) {
-        const last = farthest + reach + 2;
+      if (bag.look.isSoft) {
+        this.#addSoft(sizes, bag, isFar ? "far" : "near", seeing, largest);
+      } else if (!isFar) {
         this.#addLevels(sizes, bag, seeing, { thing, largest, last });
       }
     }
@@ -177,98 +184,85 @@ export class PlainMarks {
   /** The levels of a bag of things, each for its own distances. */
   #addLevels(
     sizes: Sizes,
-    { look, radius, levels }: HeldBag,
+    bag: HeldBag,
     seeing: Seeing,
     { thing, largest, last }: Lots,
   ): void {
-    const { away } = seeing;
+    const { look, radius, levels } = bag;
+    const { away, drape } = seeing;
     const usual = Math.max(0.05, radius) * largest;
     const isTiny =
       !isCrown(look) && (2 * usual * sizes.css) / away < LEAST_MARK;
     const near = away / Math.max(0.1, largest);
     const reach = near * (look.least / Math.max(1, sizes.film));
-    const fading = {
-      radius: usual,
-      pixels: sizes.css,
-      isBuilding: isBuilding(thing.kind),
-    };
-    for (const [i, level] of levels.entries()) {
+    for (let i = 0; i < levels.length; i++) {
+      const level = levels[i] as RankedLevel;
       // A twig says itself when it goes.
       if (isTiny && (levels.length > 1 || level.most.stem === 0)) continue;
-      const fade = fadeIn(levels, i, fading, thing.kind);
+      const rows = rowsOf(bag, "near", i);
+      if (!rows.isFor(sizes, largest)) {
+        const fading = {
+          radius: usual,
+          pixels: sizes.css,
+          isBuilding: isBuilding(thing.kind),
+        };
+        const fade = fadeIn(levels, i, fading, thing.kind);
+        const { least } = look;
+        rows.start(sizes, largest, { look, fade, drape, leave: 0, least });
+      }
+      const { fade } = rows.lasting;
       if (last < fade[0] || away > fade[3]) continue;
-      const count = shownOf(level, reach);
-      this.#add(sizes, look, level, seeing, { fade, count, near });
+      this.#add(sizes, level, rows, seeing, shownOf(level, reach), near);
     }
   }
 
   /** A wash is gone once it is smaller than a pixel or so, wherever it lies. */
   #addSoft(
-    { css }: Sizes,
-    { look, radius, levels }: HeldBag,
-    { lot, away, country }: Seeing,
+    sizes: Sizes,
+    bag: HeldBag,
+    use: Use,
+    { lot, away, drape, country }: Seeing,
     largest = 1,
   ): void {
-    const at = radius * largest * css;
-    const fade: Fade = [ALWAYS[0], ALWAYS[1], at / 1.6, at / 0.8];
-    if (away >= fade[3]) return;
-    for (const level of levels) {
-      this.#rows.add(level, lot, {
-        look,
-        fade,
-        count: level.count,
-        ...(country && { country }),
-        isShaded: true,
-        isSmall: false,
-        leave: 0,
-        least: look.least,
-      });
+    const { look, radius, levels } = bag;
+    const at = radius * largest * sizes.css;
+    if (away >= at / 0.8) return;
+    for (let i = 0; i < levels.length; i++) {
+      const level = levels[i] as RankedLevel;
+      const rows = rowsOf(bag, use, i);
+      if (!rows.isFor(sizes, largest)) {
+        const fade = [ALWAYS[0], ALWAYS[1], at / 1.6, at / 0.8] as const;
+        const { least } = look;
+        const lasting = { look, fade, drape, country, leave: 0, least };
+        rows.start(sizes, largest, lasting);
+      }
+      this.#rows.add(level, rows, lot, level.count, true, false);
     }
   }
 
+  /** `near` is how many meters it is to it as if it were not scaled. */
   #add(
-    { film, point, cover }: Sizes,
-    look: Look,
+    { film, point }: Sizes,
     level: Level,
-    { lot, away, isShaded, country }: Seeing,
-    how: {
-      readonly fade: Fade;
-      readonly count: number;
-      /** Meters to it as if it were not scaled. */
-      readonly near: number;
-      readonly isCover?: boolean;
-    },
+    rows: LevelRows,
+    { lot, away, isShaded }: Seeing,
+    count: number,
+    near: number,
   ): void {
-    if (how.count === 0) return;
-    const { near, isCover = false, fade, count } = how;
     const largest = away > point.beyond ? point.plain : point.usual;
-    this.#rows.add(level, lot, {
-      look,
-      fade,
-      count,
-      ...(country && { country }),
-      isShaded,
-      isSmall: near > 0 && (level.most.radius * film) / near <= largest,
-      leave: isCover ? cover.leave : 0,
-      least: isCover ? cover.least : look.least,
-    });
+    const isSmall = near > 0 && (level.most.radius * film) / near <= largest;
+    this.#rows.add(level, rows, lot, count, isShaded, isSmall);
   }
 
   addPiece(frame: Frame, sizes: Sizes, piece: Piece): void {
     const held = this.#pieces.get(piece.name);
     if (!held) return;
-    const { bags, country } = held;
     const away = Math.max(0, piece.edge);
-    const seeing: Seeing = {
-      lot: HERE,
-      away,
-      isShaded: away < frame.shaded,
-      ...(country && { country }),
-    };
+    const seeing = this.#seeingOf(frame, held, away);
     const isCover = COVERS.has(piece.kind);
-    for (const bag of bags) {
+    for (const bag of held.bags) {
       if (bag.look.isSoft) {
-        this.#addSoft(sizes, bag, seeing);
+        this.#addSoft(sizes, bag, "near", seeing);
         continue;
       }
       const [level] = bag.levels;
@@ -276,31 +270,30 @@ export class PlainMarks {
       const reach = isCover
         ? (away * sizes.cover.least) / sizes.film
         : thinnedAt(piece, bag.look, sizes);
-      const count = shownOf(level, reach);
-      const how = { fade: ALWAYS, count, near: away, isCover };
-      this.#add(sizes, bag.look, level, seeing, how);
+      const rows = stillRows(sizes, bag, seeing, isCover);
+      this.#add(sizes, level, rows, seeing, shownOf(level, reach), away);
     }
+  }
+
+  #seeingOf(frame: Frame, { country }: HeldPiece, away: number): Seeing {
+    const isShaded = away < frame.shaded;
+    return { lot: HERE, away, isShaded, drape: AS_A_WHOLE, country };
   }
 
   addCell(frame: Frame, sizes: Sizes, name: string, cell: Cell): void {
     const held = this.#pieces.get(name);
     if (!held || cell.isEarly) return;
     const away = Math.max(1, cell.edge);
-    const seeing: Seeing = {
-      lot: HERE,
-      away,
-      isShaded: away < frame.shaded,
-      ...(held.country && { country: held.country }),
-    };
+    const seeing = this.#seeingOf(frame, held, away);
     const isTiny = (2 * OF_CELL * sizes.css) / away < LEAST_MARK;
     const more = away > CELL_THINNED.more ? CELL_THINNED.by : 1;
-    for (const { look, levels } of held.bags) {
+    for (const bag of held.bags) {
+      const { look, levels } = bag;
       const [level] = levels;
       if (!level || (isTiny && !isCrown(look))) continue;
       const reach = away * ((look.least * more) / Math.max(1, sizes.film));
-      const count = shownOf(level, reach);
-      const how = { fade: ALWAYS, count, near: away };
-      this.#add(sizes, look, level, seeing, how);
+      const rows = stillRows(sizes, bag, seeing, false);
+      this.#add(sizes, level, rows, seeing, shownOf(level, reach), away);
     }
   }
 
@@ -314,31 +307,31 @@ export class PlainMarks {
     for (const { build, first, count } of near) {
       const thing = this.#things.get(build);
       if (!thing) continue;
-      const lot = { stands, first, count, drape: thing.drape };
-      for (const bag of thing.own) this.#addShadow(bag, lot);
+      const lot = { stands, first, count };
+      for (const bag of thing.own) this.#addShadow(bag, lot, thing.drape);
     }
     for (const { name } of pieces) {
       for (const bag of this.#pieces.get(name)?.bags ?? []) {
-        this.#addShadow(bag, HERE);
+        this.#addShadow(bag, HERE, AS_A_WHOLE);
       }
     }
     this.#shadows.draw(false, prepare);
   }
 
   /** A shadow is cast by the middle level, or by the finest that is always there. The finest marks of a tree come and go, and a shadow must not change with them. */
-  #addShadow({ look, levels }: HeldBag, lot: Lot): void {
-    const middle = levels.find(({ rank }) => rank === "middle");
-    const level = middle ?? levels[0];
+  #addShadow(bag: HeldBag, lot: Lot, drape: number): void {
+    const { look, levels } = bag;
+    const middle = levels.findIndex(({ rank }) => rank === "middle");
+    const i = Math.max(0, middle);
+    const level = levels[i];
     if (!look.isCast || !level) return;
-    this.#shadows.add(level, lot, {
-      look,
-      fade: ALWAYS,
-      count: level.count,
-      isShaded: false,
-      isSmall: false,
-      leave: 0,
-      least: look.least,
-    });
+    const rows = rowsOf(bag, "cast", i);
+    if (!rows.isFor(this.#shadows, 1)) {
+      const { least } = look;
+      const lasting = { look, fade: ALWAYS, drape, leave: 0, least };
+      rows.start(this.#shadows, 1, lasting);
+    }
+    this.#shadows.add(level, rows, lot, level.count, false, false);
   }
 
   drop(): void {
@@ -346,6 +339,23 @@ export class PlainMarks {
     this.#rows.drop();
     this.#pages.drop();
   }
+}
+
+/** The rows of the one level that a bag of a piece or of a cell has. Those of the ground leave like blades. */
+function stillRows(
+  sizes: Sizes,
+  bag: HeldBag,
+  { drape, country }: Seeing,
+  isCover: boolean,
+): LevelRows {
+  const rows = rowsOf(bag, "near", 0);
+  if (rows.isFor(sizes, 1)) return rows;
+  const { look } = bag;
+  const { leave, least } = isCover
+    ? sizes.cover
+    : { leave: 0, least: look.least };
+  rows.start(sizes, 1, { look, fade: ALWAYS, drape, country, leave, least });
+  return rows;
 }
 
 /** The reach that a mark of a piece needs to be seen, 0 for all of them. */

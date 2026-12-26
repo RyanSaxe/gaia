@@ -5,6 +5,7 @@
 // Nothing here makes an object for each row. The browser would have to clear them
 // away every few pictures, and a person who walks would feel that as a jerk.
 
+import { PER_STAND } from "../../view/stand.ts";
 import type { Look } from "../bags.ts";
 
 type Gl = WebGL2RenderingContext;
@@ -65,6 +66,9 @@ export class Call implements Alike {
   rows = 0;
   runs = 0;
   readonly lists: Float32Array[] = [];
+  /** For each run where its rows stand, if its list doesn't say so. */
+  readonly stands: (Float32Array | undefined)[] = [];
+  readonly places: number[] = [];
   readonly firsts: number[] = [];
   readonly counts: number[] = [];
 
@@ -81,6 +85,24 @@ export class Call implements Alike {
 
   /** Adds rows of a list to this picture. */
   show(list: Float32Array, first: number, count: number): void {
+    this.stands[this.runs] = undefined;
+    this.#add(list, first, count);
+  }
+
+  /** Adds row `first` of a list that leaves out the stand, once for each of `count` stands from `place` on. */
+  showAt(
+    list: Float32Array,
+    first: number,
+    stands: Float32Array,
+    place: number,
+    count: number,
+  ): void {
+    this.stands[this.runs] = stands;
+    this.places[this.runs] = place;
+    this.#add(list, first, count);
+  }
+
+  #add(list: Float32Array, first: number, count: number): void {
     this.lists[this.runs] = list;
     this.firsts[this.runs] = first;
     this.counts[this.runs++] = count;
@@ -194,15 +216,37 @@ export class Calls {
       this.#all = new Float32Array(Math.ceil(rows * 1.5) * wide);
     }
     let to = 0;
-    for (const { lists, firsts, counts, runs } of busy) {
-      for (let i = 0; i < runs; i++) {
-        const from = lists[i] as Float32Array;
-        let o = (firsts[i] as number) * wide;
-        const end = o + (counts[i] as number) * wide;
-        while (o < end) this.#all[to++] = from[o++] as number;
-      }
+    for (const call of busy) {
+      for (let i = 0; i < call.runs; i++) to = this.#lay(call, i, to);
     }
     return rows;
+  }
+
+  /** Copies a run of rows to where the numbers from `to` on lie, and says where the next begins. */
+  #lay(call: Call, run: number, to: number): number {
+    const all = this.#all;
+    const from = call.lists[run] as Float32Array;
+    const stands = call.stands[run];
+    const first = call.firsts[run] as number;
+    const count = call.counts[run] as number;
+    let next = to;
+    if (stands === undefined) {
+      const end = (first + count) * this.#wide;
+      for (let o = first * this.#wide; o < end; o++) {
+        all[next++] = from[o] as number;
+      }
+      return next;
+    }
+    const rest = this.#wide - PER_STAND;
+    const start = first * rest;
+    let stand = (call.places[run] as number) * PER_STAND;
+    for (let i = 0; i < count; i++) {
+      for (let k = 0; k < PER_STAND; k++) {
+        all[next++] = stands[stand++] as number;
+      }
+      for (let k = 0; k < rest; k++) all[next++] = from[start + k] as number;
+    }
+    return next;
   }
 
   #upload(rows: number): void {
