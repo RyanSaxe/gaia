@@ -153,11 +153,14 @@ function intoWalls(ray: Ray, target: Target, y: number, more: number): number {
   return Math.min(Infinity, ...enters);
 }
 
-function into(ray: Ray, target: Target, y: number, more: number): number {
-  const { x, z, scale, stature, solids } = target;
-  if (stature === "walls" && !solids.every(isPost)) {
-    return intoWalls(ray, target, y, more);
-  }
+/** Where a ray enters the rough outline of a thing. */
+function intoOutline(
+  ray: Ray,
+  target: Target,
+  y: number,
+  more: number,
+): number {
+  const { x, z, scale } = target;
   const radius = target.radius * scale;
   const height = target.height * scale;
   return Math.min(
@@ -170,6 +173,13 @@ function into(ray: Ray, target: Target, y: number, more: number): number {
       ),
     ),
   );
+}
+
+function into(ray: Ray, target: Target, y: number, more: number): number {
+  const { stature, solids } = target;
+  return stature === "walls" && !solids.every(isPost)
+    ? intoWalls(ray, target, y, more)
+    : intoOutline(ray, target, y, more);
 }
 
 /** Whether a thing lies so near to a ray that it could be met, whatever its form is, up to so many meters. */
@@ -195,6 +205,27 @@ export function pick(
   { reach = REACH, slack = SLACK }: Reach = {},
 ): Target | undefined {
   const land = toGround(ray, ground, reach);
+  const first = firstOf(ray, targets, ground, { land, slack, into });
+  if (first !== undefined || land < reach) return first;
+  // The walls one walks round end below the towers over them. Before the sky those belong to nothing else.
+  const tall = [...targets].filter(({ kind }) => kind === "landmark");
+  return firstOf(ray, tall, ground, { land, slack, into: intoOutline });
+}
+
+function firstOf(
+  ray: Ray,
+  targets: Iterable<Target>,
+  ground: (x: number, z: number) => number,
+  {
+    land,
+    slack,
+    into: enter,
+  }: {
+    readonly land: number;
+    readonly slack: number;
+    readonly into: typeof into;
+  },
+): Target | undefined {
   let best: Target | undefined;
   let nearest = Infinity;
   for (const target of targets) {
@@ -202,7 +233,7 @@ export function pick(
     const more = slack * Math.hypot(x - ray.from[0], z - ray.from[2]);
     const most = best ? nearest : land;
     if (!isBeside(ray, target, { more, most })) continue;
-    const far = into(ray, target, ground(x, z), more);
+    const far = enter(ray, target, ground(x, z), more);
     // A low plant stands in the land's surface, so its far side may lie just behind the ground.
     if (far >= Math.min(nearest, land + radius * scale * 0.5)) continue;
     [best, nearest] = [target, far];
