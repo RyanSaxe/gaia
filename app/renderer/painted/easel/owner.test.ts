@@ -689,6 +689,17 @@ describe("going into a painting", () => {
     expect(world.keys).toEqual(["w"]);
   });
 
+  it("forgets the keys that were held when somebody leaves the window", () => {
+    const world = new World();
+    goTo(world);
+    world.frames(100);
+    world.press("w", { code: "KeyW" });
+    world.owner.forget();
+    world.frames(500);
+    expect(world.owner.is).toBe("walking");
+    expect(world.keys).toEqual([]);
+  });
+
   it("is given up by Escape until the place shows, and by itself where nobody can stand", () => {
     const world = new World({ loads: Infinity });
     goTo(world);

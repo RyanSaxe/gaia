@@ -45,10 +45,11 @@ export class Guide {
     };
   }
 
-  /** The first thing at a spot of the picture. */
+  /** The first thing at a spot of the picture. A board with a name counts as what it names. */
   meets(camera: Camera, spot: PictureSpot): Target | undefined {
     const { targets, floor } = this.#land;
-    return pick(rayThrough(camera, spot), targets, floor);
+    const met = pick(rayThrough(camera, spot), targets, floor);
+    return met?.names ?? met;
   }
 
   /** The place on the ground or on the water at a spot of the picture. The sky has none. */
