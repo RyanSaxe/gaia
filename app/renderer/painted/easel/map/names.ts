@@ -1,0 +1,249 @@
+// The names on the map. Every village has its name written into the painting, near
+// its landmark, on calm ground, off every roof and away from the frame.
+
+import { villageNames } from "@gaia/land";
+import { clamp, smooth } from "@gaia/numbers";
+import type { Plan } from "@gaia/plan";
+import { letter, widthOf } from "../letterer.ts";
+import type { Eye, HeightAt } from "./eye.ts";
+import {
+  type Box,
+  type MapGround,
+  type Standing,
+  mapGround,
+} from "./ground.ts";
+import type { Pixels } from "./pixels.ts";
+
+/** A name as it stands in the painting, whatever its size. */
+export interface WrittenName {
+  /** What it is the name of. */
+  readonly id: string;
+  readonly text: string;
+  /** The middle of its line, from 0 to 1 from the upper left. */
+  readonly x: number;
+  readonly y: number;
+  /** The height of an x as a share of the painting's height. */
+  readonly size: number;
+  readonly seed: number;
+  /** How light the ground under it is, 0 to 1. */
+  readonly ground: number;
+}
+
+/** The height of an x as a share of the height of a wide and of an upright painting. */
+const SIZES = { wide: 0.027, tall: 0.03 } as const;
+/** What a village may do for its name, one after the other: write it smaller, touch a roof with a share of it, and come closer to the next name. No village goes without one. */
+const WAYS = [
+  { small: 1, touch: 0.01, apart: 3 },
+  { small: 0.9, touch: 0.01, apart: 2.2 },
+  { small: 0.82, touch: 0.015, apart: 1.4 },
+  { small: 0.82, touch: 0.08, apart: 0.8 },
+] as const;
+type Way = (typeof WAYS)[number];
+/** Villages from which on all names are written smaller. */
+const MANY = 9;
+
+/** A place for a name: the middle of its line in squares, and the room it takes. */
+interface Spot {
+  readonly x: number;
+  readonly y: number;
+  readonly box: Box;
+}
+/** A name that looks for a place beside its landmark. Its measures are in squares. */
+interface Seeking {
+  readonly mark: Standing;
+  readonly wide: number;
+  readonly size: number;
+  readonly way: Way;
+}
+
+/** All places round a landmark, row after row. */
+function* spotsFor({ mark, wide, size }: Seeking): Generator<Spot> {
+  const { x: middle, y: foot, meter } = mark;
+  const down = 14 * meter + size * 3;
+  const aside = wide / 2 + 32 * meter;
+  for (let dy = -56 * meter; dy < down; dy += size * 0.3) {
+    for (let dx = -aside; dx < aside; dx += size * 0.35) {
+      const [x, y] = [middle + dx, foot + dy];
+      yield {
+        x,
+        y,
+        box: {
+          left: Math.trunc(x - wide / 2 - size * 0.3),
+          right: Math.trunc(x + wide / 2 + size * 0.3),
+          top: Math.trunc(y - size * 1.7),
+          bottom: Math.trunc(y + size * 0.7),
+        },
+      };
+    }
+  }
+}
+
+/** Whether a name has room there: within the frame, away from the others, and off the roofs. */
+function hasRoom(
+  { left, right, top, bottom }: Box,
+  { size, way }: Seeking,
+  ground: MapGround,
+  taken: readonly Box[],
+): boolean {
+  const { width, height } = ground;
+  const isInside =
+    left >= width * 0.05 &&
+    right <= width * 0.95 &&
+    top >= height * 0.06 &&
+    bottom <= height * 0.975;
+  if (!isInside) return false;
+  const [aside, above] = [size * way.apart, size * 0.6];
+  const isTaken = taken.some(
+    (other) =>
+      left < other.right + aside &&
+      right > other.left - aside &&
+      top < other.bottom + above &&
+      bottom > other.top - above,
+  );
+  if (isTaken) return false;
+  return ground.roofs.mean({ left, right, top, bottom }) <= way.touch;
+}
+
+/** How little a place suits a name. It suits best on calm, dark, open land, close to its own landmark and far from others. */
+function costOf(
+  { x, y, box }: Spot,
+  { mark, wide, size }: Seeking,
+  { light, unrest, water, crowns, landmarks }: MapGround,
+): number {
+  const gapTo = (to: Standing): number =>
+    Math.hypot(
+      Math.max(0, Math.abs(x - to.x) - wide / 2),
+      y - size * 0.5 - (to.y - 9 * to.meter),
+    );
+  const { meter } = mark;
+  const own = Math.max(gapTo(mark), 8 * meter);
+  const other = Math.min(
+    1e9,
+    ...landmarks.filter((m) => m !== mark).map(gapTo),
+  );
+  const [dx, dy] = [x - mark.x, y - mark.y];
+  const far =
+    Math.hypot(
+      Math.max(0, Math.abs(dx) - wide / 2 - 9 * meter),
+      Math.max(0, dy - size * 1.5, -30 * meter - dy),
+    ) / size;
+  return (
+    unrest.mean(box) * 18 +
+    smooth(0.42, 0.6, light.mean(box)) * 1.1 +
+    water.mean(box) * 1.6 +
+    crowns.mean(box) * 1.8 +
+    far * 1.2 +
+    (dy < -20 * meter ? 0.35 : 0) +
+    6 * Math.max(0, 1.5 - other / own)
+  );
+}
+
+function bestFor(
+  seeking: Seeking,
+  ground: MapGround,
+  taken: readonly Box[],
+): Spot | undefined {
+  let best: Spot | undefined;
+  let least = Infinity;
+  for (const spot of spotsFor(seeking)) {
+    if (!hasRoom(spot.box, seeking, ground, taken)) continue;
+    const cost = costOf(spot, seeking, ground);
+    if (cost < least) [best, least] = [spot, cost];
+  }
+  return best;
+}
+
+const rounded = (value: number, digits: number): number =>
+  Number(value.toFixed(digits));
+
+/** Finds a place for the name of every village, the most important first. `picture` is the painting without names. */
+export function placeNames(
+  { placed, regions }: Pick<Plan, "placed" | "regions">,
+  height: HeightAt,
+  eye: Eye,
+  picture: Pixels,
+): WrittenName[] {
+  const ground = mapGround(placed, height, eye, picture);
+  const texts = villageNames(regions);
+  const byLead = new Map(regions.map((region) => [region.lead, region]));
+  const villages = ground.landmarks
+    .flatMap((mark) => {
+      const region = byLead.get(mark.thing.entity.id);
+      return region ? [{ mark, region }] : [];
+    })
+    .toSorted((a, b) => b.region.importance - a.region.importance);
+  const isWide = picture.width > picture.height;
+  const crowd = clamp(Math.sqrt(MANY / villages.length), 0.72, 1);
+  const usual = SIZES[isWide ? "wide" : "tall"] * crowd;
+  const squares = picture.height / (picture.width / ground.width);
+  const taken: Box[] = [];
+  return villages.flatMap(({ mark, region }, n): WrittenName[] => {
+    const text = texts.get(region.lead) as string;
+    const seed = 3 + n;
+    for (const way of WAYS) {
+      const share = usual * way.small;
+      const size = share * squares;
+      const wide = widthOf(text, size, seed);
+      const spot = bestFor({ mark, wide, size, way }, ground, taken);
+      if (spot === undefined) continue;
+      taken.push(spot.box);
+      return [
+        {
+          id: region.lead,
+          text,
+          x: rounded(spot.x / ground.width, 4),
+          y: rounded(spot.y / ground.height, 4),
+          size: rounded(share, 4),
+          seed,
+          ground: rounded(ground.light.mean(spot.box), 2),
+        },
+      ];
+    }
+    return [];
+  });
+}
+
+const INK = "#f6eccc";
+const SHADE = "rgb(14, 40, 34)";
+
+/** The strokes of a name in one color. */
+function inked(strokes: OffscreenCanvas, color: string): OffscreenCanvas {
+  const { width, height } = strokes;
+  const canvas = new OffscreenCanvas(width, height);
+  const c = canvas.getContext("2d") as OffscreenCanvasRenderingContext2D;
+  const from = strokes.getContext("2d") as OffscreenCanvasRenderingContext2D;
+  const paint = from.getImageData(0, 0, width, height);
+  for (let at = 0; at < paint.data.length; at += 4) {
+    paint.data[at + 3] = paint.data[at] as number;
+    paint.data.fill(255, at, at + 3);
+  }
+  c.putImageData(paint, 0, 0);
+  c.globalCompositeOperation = "source-in";
+  c.fillStyle = color;
+  c.fillRect(0, 0, width, height);
+  return canvas;
+}
+
+/** Writes names into a painting of any size, each on a little shade, only as much as pale ground needs. */
+export function writeNames(
+  c: OffscreenCanvasRenderingContext2D,
+  names: readonly WrittenName[],
+): void {
+  const { width, height } = c.canvas;
+  for (const { text, seed, ground, ...name } of names) {
+    const size = name.size * height;
+    const { canvas, ...own } = letter(text, size, seed);
+    const x = name.x * width - own.width / 2 - own.x;
+    const y = name.y * height - own.y;
+    const shade = inked(canvas, SHADE);
+    c.save();
+    c.globalAlpha = 0.3 + 0.5 * smooth(0.38, 0.58, ground);
+    c.filter = `blur(${size * 0.55}px)`;
+    c.drawImage(shade, x, y);
+    c.drawImage(shade, x, y);
+    c.filter = "none";
+    c.globalAlpha = 0.96;
+    c.drawImage(inked(canvas, INK), x, y);
+    c.restore();
+  }
+}
