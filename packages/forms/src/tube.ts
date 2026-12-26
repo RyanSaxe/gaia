@@ -9,7 +9,7 @@ export interface Tube {
   readonly seed?: number;
 }
 
-/** A round thing along a line, as thick as `radius` says a share of the way along. */
+/** A round thing along a line, open at both ends, as thick as `radius` says a share of the way along. */
 export function tubeOf(
   line: readonly Vec3[],
   radius: (t: number) => number,

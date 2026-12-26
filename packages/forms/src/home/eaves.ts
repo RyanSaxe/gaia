@@ -16,7 +16,7 @@ import { R } from "../paint/light.ts";
 import { MARK } from "../paint/marks.ts";
 import { normalized } from "../paint/turns.ts";
 import { Surface, gridOf } from "../surface.ts";
-import { carved } from "./fields.ts";
+import { carved, clipped } from "./fields.ts";
 import type { RoofSheet } from "./roofsheet.ts";
 
 /** One edge of a sheet. */
@@ -56,11 +56,13 @@ export function edges(sheet: RoofSheet): void {
 function board(sheet: RoofSheet, { at, isEave }: Edge): void {
   const { thick } = sheet.asked;
   const { isTurf, site } = sheet.roofing;
-  const strip = gridOf(
+  const whole = gridOf(
     (a, b) => add(at(a), [0, 0.01 - thick * 1.02 * b, 0]),
     24,
     1,
   );
+  const { leftOut } = sheet.asked;
+  const strip = leftOut ? clipped(whole, [], leftOut).surface : whole;
   const [row, shift] = isEave ? [R.bark, -0.12] : [R.moss, -0.06];
   site.paint.washes.push({
     mesh: sheet.isOpen

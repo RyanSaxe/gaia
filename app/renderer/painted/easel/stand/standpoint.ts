@@ -293,7 +293,7 @@ function* standBefore(
   return first?.place;
 }
 
-/** Looks for the place where one stands before something, in small steps, while a brush begins. */
+/** Looks for the place where one stands before something, in small steps, while a brush begins. It gives nothing where nobody can stand, or if there is no such thing. */
 export function* findPlace(
   country: Country,
   to: Destination,
@@ -308,9 +308,8 @@ export function* findPlace(
     return stand && placeOf(stand, height);
   }
   const thing = placed.find(({ entity }) => entity.id === to.id);
-  if (thing === undefined) {
-    throw new Error(`Nothing in the world is called ${to.id}.`);
-  }
+  // The code that somebody reads may be newer than the world.
+  if (thing === undefined) return undefined;
   const stand = yield* standBefore(country, thing, sight);
   if (stand === undefined) return undefined;
   const place = placeOf(stand, height);

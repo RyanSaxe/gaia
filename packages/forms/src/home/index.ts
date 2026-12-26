@@ -31,6 +31,7 @@ import { placeIn } from "./space.ts";
 import { Stairs, deckOf } from "./stairs.ts";
 import { type Climber, tasteOf } from "./taste.ts";
 import { planed } from "./timber.ts";
+import { closeWalls } from "./tops.ts";
 import { TRADITIONS } from "./traditions.ts";
 import { doorFaceOf, raiseWalls } from "./walls.ts";
 import { hangWisteria } from "./wisteria.ts";
@@ -81,12 +82,14 @@ function built(site: Site, parts: Parts): Paint[] {
   frontDoor(site);
   const kitchen = openings.kitchenDoor();
   openings.fill();
-  clad(site);
+  const grown = clad(site);
   for (const [i, v] of plan.volumes.entries()) {
     const own = seed + 200 + i * 20;
     if (v.round) raiseDrum(roofing, v, own, roofs);
     else if (v.beneath === undefined && v.skin !== "glass") {
-      roofOver(roofing, v, { seed: own, give: isHut ? 0.4 : 1 });
+      const how = { seed: own, give: isHut ? 0.4 : 1 };
+      const sheets = roofOver(roofing, v, how);
+      closeWalls(site, v, sheets, grown);
     }
   }
   raiseDormers(roofing, porch);

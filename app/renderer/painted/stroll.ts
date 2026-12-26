@@ -108,10 +108,11 @@ export class Stroll {
 
   /** What the person sees through now. */
   get camera(): Camera {
-    return this.#cameraFrom(this.person.eye);
+    return this.cameraFrom(this.person.eye);
   }
 
-  #cameraFrom(eye: Eye, upright = LENS.upright): Camera {
+  /** What somebody would see through with such an eye. */
+  cameraFrom(eye: Eye, upright = LENS.upright): Camera {
     const { width, height } = this.#canvas;
     const { fine } = this.#screen.size;
     const lens = { ...LENS, upright, width, height, fine };
@@ -132,7 +133,7 @@ export class Stroll {
       load: () => this.#painter.world.ready({ x, z }, LOADING.waiting),
       shade: (eye) => this.#painter.approach(eye.at, this.#day),
       rehearse: (eye, { upright }): void => {
-        this.#show(this.#cameraFrom(eye, upright), 0);
+        this.#show(this.cameraFrom(eye, upright), 0);
       },
       lens: { ...LENS, width, height },
     });
@@ -194,7 +195,7 @@ export class Stroll {
 
   /** Paints the land from somewhere, while nobody walks. */
   paintFrom(eye: Eye): void {
-    this.#show(this.#cameraFrom(eye), 0);
+    this.#show(this.cameraFrom(eye), 0);
   }
 
   /** Reads back a part of what one sees from somewhere, about so many spots of it. */

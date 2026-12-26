@@ -24,6 +24,7 @@ import { type Field, rooted } from "./fields.ts";
 import type { Roofing } from "./roofing.ts";
 import { flipped } from "./sheets.ts";
 import type { Site } from "./site.ts";
+import type { LeftOut } from "./strays.ts";
 import { steps } from "./space.ts";
 import type { Volume } from "./volumes.ts";
 
@@ -34,6 +35,8 @@ export interface SheetAsked {
   readonly seed: number;
   /** The volume it covers, if it is one of the house's. */
   readonly self?: Volume;
+  /** What of it is left out, if anything. */
+  readonly leftOut?: LeftOut;
   readonly green: number;
   /** How long it is, and how far from ridge to eave. */
   readonly long: number;
@@ -75,7 +78,8 @@ const FOLD = { across: 28, down: 9 } as const;
 
 export class RoofSheet {
   readonly roofing: Roofing;
-  readonly asked: Required<Omit<SheetAsked, "self">> & Pick<SheetAsked, "self">;
+  readonly asked: Required<Omit<SheetAsked, "self" | "leftOut">> &
+    Pick<SheetAsked, "self" | "leftOut">;
   readonly #site: Site;
   readonly #gaps: readonly Gap[];
   readonly #hands: readonly Hand[];
@@ -270,9 +274,14 @@ export class RoofSheet {
     return this.facing(gridOf((t, k) => this.at(t, k), this.nu, this.nv));
   }
 
-  /** Whether some of the house hides a point of it. */
+  /** Whether some of the house hides a point of it, or it is left out. */
   hides(p: Vec3): boolean {
-    return this.#site.hides(p, this.asked.self);
+    return this.leavesOut(p) || this.#site.hides(p, this.asked.self);
+  }
+
+  leavesOut(p: Vec3): boolean {
+    const { leftOut } = this.asked;
+    return leftOut !== undefined && leftOut(p) > 0;
   }
 
   /** Whether the roof is still there at a point of the house. */

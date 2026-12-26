@@ -525,6 +525,8 @@ class Window {
     const { worn } = this.#site.care;
     const draw = this.#draw;
     const dull = 0.4 * this.#dull;
+    // Logs bulge farther out than any other wall, and would swallow them.
+    const out = this.#wall?.coat === "logs" ? 0.1 : 0;
     for (const s of SIDES) {
       const isHanging = worn > 0.4 && draw() < worn * 0.8;
       const sx = x + s * (w * 0.76 + this.#thick);
@@ -538,9 +540,14 @@ class Window {
           frameAt(s * w * 0.2 - sx, -y - h, 0, 0),
         );
       const joiner = this.#site.joiner(isHanging ? hung() : this.#frame);
-      joiner.box([sx, y + h / 2, 0.07], [w * 0.46, h * 1.02, 0.05], row, dull);
+      joiner.box(
+        [sx, y + h / 2, 0.07 + out],
+        [w * 0.46, h * 1.02, 0.05],
+        row,
+        dull,
+      );
       for (let k = 0; k < 7; k++) {
-        const at: Vec3 = [sx, y + h * (0.1 + (0.8 * k) / 6), 0.1];
+        const at: Vec3 = [sx, y + h * (0.1 + (0.8 * k) / 6), 0.1 + out];
         joiner.box(at, [w * 0.36, 0.025, 0.02], row, 0.08 + dull);
       }
     }

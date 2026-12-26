@@ -122,6 +122,10 @@ class Ground {
     for (const [a, b] of NEAR) this.forget(keyOf(i + a, j + b));
   }
 
+  stonesOf(i: number, j: number): Stones | undefined {
+    return this.#stones.get(keyOf(i, j));
+  }
+
   forget(key: string): void {
     this.#columns.delete(key);
     this.#begun.delete(key);
@@ -177,6 +181,11 @@ export class Rocks {
 
   lay(i: number, j: number, stones: Stones | undefined): void {
     this.#ground.lay(i, j, stones);
+  }
+
+  /** Takes the stones of a square as others have them. */
+  carry(i: number, j: number, others: Rocks): void {
+    this.#ground.lay(i, j, others.#ground.stonesOf(i, j));
   }
 
   /** Goes on for a moment with making the squares about a place ready, and forgets those far behind. Called once a picture, it is always ahead of a runner. */

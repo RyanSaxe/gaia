@@ -102,7 +102,8 @@ const done = (opened) => {
   if (result !== null) return;
   result = { opened, problems, messages };
   writeFileSync(out, JSON.stringify(result));
-  app.exit(0);
+  // Quits as a person does, so that the app ends its own processes.
+  app.quit();
 };
 process.on("uncaughtException", (error) => (problems.push("main threw: " + (error?.stack ?? error)), done(null)));
 process.on("unhandledRejection", (error) => (problems.push("main rejected: " + (error?.stack ?? error)), done(null)));

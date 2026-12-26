@@ -230,14 +230,23 @@ built anew, once. While a person walks in it that happens behind them. The same
 code gives the same files, so the page then reads again what it lacked
 ([`given.ts`](../../app/renderer/painted/given.ts)).
 
+When no world can be built of the code as it is, the page gets the project's
+last one, and the next commit is tried again. The code that a world shows lies
+packed beside it ([`world-code.ts`](../../app/world-service/world-code.ts)), so
+the boards still show what belongs to its houses. Without an older world the
+start page says why there is none
+([`unbuilt.ts`](../../app/world-service/unbuilt.ts)). Main starts the builder
+again when its process ends.
+
 The start page lists the worlds that were opened last
 ([`recent.ts`](../../app/world-service/recent.ts)). A painted one hangs there as
 a painting, which the page makes from the finished map. It lies beside the
 project's worlds and not in one of them
-([`wall.ts`](../../app/world-service/wall.ts)), so it still hangs there when a
-new commit has another world or the old ones had to make room. With the world is
-kept where the person stood last, so they begin there the next time. The app
-waits with its end until that is written, for a second at the most.
+([`lasting-pictures.ts`](../../app/world-service/lasting-pictures.ts)), so it
+still hangs there when a new commit has another world or the old ones had to
+make room. With the world is kept where the person stood last, so they begin
+there the next time. The app waits with its end until that is written, for a
+second at the most.
 
 A GitHub repository is cloned by the engine
 ([`clone.rs`](../../engine/src/clone.rs)) in two downloads, the history and then
@@ -262,6 +271,17 @@ first, and let go some way behind them. One limit holds for all of it. Without
 it everything is still drawn, only coarser, so nobody ever waits for it.
 Whatever comes late or has to go waits until nobody looks at it
 ([`near.ts`](../../app/renderer/painted/world/near.ts)).
+
+After a commit the page gets a second world. It reads what differs from the one
+that is there, by the prints in the index of its records, and nobody notices:
+the land only changes while it isn't drawn. That is at the start of a jump,
+behind an open page as long as nothing that differs is in view there, or while
+the window is hidden. Until one of these comes, the person walks on in the old
+world ([`change.ts`](../../app/renderer/painted/change.ts)). What both worlds
+share stays on the graphics chip, so it never holds two whole ones
+([`next.ts`](../../app/renderer/painted/world/next.ts)). The person keeps their
+place, or steps to the nearest free ground if something new stands there
+([`free.ts`](../../app/renderer/painted/walk/free.ts)).
 
 The map is a finished picture of the world, taken while somebody may be walking
 in it ([`Painter.picture`](../../app/renderer/painted/painter.ts)). It is drawn

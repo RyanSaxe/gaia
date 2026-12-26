@@ -1,6 +1,6 @@
 // Fields over walls and roofs, and meshes cut along them.
 
-import { type Vec3, add, clamp, lerp, scale } from "@gaia/numbers";
+import { type Vec3, add, clamp, cross, lerp, scale, sub } from "@gaia/numbers";
 import { Surface } from "../surface.ts";
 
 export type Field = (x: number, y: number) => number;
@@ -138,7 +138,7 @@ export interface Values {
 export interface Clipped {
   readonly surface: Surface;
   readonly values: readonly Float32Array[];
-  /** The new edge, in short lengths. */
+  /** The new edge, in short lengths. Seen from above, what is kept lies to the left of each. */
   readonly rim: readonly (readonly [Vec3, Vec3])[];
 }
 
@@ -196,6 +196,12 @@ export function clipped(
     const corners = index.slice(i, i + 3);
     const shape: number[] = [];
     const seam: number[] = [];
+    const [p, q, r] = corners.map((v) => surface.place(v)) as [
+      Vec3,
+      Vec3,
+      Vec3,
+    ];
+    const isUp = cross(sub(q, p), sub(r, p))[1] > 0;
     for (const [k, a] of corners.entries()) {
       const b = corners[(k + 1) % 3] as number;
       const isIn = heightOf(a) <= 0;
@@ -203,7 +209,8 @@ export function clipped(
       if (isIn === heightOf(b) <= 0) continue;
       const id = between(a, b);
       shape.push(id);
-      seam.push(id);
+      if (isIn === isUp) seam.unshift(id);
+      else seam.push(id);
     }
     for (let k = 1; k + 1 < shape.length; k++) {
       out.push(...[shape[0], shape[k], shape[k + 1]].map((v) => v as number));

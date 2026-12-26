@@ -18,7 +18,7 @@ import { R } from "../paint/light.ts";
 import { MARK } from "../paint/marks.ts";
 import type { Paint } from "../paint/paint.ts";
 import { normalized, poseOf } from "../paint/turns.ts";
-import { tubeOf } from "../tube.ts";
+import { layRoundwood } from "../roundwood.ts";
 import { grain } from "./parts.ts";
 import { toned } from "./surfaces.ts";
 import type { Site } from "./yard.ts";
@@ -82,11 +82,15 @@ export const pole = (
   { wood }: Paint,
   { line, thick: [foot, tip], row, tone, seed, sides }: Pole,
 ): void =>
-  wood.add(
-    tubeOf(line, (t) => lerp(foot, tip, t), { sides, uneven: 0.12, seed }),
+  layRoundwood(wood, {
+    line,
+    radius: (t) => lerp(foot, tip, t),
     row,
     tone,
-  );
+    sides,
+    uneven: 0.12,
+    seed,
+  });
 
 /** Any way square to the unit vector `d`. */
 function beside(draw: Draw, d: Vec3): Vec3 {
@@ -123,16 +127,16 @@ export function rough(
     return add(along(a, d, i / last), [x, y - low, z]);
   });
   const sides = 7;
-  const body = tubeOf(
+  layRoundwood(wood, {
     line,
-    (t) => k * (1.06 - 0.22 * t + 0.16 * Math.sin(t * 9 + o)),
-    { sides, uneven: 0.1, seed: Math.trunc(o * 77) },
-  );
-  const lit = Array.from(
-    { length: body.count },
-    (_, i) => 0.07 * body.normal(i)[1] + 0.05 * Math.sin((i % sides) * 2.1 + o),
-  );
-  wood.add(toned(body, lit), R.bark, tone);
+    radius: (t) => k * (1.06 - 0.22 * t + 0.16 * Math.sin(t * 9 + o)),
+    row: R.bark,
+    tone,
+    lit: (n, i) => 0.07 * n[1] + 0.05 * Math.sin((i % sides) * 2.1 + o),
+    sides,
+    uneven: 0.1,
+    seed: Math.trunc(o * 77),
+  });
   for (let i = 0; i < many * long; i++) {
     const t = draw();
     const c = line[Math.min(last, Math.round(t * last))] as Vec3;
@@ -170,16 +174,16 @@ export function rod(
   { line, thick: k, row, tone, sides = 3, grain: many = 0 }: Rod,
 ): void {
   const o = draw() * 9;
-  const body = tubeOf(
+  layRoundwood(wood, {
     line,
-    (t) => k * (1.08 - 0.3 * t + 0.14 * Math.sin(t * 17 + o)),
-    { sides, uneven: 0.12, seed: Math.trunc(o * 77) },
-  );
-  const lit = Array.from(
-    { length: body.count },
-    (_, i) => 0.1 * body.normal(i)[1] + 0.03 * Math.sin(i * 0.37 + o),
-  );
-  wood.add(toned(body, lit), row, tone);
+    radius: (t) => k * (1.08 - 0.3 * t + 0.14 * Math.sin(t * 17 + o)),
+    row,
+    tone,
+    lit: (n, i) => 0.1 * n[1] + 0.03 * Math.sin(i * 0.37 + o),
+    sides,
+    uneven: 0.12,
+    seed: Math.trunc(o * 77),
+  });
   for (let i = 0; i < many; i++) {
     const u = draw() * (line.length - 1);
     const j = Math.floor(u);

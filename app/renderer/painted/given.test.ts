@@ -51,7 +51,8 @@ it("a world that can't be loaded is asked for anew", async () => {
     if (tries++ === 0) throw new BrokenWorld("a/land.0", "cut");
     return world;
   };
-  expect(await openGiven(service, { load, mended: nobody })).toBe("a");
+  const { painted } = await openGiven(service, { load });
+  expect(painted).toBe("a");
   expect(service.told).toEqual([
     { type: "world.open" },
     { type: "world.broken", file: "a/land.0", isShown: false },
@@ -65,29 +66,18 @@ it("the page gives up when the service does", async () => {
     message: "No.",
   } as const;
   const service = serviceWith(built("a"), failed);
-  const opening = openGiven(service, { load: cut, mended: nobody });
+  const opening = openGiven(service, { load: cut });
   await expect(opening).rejects.toThrow("No.");
 });
 
-it("a world that breaks while somebody walks stays, and is mended when its files are there again", async () => {
-  const mended: string[] = [];
-  const service = serviceWith(built("a"), built("a"), built("b"));
-  let report: (error: BrokenWorld) => void = nobody;
-  await openGiven(service, {
-    load: async ({ world }, broken) => {
-      report = broken;
-      return world;
-    },
-    mended: (world) => void mended.push(world),
+it("every world that comes later is handed on, also one that was early", async () => {
+  const offered: string[] = [];
+  const service = serviceWith(built("a"), built("b"), built("c"));
+  const { follow } = await openGiven(service, {
+    load: async ({ world }) => world,
   });
-  report(new BrokenWorld("a/close.0", "cut"));
-  expect(service.told.at(-1)).toEqual({
-    type: "world.broken",
-    file: "a/close.0",
-    isShown: true,
-  });
-  expect(mended).toEqual(["a"]);
-  // A world of newer code has other files.
-  report(new BrokenWorld("a/close.0", "cut"));
-  expect(mended).toEqual(["a"]);
+  service.send({ type: "world.shown", world: "a" });
+  follow(({ world }) => void offered.push(world));
+  service.send({ type: "world.shown", world: "b" });
+  expect(offered).toEqual(["b", "c"]);
 });

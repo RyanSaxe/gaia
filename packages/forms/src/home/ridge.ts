@@ -1,7 +1,15 @@
 // What closes the top of a roof: ridge tiles bedded in mortar, a scalloped cap of
 // straw, or a pair of poles that hold the turf down.
 
-import { type Vec3, add, drawsFrom, mix, scale, sub } from "@gaia/numbers";
+import {
+  type Vec3,
+  add,
+  drawsFrom,
+  lerp,
+  mix,
+  scale,
+  sub,
+} from "@gaia/numbers";
 import { type Draw, gapOf, wobble } from "../beds/chance.ts";
 import { cylinderOf } from "../bodies.ts";
 import { R } from "../paint/light.ts";
@@ -11,6 +19,7 @@ import { scatter } from "../scatter.ts";
 import { gridOf } from "../surface.ts";
 import type { Joiner } from "./joiner.ts";
 import type { Roofing } from "./roofing.ts";
+import type { RoofSheet } from "./roofsheet.ts";
 import { flipped } from "./sheets.ts";
 import { placeIn } from "./space.ts";
 import type { Side, Slope, Span } from "./volumes.ts";
@@ -23,10 +32,12 @@ interface RidgeAsked {
   readonly long: number;
   readonly isSmall: boolean;
   readonly gone: number;
+  /** The sheets of its slopes. */
+  readonly sheets: ReadonlyMap<Side, RoofSheet>;
 }
 
 export function ridge(roofing: Roofing, asked: RidgeAsked): void {
-  const { v, at, seed, isSmall } = asked;
+  const { v, seed, isSmall } = asked;
   const { site } = roofing;
   const joiner = site.joiner(v.frame);
   if (roofing.isReed) {
@@ -34,11 +45,32 @@ export function ridge(roofing: Roofing, asked: RidgeAsked): void {
     for (const s of v.sides) new Cap(roofing, asked, s, joiner).lay(draw);
   } else if (!roofing.isTurf) ridgeTiles(roofing, asked, joiner);
   else if (!isSmall) {
-    for (const s of v.sides) {
-      const from = add(at(0), [s * 0.3, -0.12, 0.1]);
-      const to = add(at(1), [s * 0.3, -0.12, -0.1]);
-      joiner.bar(from, to, 0.09, R.timber, -0.05);
-    }
+    for (const [s, sheet] of asked.sheets) turfPole(sheet, s, asked, joiner);
+  }
+}
+
+/** One of the poles that hold the turf down. It lies half sunk in the turf, bends as that sags, and stops where it has fallen in. */
+function turfPole(
+  sheet: RoofSheet,
+  s: Side,
+  { v }: RidgeAsked,
+  joiner: Joiner,
+): void {
+  const { reach } = v.slopes[s] as Slope;
+  const k = 0.3 / reach;
+  const on = (t: number): Vec3 =>
+    placeIn(v.back, ...add(sheet.at(t, k), [0, 0.02, 0]));
+  // Beside a hip the ridge itself is shorter than the turf here.
+  const long = gapOf(sheet.at(0, k), sheet.at(1, k));
+  const inset = 0.1 / long;
+  const n = Math.ceil(long / 0.5);
+  for (let i = 0; i < n; i++) {
+    const [from, to] = [i, i + 1].map((j) => lerp(inset, 1 - inset, j / n)) as [
+      number,
+      number,
+    ];
+    if (sheet.lost(from, k) > 0 || sheet.lost(to, k) > 0) continue;
+    joiner.bar(on(from), on(to), 0.09, R.timber, -0.05);
   }
 }
 

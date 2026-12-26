@@ -62,6 +62,8 @@ import {
   withAir,
 } from "./picture.ts";
 import { handsOf } from "./world/hands.ts";
+import type { Shell } from "./world/known.ts";
+import type { Next } from "./world/next.ts";
 import type { Drawers } from "./world/opening.ts";
 import { World, type WorldOptions } from "./world/world.ts";
 
@@ -81,8 +83,12 @@ const isHome = ({ kind }: Lit): boolean =>
 function lightOf(
   gl: Gl,
   { plan, things, dry, countries }: LandRecord,
-  builds: ReadonlyMap<string, Lit>,
+  shells: Iterable<Shell>,
 ): Light {
+  const builds = new Map<string, Lit>();
+  for (const shell of shells) {
+    if (shell.type === "thing") builds.set(shell.build, shell);
+  }
   const standing = things.map(({ build, stand }) => ({
     stand,
     lit: builds.get(build) as Lit,
@@ -188,6 +194,12 @@ class Onlooker {
     this.shadows = new Shadows(gl, { ...casters, castersIn });
   }
 
+  turnTo({ scene }: World): void {
+    this.viewer.turnTo(scene);
+    this.#sun.turnTo(scene);
+    this.shadows.forget();
+  }
+
   drop(): void {
     this.viewer.drop();
     this.#sun.drop();
@@ -203,13 +215,31 @@ interface Parts {
   readonly sky: Sky;
   readonly clouds: Clouds;
   readonly drawers: readonly Drawn[];
+  /** Says where more than two countries meet. */
+  readonly crossroads: Crossroads;
+}
+
+/** A land that was read and can come in the place of the one that is there. */
+export interface NextLand {
+  readonly world: Next;
+  readonly land: Land;
+}
+
+/** The crossroads of the land that is there now. */
+class Crossroads {
+  #isOne: ReturnType<typeof crossroadsIn> = () => false;
+
+  turnTo({ countries }: LandRecord): void {
+    this.#isOne = crossroadsIn(countries);
+  }
+
+  readonly isIn = (low: Vec3, high: Vec3): boolean =>
+    this.#isOne({ x: [low[0], high[0]], z: [low[2], high[2]] });
 }
 
 export class Painter {
-  readonly world: World;
-  readonly land: Land;
   readonly film: Film;
-  readonly #parts: Parts;
+  #parts: Parts;
   readonly #walker: Onlooker;
   /** For pictures that are no part of the walk. */
   #visitor: Onlooker | undefined;
@@ -220,12 +250,11 @@ export class Painter {
   /** The last picture that somebody has asked for. */
   #pictures: Promise<unknown> = Promise.resolve();
   #isDropped = false;
+  #isTurning = false;
 
   private constructor(gl: Gl, parts: Parts) {
-    const { world, land, film } = parts;
+    const { film } = parts;
     this.#parts = parts;
-    this.world = world;
-    this.land = land;
     this.film = film;
     this.#gl = gl;
     this.#walker = this.#onlooker();
@@ -239,6 +268,14 @@ export class Painter {
     return new Onlooker(this.#gl, world, { drawers, ground: this.floor });
   }
 
+  get world(): World {
+    return this.#parts.world;
+  }
+
+  get land(): Land {
+    return this.#parts.land;
+  }
+
   /** How high the ground lies: as it was painted, and about so where no square of it was. */
   readonly floor = (x: number, z: number): number => {
     const { world, land } = this.#parts;
@@ -248,25 +285,19 @@ export class Painter {
 
   /** Opens a world and makes all that draws it. */
   static async open(gl: Gl, options: PainterOptions): Promise<Painter> {
-    const builds = new Map<string, Lit>();
+    const crossroads = new Crossroads();
     let marks: Marks | undefined;
     let drawers: readonly Drawn[] = [];
-    const makeDrawers = ({ countries }: LandRecord): Drawers => {
-      const isCrossroads = crossroadsIn(countries);
-      const isCrowded = (low: Vec3, high: Vec3): boolean =>
-        isCrossroads({ x: [low[0], high[0]], z: [low[2], high[2]] });
-      const surfaces = new Surfaces(gl, isCrowded);
-      marks = new Marks(gl, isCrowded);
+    const makeDrawers = (land: LandRecord): Drawers => {
+      crossroads.turnTo(land);
+      const surfaces = new Surfaces(gl, crossroads.isIn);
+      marks = new Marks(gl, crossroads.isIn);
       drawers = [surfaces, marks];
       const hands = handsOf(marks, surfaces);
       return {
         ...hands,
         hold: (record): number => {
           options.met(record);
-          if (record.type === "thing") {
-            const { build, kind, lamps } = record;
-            builds.set(build, { kind, lamps });
-          }
           return hands.hold(record);
         },
       };
@@ -279,16 +310,40 @@ export class Painter {
       world,
       land,
       film: new Film(gl),
-      light: lightOf(gl, world.land, builds),
+      light: lightOf(gl, world.land, world.shells),
       sky: await Sky.of(gl, options.sky, {
         seed,
         open: Math.PI / 2 - land.wild.open,
       }),
       clouds: new Clouds(seed),
       drawers,
+      crossroads,
     });
     await Promise.all([marks?.paintBrushes(), prepared(painter.#programs)]);
     return painter;
+  }
+
+  /** Reads what another world has and this one hasn't, while somebody goes on walking here. */
+  async next(files: readonly string[]): Promise<NextLand> {
+    const world = await this.world.next(files);
+    const { plan, tables } = world.land;
+    return { world, land: landWith(plan, tables) };
+  }
+
+  /** Has another world in the place of this one, step by step. From the first step on until the last nobody may draw the land or ask for any of it. */
+  *turnTo({ world: next, land }: NextLand): Generator<void, void> {
+    const { crossroads, light } = this.#parts;
+    this.#isTurning = true;
+    crossroads.turnTo(next.land);
+    const world = yield* this.world.turnTo(next);
+    this.#parts = { ...this.#parts, world, land };
+    yield;
+    // The new one binds what it reads to the places of the old one.
+    const fresh = lightOf(this.#gl, world.land, world.shells);
+    light.drop();
+    this.#parts = { ...this.#parts, light: fresh };
+    for (const by of [this.#walker, this.#visitor]) by?.turnTo(world);
+    this.#isTurning = false;
   }
 
   get #programs(): Drawn["programs"] {
@@ -391,7 +446,8 @@ export class Painter {
    * frames, and whoever walks is not disturbed. The same order always gives the same
    * picture, so it shows nothing that is only there near somebody: it is meant for views
    * from afar. `take` is given strip by strip and keeps none of them, since the page
-   * would falter over the memory of a whole picture. Several orders wait for each other.
+   * would falter over the memory of a whole picture. Several orders wait for each other,
+   * and one fails when its land is left before it is finished.
    */
   picture(
     order: PictureOrder,
@@ -431,9 +487,12 @@ export class Painter {
     make: (aside: Aside) => Promise<Made>,
   ): Promise<Made> {
     const made = this.#pictures.then(async () => {
+      const { world } = this;
+      this.#mustHave(world);
       const [by, film] = [this.#onlooker(), new Film(this.#gl)];
       try {
         await prepared(by.shadows.programs);
+        this.#mustHave(world);
         const surrounding = await this.#surrounding(by, order);
         return await make({ film, surrounding });
       } finally {
@@ -449,13 +508,16 @@ export class Painter {
     by: Onlooker,
     { about: { x, z }, hour, air }: PictureOrder,
   ): Promise<Aside["surrounding"]> {
+    const { world } = this;
     const at: Vec3 = [x, this.floor(x, z), z];
     const { moment } = stillAt(hour);
     const clouds = this.#parts.clouds.at(moment);
     while (!by.shadows.approach(at, this.#lighting(at, moment))) {
       await this.#pause();
+      this.#mustHave(world);
     }
     return () => {
+      this.#mustHave(world);
       const lit = withAir(this.#lighting(at, moment, true), air);
       return { by, lit, shading: by.shadows.step(at, lit, 0), clouds };
     };
@@ -465,6 +527,13 @@ export class Painter {
   async #pause(): Promise<void> {
     await drawn(this.#gl);
     if (this.#isDropped) throw new Error("The world was left.");
+  }
+
+  /** Nothing shows parts of two lands. */
+  #mustHave(world: World): void {
+    if (this.#isTurning || this.world !== world) {
+      throw new Error("The world was left.");
+    }
   }
 
   /** Draws a picture part by part. */

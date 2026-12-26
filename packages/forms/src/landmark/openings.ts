@@ -636,7 +636,9 @@ function planks(
   }
   joiner.box([w * 0.36, h * 0.45, 0.07], [0.07, 0.07, 0.07], R.gold, -0.1);
   const g = Math.min(0.42, w * 0.34);
-  joiner.box([0, h * 0.68, 0.04], [g + 0.1, g + 0.1, 0.05], R.timber, 0.1);
+  // The frame of the light is no plank: grain would lie over the glass in it.
+  const around = boxOf(g + 0.1, g + 0.1, 0.05).shifted(0, h * 0.68, 0.04);
+  joiner.add(around, R.timber, 0.1);
   const light = paneOf(
     { w: g, h: g, isArched: false },
     (x, y) =>

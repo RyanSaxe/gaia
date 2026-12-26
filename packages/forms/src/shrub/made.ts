@@ -18,8 +18,8 @@ import { R, SUNUP } from "../paint/light.ts";
 import { MARK, type Marks } from "../paint/marks.ts";
 import type { Paint } from "../paint/paint.ts";
 import { normalized } from "../paint/turns.ts";
+import { layRoundwood } from "../roundwood.ts";
 import { Surface } from "../surface.ts";
-import { tubeOf } from "../tube.ts";
 import { sprig } from "./foot.ts";
 import type { Growing } from "./growing.ts";
 import { anyWay } from "./strokes.ts";
@@ -216,12 +216,15 @@ export function gate(g: Making, lying: Lying): void {
   const beam = (a: Vec3, b: Vec3, wide: number, tone = -0.06): void => {
     const line = [a, add(mix(a, b, 0.5), [0, -0.012, 0]), b];
     const seed = Math.trunc(draw() * 90);
-    const pole = tubeOf(line, (t) => lerp(wide, wide * 0.9, t), {
+    layRoundwood(planter.paint.wood, {
+      line,
+      radius: (t) => lerp(wide, wide * 0.9, t),
+      row: R.timber,
+      tone: tone - 0.07 + wobble(draw, 0.09),
       sides: 5,
       uneven: 0.16,
       seed,
     });
-    planter.paint.wood.add(pole, R.timber, tone - 0.07 + wobble(draw, 0.09));
   };
   for (const e of [-1, 1]) {
     const u = e * (GATE / 2 + 0.1);

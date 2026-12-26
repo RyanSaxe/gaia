@@ -51,6 +51,8 @@ export interface Land {
   hover(spot?: { readonly x: number; readonly y: number }): void;
   /** Looks for the place where one stands before something, in small steps. */
   find(to: Destination): Iterator<void, Place | undefined>;
+  /** Whether the land round somebody still looks as it did before they set out. */
+  mayStay(): boolean;
   /** Loads a little of what a place needs. `since` are the milliseconds since this began. Gives the place as one will really stand there, once it can be seen. */
   prepare(place: Place, since: number): Place | undefined;
   /** Loads a little for the place where one stands, and says whether its light is that of the hour. */
@@ -325,7 +327,9 @@ export class Owner implements Hand {
   back(steps = 1): void {
     if (this.#stepping?.phase.is === "leaving") return;
     if (this.#stepping !== undefined) {
-      this.#endStepping();
+      // Behind the easel they would see that the land has changed.
+      if (this.#land.mayStay()) this.#endStepping();
+      else this.#hurry(this.#stepping);
       return;
     }
     const before = this.#front;

@@ -1,7 +1,7 @@
 import { statfs } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { describe, expect, it } from "vitest";
-import { needRoom, roomForPieces } from "./limits.ts";
+import { NoRoom, needRoom, roomForPieces } from "./limits.ts";
 
 describe("a build", () => {
   it("begins only where the disk has room for its world", async () => {
@@ -14,7 +14,8 @@ describe("a build", () => {
     await room(10);
     expect(asked).toEqual([]);
     await expect(room(1e8)).rejects.toThrow(/needs about .* GB/);
-    expect(asked).toHaveLength(1);
+    await expect(room(1e8)).rejects.toBeInstanceOf(NoRoom);
+    expect(asked).toHaveLength(2);
   });
 
   it("keeps pieces in a tenth of the free disk at most", async () => {

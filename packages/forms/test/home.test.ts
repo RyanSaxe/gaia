@@ -5,14 +5,30 @@ import {
   type Growth,
   type HomeAsked,
   type HomePlan,
+  MARK,
+  type Mesh,
+  PER_MARK,
+  type Paint,
   Parts,
   type Post,
+  R,
   TRADITIONS,
+  type Volume,
   type Weight,
   home,
   planHome,
+  vertexOf,
 } from "@gaia/forms";
-import { streamOf, totalOf } from "@gaia/numbers";
+import {
+  type Vec3,
+  cross,
+  distance,
+  dot,
+  mix,
+  streamOf,
+  sub,
+  totalOf,
+} from "@gaia/numbers";
 import { beforeAll, describe, expect, it } from "vitest";
 
 const GROWTHS = [
@@ -129,6 +145,107 @@ const isWayIn = ({ solids, front }: Form): boolean => {
   return !steps.some((step) => isBlocked(solids, x, step));
 };
 
+/** The middle of every edge of the timber that was built in, once each. */
+function timberOf({ paints }: Form): Vec3[] {
+  const middles = paints.flatMap(({ built: { positions, rows } }) =>
+    rows.flatMap((row, i) => {
+      if (row !== R.timber) return [];
+      const next = i % 3 === 2 ? i - 2 : i + 1;
+      return [mix(vertexOf(positions, i), vertexOf(positions, next), 0.5)];
+    }),
+  );
+  return [...new Map(middles.map((p) => [p.join(), p])).values()];
+}
+
+/** How high a triangle lies over a place on the ground, or below everything where it doesn't. */
+function heightIn(
+  [a, b, c]: readonly [Vec3, Vec3, Vec3],
+  x: number,
+  z: number,
+): number {
+  const twice = cross(sub(b, a), sub(c, a))[1];
+  const share = (p: Vec3, q: Vec3): number =>
+    ((p[2] - z) * (q[0] - x) - (p[0] - x) * (q[2] - z)) / twice;
+  const [u, v, w] = [share(b, c), share(c, a), share(a, b)];
+  if (Math.min(u, v, w) < 0) return -Infinity;
+  return u * a[1] + v * b[1] + w * c[1];
+}
+
+/** How far some places of a home lie straight above the turf of its roof, at most. */
+function overTurf({ paints }: Form, places: readonly Vec3[]): number {
+  const turf = paints
+    .flatMap(({ washes }) => washes.filter(({ row }) => row === R.lawn))
+    .flatMap(({ mesh: { positions, index } }) => {
+      const corners = Array.from(index, (i) => vertexOf(positions, i));
+      return corners.flatMap((a, i) =>
+        i % 3 === 0
+          ? [[a, corners[i + 1] as Vec3, corners[i + 2] as Vec3] as const]
+          : [],
+      );
+    });
+  const over = places.map(([x, y, z]) => {
+    const heights = turf.map((triangle) => heightIn(triangle, x, z));
+    const top = heights.reduce((p, q) => Math.max(p, q), -Infinity);
+    return top === -Infinity ? 0 : y - top;
+  });
+  return over.reduce((p, q) => Math.max(p, q), 0);
+}
+
+/** Every corner that a triangle of a mesh uses. */
+const cornersOf = ({ positions, index }: Mesh): Vec3[] =>
+  Array.from(index, (i) => vertexOf(positions, i));
+
+const placesIn = (of: ArrayLike<number>): Vec3[] =>
+  Array.from({ length: of.length / 3 }, (_, i) => vertexOf(of, i));
+
+/** The corners of everything that was built in one color. */
+const cornersIn = ({ paints }: Form, color: number): Vec3[] =>
+  paints.flatMap(({ built: { positions, rows } }) =>
+    rows.flatMap((row, i) => (row === color ? [vertexOf(positions, i)] : [])),
+  );
+
+/** The share of some places that lie behind the nearest stroke on a wall of logs. */
+function behindLogs({ paints }: Form, places: readonly Vec3[]): number {
+  const strokes = paints.flatMap(({ bags: { solids } }) =>
+    Array.from({ length: solids.count }, (_, i) =>
+      solids.numbers.slice(i * PER_MARK, (i + 1) * PER_MARK),
+    ),
+  );
+  const logs = strokes
+    .filter((mark) => mark[13] === R.bark || mark[13] === R.timber)
+    .map((mark) => ({ p: vertexOf(mark, 0), n: vertexOf(mark.slice(4), 0) }));
+  const behind = places.filter((place) => {
+    const { p, n } = logs.reduce((a, b) =>
+      distance(b.p, place) < distance(a.p, place) ? b : a,
+    );
+    return dot(sub(place, p), n) < 0;
+  });
+  return behind.length / places.length;
+}
+
+/** Whether each corner of a mesh is lit from the side that its triangle faces. */
+function agreements({ positions, normals, index }: Mesh): boolean[] {
+  const at = (i: number): Vec3 => vertexOf(positions, index[i] as number);
+  return Array.from(index, (v, i) => {
+    const first = i - (i % 3);
+    const [a, b, c] = [at(first), at(first + 1), at(first + 2)];
+    return dot(cross(sub(b, a), sub(c, a)), vertexOf(normals, v)) > 0;
+  });
+}
+
+/** How high the plank walls of a home go at a place on its ground. */
+function plankedAt({ paints }: Form, [x, , z]: Vec3): number {
+  const walls = paints
+    .flatMap(({ washes }) => washes)
+    .filter(({ rows }) => rows?.[0] === R.timber);
+  const heights = walls.flatMap(({ mesh: { positions, index } }) =>
+    Array.from(index, (i) => vertexOf(positions, i))
+      .filter((p) => Math.hypot(p[0] - x, p[2] - z) < 0.16)
+      .map((p) => p[1]),
+  );
+  return Math.max(...heights);
+}
+
 describe("homes", () => {
   let whole: Form;
   beforeAll(() => {
@@ -175,6 +292,133 @@ describe("homes", () => {
   );
 
   it(
+    "lay the poles of an old roof into its turf, however it sags",
+    () => {
+      const old = { ...COTTAGE, tradition: "turf", age: 2 } as const;
+      for (const asked of [
+        { ...old, growth: "climbed" },
+        // This one has a steep square tower, too.
+        { ...old, growth: "elbow", weight: 3 },
+      ] as const) {
+        const roofed = built(asked, "a home");
+        const poles = overTurf(roofed, timberOf(roofed));
+        expect(poles).toBeGreaterThan(0);
+        expect(poles).toBeLessThan(0.25);
+      }
+    },
+    SLOW,
+  );
+
+  it(
+    "keep the flowers on a wild roof of turf down in its grass",
+    () => {
+      const wild = { ...COTTAGE, tradition: "turf", age: 3 } as const;
+      const roofed = built({ ...wild, growth: "climbed" }, "a home");
+      const patches = roofed.paints
+        .flatMap(({ placed }) => placed)
+        .filter(({ id }) => id.startsWith("home sown|"))
+        .map(({ p }) => p);
+      const over = overTurf(roofed, patches);
+      expect(over).toBeGreaterThan(0.1);
+      expect(over).toBeLessThan(0.32);
+    },
+    SLOW,
+  );
+
+  it(
+    "hang their shutters before a wall of logs, and not in it",
+    () => {
+      const asked = { ...COTTAGE, tradition: "turf", age: 0 } as const;
+      const logHouse = built(asked, "a home");
+      const shutters = cornersIn(logHouse, R.canna);
+      expect(shutters).not.toEqual([]);
+      expect(behindLogs(logHouse, shutters)).toBeLessThan(0.2);
+    },
+    SLOW,
+  );
+
+  it(
+    "let the light run smoothly along the torn edge of a roof",
+    () => {
+      const old = { ...COTTAGE, tradition: "turf", age: 3 } as const;
+      const ways = new Map<string, Set<string>>();
+      const facing: boolean[] = [];
+      const washes = built(old, "a home").paints.flatMap(
+        (paint) => paint.washes,
+      );
+      for (const { mesh } of washes) {
+        // Every place of a torn edge faces up by the same.
+        const up = Array.from(mesh.normals).filter((_, i) => i % 3 === 1);
+        if (up.some((y) => y !== Math.fround(0.4))) continue;
+        for (const i of mesh.index) {
+          const p = vertexOf(mesh.positions, i).join();
+          const n = vertexOf(mesh.normals, i).join();
+          ways.set(p, (ways.get(p) ?? new Set()).add(n));
+        }
+        facing.push(...agreements(mesh));
+      }
+      expect(ways.size).toBeGreaterThan(20);
+      expect(Math.max(...[...ways.values()].map(({ size }) => size))).toBe(1);
+      // At a sharp fold a corner or two may lean the other way.
+      const astray = facing.filter((agrees) => !agrees).length;
+      expect(astray).toBeLessThan(facing.length * 0.02);
+    },
+    SLOW,
+  );
+
+  it(
+    "close the gable of a shed up to its roof",
+    () => {
+      const asked = { ...COTTAGE, growth: "climbed", age: 0 } as const;
+      const { weight, growth } = asked;
+      const draw = streamOf("a home").fork("plan");
+      const { volumes } = planHome(draw, weight, growth, TRADITIONS.thatch);
+      const sheds = volumes.flatMap((v) =>
+        v.round || v.skin !== "rough" ? [] : [v],
+      );
+      expect(sheds).not.toEqual([]);
+      const cottage = built(asked, "a home");
+      for (const v of sheds) {
+        const [a, , b, , , , , , c, , d, , e, , f] = v.frame.elements;
+        for (const k of [-0.3, -0.5, -0.7, 0.3, 0.5, 0.7]) {
+          const [x, z] = [v.wide[1] * Math.abs(k), (Math.sign(k) * v.l) / 2];
+          const at: Vec3 = [a * x + c * z + e, 0, b * x + d * z + f];
+          const gap = v.roofY(x, z * 0.99) - plankedAt(cottage, at);
+          expect(gap).toBeLessThan(0.15);
+        }
+      }
+    },
+    SLOW,
+  );
+
+  // On slate only the trim of the eave reaches far, on thatch the roof itself.
+  it.each(["slate", "thatch"] as const)(
+    "let no eave of a wing come out through the gable of the main house: %s",
+    (tradition) => {
+      const growth = "gathered";
+      const draw = streamOf("a").fork("plan");
+      const { volumes } = planHome(draw, 1, growth, TRADITIONS[tradition]);
+      const main = volumes[0] as Volume;
+      if (main.round) throw new Error("The main house is round");
+      const [a, , b, , , , , , c, , d, , e, , f] = main.back.elements;
+      const winged = built({ ...COTTAGE, tradition, growth }, "a");
+      const { washes, built: solids } = winged.paints[0] as Paint;
+      const sheets = washes.flatMap(({ mesh }) => cornersOf(mesh));
+      const out = [...sheets, ...placesIn(solids.positions)].filter(
+        ([x, y, z]) => {
+          const across = a * x + c * z + e;
+          const past = Math.abs(b * x + d * z + f) - main.l / 2;
+          const isBeside = Math.abs(across) < main.w / 2 - 0.6;
+          const isAtEave = y > main.h - 0.6 && y < main.h - 0.1;
+          return isBeside && isAtEave && past > 0.2 && past < 1;
+        },
+      );
+      expect(out).toEqual([]);
+    },
+    SLOW,
+  );
+
+  it(
     "paint no mark of endless size, even where a climber has a stem without a leaf",
     () => {
       const falls = { height: (x: number): number => -0.7 * Math.abs(x) };
@@ -192,6 +436,28 @@ describe("homes", () => {
       const bags = paints.flatMap((paint) => Object.values(paint.bags));
       const numbers = bags.flatMap((bag) => bag.numbers);
       expect(numbers.every(Number.isFinite)).toBe(true);
+    },
+    SLOW,
+  );
+  it(
+    "grow no stem of a climber thicker below the floor than above it",
+    () => {
+      const land = {
+        height: (x: number, z: number): number => -0.1 * Math.hypot(x, z),
+      };
+      const asked = { ...COTTAGE, tradition: "halftimber", land } as const;
+      const { bags } = built(asked, "house 5").paints[0] as Paint;
+      const strokes = Array.from({ length: bags.solids.count }, (_, k) =>
+        bags.solids.numbers.slice(k * PER_MARK, (k + 1) * PER_MARK),
+      );
+      // Stems are streaks of timber of one length.
+      const stems = strokes.filter(
+        (mark) =>
+          mark[3] === 0.11 && mark[12] === MARK.streak && mark[13] === R.timber,
+      );
+      expect(stems).not.toEqual([]);
+      const heights = stems.map((mark) => mark[7] as number);
+      expect(Math.max(...heights)).toBeLessThanOrEqual(0.11);
     },
     SLOW,
   );

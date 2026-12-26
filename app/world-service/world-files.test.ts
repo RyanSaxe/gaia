@@ -1,8 +1,8 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  wallOf,
-  wallUrl,
+  lastingOf,
+  lastingUrl,
   worldFileAt,
   worldsOf,
   worldUrl,
@@ -18,9 +18,9 @@ describe("the addresses of a built world's files", () => {
     );
   });
 
-  it("lead to the painting that hangs beside the worlds", () => {
-    const path = worldFileAt(DATA, wallUrl("Ab12", "c0ff"));
-    expect(path).toBe(join(wallOf(DATA, "Ab12"), "c0ff"));
+  it("lead to the pictures that lie beside the worlds", () => {
+    const path = worldFileAt(DATA, lastingUrl("Ab12", "c0ff"));
+    expect(path).toBe(join(lastingOf(DATA, "Ab12"), "c0ff"));
     expect(path?.startsWith(worldsOf(DATA, "Ab12"))).toBe(false);
   });
 
@@ -31,7 +31,7 @@ describe("the addresses of a built world's files", () => {
     "gaia-world://files/ab12/c0ff/.hidden",
     "gaia-world://files/ab12/c0ff/deeper/sky.bin.gz",
     "gaia-world://files/ab12/c0ff/",
-    "gaia-world://files/ab12/wall/../store.json",
+    "gaia-world://files/ab12/lasting/../store.json",
     "gaia-world://files/ab12/sky.bin.gz",
     "gaia-world://files/ab12/../c0ff/sky.bin.gz",
     "gaia-world://elsewhere/ab12/c0ff/sky.bin.gz",

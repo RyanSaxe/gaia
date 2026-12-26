@@ -145,10 +145,13 @@ export function stake(
     root[2] + Math.sin(a) * 0.13,
   ];
   const top = add(tie, [Math.cos(a) * 0.07, 0.05, Math.sin(a) * 0.07]);
-  const post = limbOf([foot, mix(foot, top, 0.5), top], () => 0.013, {
-    sides: 7,
-    free: true,
-  });
+  // It narrows to nothing within a hair of its top, so that is closed.
+  const tip = add(top, [0, 0.002, 0]);
+  const post = limbOf(
+    [foot, mix(foot, top, 0.5), top, tip],
+    (t) => (t < 1 ? 0.013 : 0),
+    { sides: 7, free: true },
+  );
   timber(of, post, R.timber, -0.04);
   const beside = atHeight(add(foot, scale(sub(top, foot), 0.8)), tie[1]);
   const middle = mix(tie, beside, 0.5);

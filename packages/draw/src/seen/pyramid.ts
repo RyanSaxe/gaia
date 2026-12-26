@@ -1,8 +1,13 @@
-// What is hidden behind what. Before a picture is drawn, all that is large enough to
-// hide other things is drawn into a small one that keeps only the depth, an eighth as
-// wide and as high. Each level above it is half as large, and keeps of every four
-// texels the one that is farthest away. So a shader that asks for a ball needs few of
-// them to know whether something nearer covers all of it.
+// What is hidden behind what. Before a picture is drawn, the depth alone of all that is
+// large enough to hide other things is drawn, half as wide and as high. The first level
+// is an eighth as wide and as high as the picture, and keeps of all that was drawn in a
+// texel what is farthest away. Each level above it is half as large and does the same
+// with every four texels. So a shader that asks for a ball needs few of them to know
+// whether something nearer covers all of it.
+//
+// Were the depth drawn as small as the first level, a gap of a few pixels between a
+// column and a wall would fall between its texels, and what is seen through it would be
+// left out.
 //
 // It is made from the same picture that it serves, so nothing comes a picture late.
 
@@ -14,6 +19,8 @@ import { VERSION } from "../light/text/index.ts";
 type Gl = WebGL2RenderingContext;
 
 const SMALLER = 8;
+/** Texels of the drawn depth along a side of one of the first level. */
+const FINER = 4;
 /** Texels on each side at the least, and about how many the longer side has on the last level. */
 const LEAST = 16;
 const LAST = 15;
@@ -24,17 +31,18 @@ void main() {
   gl_Position = vec4(p, 0., 1.);
 }`;
 
-/** The first level. Each texel also takes what is farthest away of its eight neighbors, because a small picture draws edges up to a texel off. */
+/** The first level. Each texel takes what is farthest away of all that was drawn in it and right beside it, because edges are drawn up to a texel off. */
 const first = (farther: "min" | "max"): string => `${VERSION}
 uniform highp sampler2D uFrom;
 out float outZ;
 void main() {
-  ivec2 at = ivec2(gl_FragCoord.xy);
+  ivec2 at = ivec2(gl_FragCoord.xy)*${FINER};
   ivec2 last = textureSize(uFrom, 0) - 1;
   float z = texelFetch(uFrom, at, 0).r;
-  for (int i = 0; i < 9; i++) {
-    ivec2 beside = at + ivec2(i%3, i/3) - 1;
-    z = ${farther}(z, texelFetch(uFrom, clamp(beside, ivec2(0), last), 0).r);
+  for (int y = -1; y <= ${FINER}; y++) {
+    for (int x = -1; x <= ${FINER}; x++) {
+      z = ${farther}(z, texelFetch(uFrom, clamp(at + ivec2(x, y), ivec2(0), last), 0).r);
+    }
   }
   outZ = z;
 }`;
@@ -149,7 +157,8 @@ export class Pyramid {
     const gl = this.#gl;
     gl.activeTexture(gl.TEXTURE0 + UNITS.uOccPyr);
     const half = [Math.max(1, width >> 1), Math.max(1, height >> 1)] as const;
-    const depth = textureOf(gl, this.#film.depth, [width, height]);
+    const drawnSize = [width * FINER, height * FINER] as const;
+    const depth = textureOf(gl, this.#film.depth, drawnSize);
     const drawn = targetOf(gl, gl.DEPTH_ATTACHMENT, depth);
     gl.drawBuffers([gl.NONE]);
     const made = textureOf(gl, gl.R32F, half);
@@ -166,7 +175,7 @@ export class Pyramid {
     if (sheet === undefined) return;
     const gl = this.#gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, sheet.drawn);
-    gl.viewport(0, 0, sheet.width, sheet.height);
+    gl.viewport(0, 0, sheet.width * FINER, sheet.height * FINER);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.colorMask(false, false, false, false);
     hide();
@@ -186,6 +195,7 @@ export class Pyramid {
     this.#first.use({});
     this.#first.bind("uFrom", gl.TEXTURE_2D, depth);
     gl.bindFramebuffer(gl.FRAMEBUFFER, lowest);
+    gl.viewport(0, 0, width, height);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     this.#next.use({});
     this.#next.bind("uFrom", gl.TEXTURE_2D, levels);

@@ -32,8 +32,8 @@ export interface MapsOptions {
   readonly hang: (map: PaintedMap) => void;
 }
 
-/** The smaller copy of the last map, which hangs on the wall of the start page: its name, and the most pixels along its longer side. */
-const WALL = { name: "wall", long: 1600, quality: 0.86 } as const;
+/** The smaller copy of the last map, which hangs on the wall of the start page: the most pixels along its longer side. */
+const WALL = { long: 1600, quality: 0.86 } as const;
 
 /** What is kept of a map beside its painting. */
 interface Notes {
@@ -41,6 +41,7 @@ interface Notes {
   readonly names: readonly WrittenName[];
 }
 const fileOf = (form: MapForm): string => `map${form}`;
+const wallOf = (form: MapForm): string => `wall${form}`;
 const notesOf = (form: MapForm): string => `map${form}names`;
 
 function tell(studio: Studio, message: ToStudio): void {
@@ -130,7 +131,12 @@ export class Maps {
     const [painting, words] = await Promise.all([fetch(file), fetch(notes)]);
     const { eye, names } = (await words.json()) as Notes;
     const picture = await painting.blob();
-    if (kept[WALL.name] === undefined) this.#keepForWall(picture);
+    if (
+      kept[wallOf("wide")] === undefined &&
+      kept[wallOf("tall")] === undefined
+    ) {
+      this.#keepForWall(form, picture);
+    }
     return {
       painting: await createImageBitmap(picture),
       form: MAPS[form],
@@ -140,11 +146,11 @@ export class Maps {
   }
 
   /** Nobody waits for it, and a map hangs without it too. */
-  #keepForWall(painting: Blob): void {
+  #keepForWall(form: MapForm, painting: Blob): void {
     smaller(painting)
       .then(async (file) => file.arrayBuffer())
       .then(
-        (bytes) => this.#options.keep(WALL.name, new Uint8Array(bytes)),
+        (bytes) => this.#options.keep(wallOf(form), new Uint8Array(bytes)),
         ({ message }: Error) =>
           console.warn(`gaia: there is no picture for the wall: ${message}`),
       );
@@ -181,7 +187,7 @@ export class Maps {
       const notes = JSON.stringify({ eye, names } satisfies Notes);
       keep(notesOf(name), new TextEncoder().encode(notes));
       keep(fileOf(name), new Uint8Array(await file.arrayBuffer()));
-      this.#keepForWall(file);
+      this.#keepForWall(name, file);
       const painting = await createImageBitmap(file);
       return { painting, form, eye, names };
     } finally {
