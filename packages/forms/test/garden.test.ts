@@ -19,6 +19,7 @@ import {
   hedge,
   spaced,
   stand,
+  vertexOf,
   wall,
   type Yard,
 } from "@gaia/forms";
@@ -205,6 +206,21 @@ const yardOn = (age: Yard["age"]): Yard => {
   };
 };
 
+/** How many edges of loose triangles don't meet one that runs the other way. A solid body whose faces all look outward has none. */
+function openEdges({ positions }: Paint["wood"]): number {
+  const corner = (i: number): string => vertexOf(positions, i).join();
+  const over = new Map<string, number>();
+  const count = (edge: string, by: number): void => {
+    over.set(edge, (over.get(edge) ?? 0) + by);
+  };
+  for (let i = 0; i < positions.length / 3; i++) {
+    const [from, to] = [corner(i), corner(i % 3 === 2 ? i - 2 : i + 1)];
+    count(`${from} ${to}`, 1);
+    count(`${to} ${from}`, -1);
+  }
+  return [...over.values()].filter((left) => left > 0).length;
+}
+
 const EDGE = {
   points: [
     [0, 0],
@@ -253,6 +269,15 @@ describe("garden things", () => {
       expect(most).toBeLessThan(1.6);
     },
     SLOW,
+  );
+
+  it.each(["rail", "wattle"] as const)(
+    "show solid wood where a %s fence is cut, and no hole",
+    (of) => {
+      const yard = yardOn(1);
+      fence(yard, { ...EDGE, of });
+      expect(openEdges(yard.firm.paint.wood)).toBe(0);
+    },
   );
 
   it("fall apart when nobody comes", () => {
