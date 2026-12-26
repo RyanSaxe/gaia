@@ -88,6 +88,16 @@ describe("going to a line", () => {
     const rows = new Rows(code, { cols: 80, seen: 20 });
     expect(rows.topFor(33, isComment)).toBe(30);
   });
+  it("shows a line one glances at in the upper third, however long those above it are", () => {
+    const [cols, seen] = [30, 24];
+    const wide = Array.from({ length: 90 }, (_, i) => "word ".repeat(i % 17));
+    const rows = new Rows(wide, { cols, seen });
+    for (let line = 20; line < 60; line++) {
+      const above = rows.first(line) - rows.topAround(line);
+      expect(above).toBeGreaterThanOrEqual(0);
+      expect(above).toBeLessThan(seen / 3);
+    }
+  });
   it("moves nothing in a file that fits, nor for a letter in sight", () => {
     const rows = new Rows(code, { cols: 80, seen: 100 });
     expect(rows.topFor(33, never)).toBe(0);

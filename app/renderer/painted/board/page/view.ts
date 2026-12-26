@@ -44,6 +44,8 @@ export interface PageOrder {
   readonly match?: readonly [from: number, to: number] | undefined;
   /** What stands at the top. Without it the line does, with the comment above it. */
   readonly top?: Top;
+  /** One only glances at the line, so there is something above it, too. */
+  readonly isGlance?: boolean;
   /** A name was followed, from a line of this page. */
   readonly follow: (goal: Goal, from: number) => void;
   /** Somebody asks who uses what is defined on a line, or the whole file if it is 0. */
@@ -399,15 +401,17 @@ export class PageView {
 
   #firstTop(): number {
     const { rows } = this.#text;
-    const { line, match, top } = this.#order;
+    const { line, match, top, isGlance } = this.#order;
     const { length } = this.page.lines;
     if (length === 0) return 0;
     if (top !== undefined) {
       return rows.at(Math.min(top.line, length - 1), top.letter);
     }
-    const goal = line > 1 ? this.#topFor(line) : 0;
+    const own = Math.max(0, Math.min(line, length) - 1);
+    const beside = isGlance ? rows.topAround(own) : this.#topFor(line);
+    const goal = own > 0 ? beside : 0;
     if (match === undefined) return goal;
-    return rows.topToSee(goal, Math.min(line, length) - 1, match[0]);
+    return rows.topToSee(goal, own, match[0]);
   }
   #topFor(line: number): number {
     const last = this.page.lines.length;
