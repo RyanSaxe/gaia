@@ -25,8 +25,8 @@ function statusCopy(status: JevKeyStatus): string {
 export interface ProjectLimit {
   /** What Jev has judged of it and what that cost. Null while he is not done. */
   readonly says: string | null;
-  /** The most he may cost it in a month, in US dollars. Null for no limit, and absent when he is never asked about it. */
-  readonly usd?: number | null;
+  /** The most he may cost it in a month, in US dollars. */
+  readonly usd: number;
   readonly set: (usd: number) => void;
 }
 
@@ -39,7 +39,6 @@ function limitPart({ says, usd }: ProjectLimit): {
   note.className = "wait-key-note";
   note.textContent = says ?? "";
   note.hidden = says === null;
-  if (usd === undefined) return { elements: [note], typed: () => null };
   const label = document.createElement("label");
   label.className = "wait-key-note wait-key-limit";
   const input = document.createElement("input");
@@ -114,9 +113,8 @@ export async function openKeySlip(
     const saveBtn = document.createElement("button");
     saveBtn.type = "submit";
     saveBtn.dataset.answer = "true";
-    const hasLimit = limit !== undefined && "usd" in limit;
-    saveBtn.textContent = hasLimit ? "Save" : "Save key";
-    saveBtn.disabled = !status.canSave && !hasLimit;
+    saveBtn.textContent = limit === undefined ? "Save key" : "Save";
+    saveBtn.disabled = !status.canSave && limit === undefined;
 
     const cancelBtn = document.createElement("button");
     cancelBtn.type = "button";
