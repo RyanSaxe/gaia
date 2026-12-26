@@ -6,6 +6,7 @@ import {
   type Box,
   type Placed,
   type Point,
+  bornAs,
   boxAbout,
   drawerAt,
   filed,
@@ -108,7 +109,7 @@ export class Site {
     this.p = p;
     this.isHome = p.seat !== "heart";
     this.rank = importanceStep(p.entity);
-    this.rand = streamOf(`${about.land.plan.seed}/${p.entity.id}/yard`);
+    this.rand = streamOf(`${about.land.plan.seed}/${bornAs(p.entity)}/yard`);
     this.shape = footprintOf(p);
     this.#sin = Math.sin(p.turn);
     this.#cos = Math.cos(p.turn);

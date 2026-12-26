@@ -102,9 +102,10 @@ export interface Land {
   readonly paletteSharesAt: (x: number, z: number) => PaletteShares;
 }
 
-const plannedOf = ({ seed, size, ground }: LandPlan): Planned => ({
+const plannedOf = ({ seed, size, drawn, ground }: LandPlan): Planned => ({
   seed,
   size,
+  ...(drawn === undefined ? {} : { drawn }),
   n: ground.grid.n,
   step: ground.grid.step,
   min: ground.grid.min,

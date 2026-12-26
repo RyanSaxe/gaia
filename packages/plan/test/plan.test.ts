@@ -17,7 +17,7 @@ const PATHS = Array.from({ length: 60 }, (_, i) => {
   return `${folder}f${i}.py`;
 });
 const graph = project(PATHS);
-const plan = compose(graph, CATALOG);
+const { plan } = compose(graph, CATALOG);
 
 const between = (a: Placed, b: Placed): number =>
   Math.hypot(a.x - b.x, a.z - b.z);
@@ -49,8 +49,8 @@ describe("the plan of a painted world", () => {
   it(
     "is the same whenever it is made, and another project's with the same files is not",
     () => {
-      expect(compose(graph, CATALOG)).toEqual(plan);
-      const other = compose(project(PATHS, "another"), CATALOG);
+      expect(compose(graph, CATALOG).plan).toEqual(plan);
+      const other = compose(project(PATHS, "another"), CATALOG).plan;
       expect(other.regions.map((r) => r.chosen)).not.toEqual(
         plan.regions.map((r) => r.chosen),
       );
@@ -87,7 +87,9 @@ describe("the plan of a painted world", () => {
     () => {
       expect(plan.regions.length).toBeGreaterThan(1);
       expect(groupsOnFoot(plan)).toBe(1);
-      expect(groupsOnFoot(compose({ ...graph, edges: [] }, CATALOG))).toBe(1);
+      expect(groupsOnFoot(compose({ ...graph, edges: [] }, CATALOG).plan)).toBe(
+        1,
+      );
     },
     SLOW,
   );
@@ -101,7 +103,7 @@ describe("the plan of a painted world", () => {
         const [first] = Object.keys(options);
         return { ["rock" in options ? "rock" : (first as string)]: 1 };
       };
-      const { placed } = compose(graph, CATALOG, judge);
+      const { placed } = compose(graph, CATALOG, judge).plan;
       const stones = placed.filter(
         (p) => p.seat === "company" && offered.has(p.entity.id),
       );

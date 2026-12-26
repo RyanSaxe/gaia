@@ -62,4 +62,5 @@ function graphOf(files: number): CodeGraph {
   };
 }
 
-export const planOf = (files: number): Plan => compose(graphOf(files), CATALOG);
+export const planOf = (files: number): Plan =>
+  compose(graphOf(files), CATALOG).plan;

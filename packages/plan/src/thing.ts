@@ -11,7 +11,7 @@ import type { Coded } from "./model.ts";
 import { cents } from "./numbers.ts";
 import { type Seeds, chanceIn } from "./seeds.ts";
 import { careOf, importanceOf, qualityOf } from "./steps.ts";
-import type { Gathering, Placed } from "./world.ts";
+import { type Gathering, type Placed, bornAs } from "./world.ts";
 
 type Woodland = RegionChosen["woodland"];
 
@@ -112,7 +112,7 @@ export function placedAs(
   const swayOf = (i: number): Asked["sway"] => [
     [country.seed, 0.55],
     [seeds(`file:${entity.file ?? entity.directory}`), 0.45],
-    [seeds(entity.id), ownWay(thing, i)],
+    [seeds(bornAs(entity)), ownWay(thing, i)],
   ];
   const answers = Object.entries(block.choices).map(
     ([name, choice], i): [string, string] => [
@@ -134,10 +134,11 @@ export function placedAs(
       ),
     ],
   );
+  const own = seeds(bornAs(entity));
   const seed =
     block.copies === 0
-      ? seeds(entity.id)
-      : Math.floor(chanceIn(seeds(entity.id), "build") * block.copies);
+      ? own
+      : Math.floor(chanceIn(own, "build") * block.copies);
   return {
     entity,
     kind: block.id,

@@ -114,6 +114,8 @@ interface RegionAsked {
   readonly says: Evidence;
   readonly importance: number;
   readonly quality: number;
+  /** Whether it was there before. New land is set off against it, and not the other way round. */
+  readonly isKnown: boolean;
   /** The regions beside it, by index. */
   readonly neighbors: readonly number[];
 }
@@ -163,7 +165,7 @@ function leaningOf(
   return lean;
 }
 
-/** Chooses the character of each region, the most important first, so each contrasts with the neighbors already chosen. */
+/** Chooses the character of each region, those that were there before and then the most important first, so each contrasts with the neighbors already chosen. */
 export function charactersOf(
   regions: readonly RegionAsked[],
   palettes: Choice,
@@ -173,7 +175,10 @@ export function charactersOf(
   const picked = new Map<RegionAsked, Record<string, string>>();
   const used = new Map<string, number>();
   const order = regions.toSorted(
-    (a, b) => b.importance - a.importance || byText(a.key, b.key),
+    (a, b) =>
+      Number(b.isKnown) - Number(a.isKnown) ||
+      b.importance - a.importance ||
+      byText(a.key, b.key),
   );
   for (const r of order) {
     const mine: Record<string, string> = {};

@@ -42,6 +42,7 @@ export interface Plot {
   readonly id: string;
   readonly cells: readonly number[];
   readonly region: number;
+  readonly sites: readonly Point[];
   /** The hamlet whose ground this plot is part of, or -1. */
   readonly yard: number;
 }
@@ -57,6 +58,8 @@ export interface Hamlet {
 
 export interface Divided {
   readonly size: number;
+  /** The width its heights are drawn for. */
+  readonly drawn: number;
   readonly step: number;
   readonly n: number;
   readonly min: number;
@@ -161,7 +164,7 @@ const groundOfWalls = (
 export type Stands = ReadonlyMap<string, Block>;
 
 /** How much ground each member of the code asks for. */
-class Grounds {
+export class Grounds {
   readonly #stands: Stands;
   /** The widest that anything at the heart of a region reaches, by importance. */
   readonly #heartReach: readonly number[];
@@ -264,7 +267,7 @@ function stretches(
 }
 
 /** Which directories have regions of their own, and which region each member belongs to. */
-interface Regions {
+export interface Regions {
   readonly regions: readonly RegionDir[];
   readonly regionOf: ReadonlyMap<string, number>;
   /** The regions of each directory that has its own, by its path. */
@@ -272,11 +275,20 @@ interface Regions {
   readonly groundOf: (m: Member) => number;
 }
 
-/** Bottom up, a directory whose kept ground reaches the threshold is a region of its own. */
-function regionsOf(model: CodeModel, grounds: Grounds, total: number): Regions {
-  const least = nearestRung(
+/** The ground that makes a directory a region of its own, in a world with so much of it. */
+export const leastRegion = (total: number): number =>
+  nearestRung(
     Math.min(REGION_LEAST, Math.max(REGION_FEWEST, total * REGION_SHARE)),
   );
+
+/** Bottom up, a directory whose kept ground reaches the threshold is a region of its own. */
+export function regionsOf(
+  model: CodeModel,
+  grounds: Grounds,
+  total: number,
+  before = 0,
+): Regions {
+  const least = leastRegion(total);
   const most = Math.max(REGION_MOST, 3 * least);
   const kept = new Set<string>();
   const mine = new Map<CodeDir, number>();
@@ -284,7 +296,7 @@ function regionsOf(model: CodeModel, grounds: Grounds, total: number): Regions {
     const ground =
       sumOf(d.files, (f) => grounds.ofFile(f)) + sumOf(d.dirs, keep);
     mine.set(d, ground);
-    if (d.path !== "" && ground < least) return ground;
+    if (d !== model.root && ground < least) return ground;
     kept.add(d.path);
     return 0;
   };
@@ -300,7 +312,7 @@ function regionsOf(model: CodeModel, grounds: Grounds, total: number): Regions {
     of: readonly Member[],
     k: number,
   ): RegionDir => {
-    const index = regions.length + k;
+    const index = before + regions.length + k;
     const files = of.filter(isFile);
     const dirs = of.filter((m): m is CodeDir => !isFile(m));
     if (k === 0) {
@@ -376,7 +388,7 @@ const pieces = (
 ];
 
 /** Lays the code out as a tree of land, for `divideLand` to give each leaf its cells. */
-class Layout {
+export class Layout {
   readonly yards: Omit<Hamlet, "cells">[] = [];
   /** The hamlet of each leaf that is part of one, by the leaf's id. */
   readonly yardOf = new Map<string, number>();
@@ -535,25 +547,67 @@ class Layout {
   }
 }
 
-const groundIn = (t: LandNode): number =>
+/** A hamlet before its cells are known. */
+export type Yard = Omit<Hamlet, "cells">;
+
+/** Draws plots over the raster of a land. Each cell goes to the plot with the nearest site. */
+export function drawn(
+  { size, step, n }: Pick<Divided, "size" | "step" | "n">,
+  of: readonly Omit<Plot, "cells">[],
+  yards: readonly Yard[],
+): Omit<Divided, "regions" | "regionOf" | "drawn"> {
+  const min = (-n * step) / 2;
+  const sites = of.flatMap((p) => p.sites.map(([x, z]) => ({ x, z })));
+  const plotOf = of.flatMap((p, i) => p.sites.map(() => i));
+  const plot = new Int32Array(n * n).fill(-1);
+  const region = new Int16Array(n * n).fill(-1);
+  const cells = of.map((): number[] => []);
+  for (let q = 0; q < n * n; q++) {
+    const [x, z] = pointOf({ n, min, step }, q);
+    if (pastTheEdge({ size }, x, z) > 0) continue;
+    const owner = plotOf[nearestSite(sites, ...warpPoint(x, z))] as number;
+    plot[q] = owner;
+    region[q] = (of[owner] as Plot).region;
+    (cells[owner] as number[]).push(q);
+  }
+  const plots = of.map((p, i): Plot => ({ ...p, cells: cells[i] as number[] }));
+  const hamlets = yards.map((yard, k): Hamlet => ({
+    ...yard,
+    cells: plots
+      .flatMap((p) => (p.yard === k ? p.cells : []))
+      .toSorted((a, b) => a - b),
+  }));
+  return { size, step, n, min, region, plot, plots, hamlets };
+}
+
+export const groundIn = (t: LandNode): number =>
   t.children.length === 0 ? t.ground : sumOf(t.children, groundIn);
 
 /** `divideLand` seeds each part by its id, so the ids it sees begin with the project's own seed. */
+/** Every id with the project's own seed before it, and how to take that off again. */
+export function markedBy(seeds: Seeds): {
+  readonly tree: (t: LandNode) => LandNode;
+  readonly plain: (id: string) => string;
+} {
+  const mark = `${seeds("land")}|`;
+  const tree = (t: LandNode): LandNode => ({
+    ...t,
+    id: mark + t.id,
+    children: t.children.map(tree),
+  });
+  return { tree, plain: (id): string => id.slice(mark.length) };
+}
+
 function dividedFor(
   tree: LandNode,
   size: number,
   seeds: Seeds,
 ): ReturnType<typeof divideLand> {
-  const mark = `${seeds("land")}|`;
-  const marked = (t: LandNode): LandNode => ({
-    ...t,
-    id: mark + t.id,
-    children: t.children.map(marked),
-  });
+  const { tree: marked, plain } = markedBy(seeds);
   const land = divideLand(marked(tree), { size });
   return {
     ...land,
-    leaves: land.leaves.map((l) => ({ ...l, id: l.id.slice(mark.length) })),
+    leaves: land.leaves.map((l) => ({ ...l, id: plain(l.id) })),
   };
 }
 
@@ -576,47 +630,19 @@ export function divide(
   const { leaves, step } = dividedFor(tree, size, model.seeds);
 
   const n = Math.ceil(size / step);
-  const min = (-n * step) / 2;
-  const sites = leaves.flatMap((l) => l.sites);
-  const leafOf = leaves.flatMap((l, i) => l.sites.map(() => i));
   const openOf = new Map(regions.map((r) => [openId(r.key), r.index]));
-  const regionOfLeaf = leaves.map(({ id }) =>
-    id === LAKE
-      ? 0
-      : (openOf.get(id) ?? known(regionOf, id.replace(/^lot:/, "dir:"))),
-  );
-  const plot = new Int32Array(n * n).fill(-1);
-  const region = new Int16Array(n * n).fill(-1);
-  const cells = leaves.map((): number[] => []);
-  for (let q = 0; q < n * n; q++) {
-    const [x, z] = pointOf({ n, min, step }, q);
-    if (pastTheEdge({ size }, x, z) > 0) continue;
-    const owner = leafOf[nearestSite(sites, ...warpPoint(x, z))] as number;
-    plot[q] = owner;
-    region[q] = regionOfLeaf[owner] as number;
-    (cells[owner] as number[]).push(q);
-  }
-  const plots = leaves.map((l, i): Plot => ({
-    id: l.id,
-    cells: cells[i] as number[],
-    region: regionOfLeaf[i] as number,
-    yard: layout.yardOf.get(l.id) ?? -1,
-  }));
-  const hamlets = layout.yards.map((yard, k): Hamlet => ({
-    ...yard,
-    cells: plots
-      .flatMap((p) => (p.yard === k ? p.cells : []))
-      .toSorted((a, b) => a - b),
+  const plots = leaves.map(({ id, sites }) => ({
+    id,
+    sites: sites.map(({ x, z }): Point => [x, z]),
+    region:
+      id === LAKE
+        ? 0
+        : (openOf.get(id) ?? known(regionOf, id.replace(/^lot:/, "dir:"))),
+    yard: layout.yardOf.get(id) ?? -1,
   }));
   return {
-    size,
-    step,
-    n,
-    min,
-    region,
-    plot,
-    plots,
-    hamlets,
+    ...drawn({ size, step, n }, plots, layout.yards),
+    drawn: size,
     regions,
     regionOf,
   };
