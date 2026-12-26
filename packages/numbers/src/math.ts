@@ -11,3 +11,6 @@ export function smooth(a: number, b: number, x: number): number {
   const t = clamp((x - a) / (b - a));
   return t * t * (3 - 2 * t);
 }
+
+export const totalOf = (of: readonly number[]): number =>
+  of.reduce((sum, x) => sum + x, 0);

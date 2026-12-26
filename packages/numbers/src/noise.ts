@@ -40,3 +40,31 @@ export function fbm(x: number, y: number, octaves: number): number {
   }
   return sum / total;
 }
+
+/** Noise through a solid, for things seen from every side: no direction is stretched. */
+const noise3 = (x: number, y: number, z: number): number =>
+  (noise(x + 0.31 * z, y + 0.57 * z) +
+    noise(y * 0.93 + 41.7, z + 0.43 * x) +
+    noise(z * 0.97 + 17.1, x * 1.03 - 0.37 * y + 73.9)) /
+  3;
+
+/** Several octaves of noise through a solid. */
+export function fbm3(x: number, y: number, z: number, octaves: number): number {
+  let weight = 0.5;
+  let sum = 0;
+  let total = 0;
+  let [u, v, w] = [x, y, z];
+  for (let i = 0; i < octaves; i++) {
+    sum += weight * noise3(u, v, w);
+    total += weight;
+    weight *= 0.5;
+    u = u * 2.03 + 11.3;
+    v = v * 2.01 + 5.9;
+    w = w * 1.98 + 23.1;
+  }
+  return sum / total;
+}
+
+/** A fixed random number, 0 to 1, for the whole-number place that holds a point. */
+export const speckle = (x: number, y: number): number =>
+  hash2(Math.floor(x), Math.floor(y));
