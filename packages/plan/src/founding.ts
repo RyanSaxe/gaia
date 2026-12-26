@@ -33,7 +33,7 @@ const NOBODYS = 16;
 /** Open ground counts only where a country can lie in it that is so many times as long as it is wide, and at least and at most this wide to each side. It is no gap that leads from one clearing to the next. */
 const LONG = 8;
 const NARROWEST = 10;
-const WIDEST = 20;
+const WIDEST = 16;
 /** A little more than is needed, since not all of a stretch of land can be used. */
 const SPARE = 1.08;
 
