@@ -239,6 +239,14 @@ new commit has another world or the old ones had to make room. With the world is
 kept where the person stood last, so they begin there the next time. The app
 waits with its end until that is written, for a second at the most.
 
+A GitHub repository is cloned by the engine
+([`clone.rs`](../../engine/src/clone.rs)) in two downloads, the history and then
+the files, because git can say of each how far it is. The engine passes that on
+as notes without an ID while the call still works. When GitHub can't be reached,
+the painted world opens the copy that is already here, and the service brings it
+up to date later ([`fetching.ts`](../../app/world-service/fetching.ts)). Its new
+commits then come into the world like any others.
+
 Threads of the page fetch and unpack them, and the page hands every record to
 whoever draws it ([`world.ts`](../../app/renderer/painted/world/world.ts)).
 `land.*` stays on the graphics chip as long as the world is open: all of it as

@@ -10,6 +10,7 @@ import type { FromBuilder } from "../builder/protocol.ts";
 import { type BuilderClient, createBuilderClient } from "./builder-client.ts";
 import { followCommits } from "./commits.ts";
 import { createEngineClient } from "./engine-client.ts";
+import { catchUpLater, fetchFrom } from "./fetching.ts";
 import { refreshWorld, openWorld } from "./open-world.ts";
 import {
   type FromPainted,
@@ -192,6 +193,9 @@ let watching: {
   readonly stop: () => void;
 } | null = null;
 
+/** Stops fetching the page's repository, which could not be reached as it opened. */
+let stopCatchingUp = noop;
+
 function stopWatching(): void {
   watching?.stop();
   watching = null;
@@ -327,7 +331,7 @@ async function open(
  * Opens the place chosen on the start page. The engine checks an address with
  * GitHub while the start page still shows, so a bad address is reported there.
  * The wait then shows the clone, or the fetch into an earlier clone, as the
- * reading stage.
+ * reading stage, and the painted world's page as the fetching stage.
  */
 async function choose(
   port: MessagePortMain,
@@ -340,36 +344,31 @@ async function choose(
       : open(port, folder);
   }
   const started = Date.now();
+  const { address } = place;
   try {
     await engineUp();
-    const located = await engine.call("project.locate", {
-      address: place.address,
+    const fetched = await fetchFrom({
+      engine,
+      address,
+      takesCopy: builder !== null,
+      progress: (opening) => send(port, { type: "world.progress", opening }),
     });
-    if (!located.found) {
-      const { why } = located;
-      return offerStart(port, { refused: { address: place.address, why } });
+    if ("why" in fetched) {
+      return offerStart(port, { refused: { address, why: fetched.why } });
     }
-    send(port, {
-      type: "world.progress",
-      opening: { stage: "reading", root: located.root },
-    });
-    const cloned = await engine.call("project.clone", {
-      address: place.address,
-    });
-    if (!cloned.cloned) {
-      const { why } = cloned;
-      return offerStart(port, { refused: { address: place.address, why } });
-    }
+    const { root: folder, github, isBehind } = fetched;
     console.log(
-      `gaia: ${cloned.fetched ? "fetched into" : "cloned"} ${cloned.owner}/${cloned.repo} in ${Date.now() - started} ms`,
+      `gaia: ${isBehind ? "opens its copy of" : "fetched"} ${github} after ${Date.now() - started} ms`,
     );
-    return open(port, cloned.root, `${cloned.owner}/${cloned.repo}`);
+    await open(port, folder, github);
+    if (isBehind && builder !== null && port === renderer) {
+      stopCatchingUp = catchUpLater(engine, address);
+    }
   } catch (error) {
     console.error(
-      `gaia: could not reach ${place.address}: ${(error as Error).message}`,
+      `gaia: could not reach ${address}: ${(error as Error).message}`,
     );
-    const refused = { address: place.address, why: "offline" } as const;
-    return offerStart(port, { refused });
+    return offerStart(port, { refused: { address, why: "offline" } });
   }
 }
 
@@ -447,6 +446,7 @@ function attachRendererPort(
 ): void {
   renderer?.close();
   stopWatching();
+  stopCatchingUp();
   painted?.close();
   painted = null;
   // The old page can no longer answer the consent question. The next page's opening asks again.
