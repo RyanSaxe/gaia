@@ -44,6 +44,7 @@ import {
   standingIn,
 } from "./recent.ts";
 import { paintingsOf, takeDown } from "./lasting-pictures.ts";
+import type { Why } from "./unbuilt.ts";
 
 const parent = process.parentPort;
 const toMain = (message: ToMain): void =>
@@ -159,7 +160,12 @@ async function offerStart(
     await engineUp();
     const recent = await offeredWorlds(engine, (project) =>
       paintingsOf(appData(), project),
-    );
+    ).catch((error: Error) => {
+      if (builder === null) throw error;
+      // A painted world can be chosen all the same.
+      console.error(`gaia: there are no recent worlds: ${error.message}`);
+      return [];
+    });
     send(port, { type: "world.start", offer: { recent, ...failed } });
   } catch (error) {
     send(port, {
@@ -235,6 +241,18 @@ function watchCommits(port: MessagePortMain, document: WorldDocument): void {
   watching = { port, stop };
 }
 
+/** Sends the page back to the start page, because no world came of a folder. */
+function offerFailed(
+  port: MessagePortMain,
+  folder: string,
+  why: Why,
+  github?: string,
+): Promise<void> {
+  const place =
+    github === undefined ? { folder } : { address: `github.com/${github}` };
+  return offerStart(port, { failed: { place, why } });
+}
+
 /** Opens the painted world for one page. `cloned` is the "owner/repo" of a clone. */
 async function paint(
   port: MessagePortMain,
@@ -244,7 +262,8 @@ async function paint(
 ): Promise<void> {
   // A page that is loaded again opens the clone as a folder.
   const recent = await recentWorlds(engine);
-  const github = cloned ?? recent.find(({ root: at }) => at === folder)?.github;
+  const last = recent.find(({ root: at }) => at === folder);
+  const github = cloned ?? last?.github;
   // It may have been reloaded while the engine started or a repository was cloned.
   if (port !== renderer) return;
   const opened = ({ projectId, name: called, commit }: OpenedCode): void => {
@@ -271,7 +290,9 @@ async function paint(
     ready: engineUp,
     root: folder,
     dataDir: appData(),
+    project: last?.project,
     opened,
+    failed: (why): void => void offerFailed(port, folder, why, github),
     standing: async (): Promise<Standing | undefined> => {
       // A page that is loaded again has just sent it.
       await keeping;
@@ -329,6 +350,7 @@ async function open(
   } catch (error) {
     const message = (error as Error).message;
     console.error(`gaia: could not open ${folder}: ${message}`);
+    if (builder !== null) return offerFailed(port, folder, "build", github);
     send(port, { type: "world.failed", root: folder, message });
   }
 }

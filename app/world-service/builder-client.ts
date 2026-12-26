@@ -1,6 +1,7 @@
 // The world service's side of the builder's messages
 // (`app/builder/protocol.ts`).
 
+import { Unbuilt } from "./unbuilt.ts";
 import type {
   BuiltWorld,
   Finding,
@@ -24,6 +25,8 @@ export interface BuilderClient {
   build(order: BuildOrder): Promise<BuiltWorld>;
   /** Gives the world of some code if it is there and nothing has to be planned or judged for it. */
   find(finding: Finding): Promise<BuiltWorld | null>;
+  /** Gives the world in `worlds` that was opened last, whatever code it shows. `except` names a broken one. */
+  last(worlds: string, except?: string): Promise<BuiltWorld | null>;
   /** Says that the page shows this world from now on, and reads no file of any other. */
   shown(worlds: string, name: string): void;
   /** Asks for things of the build that runs as soon as each is finished. */
@@ -45,6 +48,12 @@ interface Pending
   extends
     Settling<BuiltWorld>,
     Pick<BuildOrder, "progress" | "laid" | "finished"> {}
+
+const failed = ({
+  why,
+  message,
+}: Extract<FromBuilder, { type: "failed" }>): Unbuilt =>
+  new Unbuilt(why ?? "build", message);
 
 export function createBuilderClient(): BuilderClient {
   let nextId = 1;
@@ -101,6 +110,19 @@ export function createBuilderClient(): BuilderClient {
           return { type: "find", id, ...own };
         }),
       ),
+    last: (worlds, except): Promise<BuiltWorld | null> =>
+      shown(
+        { worlds },
+        ordered((id, settling) => {
+          finding.set(id, settling);
+          return {
+            type: "last",
+            id,
+            worlds,
+            ...(except !== undefined && { except }),
+          };
+        }),
+      ),
     shown(worlds, name): void {
       show(worlds, name);
       wire?.({ type: "shown", worlds, name });
@@ -132,7 +154,7 @@ export function createBuilderClient(): BuilderClient {
           build.resolve(message.world);
           break;
         case "failed":
-          build.reject(new Error(message.message));
+          build.reject(failed(message));
           break;
         case "cancelled":
           build.reject(new Error("The build was cancelled."));

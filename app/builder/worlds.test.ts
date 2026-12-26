@@ -19,10 +19,11 @@ import {
   forget,
   freeBytes,
   keepWithin,
+  lastFinished,
   noteFinished,
 } from "./worlds.ts";
 
-const ORDERED = { order: "an order", code: "a graph" };
+const ORDERED = { version: "v1", order: "an order", code: "a graph" };
 const WORLD = { name: "plan", sky: "sky", land: ["land"] };
 
 let dataDir = "";
@@ -35,14 +36,14 @@ afterEach(() => rm(dataDir, { recursive: true }));
 async function worldAt(
   id: string,
   second: number,
-  world = WORLD.name,
+  name = WORLD.name,
 ): Promise<string> {
-  const folder = join(worldsOf(dataDir, id), world);
+  const folder = join(worldsOf(dataDir, id), name);
   await mkdir(folder, { recursive: true });
-  for (const name of [WORLD.sky, ...WORLD.land]) {
-    await writeFile(join(folder, name), Buffer.alloc(1000));
+  for (const file of [WORLD.sky, ...WORLD.land]) {
+    await writeFile(join(folder, file), Buffer.alloc(1000));
   }
-  await noteFinished(folder, ORDERED, WORLD);
+  await noteFinished(folder, ORDERED, { ...WORLD, name });
   await utimes(join(folder, "world.json"), second, second);
   return folder;
 }
@@ -81,6 +82,19 @@ it("a world is found by what was ordered, unless the page found it broken", asyn
   expect(await finishedFor(worlds, "code", "a graph")).toBeDefined();
   await forget(folder);
   expect(await finishedFor(worlds, "order", "an order")).toBeUndefined();
+});
+
+it("the world that was opened last is found, but no broken one and none of another version", async () => {
+  await worldAt("a", 1, "older");
+  await worldAt("a", 2, "newer");
+  const worlds = worldsOf(dataDir, "a");
+  const last = async (
+    ...asked: [version: string, except?: string]
+  ): Promise<string | undefined> =>
+    (await lastFinished(worlds, ...asked))?.world.name;
+  expect(await last("v1")).toBe("newer");
+  expect(await last("v1", "newer")).toBe("older");
+  expect(await last("v2")).toBeUndefined();
 });
 
 it("a project keeps one world", async () => {

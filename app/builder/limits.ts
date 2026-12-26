@@ -27,6 +27,9 @@ async function freeAt(folder: string): Promise<number> {
 export const roomForPieces = async (folder: string): Promise<number> =>
   Math.min(PIECES.most, PIECES.share * (await freeAt(folder)));
 
+/** Why a world can't be built that the disk has no room for. */
+export class NoRoom extends Error {}
+
 /** Makes sure that the disk of a folder has room for a world with a land so many meters wide. `letGo` frees what it can of the bytes that are missing. */
 export async function needRoom(
   folder: string,
@@ -39,7 +42,7 @@ export async function needRoom(
   await letGo(-left);
   const free = await freeAt(folder);
   if (free >= need) return;
-  throw new Error(
+  throw new NoRoom(
     `The world needs about ${inGigabytes(need)} GB on the disk, and only ${inGigabytes(free)} GB are free.`,
   );
 }

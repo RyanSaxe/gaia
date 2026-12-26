@@ -5,6 +5,7 @@
 import type { FinishedThing, Overview } from "../builder/protocol.ts";
 import type { CodeFacts, PatchPlace, Span, Unreachable } from "@gaia/schema";
 import type { Outline, LastSpot } from "@gaia/terrain";
+import type { Why } from "./unbuilt.ts";
 import type { CodeWorld, DefinitionLines, LotPlace } from "@gaia/world";
 
 /** Main process → world service. */
@@ -77,6 +78,8 @@ export interface StartOffer {
   readonly refused?: { readonly address: string; readonly why: Unreachable };
   /** The `root` of the recent painted world that was just chosen, when its folder isn't on this computer. */
   readonly gone?: string;
+  /** The place whose painted world could not be built and that has no older one, and why. */
+  readonly failed?: { readonly place: StartChoice; readonly why: Why };
 }
 
 /** A choice on the start page: a local folder or a GitHub address. */
@@ -246,7 +249,7 @@ export type ToRenderer =
   | { readonly type: "world.progress"; readonly opening: Opening }
   /** Asks the person whether to send `plan` to Jev, only when its cost exceeds the spend limit. The renderer answers with `world.consent`. */
   | { readonly type: "world.consent"; readonly plan: ConsentPlan }
-  /** No folder is named, so the page shows the start page and answers with `world.choose`. Sent again with `refused` when a typed address fails, and with `gone` when the folder of a chosen painted world is gone. */
+  /** No folder is named, so the page shows the start page and answers with `world.choose`. Sent again with `refused` when a typed address fails, with `gone` when the folder of a chosen painted world is gone, and with `failed` when no painted world comes of a place. */
   | { readonly type: "world.start"; readonly offer: StartOffer }
   /** The laid-out world, and where the person was when they last left it, if they opened it before (`RecentWorld.stood`). */
   | {
@@ -275,12 +278,13 @@ export type ToRenderer =
   | { readonly type: "world.laid"; readonly land: Overview }
   /** A thing of the painted world that is being built is finished, with its yard if it has one, and the page had asked for it (`world.watch`). */
   | { readonly type: "world.thing"; readonly thing: FinishedThing }
-  /** The painted world is whole. It comes again when the code has a new commit whose world looks different: that one was built in the background, and lies beside the first until the page has taken it over (`world.shown`). */
+  /** The painted world is whole. If none can be built of the code as it is, this is the last one of the project, and `world.code` has the code that belongs to it. It comes again when the code has a new commit whose world looks different: that one was built in the background, and lies beside the first until the page has taken it over (`world.shown`). */
   | { readonly type: "world.built"; readonly world: PaintedWorld }
   /** The code of the painted world as `packCode` packs it, for the board and the search. It comes as soon as it is read, and again after a new commit. A world that follows one is told of before its code. */
   | { readonly type: "world.code"; readonly code: Uint8Array }
   /** The painted world stands, but its code could not be read. */
   | { readonly type: "world.codeless"; readonly message: string }
+  /** The world can't be opened. A painted world has `StartOffer.failed` instead. */
   | {
       readonly type: "world.failed";
       readonly root: string;
@@ -323,7 +327,7 @@ export type VitalityUpdate = Extract<
 export type FromRenderer =
   /** Opens the folder that main named for this page. */
   | { readonly type: "world.open" }
-  /** A file of a painted world, by its address, is gone or can't be read. The world is built anew, once, and comes with another `world.built`. The same code gives the same files, so if it has the name of the one that was broken, the page can go on with that and read again what it lacks. `isShown` says that a person walks in the world all the same. Then it is built in the background. If they don't, and the page finds the new one broken too, it gets `world.failed`. */
+  /** A file of a painted world, by its address, is gone or can't be read. The world is built anew, once, and comes with another `world.built`. The same code gives the same files, so if it has the name of the one that was broken, the page can go on with that and read again what it lacks. `isShown` says that a person walks in the world all the same. Then it is built in the background. If they don't, and the page finds the new one broken too, it gets an older one or the start page. */
   | {
       readonly type: "world.broken";
       readonly file: string;
