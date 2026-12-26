@@ -229,6 +229,9 @@ cell of the land stands for all that is in it. What hills and houses hide is
 left out: for each column of the picture the lookout keeps how steep one has to
 look up to see over them.
 
+What throws a shadow into a map is found by the box of the map alone, so a place
+has the same shadows whoever looks at it and when.
+
 Marks are small and many, so their shaders ask for themselves what is hidden.
 Before a picture is drawn, all that is large enough to hide other things goes
 into a `Pyramid` ([`pyramid.ts`](../../packages/draw/src/seen/pyramid.ts)): the

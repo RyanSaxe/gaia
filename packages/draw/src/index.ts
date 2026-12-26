@@ -57,3 +57,5 @@ export { Lookout, type Sight } from "./seen/lookout.ts";
 export { Scene } from "./seen/scene.ts";
 export { EASE, WHOLE, earlyFrom } from "./seen/takeover.ts";
 export { Pyramid } from "./seen/pyramid.ts";
+export { Sunward } from "./seen/sunward.ts";
+export { SunViewer, Viewer } from "./seen/viewers.ts";
