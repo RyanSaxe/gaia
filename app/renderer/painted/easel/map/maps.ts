@@ -32,6 +32,9 @@ export interface MapsOptions {
   readonly hang: (map: PaintedMap) => void;
 }
 
+/** The smaller copy of the last map, which hangs on the wall of the start page: its name, and the most pixels along its longer side. */
+const WALL = { name: "wall", long: 1600, quality: 0.86 } as const;
+
 /** What is kept of a map beside its painting. */
 interface Notes {
   readonly eye: Eye;
@@ -64,6 +67,26 @@ function asked<T extends "eye" | "painted">(
     );
     tell(studio, message);
   });
+}
+
+/** A painting that is small enough stays as it is. */
+async function smaller(painting: Blob): Promise<Blob> {
+  const whole = await createImageBitmap(painting);
+  const share = WALL.long / Math.max(whole.width, whole.height);
+  if (share >= 1) {
+    whole.close();
+    return painting;
+  }
+  const picture = await createImageBitmap(whole, {
+    resizeWidth: Math.round(whole.width * share),
+    resizeHeight: Math.round(whole.height * share),
+    resizeQuality: "high",
+  });
+  whole.close();
+  const canvas = new OffscreenCanvas(picture.width, picture.height);
+  canvas.getContext("bitmaprenderer")?.transferFromImageBitmap(picture);
+  const { quality } = WALL;
+  return canvas.convertToBlob({ type: "image/webp", quality });
 }
 
 export class Maps {
@@ -106,12 +129,25 @@ export class Maps {
     if (file === undefined || notes === undefined) return undefined;
     const [painting, words] = await Promise.all([fetch(file), fetch(notes)]);
     const { eye, names } = (await words.json()) as Notes;
+    const picture = await painting.blob();
+    if (kept[WALL.name] === undefined) this.#keepForWall(picture);
     return {
-      painting: await createImageBitmap(await painting.blob()),
+      painting: await createImageBitmap(picture),
       form: MAPS[form],
       eye,
       names,
     };
+  }
+
+  /** Nobody waits for it, and a map hangs without it too. */
+  #keepForWall(painting: Blob): void {
+    smaller(painting)
+      .then(async (file) => file.arrayBuffer())
+      .then(
+        (bytes) => this.#options.keep(WALL.name, new Uint8Array(bytes)),
+        ({ message }: Error) =>
+          console.warn(`gaia: there is no picture for the wall: ${message}`),
+      );
   }
 
   async #paint(name: MapForm): Promise<PaintedMap | undefined> {
@@ -145,6 +181,7 @@ export class Maps {
       const notes = JSON.stringify({ eye, names } satisfies Notes);
       keep(notesOf(name), new TextEncoder().encode(notes));
       keep(fileOf(name), new Uint8Array(await file.arrayBuffer()));
+      this.#keepForWall(file);
       const painting = await createImageBitmap(file);
       return { painting, form, eye, names };
     } finally {
