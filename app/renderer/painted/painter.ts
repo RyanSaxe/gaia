@@ -20,6 +20,7 @@ import {
   Surfaces,
   Viewer,
   crossroadsIn,
+  expose,
   frameOf,
   gladeOf,
   lampsAt,
@@ -276,24 +277,21 @@ export class Painter {
     sheet: Sheet,
   ): void {
     const { film, sky, drawers } = this.#parts;
-    const { width, height } = camera.lens;
-    this.#pyramid.fit(width, height);
+    const pyramid = this.#pyramid;
+    pyramid.fit(camera.film.width, camera.film.height);
     const seen = by.viewer.see(camera);
     const frame = frameOf(
       camera,
       { time, shaded, seen },
       { ...lit.values, ...values },
-      { uOccInfo: this.#pyramid.info, ...rings },
+      { uOccInfo: pyramid.info, ...rings },
     );
-    film.open();
-    this.#pyramid.make(() => {
-      for (const drawer of drawers) drawer.hide?.(frame);
+    expose(frame, {
+      film,
+      drawers,
+      pyramid,
+      sky: () => sky.draw(camera, lit, clouds),
     });
-    film.begin(width, height);
-    for (const drawer of drawers) drawer.draw(frame);
-    film.atHorizon(() => sky.draw(camera, lit, clouds));
-    for (const drawer of drawers) drawer.blend?.(frame);
-    film.close();
     this.#paper.bring(film.develop(), sheet);
   }
 

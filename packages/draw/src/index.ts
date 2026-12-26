@@ -46,12 +46,15 @@ export {
   type Camera,
   type Eye,
   type Lens,
+  type Opening,
   type Planes,
   cameraOf,
+  cutOut,
   isInside,
   planesOf,
   product,
 } from "./view/camera.ts";
+export { type Exposure, expose } from "./view/expose.ts";
 export {
   type Drawn,
   type Frame,

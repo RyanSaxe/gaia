@@ -422,10 +422,10 @@ export class Marks implements Drawn {
   #prepare(frame: Frame, sort: Sort, call: Call): Program {
     const program = this.#programs.get(keyOf(sort, call)) as Program;
     const { look, isShaded } = call;
-    const { lens } = frame.camera;
+    const { film } = frame.camera;
     if (program !== this.#program) {
       program.use(frame.values);
-      program.set("uHalfView", [lens.width / 2, lens.height / 2]);
+      program.set("uHalfView", [film.width / 2, film.height / 2]);
     }
     if (program !== this.#program || look !== this.#look) {
       for (const name in look.values) {

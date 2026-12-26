@@ -7,9 +7,13 @@
 // distance everywhere: some hundredths of a millimeter at 120 m. That needs
 // EXT_clip_control, which Chrome, Electron and Safari have.
 
+import type { Vec3 } from "@gaia/numbers";
+import type { Lens } from "../view/camera.ts";
+
 type Gl = WebGL2RenderingContext;
 
 const SAMPLES = 4;
+const BLACK: Vec3 = [0, 0, 0];
 
 /** TypeScript doesn't know this extension yet. */
 interface ClipControl {
@@ -19,6 +23,12 @@ interface ClipControl {
   clipControlEXT(origin: GLenum, depth: GLenum): void;
 }
 
+/** A depth that can be read, with one sample for each pixel. */
+interface BareDepth {
+  readonly texture: WebGLTexture;
+  readonly target: WebGLFramebuffer;
+}
+
 interface Sheet {
   readonly width: number;
   readonly height: number;
@@ -26,6 +36,8 @@ interface Sheet {
   readonly one: WebGLFramebuffer;
   readonly picture: WebGLTexture;
   readonly parts: readonly WebGLRenderbuffer[];
+  /** Only there once somebody has asked for it. */
+  bare?: BareDepth;
 }
 
 export class Film {
@@ -127,12 +139,12 @@ export class Film {
     gl.depthFunc(this.nearer);
   }
 
-  /** Everything is drawn on an empty film from now on. */
-  begin(width: number, height: number): void {
+  /** Everything is drawn on an empty film from now on, which has the color `empty` where nothing is drawn. */
+  begin(width: number, height: number, [red, green, blue]: Vec3 = BLACK): void {
     const gl = this.#gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.#sheetOf(width, height).many);
     gl.viewport(0, 0, width, height);
-    gl.clearColor(0, 0, 0, 1);
+    gl.clearColor(red, green, blue, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   }
 
@@ -162,6 +174,44 @@ export class Film {
     return picture;
   }
 
+  /** How deep each pixel of the last picture lies, as a texture with one sample for each. It has to be asked for after `close` and before the next `begin`. */
+  depths(): WebGLTexture {
+    const gl = this.#gl;
+    if (!this.#sheet) throw new Error("Nothing was drawn on the film yet.");
+    const { width: w, height: h, many } = this.#sheet;
+    const { target, texture } = (this.#sheet.bare ??= this.#bareOf(w, h));
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, many);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, target);
+    const all = [0, 0, w, h] as const;
+    gl.blitFramebuffer(...all, ...all, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return texture;
+  }
+
+  #bareOf(width: number, height: number): BareDepth {
+    const gl = this.#gl;
+    const kind = gl.TEXTURE_2D;
+    const texture = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(kind, texture);
+    gl.texStorage2D(kind, 1, this.depth, width, height);
+    gl.texParameteri(kind, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(kind, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    const target = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+    const at = gl.DEPTH_ATTACHMENT;
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, at, kind, texture, 0);
+    gl.drawBuffers([gl.NONE]);
+    gl.readBuffer(gl.NONE);
+    return { texture, target };
+  }
+
+  /** How many meters ahead of the eye something with this depth lies, and `Infinity` where nothing was drawn. */
+  metersAt(depth: number, { near, far }: Pick<Lens, "far" | "near">): number {
+    if (this.isTurned) return near / depth;
+    return depth === 1 ? Infinity : (far * near) / (far - depth * (far - near));
+  }
+
   /** Draws something behind all that is there. */
   atHorizon(draw: () => void): void {
     const gl = this.#gl;
@@ -174,10 +224,12 @@ export class Film {
   drop(): void {
     const gl = this.#gl;
     if (!this.#sheet) return;
-    const { many, one, picture, parts } = this.#sheet;
+    const { many, one, picture, parts, bare } = this.#sheet;
     gl.deleteFramebuffer(many);
     gl.deleteFramebuffer(one);
     gl.deleteTexture(picture);
+    gl.deleteFramebuffer(bare?.target ?? null);
+    gl.deleteTexture(bare?.texture ?? null);
     for (const part of parts) gl.deleteRenderbuffer(part);
     this.#sheet = undefined;
   }
