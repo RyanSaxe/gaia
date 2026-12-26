@@ -12,7 +12,7 @@ import { filesJudged } from "../world-service/judging.ts";
 import { PaintedPage } from "../world-service/painted-world.ts";
 import type { Planner } from "../world-service/planner.ts";
 import type { ToRenderer } from "../world-service/protocol.ts";
-import { unpackCode } from "../world-service/project-code.ts";
+import { type CodeFile, unpackCode } from "../world-service/project-code.ts";
 import { worldsOf } from "../world-service/world-files.ts";
 import { checkMade, nameMade, noteMade } from "./made.ts";
 import { openExample } from "./open.ts";
@@ -114,8 +114,10 @@ const worldIn = (
 ): Extract<ToRenderer, { type: "world.built" }>["world"] | undefined =>
   told.findLast((message) => message.type === "world.built")?.world;
 
-const sentenceIn = (told: readonly ToRenderer[]): string | null | undefined =>
-  told.findLast((message) => message.type === "world.jev")?.says;
+const filesIn = (told: readonly ToRenderer[]): readonly CodeFile[] => {
+  const code = told.find((message) => message.type === "world.code")?.code;
+  return unpackCode(code ?? new Uint8Array()).files;
+};
 
 describe("the example that comes with the app", () => {
   it("is shown as it lies there, and nothing is built for it", async () => {
@@ -126,8 +128,7 @@ describe("the example that comes with the app", () => {
       files: { sky: "gaia-world://files/tiny/w1/sky.bin.gz" },
     });
     expect(asked).toEqual(["shown"]);
-    const code = told.find((message) => message.type === "world.code")?.code;
-    expect(unpackCode(code ?? new Uint8Array()).files).toMatchObject([
+    expect(filesIn(told)).toMatchObject([
       { path: "a.ts", text: "first", quality: null },
       { path: "b.ts", text: "second", quality: null },
     ]);
@@ -177,16 +178,12 @@ describe("the example that comes with the app", () => {
     expect(worldIn(told)?.world).toBe("w2");
   });
 
-  it("says how far it is judged, and offers no limit", async () => {
+  it("shows what Jev judged of it, and offers no limit for him", async () => {
     await ship();
-    const first = await visit();
-    expect(sentenceIn(first.told)).toBe("This example is not judged yet.");
-    for (const message of first.told) {
-      expect(message).not.toHaveProperty("limitUsd");
-    }
     await writeCode({ judged: { "file:b.ts": judged(0.9) } });
     const { told } = await visit();
-    expect(sentenceIn(told)).toBe("Jev judged 1 of 2 files of this example.");
+    expect(filesIn(told)).toMatchObject([{ quality: null }, { quality: 0.9 }]);
+    expect(told.map(({ type }) => type)).not.toContain("world.jev");
   });
 
   it("isn't opened with judgments of other code", async () => {

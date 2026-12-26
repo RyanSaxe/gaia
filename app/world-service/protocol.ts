@@ -270,12 +270,12 @@ export type ToRenderer =
    * What the dialog for the OpenRouter key shows of the painted world's project: a sentence or two on how much of the
    * code Jev has judged, what that cost and why not all of it is (`judging.ts`), and the project's limit in US dollars
    * for a month. Sent once the project is known, when `says` is null, and again when Jev is done. It never goes into
-   * the world itself. A limit of null is none. The example has nothing to limit, because its answers come with the app.
+   * the world itself, and doesn't come for the example, whose answers are in the app.
    */
   | {
       readonly type: "world.jev";
       readonly says: string | null;
-      readonly limitUsd?: number | null;
+      readonly limitUsd: number;
     }
   /** The land of the painted world that is being built, as it looks from high above. The page can paint a first view of it. It doesn't come for a world that is there already. */
   | { readonly type: "world.laid"; readonly land: Overview }
