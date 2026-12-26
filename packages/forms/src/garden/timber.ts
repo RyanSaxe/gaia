@@ -18,10 +18,9 @@ import { R } from "../paint/light.ts";
 import { MARK } from "../paint/marks.ts";
 import type { Paint } from "../paint/paint.ts";
 import { normalized, poseOf } from "../paint/turns.ts";
-import type { Surface } from "../surface.ts";
-import { tubeOf } from "../tube.ts";
+import { layRoundwood } from "../roundwood.ts";
 import { grain } from "./parts.ts";
-import { facets, toned } from "./surfaces.ts";
+import { toned } from "./surfaces.ts";
 import type { Site } from "./yard.ts";
 
 export interface Board {
@@ -83,11 +82,15 @@ export const pole = (
   { wood }: Paint,
   { line, thick: [foot, tip], row, tone, seed, sides }: Pole,
 ): void =>
-  wood.add(
-    tubeOf(line, (t) => lerp(foot, tip, t), { sides, uneven: 0.12, seed }),
+  layRoundwood(wood, {
+    line,
+    radius: (t) => lerp(foot, tip, t),
     row,
     tone,
-  );
+    sides,
+    uneven: 0.12,
+    seed,
+  });
 
 /** Any way square to the unit vector `d`. */
 function beside(draw: Draw, d: Vec3): Vec3 {
@@ -104,23 +107,6 @@ interface Rough {
   /** Strokes of grain to the meter, and how far it strays from a straight line. */
   readonly n?: number;
   readonly bow?: number;
-}
-
-/** How much lighter wood is where it is cut. */
-const CUT = 0.07;
-
-/** The cut faces at both ends of a tube with so many sides, which is open by itself. */
-function endsOf(body: Surface, sides: number): Surface {
-  const fan = (first: number, isTurned: boolean): Vec3[] =>
-    Array.from({ length: sides - 2 }, (_, i) => {
-      const [a, b, c] = [0, i + 1, i + 2].map((k) => body.place(first + k)) as [
-        Vec3,
-        Vec3,
-        Vec3,
-      ];
-      return isTurned ? [a, c, b] : [a, b, c];
-    }).flat();
-  return facets([...fan(0, true), ...fan(body.count - sides, false)]);
 }
 
 const POINTS = 6;
@@ -141,17 +127,16 @@ export function rough(
     return add(along(a, d, i / last), [x, y - low, z]);
   });
   const sides = 7;
-  const body = tubeOf(
+  layRoundwood(wood, {
     line,
-    (t) => k * (1.06 - 0.22 * t + 0.16 * Math.sin(t * 9 + o)),
-    { sides, uneven: 0.1, seed: Math.trunc(o * 77) },
-  );
-  const lit = Array.from(
-    { length: body.count },
-    (_, i) => 0.07 * body.normal(i)[1] + 0.05 * Math.sin((i % sides) * 2.1 + o),
-  );
-  wood.add(toned(body, lit), R.bark, tone);
-  wood.add(endsOf(body, sides), R.bark, tone + CUT);
+    radius: (t) => k * (1.06 - 0.22 * t + 0.16 * Math.sin(t * 9 + o)),
+    row: R.bark,
+    tone,
+    lit: (n, i) => 0.07 * n[1] + 0.05 * Math.sin((i % sides) * 2.1 + o),
+    sides,
+    uneven: 0.1,
+    seed: Math.trunc(o * 77),
+  });
   for (let i = 0; i < many * long; i++) {
     const t = draw();
     const c = line[Math.min(last, Math.round(t * last))] as Vec3;
@@ -189,17 +174,16 @@ export function rod(
   { line, thick: k, row, tone, sides = 3, grain: many = 0 }: Rod,
 ): void {
   const o = draw() * 9;
-  const body = tubeOf(
+  layRoundwood(wood, {
     line,
-    (t) => k * (1.08 - 0.3 * t + 0.14 * Math.sin(t * 17 + o)),
-    { sides, uneven: 0.12, seed: Math.trunc(o * 77) },
-  );
-  const lit = Array.from(
-    { length: body.count },
-    (_, i) => 0.1 * body.normal(i)[1] + 0.03 * Math.sin(i * 0.37 + o),
-  );
-  wood.add(toned(body, lit), row, tone);
-  wood.add(endsOf(body, sides), row, tone + CUT);
+    radius: (t) => k * (1.08 - 0.3 * t + 0.14 * Math.sin(t * 17 + o)),
+    row,
+    tone,
+    lit: (n, i) => 0.1 * n[1] + 0.03 * Math.sin(i * 0.37 + o),
+    sides,
+    uneven: 0.12,
+    seed: Math.trunc(o * 77),
+  });
   for (let i = 0; i < many; i++) {
     const u = draw() * (line.length - 1);
     const j = Math.floor(u);
