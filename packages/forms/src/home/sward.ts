@@ -92,7 +92,7 @@ export function sward(sheet: RoofSheet): void {
   const { uses } = site;
   const draw = drawsFrom(seed * 7 + 1);
   const meadow = new Meadow(sheet, draw);
-  const size = clamp(1.1 / Math.sqrt(wildOf(site)), 0.85, 1.1);
+  const usual = clamp(1.1 / Math.sqrt(wildOf(site)), 0.85, 1.1);
   for (let i = 0; i < meadow.many; i++) {
     const e = meadow.edgeOf(i);
     const isEdge = e >= 0;
@@ -102,11 +102,14 @@ export function sward(sheet: RoofSheet): void {
     if (sheet.hides(p)) continue;
     const n = sheet.normal(t, k);
     const { lush, h } = grassAt(sheet, [t, k]);
+    const size = isEdge ? 0.6 : usual;
+    const foot = (h - 0.13) * 0.6;
     uses.add("turf", draw, {
-      p: add(p, [0, (h - 0.13) * 0.6, 0]),
+      p: add(p, [0, foot, 0]),
       turn: sloped(n),
       mark: h / 0.13,
-      ...(isEdge ? { size: 0.6, full: 0.6 } : { size, full: 1 }),
+      size,
+      full: isEdge ? 0.6 : 1,
       tone: -0.1 + sheet.sweep(t, k) + (lush - 0.5) * 0.4,
     });
     if (isEdge && e % 2 > 0) continue;
@@ -114,7 +117,8 @@ export function sward(sheet: RoofSheet): void {
     const kind = fbm(t * long * 0.7 + seed + 30, k * deep * 0.7, 2);
     const which = Math.floor(clamp((kind - 0.3) * 2.4) * 5);
     uses.add("sown", draw, {
-      p: add(p, [0, h * 1.6, 0]),
+      // Among the upper blades of this very tuft, which hide the stems.
+      p: add(p, [0, foot + size * (0.09 + 0.4 * h), 0]),
       turn: facing(n, draw() * 6.28),
       size: 1.1,
       mark: 0.8,
