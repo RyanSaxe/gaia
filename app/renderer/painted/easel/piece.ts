@@ -74,8 +74,10 @@ export interface Easel {
   size(form: number): { readonly width: number; readonly height: number };
   /** The picture on the screen, from 0 to 1 from the upper left. */
   opening(): Opening;
-  hang(picture: HTMLCanvasElement): void;
+  hang(picture: Picture): void;
 }
+/** What can hang or lean there. */
+export type Picture = HTMLCanvasElement | OffscreenCanvas | ImageBitmap;
 export interface Opening {
   readonly left: number;
   readonly right: number;

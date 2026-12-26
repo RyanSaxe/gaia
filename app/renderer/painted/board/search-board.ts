@@ -25,6 +25,7 @@ import { type Sizes, sizesOf } from "./page/sizes.ts";
 import { type Box, PageView } from "./page/view.ts";
 import {
   type ListRow,
+  againIn,
   isChoosable,
   keyOf,
   lightsOf,
@@ -79,6 +80,8 @@ function layOut({ box }: Place): Layout {
 /** A search that hangs there. */
 interface Opened {
   readonly element: HTMLElement;
+  /** The code it was asked of (`Library.edition`). */
+  edition: number;
   readonly layout: Layout;
   readonly field: Field;
   readonly list: List;
@@ -132,13 +135,28 @@ export class SearchBoard implements SearchPiece {
     for (const group of left?.opened ?? []) opened.wide.add(group);
     this.#opened = opened;
     opened.field.focus();
-    if (word.trim() !== "") this.#ask(opened, left?.chosen);
+    if (word.trim() !== "") {
+      const isLeft = (row: ListRow): boolean => keyOf(row) === left?.chosen;
+      this.#ask(opened, (rows) => rows.findIndex(isLeft));
+    }
     if (left === undefined) this.#startAnew(opened);
   }
   close(): void {
     this.#drop();
     this.#layer?.remove();
     this.#layer = undefined;
+  }
+
+  /** After a commit the same is asked again. What one sees stays until the answer is there. Who uses a definition is asked by its line, which may be another one by now, so that list stays. */
+  frame(): void {
+    const opened = this.#opened;
+    const { edition } = this.#library;
+    if (opened === undefined || opened.edition === edition) return;
+    opened.edition = edition;
+    if (opened.uses !== undefined || this.#word.trim() === "") return;
+    opened.previewed = undefined;
+    const row = opened.isChosen ? opened.rows[opened.chosen] : undefined;
+    this.#ask(opened, (rows) => (row ? againIn(rows, row) : -1));
   }
 
   get view(): SearchView | undefined {
@@ -241,6 +259,7 @@ export class SearchBoard implements SearchPiece {
     });
     return {
       element,
+      edition: this.#library.edition,
       layout,
       field,
       list: new List(element, {
@@ -291,14 +310,17 @@ export class SearchBoard implements SearchPiece {
       this.#receive(opened, NO_ANSWER);
     } else this.#ask(opened);
   }
-  /** Asks for the word, or for the users of what one came for. `wanted` is the row one left. */
-  #ask(opened: Opened, wanted?: string): void {
+  /** Asks for the word, or for the users of what one came for. `wanted` finds the row one left, or gives -1. */
+  #ask(
+    opened: Opened,
+    wanted: (rows: readonly ListRow[]) => number = (): number => -1,
+  ): void {
     this.#wait(opened);
-    let isFound = wanted === undefined;
+    let isFound = false;
     const hear = (answer: Answer): void => {
       if (this.#opened !== opened) return;
       this.#receive(opened, answer);
-      const row = opened.rows.findIndex((r) => keyOf(r) === wanted);
+      const row = wanted(opened.rows);
       if (isFound || row < 0) return;
       isFound = true;
       opened.isChosen = true;
@@ -344,9 +366,7 @@ export class SearchBoard implements SearchPiece {
     const chosen = before[opened.chosen];
     const rows = rowsOf(answer.groups, opened.wide);
     const again =
-      opened.isChosen && chosen !== undefined
-        ? rows.findIndex((r) => keyOf(r) === keyOf(chosen))
-        : -1;
+      opened.isChosen && chosen !== undefined ? againIn(rows, chosen) : -1;
     const next = again >= 0 ? again : Math.max(0, rows.findIndex(isChoosable));
     // The rest of an answer changes nothing of what one already sees.
     const { drawn } = opened.list;

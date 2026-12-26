@@ -108,6 +108,8 @@ class FakeEasel implements OwnEasel {
   isStale = true;
   isKept = false;
   stands = 0;
+  /** How far the land had stepped back when it was drawn last. */
+  quiet = 0;
   risen = 0;
   small: string | undefined;
 
@@ -127,7 +129,8 @@ class FakeEasel implements OwnEasel {
   keep(): void {
     this.isKept = true;
   }
-  stand(): void {
+  stand(_light: HourLight, quiet: number): void {
+    this.quiet = quiet;
     this.stands++;
     this.isStale = false;
   }
@@ -422,6 +425,15 @@ describe("while something is open", () => {
     world.press("Escape");
     expect(world.isHeld || world.easel.isKept).toBe(false);
     expect(world.showing).toEqual([]);
+  });
+
+  it("the land steps back all the way, even if frames are left out meanwhile", () => {
+    const world = new World();
+    world.press("m");
+    world.frames(32);
+    world.time += 1000;
+    world.frames(32);
+    expect(world.easel.quiet).toBe(1);
   });
 
   it("the hour goes on behind the page, a picture now and then, once its light is there", () => {
