@@ -79,7 +79,7 @@ describe("a thing alone", () => {
     "comes as the spots that it takes in the whole picture",
     async () => {
       const made = (await pictureOf(house(), from({}))) as Portrait;
-      const { x, y, width, height, colors } = made;
+      const { x, y, width, height, colors, faces } = made;
       // The eye looks at it, and a meter has 300 / tan(0.3) / 200 spots there.
       const meter = 300 / Math.tan(0.3) / 200;
       expect(x + width / 2).toBeCloseTo(600, 0);
@@ -88,6 +88,7 @@ describe("a thing alone", () => {
       expect(width).toBeGreaterThan(8 * meter);
       expect(width).toBeLessThan(8 * meter * 1.3);
       expect(colors).toHaveLength(width * height * 4);
+      expect(faces).toHaveLength(colors.length);
     },
     SLOW,
   );
