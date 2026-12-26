@@ -4,6 +4,7 @@ import {
   type Paints,
   type Signs,
   type Square,
+  type Water,
   decksOf,
   footfallOn,
   gatesOf,
@@ -149,6 +150,44 @@ function macesOf(paints: Paints): { all: Mark[]; bare: Mark[] } {
   return { all, bare };
 }
 
+/** The places of all points of a sheet of water. */
+const pointsOf = ({ mesh: { positions } }: Water): [number, number, number][] =>
+  Array.from({ length: positions.length / 3 }, (_, k) => [
+    positions[3 * k] as number,
+    positions[3 * k + 1] as number,
+    positions[3 * k + 2] as number,
+  ]);
+
+/** Where the points of a pond's sheet lie, on a grid as wide as its cells. */
+const spotOf = (x: number, z: number): string =>
+  [x, z].map((v) => Math.round(v / 0.75)).join(" ");
+
+const firstSheet = ({ paint }: Paints["waters"][number]): Water[] =>
+  paint().water.slice(0, 1);
+
+/** How far a brook lies over ponds wherever both have water, and how deep the pond is there. */
+function heightsOver(
+  brook: Water,
+  ponds: readonly Water[],
+): { over: number; deep: number }[] {
+  const found: { over: number; deep: number }[] = [];
+  const points = pointsOf(brook);
+  for (const pond of ponds) {
+    const own = new Map(
+      pointsOf(pond).map(([x, y, z], k) => [
+        spotOf(x, z),
+        { y, deep: pond.depth[k] as number },
+      ]),
+    );
+    for (const [x, y, z] of points) {
+      const under = own.get(spotOf(x, z));
+      if (under === undefined || Math.abs(y - under.y) > 0.2) continue;
+      found.push({ over: y - under.y, deep: under.deep });
+    }
+  }
+  return found;
+}
+
 describe("the land as it is painted", () => {
   const near = homes[0] ?? { x: 0, z: 0 };
   const [i, j] = [Math.floor(near.x / 48), Math.floor(near.z / 48)];
@@ -180,12 +219,34 @@ describe("the land as it is painted", () => {
           const [x, y, z] = [0, 1, 2].map(
             (axis) => sheet?.mesh.positions[k * 3 + axis],
           ) as [number, number, number];
-          expect(y).toBe(level);
+          expect(y).toBeLessThanOrEqual(level);
           if (deep > 0 && land.shore(x, z) < 0) {
+            expect(y).toBe(level);
             expect(land.height(x, z)).toBeCloseTo(level - deep, 4);
           }
         }
       }
+    },
+    SLOW,
+  );
+
+  it(
+    "lets a brook run out over the rim of a pond, and end under its water",
+    () => {
+      const { waters } = paintsOf(land, new Parts());
+      const stills = new Set<unknown>(land.stills.map(({ at }) => at));
+      const sheetsOf = (isStill: boolean): Water[] =>
+        waters
+          .filter(({ at }) => stills.has(at) === isStill)
+          .flatMap(firstSheet);
+      const ponds = sheetsOf(true);
+      const heights = sheetsOf(false).flatMap((brook) =>
+        heightsOver(brook, ponds),
+      );
+      const rim = heights.filter(({ deep }) => deep < 0);
+      expect(rim.length).toBeGreaterThan(0);
+      expect(Math.min(...rim.map(({ over }) => over))).toBeGreaterThan(0.02);
+      expect(Math.min(...heights.map(({ over }) => over))).toBeLessThan(-0.01);
     },
     SLOW,
   );
