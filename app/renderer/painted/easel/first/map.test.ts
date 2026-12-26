@@ -1,6 +1,8 @@
+import { sunAt } from "@gaia/sky";
 import { describe, expect, it } from "vitest";
 import { KINDS } from "../../arrive/seen.ts";
 import { projection } from "../map/eye.ts";
+import { HOUR } from "../map/viewpoint.ts";
 import { COUNTRIES } from "./colors.ts";
 import type { Laid } from "./laid.ts";
 import { FINER } from "./land.ts";
@@ -129,8 +131,8 @@ describe("the map of a land that isn't built yet", () => {
   });
 
   it("lists houses, landmarks and trees where they stand, the farthest first", () => {
-    expect(thingOf(0, -80)?.is).toBe("landmark");
-    expect(thingOf(70, -70)?.is).toBe("home");
+    expect(thingOf(0, -80)).toMatchObject({ is: "landmark", id: "dir:src" });
+    expect(thingOf(70, -70)).toMatchObject({ is: "home", id: "file:a" });
     expect(thingOf(50, 80)?.is).toBe("tree");
     expect(map.things).toHaveLength(4);
     const sizes = map.things.map(({ meter }) => meter);
@@ -166,6 +168,13 @@ describe("the map of a land that isn't built yet", () => {
     expect(map.names).toHaveLength(1);
     expect(map.names[0]).toMatchObject({ text: "src" });
     expect(map.names[0]?.when).toBeCloseTo(0.4, 5);
+  });
+
+  it("has the light of the finished map, and the air of the land's middle", () => {
+    const [x, up, z] = map.sun;
+    expect(Math.hypot(x, up, z)).toBeCloseTo(1, 5);
+    expect(map.sun).toEqual(sunAt(HOUR));
+    expect(map.air).toBe("garden");
   });
 
   it("isn't there for a world without buildings", () => {

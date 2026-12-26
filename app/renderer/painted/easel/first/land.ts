@@ -2,19 +2,21 @@
 // of their countries, hills, beaches and water, as the painter will see it from the
 // place from which the finished map is taken.
 
-import { type Vec3, clamp, dot, fbm, lerp, smooth, unit } from "@gaia/numbers";
+import { clamp, dot, fbm, lerp, smooth, unit } from "@gaia/numbers";
 import type { Plan } from "@gaia/plan";
+import { sunAt } from "@gaia/sky";
 import { KINDS, type Seen, type SpotKind } from "../../arrive/seen.ts";
 import { nearWater, warmDryLand } from "../map/dryland.ts";
 import { type Eye, groundUnder } from "../map/eye.ts";
 import { type Pixels, lightnessOf } from "../map/pixels.ts";
 import { type Crown, floorShade, layShade } from "../map/shade.ts";
 import { balanceLight } from "../map/tones.ts";
+import { HOUR } from "../map/viewpoint.ts";
 import { type Color, colorIn, mixed } from "./colors.ts";
 import type { LaidLand } from "./laid.ts";
 
-/** The way toward the sun by which every map is painted. */
-export const SUN: Vec3 = unit([-0.62, 0.6, 0.55]);
+/** The way toward the sun at the clock of the finished map. */
+export const SUN = sunAt(HOUR);
 const SKY: Color = [0.72, 0.88, 0.92];
 const HAZE: Color = [0.29, 0.56, 0.5];
 const SAND: Color = [0.86, 0.8, 0.6];

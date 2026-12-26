@@ -3,13 +3,14 @@
 // what stands on it as lists, so that he sets every house down as a house.
 
 import { type Plan, wayHalf } from "@gaia/plan";
+import type { Direction } from "@gaia/sky";
 import type { Seen } from "../../arrive/seen.ts";
 import { type Eye, projection } from "../map/eye.ts";
 import { type WrittenName, placeNames } from "../map/names.ts";
 import { viewpoint } from "../map/viewpoint.ts";
-import { type Color, colorsOf, mixed } from "./colors.ts";
+import { type Color, type Country, colorsOf, mixed } from "./colors.ts";
 import { type Laid, LaidLand } from "./laid.ts";
-import { type LandSeen, landSeen } from "./land.ts";
+import { type LandSeen, SUN, landSeen } from "./land.ts";
 
 /** Spots of the land for a wide and for an upright picture, about: enough for its hills and shores. */
 const SPOTS = { wide: 168_000, tall: 97_000 } as const;
@@ -25,6 +26,8 @@ interface Waiting {
 }
 /** A house, a landmark or a tree. Places go from 0 to 1 from the upper left. */
 export interface MapThing extends Waiting {
+  /** Its entity. */
+  readonly id: string;
   readonly is: "home" | "landmark" | "tree";
   /** Its foot. */
   readonly x: number;
@@ -47,6 +50,10 @@ export interface MapLine extends Waiting {
 
 export interface FirstMap {
   readonly eye: Eye;
+  /** The way toward the sun that lights it. */
+  readonly sun: Direction;
+  /** The country at the middle of the land, whose air lies over all of it. */
+  readonly air: Country;
   /** The land alone. */
   readonly land: LandSeen;
   /** The farthest first. */
@@ -82,11 +89,12 @@ class View {
   things(): MapThing[] {
     return this.#plan.placed
       .flatMap((placed) => {
-        const { kind, x, z, scale, turn } = placed;
+        const { entity, kind, x, z, scale, turn } = placed;
         if (!isThing(kind)) return [];
         const at = this.#see(x, this.#land.height(x, z), z);
         if (at.deep < 1 || !isSeen(at.u, at.v)) return [];
         const thing: MapThing = {
+          id: entity.id,
           is: kind,
           x: at.u,
           y: at.v,
@@ -182,6 +190,8 @@ export function firstMap(laid: Laid, form: number): FirstMap | undefined {
   const view = new View({ plan, land, eye }, form, seen);
   return {
     eye,
+    sun: SUN,
+    air: land.country(0, 0),
     land: seen,
     things: view.things(),
     lines: view.lines(),
