@@ -5,6 +5,7 @@ import {
   type Camera,
   type Casters,
   type Drawn,
+  type Dyes,
   type Exposure,
   Film,
   type Frame,
@@ -15,7 +16,6 @@ import {
   Marks,
   Mosaic,
   Paper,
-  type Part,
   type Program,
   Pyramid,
   RINGS,
@@ -23,6 +23,7 @@ import {
   type Sheet,
   Shadows,
   Sky,
+  type Spots,
   SunViewer,
   Surfaces,
   type Taken,
@@ -120,6 +121,11 @@ interface Scenery {
   readonly lit: Lighting;
   readonly shading: Shading;
   readonly clouds: readonly StandingCloud[];
+}
+
+export interface DyedGlimpse extends Glimpse {
+  /** For each spot the dye of the ramp that it was painted from. */
+  readonly dyes: Uint8Array;
 }
 
 export interface PainterOptions extends Omit<WorldOptions, "drawers"> {
@@ -267,7 +273,7 @@ export class Painter {
       ...this.#walker.shadows.programs,
       ...this.#pyramid.programs,
       this.#paper.program,
-      this.#glimpser.program,
+      ...this.#glimpser.programs,
     ];
   }
 
@@ -305,18 +311,22 @@ export class Painter {
 
   /**
    * Reads back a part of what somebody sees from the place that `approach` has made ready:
-   * so many spots, each from four pixels where the camera's film is twice as fine.
+   * so many spots, each from four pixels where the camera's film is twice as fine. It
+   * is drawn twice, the second time to learn by `dyes` which ramps the spots have.
    */
-  glimpse(
-    shot: Shot,
-    part: Part,
-    { width, height }: Pick<Glimpse, "height" | "width">,
-  ): Glimpse {
-    const { film } = this.#parts;
-    this.#expose(shot, this.#walking(shot, 0));
-    const { film: size, lens } = shot.camera;
+  glimpse(shot: Shot, spots: Spots, dyes: Dyes): DyedGlimpse {
+    const { film, light } = this.#parts;
+    const around = this.#walking(shot, 0);
+    this.#expose(shot, around);
+    const { eye, film: size, lens } = shot.camera;
     const [paper, glimpser] = [this.#paper, this.#glimpser];
-    return glimpser.take({ film, paper, size, lens, part, width, height });
+    const glimpse = glimpser.take({ film, paper, size, lens, ...spots });
+    // Neither a low sun nor lamps nor air are to change the dyes.
+    const { seconds, pace } = shot.moment;
+    const noon = { clock: 12, seconds, pace };
+    const lit = withAir(this.#lighting(eye.at, noon), 0);
+    light.dyed(dyes, () => this.#expose(shot, { ...around, lit }));
+    return { ...glimpse, dyes: glimpser.dyes(film, spots) };
   }
 
   /** A picture for itself, from anywhere and at any hour. It leaves the walk as it is. */

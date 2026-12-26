@@ -8,6 +8,7 @@ import { clamp } from "@gaia/numbers";
 import type { LandRecord } from "../../builder/records.ts";
 import type { Arrival } from "./arrival.ts";
 import { lightAt } from "./arrive/room/hours.ts";
+import { MATERIAL_DYES } from "./arrive/materials.ts";
 import type { Seen } from "./arrive/seen.ts";
 import { seenIn } from "./arrive/spots.ts";
 import { viewOf } from "./board/code-board.ts";
@@ -214,7 +215,12 @@ export class OpenedLand implements Land {
   look(place: Place, opening: Opening): Seen {
     const { stroll, ground, targets } = this.#options;
     const eye = eyeOf(place);
-    const { glimpse, form } = stroll.glimpseFrom(eye, opening, SPOTS);
+    const { glimpse, form } = stroll.glimpseFrom(
+      eye,
+      opening,
+      SPOTS,
+      MATERIAL_DYES,
+    );
     const standing = targets
       .filter(isLarge)
       .filter(({ x, z }) => Math.hypot(x - place.x, z - place.z) < IN_VIEW)
