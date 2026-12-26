@@ -1,5 +1,6 @@
 // Shares jobs out among worker threads. A thread takes its next job when it has
-// finished the last, so long and short jobs even out.
+// finished the last, so long and short jobs even out. Results are taken in the
+// order of the jobs, so what is made of them does not depend on who was faster.
 
 import { Worker } from "node:worker_threads";
 
@@ -8,58 +9,148 @@ export type Answer<Result> =
   | { readonly result: Result }
   | { readonly error: string };
 
+/** A piece of work for a thread. */
+export interface Job<Result = unknown> {
+  /** Jobs further up the list whose results have to be taken before this one starts. */
+  readonly after?: readonly Job[];
+  /** What the thread is sent. It is asked for when the job starts, so it may hold what earlier jobs gave. */
+  readonly order: () => unknown;
+  readonly take: (result: Result) => void | Promise<void>;
+}
+
+/** So a list may hold jobs with different results. */
+export const job = <Result>(own: Job<Result>): Job => own as Job;
+
 export interface PoolOptions {
-  /** The thread's module. It answers every message, a job, with an `Answer`. */
+  /** The thread's module. It answers every message, an order, with an `Answer`. */
   readonly module: URL;
+  /** What every thread is given when it starts (`workerData`). */
+  readonly data?: unknown;
   readonly threads: number;
   readonly signal: AbortSignal;
-  /** Called after each finished job with how many are done. */
+  /** Called after each job whose result was taken with how many that are. */
   readonly progress: (done: number) => void;
 }
 
-/**
- * Runs every job and returns the results in the order of the jobs. The first job
- * that fails ends the run, and so does the signal. No thread outlives the run.
- */
-export async function runJobs<Result>(
-  jobs: readonly unknown[],
-  { module, threads, signal, progress }: PoolOptions,
-): Promise<Result[]> {
-  signal.throwIfAborted();
-  const results = new Map<number, Result>();
-  const waiting = [...jobs.entries()];
-  const running: Worker[] = [];
-  try {
-    await new Promise<void>((resolve, reject) => {
-      signal.addEventListener("abort", () => reject(signal.reason as Error));
-      const work = (thread: Worker): void => {
-        const next = waiting.shift();
-        if (next === undefined) {
-          if (results.size === jobs.length) resolve();
+/** So many jobs a thread may start past the first one whose result is not taken yet. Their results have to be held. */
+const AHEAD = 4;
+
+class Run {
+  readonly #jobs: readonly Job[];
+  readonly #options: PoolOptions;
+  /** Where the last job stands that each one waits for, or -1. */
+  readonly #waits: readonly number[];
+  readonly #open: number[];
+  readonly #idle: Worker[] = [];
+  readonly #results = new Map<number, unknown>();
+  readonly #threads: Worker[] = [];
+  #taken = 0;
+  #isTaking = false;
+  #taking = Promise.resolve();
+  #isOver = false;
+  #end: () => void = () => {};
+  #fail: (reason: unknown) => void = () => {};
+
+  constructor(jobs: readonly Job[], options: PoolOptions) {
+    this.#jobs = jobs;
+    this.#options = options;
+    this.#open = [...jobs.keys()];
+    const places = new Map(jobs.map((own, i) => [own, i]));
+    this.#waits = jobs.map(({ after = [] }) =>
+      Math.max(-1, ...after.map((other) => places.get(other) ?? NaN)),
+    );
+    const isWrong = this.#waits.some((last, i) => !(last < i));
+    if (isWrong) throw new Error("A job waits for one that comes after it.");
+  }
+
+  async done(): Promise<void> {
+    const { module, data, threads, signal } = this.#options;
+    try {
+      await new Promise<void>((resolve, reject) => {
+        this.#end = resolve;
+        this.#fail = reject;
+        signal.addEventListener("abort", () => reject(signal.reason as Error));
+        if (this.#jobs.length === 0) resolve();
+        for (let n = 0; n < Math.min(threads, this.#jobs.length); n++) {
+          const thread = new Worker(module, { workerData: data });
+          this.#threads.push(thread);
+          this.#idle.push(thread);
+          thread.once("error", reject);
+        }
+        this.#share();
+      });
+    } finally {
+      this.#isOver = true;
+      await Promise.all(this.#threads.map((thread) => thread.terminate()));
+      await this.#taking;
+    }
+  }
+
+  /** The first job that nothing holds up. */
+  #next(): number | undefined {
+    const most = this.#taken + AHEAD * this.#threads.length;
+    const at = this.#open.findIndex(
+      (i) => i < most && (this.#waits[i] as number) < this.#taken,
+    );
+    return at < 0 ? undefined : this.#open.splice(at, 1)[0];
+  }
+
+  /** Gives every idle thread a job, as far as there are any. */
+  #share(): void {
+    try {
+      this.#order();
+    } catch (error) {
+      this.#fail(error);
+    }
+  }
+
+  #order(): void {
+    while (this.#idle.length > 0) {
+      const i = this.#next();
+      if (i === undefined) return;
+      const thread = this.#idle.pop() as Worker;
+      thread.once("message", (answer: Answer<unknown>) => {
+        if ("error" in answer) {
+          this.#fail(new Error(answer.error));
           return;
         }
-        const [i, job] = next;
-        thread.once("message", (answer: Answer<Result>) => {
-          if ("error" in answer) {
-            reject(new Error(answer.error));
-            return;
-          }
-          results.set(i, answer.result);
-          progress(results.size);
-          work(thread);
-        });
-        // oxlint-disable-next-line unicorn/require-post-message-target-origin -- A worker thread's postMessage takes no target origin.
-        thread.postMessage(job);
-      };
-      for (let n = 0; n < Math.min(threads, jobs.length); n++) {
-        const thread = new Worker(module);
-        running.push(thread);
-        thread.once("error", reject);
-        work(thread);
-      }
-    });
-  } finally {
-    await Promise.all(running.map((thread) => thread.terminate()));
+        this.#results.set(i, answer.result);
+        this.#idle.push(thread);
+        this.#share();
+        if (!this.#isTaking) this.#taking = this.#take();
+      });
+      // oxlint-disable-next-line unicorn/require-post-message-target-origin -- A worker thread's postMessage takes no target origin.
+      thread.postMessage((this.#jobs[i] as Job).order());
+    }
   }
-  return jobs.map((_, i) => results.get(i) as Result);
+
+  /** Takes all results whose turn has come, unless the run is over. */
+  async #take(): Promise<void> {
+    this.#isTaking = true;
+    try {
+      while (!this.#isOver && this.#results.has(this.#taken)) {
+        const i = this.#taken;
+        const result = this.#results.get(i);
+        this.#results.delete(i);
+        await (this.#jobs[i] as Job).take(result);
+        this.#taken++;
+        this.#options.progress(this.#taken);
+        this.#share();
+      }
+      if (this.#taken === this.#jobs.length) this.#end();
+    } catch (error) {
+      this.#fail(error);
+    } finally {
+      this.#isTaking = false;
+    }
+  }
+}
+
+/** Runs every job. The first that fails ends the run, and so does the signal. Afterward no thread is left and nothing more is taken. */
+export async function runJobs(
+  jobs: readonly Job[],
+  options: PoolOptions,
+): Promise<void> {
+  options.signal.throwIfAborted();
+  await new Run(jobs, options).done();
 }

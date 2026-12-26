@@ -62,9 +62,27 @@ importers:
 
   app:
     dependencies:
+      '@gaia/forms':
+        specifier: workspace:*
+        version: link:../packages/forms
       '@gaia/kinds':
         specifier: workspace:*
         version: link:../packages/kinds
+      '@gaia/land':
+        specifier: workspace:*
+        version: link:../packages/land
+      '@gaia/numbers':
+        specifier: workspace:*
+        version: link:../packages/numbers
+      '@gaia/palettes':
+        specifier: workspace:*
+        version: link:../packages/palettes
+      '@gaia/pieces':
+        specifier: workspace:*
+        version: link:../packages/pieces
+      '@gaia/plan':
+        specifier: workspace:*
+        version: link:../packages/plan
       '@gaia/primitives':
         specifier: workspace:*
         version: link:../packages/primitives

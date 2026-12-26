@@ -1,5 +1,5 @@
-// Opens a codebase's painted world: the engine reads the code, the world is
-// planned from the graph, and the builder makes its files.
+// Opens a codebase's painted world: the engine reads the code, and the builder
+// makes the world's files from its graph.
 
 import type { EngineClient } from "@gaia/schema";
 import { skySeedOf } from "@gaia/sky";
@@ -11,6 +11,8 @@ export interface PaintedOptions {
   readonly engine: EngineClient;
   readonly builder: BuilderClient;
   readonly root: string;
+  /** Whether the page that asked is still there. */
+  readonly isWanted: () => boolean;
   readonly progress: (done: number, total: number) => void;
 }
 
@@ -18,17 +20,24 @@ export async function openPainted({
   engine,
   builder,
   root,
+  isWanted,
   progress,
 }: PaintedOptions): Promise<PaintedWorld> {
   const dataDir = process.env.GAIA_DATA_DIR;
   if (dataDir === undefined) {
     throw new Error("GAIA_DATA_DIR names no folder to keep the world in.");
   }
-  const { projectId, name } = await engine.call("project.graph", { root });
+  const graph = await engine.call("project.graph", { root });
+  if (!isWanted()) throw new Error("The page that asked went away.");
+  const { projectId, name } = graph;
   const built = await builder.build({
-    plan: { sky: skySeedOf(projectId) },
+    world: { sky: skySeedOf(projectId), graph },
     folder: worldFolder(dataDir, projectId),
     progress,
   });
-  return { name, files: { sky: worldUrl(projectId, built.sky) } };
+  const urlOf = (file: string): string => worldUrl(projectId, file);
+  return {
+    name,
+    files: { sky: urlOf(built.sky), land: built.land.map(urlOf) },
+  };
 }

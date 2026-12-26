@@ -1,0 +1,131 @@
+// The files that hold a world's records. A file is the length of its list, the list
+// as JSON, and streams of bytes, all of it zipped. The list has the records, with an
+// object `Laid` for every array of numbers, and the table of the streams.
+// `shelved.ts` reads it.
+
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { promisify } from "node:util";
+import { gzip } from "node:zlib";
+import { type Kept, Planes } from "@gaia/pieces";
+import type { Laid } from "./shelved.ts";
+import type { Files } from "./world.ts";
+
+const zipped = promisify(gzip);
+
+/** The bytes that a record of an array has, by what the array is called. Lists of corners say it themselves, and all else are single numbers. */
+const STRIDES: Readonly<Record<string, number>> = {
+  marks: 16,
+  // Three texels tell of a part, but a row of the picture may end between them.
+  heads: 16,
+  words: 24,
+  mixes: 12,
+  positions: 12,
+  normals: 12,
+  bank: 12,
+  flow: 8,
+};
+/** Limbs are told in pairs of words. */
+const LIMBS = 8;
+
+function strideOf(key: string, owner: object): number {
+  if ("stride" in owner && key === "corners") return Number(owner.stride);
+  if (key === "words" && "pieces" in owner) return LIMBS;
+  return STRIDES[key] ?? 4;
+}
+
+type Numbers = Parameters<Planes["add"]>[1];
+
+const isIndex = (
+  key: string,
+  numbers: Numbers,
+): numbers is Uint16Array | Uint32Array =>
+  key === "index" && numbers.constructor.name.startsWith("Uint");
+
+/** One file that is being filled. */
+class Filling {
+  readonly #records: unknown[] = [];
+  readonly #planes = new Planes();
+  bytes = 0;
+
+  add(record: object): void {
+    this.#records.push(this.#listed(record));
+  }
+
+  /** The record with its arrays laid into streams. */
+  #listed(value: unknown, key = "", owner: object = {}): unknown {
+    if (typeof value !== "object" || value === null) return value;
+    if (Array.isArray(value)) {
+      return value.map((one) => this.#listed(one, key, owner));
+    }
+    if (ArrayBuffer.isView(value)) {
+      return { $: this.#laid(value as Numbers, key, owner) } satisfies Laid;
+    }
+    return Object.fromEntries(
+      Object.entries(value).map(([name, one]) => [
+        name,
+        this.#listed(one, name, value),
+      ]),
+    );
+  }
+
+  #laid(numbers: Numbers, key: string, owner: object): Kept {
+    this.bytes += numbers.byteLength;
+    if (isIndex(key, numbers)) return this.#planes.addIndex(key, numbers);
+    return this.#planes.add(key, numbers, strideOf(key, owner));
+  }
+
+  whole(): Uint8Array {
+    const { table, bytes } = this.#planes.streams;
+    const all = { records: this.#records, streams: table };
+    const list = Buffer.from(JSON.stringify(all));
+    const length = Buffer.alloc(4);
+    length.writeUInt32LE(list.length);
+    return Buffer.concat([length, list, ...bytes]);
+  }
+}
+
+/** A file is closed once it holds so many bytes, and another begun. */
+const FULL = 48 * 2 ** 20;
+/** The file that records go into unless somebody says otherwise. */
+const USUAL = "land";
+
+/** Files with names, each of them in as many parts as it needs. */
+export class Shelf implements Files {
+  readonly #folder: string;
+  readonly #open = new Map<string, Filling>();
+  readonly #parts = new Map<string, number>();
+  readonly #files: string[] = [];
+
+  constructor(folder: string) {
+    this.#folder = folder;
+  }
+
+  readonly put = async (record: object, file = USUAL): Promise<void> => {
+    const filling = this.#open.get(file) ?? new Filling();
+    this.#open.set(file, filling);
+    filling.add(record);
+    if (filling.bytes >= FULL) await this.#write(file);
+  };
+
+  readonly close = async (files: readonly string[]): Promise<void> => {
+    for (const file of files) await this.#write(file);
+  };
+
+  async #write(file: string): Promise<void> {
+    const filling = this.#open.get(file);
+    if (filling === undefined) return;
+    this.#open.delete(file);
+    const part = this.#parts.get(file) ?? 0;
+    this.#parts.set(file, part + 1);
+    const name = `${file}.${part}.bin.gz`;
+    await writeFile(join(this.#folder, name), await zipped(filling.whole()));
+    this.#files.push(name);
+  }
+
+  /** Writes what is left and names all files. */
+  async done(): Promise<readonly string[]> {
+    await this.close([...this.#open.keys()]);
+    return this.#files;
+  }
+}

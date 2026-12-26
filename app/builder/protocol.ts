@@ -1,19 +1,22 @@
 // Defines the messages between the world service and the builder, a process of
-// its own that turns a world's plan into the files the page draws. They talk
+// its own that turns a code graph into the files the page draws. They talk
 // over a MessagePort that the main process hands to both.
 
-/**
- * What a world is made of. The world service derives it from the code graph, and
- * the same plan always gives the same files.
- */
-export interface WorldPlan {
+import type { CodeGraph } from "@gaia/schema";
+
+/** What a world is made of. The same always gives the same files. */
+export interface WorldOrder {
   /** The seed of the sky (`skySeedOf`). */
   readonly sky: number;
+  /** The code whose world it is. The builder lays out the land from it. */
+  readonly graph: CodeGraph;
 }
 
 /** The names of a finished world's files in its folder. */
 export interface BuiltWorld {
   readonly sky: string;
+  /** What stands under it, a list of records in each (`records.ts`). `land.*` are read first, and the others when a person comes near. */
+  readonly land: readonly string[];
 }
 
 /** World service → builder. */
@@ -22,7 +25,7 @@ export type ToBuilder =
   | {
       readonly type: "build";
       readonly id: number;
-      readonly plan: WorldPlan;
+      readonly world: WorldOrder;
       readonly folder: string;
     }
   /** Stops a build. Nothing happens when it has already ended. */
@@ -39,6 +42,6 @@ export type FromBuilder =
     }
   /** Every file of the world is written. */
   | { readonly type: "built"; readonly id: number; readonly world: BuiltWorld }
-  /** A piece could not be made. A world with a hole in it is never written. */
+  /** The world could not be made or put in its place. The last one is still there. */
   | { readonly type: "failed"; readonly id: number; readonly message: string }
   | { readonly type: "cancelled"; readonly id: number };
