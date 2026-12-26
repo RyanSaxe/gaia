@@ -39,8 +39,11 @@ export interface EngineMethods {
    * The text of every file at once, by its path relative to the root, from the
    * snapshot that `project.source` reads. The paths are those of the graph's
    * files: the engine leaves a file over 2 MB out of both. A binary file has
-   * null for its text. `texts` is null when `commit` has nothing under the
-   * root or git doesn't know it.
+   * null for its text, and every other text has the line ends of its file.
+   * `texts` is null when `commit` has nothing under the root or git doesn't
+   * know it. Outside git there is no commit to name, so the texts are what
+   * the disk holds now, which can be newer than the graph. It fails for a
+   * project with more than 200 MB of text.
    */
   "project.texts": {
     params: { root: string; commit?: string };
