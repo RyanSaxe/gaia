@@ -73,6 +73,7 @@ export class Sunward {
     const half = at(5) * 0.5;
     const ball = Math.hypot(at(4), half) + SPARE;
     if (!isInside(planes, at(0), at(1) + half, at(2), ball)) return;
-    this.#groups.add(build, thing, 0, at(3), false);
+    this.#groups.reckon(build, 0, at(3));
+    this.#groups.add(build, thing, false);
   }
 }

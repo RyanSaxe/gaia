@@ -66,12 +66,10 @@ export function isBoxWhole(planes: Planes, { low, high }: Box): boolean {
   return true;
 }
 
-/** Whether any of a box may be seen. */
-export function isBoxSeen({ camera, horizon }: View, box: Box): boolean {
-  if (!isBoxInside(camera.planes, box)) return false;
-  const { low, high } = box;
+/** Whether all of a box lies behind the horizon. */
+export function isBoxHidden({ horizon }: View, { low, high }: Box): boolean {
   const x = (low[0] + high[0]) * 0.5;
   const z = (low[2] + high[2]) * 0.5;
   const [dx, dz] = [high[0] - x, high[2] - z];
-  return !horizon.hides(x, high[1], z, Math.sqrt(dx * dx + dz * dz));
+  return horizon.hides(x, high[1], z, Math.sqrt(dx * dx + dz * dz));
 }

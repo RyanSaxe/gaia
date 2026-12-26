@@ -13,10 +13,9 @@ export interface Group {
   readonly things: ArrayLike<number>;
   /** For each 1 when the cell it stands in already draws some of it, and else 0. */
   readonly shared: ArrayLike<number>;
-  /** Meters from the eye to the middle of the nearest and of the farthest. */
+  /** Meters from the eye to the middle of the nearest and of the farthest, and the scale of the largest. By these the whole group gets its form, so they also count what is hidden behind a hill or a house. Or the others would change when one of them is hidden. */
   readonly nearest: number;
   readonly farthest: number;
-  /** The scale of the largest. */
   readonly largest: number;
 }
 

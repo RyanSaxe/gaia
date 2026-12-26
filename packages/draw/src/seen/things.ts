@@ -5,7 +5,7 @@ import { type BuildFacts, isHouse, isWithCell } from "./facts.ts";
 import { Groups } from "./groups.ts";
 import { PER_PLACE, type Scene } from "./scene.ts";
 import { EASE, earlyFrom } from "./takeover.ts";
-import { type View, isBoxInside, isBoxSeen, isBoxWhole } from "./view.ts";
+import { type View, isBoxHidden, isBoxInside, isBoxWhole } from "./view.ts";
 
 /** Whoever stands so close to a thing sees it, wherever they look. */
 const BESIDE = 6;
@@ -43,6 +43,8 @@ export class Things {
 
   /** Whether all that is asked about just now lies in the picture, so that nobody has to ask it of each thing. */
   #isInView = false;
+  /** Whether all of it is hidden. */
+  #isHidden = false;
 
   constructor(scene: Scene) {
     this.#scene = scene;
@@ -58,8 +60,9 @@ export class Things {
     for (const { box, fields } of this.#scene.blocks) {
       if (!isBoxInside(view.camera.planes, box)) continue;
       for (const field of fields) {
-        if (!isBoxSeen(view, field.box)) continue;
+        if (!isBoxInside(view.camera.planes, field.box)) continue;
         this.#isInView = isBoxWhole(view.camera.planes, field.box);
+        this.#isHidden = isBoxHidden(view, field.box);
         for (const thing of field.things) this.#ask(view, thing, isWhole);
       }
     }
@@ -76,14 +79,23 @@ export class Things {
     const isAlone = !isFar || this.#isBesideCell(view, build);
     if (!isAlone && build.limbs === undefined) return;
     const off = distance(view, at);
-    if (!this.#isSeen(view, off)) return;
-    const { scale } = at;
-    if (isFar && this.#hasLimbsSeen(view, build)) {
-      this.limbs.add(number, thing, off, scale, false);
-    }
+    if (!this.#isInPicture(view, off)) return;
+    const isHidden = this.#isBehind(view, off);
+    if (isFar) this.#askLimbs(view, thing, off, isHidden);
     if (!isAlone || this.#isTooSmall(view, build, off)) return;
-    const isShared = this.#isShared(build, cell);
-    (isFar ? this.far : this.near).add(number, thing, off, scale, isShared);
+    const groups = isFar ? this.far : this.near;
+    groups.reckon(number, off, at.scale);
+    if (!isHidden) groups.add(number, thing, this.#isShared(build, cell));
+  }
+
+  #askLimbs(view: View, thing: number, off: number, isHidden: boolean): void {
+    const { buildOf, builds } = this.#scene;
+    const number = buildOf[thing] as number;
+    const build = builds[number] as BuildFacts;
+    if (!this.#hasLimbsInPicture(view, build)) return;
+    this.limbs.reckon(number, off, this.#at.scale);
+    if (isHidden || this.#areLimbsBehind(view, build)) return;
+    this.limbs.add(number, thing, false);
   }
 
   /** Whether the cell of a thing draws some of it while the thing is still drawn by itself. */
@@ -114,28 +126,35 @@ export class Things {
     return Math.hypot(x - ex, z - ez) - reach < earlyFrom(camera) * EASE.to;
   }
 
-  #isSeen({ camera, horizon }: View, off: number): boolean {
+  #isInPicture({ camera }: View, off: number): boolean {
     const { x, y, z, radius, height } = this.#at;
-    if (off <= radius + BESIDE) return true;
+    if (this.#isInView || off <= radius + BESIDE) return true;
     const half = height * 0.5;
     const ball = Math.sqrt(radius * radius + half * half) + SPARE.thing;
-    return (
-      (this.#isInView || isInside(camera.planes, x, y + half, z, ball)) &&
-      !horizon.hides(x, y + height, z, radius)
-    );
+    return isInside(camera.planes, x, y + half, z, ball);
+  }
+
+  #isBehind({ horizon }: View, off: number): boolean {
+    const { x, y, z, radius, height } = this.#at;
+    if (off <= radius + BESIDE) return false;
+    return this.#isHidden || horizon.hides(x, y + height, z, radius);
+  }
+
+  #hasLimbsInPicture({ camera }: View, { limbs }: BuildFacts): boolean {
+    if (limbs === undefined) return false;
+    if (this.#isInView) return true;
+    const { x, y, z, scale } = this.#at;
+    const half = (limbs.height * scale) / 2;
+    const ball = Math.hypot(limbs.radius * scale + SPARE.limbs, half);
+    return isInside(camera.planes, x, y + half, z, ball + SPARE.limbs);
   }
 
   /** The crown of a tree is wider and higher than its limbs, so it may be seen when they are not. */
-  #hasLimbsSeen({ camera, horizon }: View, { limbs }: BuildFacts): boolean {
+  #areLimbsBehind({ horizon }: View, { limbs }: BuildFacts): boolean {
     if (limbs === undefined) return false;
     const { x, y, z, scale } = this.#at;
     const radius = limbs.radius * scale + SPARE.limbs;
-    const height = limbs.height * scale;
-    const ball = Math.hypot(radius, height / 2) + SPARE.limbs;
-    return (
-      (this.#isInView || isInside(camera.planes, x, y + height / 2, z, ball)) &&
-      !horizon.hides(x, y + height, z, radius)
-    );
+    return horizon.hides(x, y + limbs.height * scale, z, radius);
   }
 
   /** Low things leave when all of them is less than a pixel high. At three pixels a whole bed of flowers would still be seen to go. */
