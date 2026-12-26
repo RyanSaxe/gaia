@@ -1,5 +1,6 @@
 import { type Camera, Scene, cameraOf } from "@gaia/draw";
 import { expect, it } from "vitest";
+import type { LandRecord } from "../../builder/records.ts";
 import type { PaintedWorld } from "../../world-service/protocol.ts";
 import { Change } from "./change.ts";
 import type { NextLand, Painter } from "./painter.ts";
@@ -7,8 +8,22 @@ import { BrokenWorld } from "./world/opening.ts";
 
 const SIZE = { kind: "home", radius: 4, height: 6, front: 0 } as const;
 
+/** The maps of a land of 800 meters whose colors have another value at one point. */
+const mapsWith = (point = -1): Pick<LandRecord, "countries" | "dry"> => {
+  const map = { n: 80, span: 800 };
+  const data = new Uint8Array(80 * 80);
+  data[point] = 9;
+  return {
+    dry: { ...map, data },
+    countries: { ...map, shares: new Uint8Array(80 * 80 * 4) },
+  };
+};
+
 /** A land with one house, so many meters toward -z, as a change asks about it. */
-function landWith(z: number): Pick<Painter["world"], "land" | "scene"> {
+function landWith(
+  z: number,
+  tinted?: number,
+): Pick<Painter["world"], "land" | "scene"> {
   const stand = { at: [0, 0, z], yaw: 0, scale: 1, lean: [0, 0] } as const;
   const things = [{ id: "house", build: "house", stand }];
   const scene = new Scene({
@@ -22,7 +37,7 @@ function landWith(z: number): Pick<Painter["world"], "land" | "scene"> {
     pieces: [],
     cells: [],
   });
-  const land = { things, dry: 0, countries: 0 };
+  const land = { things, ...mapsWith(tinted) };
   return { land, scene } as unknown as Painter["world"];
 }
 
@@ -63,7 +78,11 @@ function pageIn(): {
     next: async ([name]: readonly string[]): Promise<NextLand> => {
       await Promise.resolve();
       if (name === "cut") throw new BrokenWorld("cut/land.0", "cut");
-      const next = { ...landWith(-230), name };
+      // In "pale" only a spot of the ground has another color, 300 meters toward +z.
+      const next = {
+        ...(name === "pale" ? landWith(-200, 70 * 80 + 40) : landWith(-230)),
+        name,
+      };
       const names = { leaving: new Set(), coming: new Set() };
       return { world: { ...next, ...names } } as unknown as NextLand;
     },
@@ -88,6 +107,7 @@ function pageIn(): {
     here: (): { x: number; z: number } => ({ x: 0, z: 0 }),
     isHidden: (): boolean => isHidden,
     clock: (): number => time++,
+    rest: async (): Promise<void> => {},
   });
   return { change, log, hide };
 }
@@ -113,6 +133,14 @@ it("behind an open page it waits while a difference is in view", async () => {
   await pass();
   expect(change.isSeenBy(looking())).toBe(true);
   expect(change.isSeenBy(looking(true))).toBe(false);
+});
+
+it("behind an open page another color of the ground only counts where it is in view", async () => {
+  const { change } = pageIn();
+  change.offer(worldOf("pale"));
+  await pass();
+  expect(change.isSeenBy(looking(true))).toBe(true);
+  expect(change.isSeenBy(looking())).toBe(false);
 });
 
 it("the newest world counts, and the one that is shown was only mended", async () => {

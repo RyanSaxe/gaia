@@ -6,16 +6,15 @@
 //
 // This is the only file that knows how far a change has come.
 
-import { type Camera, Lookout } from "@gaia/draw";
+import type { Camera } from "@gaia/draw";
 import type { PaintedWorld } from "../../world-service/protocol.ts";
 import type { NextLand, Painter } from "./painter.ts";
 import { isSame } from "./same.ts";
+import { Differing } from "./world/differing.ts";
 import type { Next } from "./world/next.ts";
 import { BrokenWorld } from "./world/opening.ts";
 import type { Place } from "./world/sight.ts";
 
-/** Meters from the eye within which something may throw a shadow into the picture. */
-const NEAR = 70;
 /** Milliseconds at a time for what comes near somebody, while nobody sees the window. */
 const READYING = 20;
 
@@ -38,6 +37,8 @@ export interface ChangeOptions {
   /** Whether nobody sees the window. */
   readonly isHidden: () => boolean;
   readonly clock: () => number;
+  /** Lets the page do what waits. */
+  readonly rest: () => Promise<void>;
 }
 
 type State =
@@ -47,6 +48,7 @@ type State =
       readonly is: "waiting";
       readonly world: PaintedWorld;
       readonly next: NextLand;
+      readonly differing: Differing;
       readonly readied: Readied;
     }
   | {
@@ -83,15 +85,17 @@ export class Change {
   }
 
   async #read(world: PaintedWorld): Promise<void> {
-    const { painter, ready, broken, isHidden } = this.#options;
+    const { painter, ready, broken, isHidden, rest } = this.#options;
     const own: State = { is: "reading", world };
     this.#state = own;
     this.#asked = undefined;
     try {
       const next = await painter.next(world.files.land);
       const readied = await ready(next.world, world);
+      const { world: was } = painter;
+      const differing = await Differing.between(was, next.world, rest);
       if (this.#state !== own) return;
-      this.#state = { is: "waiting", world, next, readied };
+      this.#state = { is: "waiting", world, next, differing, readied };
       // It was hidden before the world came, so nothing else will say so.
       if (isHidden()) this.unseen();
     } catch (error) {
@@ -107,8 +111,7 @@ export class Change {
   isSeenBy(camera: Camera): boolean {
     if (this.#state.is !== "waiting") return false;
     if (!isSame(this.#asked?.eye, camera.eye)) {
-      const { painter } = this.#options;
-      const isSeen = differs(painter.world, this.#state.next.world, camera);
+      const isSeen = this.#state.differing.isSeenBy(camera);
       this.#asked = { eye: camera.eye, isSeen };
     }
     return this.#asked?.isSeen === true;
@@ -147,57 +150,4 @@ export class Change {
   finish(): void {
     if (this.#state.is === "changing") this.goOn(Infinity);
   }
-}
-
-type Standing = Pick<Next, "land" | "scene">;
-
-/** The things that one land has and the other hasn't, or not just so, by their numbers there. */
-function movedIn(own: Standing, other: Standing): ReadonlySet<number> {
-  const known = new Map(other.land.things.map((thing) => [thing.id, thing]));
-  const moved = own.land.things.flatMap((thing, number) => {
-    const there = known.get(thing.id);
-    return isSame(there, thing) ? [] : [number];
-  });
-  return new Set(moved);
-}
-
-/** Whether a camera sees anything in a land that has one of these names or numbers, or might see its shadow. */
-function shows(
-  { land, scene }: Standing,
-  camera: Camera,
-  names: ReadonlySet<string>,
-  moved: ReadonlySet<number>,
-): boolean {
-  const [x, , z] = camera.eye.at;
-  const isNear = [...moved].some((number) => {
-    const at = land.things[number]?.stand.at;
-    return at !== undefined && Math.hypot(at[0] - x, at[2] - z) < NEAR;
-  });
-  if (isNear) return true;
-  const sight = new Lookout(scene).see(camera);
-  return (
-    sight.pieces.some(({ name }) => names.has(name)) ||
-    sight.cells.some(({ i, j }) => names.has(`cell ${i},${j}`)) ||
-    [sight.near, sight.far, sight.limbs]
-      .flat()
-      .some(
-        ({ build, things, count }) =>
-          names.has(build) ||
-          Array.from({ length: count }, (_, i) => things[i] as number).some(
-            (number) => moved.has(number),
-          ),
-      )
-  );
-}
-
-function differs(was: Standing, next: Next, camera: Camera): boolean {
-  // The colors of the countries and what is failing lie over all of the land.
-  const isTinted =
-    !isSame(was.land.dry, next.land.dry) ||
-    !isSame(was.land.countries, next.land.countries);
-  return (
-    isTinted ||
-    shows(was, camera, next.leaving, movedIn(was, next)) ||
-    shows(next, camera, next.coming, movedIn(next, was))
-  );
 }
