@@ -242,7 +242,9 @@ class Slopes {
       return [0, y + (isBulky ? v.thick * 0.5 : 0), lerp(z0, z1, a)];
     };
     const long = z1 - z0;
-    ridge(this.#roofing, { v, seed, at, long, isSmall, gone: this.#gone });
+    const sheets = this.#sheets;
+    const gone = this.#gone;
+    ridge(this.#roofing, { v, seed, at, long, isSmall, gone, sheets });
     if (green <= 0.1) return;
     const line = steps(14, (a) => this.#joiner.at(...at(a)));
     garland(site, line, seed + 40, {

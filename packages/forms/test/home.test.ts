@@ -7,12 +7,14 @@ import {
   type HomePlan,
   Parts,
   type Post,
+  R,
   TRADITIONS,
   type Weight,
   home,
   planHome,
+  vertexOf,
 } from "@gaia/forms";
-import { streamOf, totalOf } from "@gaia/numbers";
+import { type Vec3, cross, mix, streamOf, sub, totalOf } from "@gaia/numbers";
 import { beforeAll, describe, expect, it } from "vitest";
 
 const GROWTHS = [
@@ -129,6 +131,52 @@ const isWayIn = ({ solids, front }: Form): boolean => {
   return !steps.some((step) => isBlocked(solids, x, step));
 };
 
+/** The middle of every edge of the timber that was built in, once each. */
+function timberOf({ paints }: Form): Vec3[] {
+  const middles = paints.flatMap(({ built: { positions, rows } }) =>
+    rows.flatMap((row, i) => {
+      if (row !== R.timber) return [];
+      const next = i % 3 === 2 ? i - 2 : i + 1;
+      return [mix(vertexOf(positions, i), vertexOf(positions, next), 0.5)];
+    }),
+  );
+  return [...new Map(middles.map((p) => [p.join(), p])).values()];
+}
+
+/** How high a triangle lies over a place on the ground, or below everything where it doesn't. */
+function heightIn(
+  [a, b, c]: readonly [Vec3, Vec3, Vec3],
+  x: number,
+  z: number,
+): number {
+  const twice = cross(sub(b, a), sub(c, a))[1];
+  const share = (p: Vec3, q: Vec3): number =>
+    ((p[2] - z) * (q[0] - x) - (p[0] - x) * (q[2] - z)) / twice;
+  const [u, v, w] = [share(b, c), share(c, a), share(a, b)];
+  if (Math.min(u, v, w) < 0) return -Infinity;
+  return u * a[1] + v * b[1] + w * c[1];
+}
+
+/** How far some places of a home lie straight above the turf of its roof, at most. */
+function overTurf({ paints }: Form, places: readonly Vec3[]): number {
+  const turf = paints
+    .flatMap(({ washes }) => washes.filter(({ row }) => row === R.lawn))
+    .flatMap(({ mesh: { positions, index } }) => {
+      const corners = Array.from(index, (i) => vertexOf(positions, i));
+      return corners.flatMap((a, i) =>
+        i % 3 === 0
+          ? [[a, corners[i + 1] as Vec3, corners[i + 2] as Vec3] as const]
+          : [],
+      );
+    });
+  const over = places.map(([x, y, z]) => {
+    const heights = turf.map((triangle) => heightIn(triangle, x, z));
+    const top = heights.reduce((p, q) => Math.max(p, q), -Infinity);
+    return top === -Infinity ? 0 : y - top;
+  });
+  return over.reduce((p, q) => Math.max(p, q), 0);
+}
+
 describe("homes", () => {
   let whole: Form;
   beforeAll(() => {
@@ -192,6 +240,24 @@ describe("homes", () => {
       const bags = paints.flatMap((paint) => Object.values(paint.bags));
       const numbers = bags.flatMap((bag) => bag.numbers);
       expect(numbers.every(Number.isFinite)).toBe(true);
+    },
+    SLOW,
+  );
+
+  it(
+    "lay the poles of an old roof into its turf, however it sags",
+    () => {
+      const old = { ...COTTAGE, tradition: "turf", age: 2 } as const;
+      for (const asked of [
+        { ...old, growth: "climbed" },
+        // This one has a steep square tower, too.
+        { ...old, growth: "elbow", weight: 3 },
+      ] as const) {
+        const roofed = built(asked, "a home");
+        const poles = overTurf(roofed, timberOf(roofed));
+        expect(poles).toBeGreaterThan(0);
+        expect(poles).toBeLessThan(0.25);
+      }
     },
     SLOW,
   );
