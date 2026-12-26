@@ -11,6 +11,8 @@ import LoadWorker from "./load.ts?worker";
 import { Library } from "./board/code/library.ts";
 import CodeWorker from "./board/code/worker.ts?worker";
 import { rest } from "./beat/rest.ts";
+import { Guide } from "./go/guide.ts";
+import { Targets } from "./go/targets.ts";
 import { Painter } from "./painter.ts";
 import { listen } from "./person/hands.ts";
 import { HeldKeys } from "./easel/held.ts";
@@ -75,11 +77,15 @@ async function opened(canvas: HTMLCanvasElement): Promise<Opened> {
     navigator.hardwareConcurrency,
   );
   const obstacles = new Obstacles();
+  const sizes = new Targets();
   const painter = await Painter.open(gl, {
     sky: await reader.sky(files.sky),
     files: files.land,
     read: (address, stretch) => reader.records(address, stretch),
-    met: (record) => obstacles.take(record),
+    met: (record) => {
+      obstacles.take(record);
+      sizes.take(record);
+    },
     pace,
     progress: (share) => {
       loaded = share;
@@ -91,16 +97,27 @@ async function opened(canvas: HTMLCanvasElement): Promise<Opened> {
   obstacles.place(world.land.things);
   const keys = new HeldKeys();
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  const ground = new Underfoot(land, world.heights, obstacles);
   const stroll = new Stroll({
     gl,
     canvas,
     painter,
-    ground: new Underfoot(land, world.heights, obstacles),
+    ground,
     keys,
     isCalm: (): boolean => calm.matches,
   });
   await stroll.arrive(world.land.start);
-  listen(canvas, { person: stroll.person, keys });
+  const { person } = stroll;
+  const targets = sizes.all(world.land);
+  const guide = new Guide(person, ground, { land: world.land, targets });
+  listen(
+    canvas,
+    { person, keys },
+    {
+      once: (spot) => guide.touch(stroll.camera, spot),
+      twice: () => guide.hurry(),
+    },
+  );
   // The world takes a second or two to load again. Nothing else can bring back what the chip has lost.
   canvas.addEventListener("webglcontextlost", () => window.location.reload());
   return { painter, stroll };

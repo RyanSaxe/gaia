@@ -88,6 +88,11 @@ export class Stroll {
     this.#canvas.height = Math.max(1, Math.round(height * fine));
   }
 
+  /** What the person sees through now. */
+  get camera(): Camera {
+    return this.#cameraFrom(this.person.eye);
+  }
+
   #cameraFrom(eye: Eye, upright = LENS.upright): Camera {
     const { width, height } = this.#canvas;
     const { fine } = this.#screen.size;
@@ -167,7 +172,7 @@ export class Stroll {
 
   #paint(now: number): void {
     if (this.#screen.hasChanged(now)) this.#fit();
-    const camera = this.#cameraFrom(this.person.eye);
+    const { camera } = this;
     this.#painter.world.follow(camera, LOADING.walking);
     this.#show(camera, this.#time - this.#paintedAt);
     this.#paintedAt = this.#time;

@@ -71,7 +71,8 @@ export interface Lead {
 
 export const wrap = (angle: number): number =>
   Math.atan2(Math.sin(angle), Math.cos(angle));
-const gap = (a: Flat, b: Flat): number => Math.hypot(a.x - b.x, a.z - b.z);
+export const gap = (a: Flat, b: Flat): number =>
+  Math.hypot(a.x - b.x, a.z - b.z);
 /** The yaw of somebody who looks from a to b. */
 export const bearing = (a: Flat, b: Flat): number =>
   Math.atan2(a.x - b.x, a.z - b.z);
@@ -79,7 +80,7 @@ const between = (a: Flat, b: Flat, t: number): Flat => ({
   x: a.x + (b.x - a.x) * t,
   z: a.z + (b.z - a.z) * t,
 });
-const speedOf = ({ gets }: Walker): number => Math.hypot(...gets);
+export const speedOf = ({ gets }: Walker): number => Math.hypot(...gets);
 
 /** A way in equal steps, and its length. */
 function paced(corners: readonly Flat[]): {
