@@ -4,7 +4,7 @@
 // page's MessagePort. While a world is open, it polls the folder for new commits
 // and sends each thing's new vitality from `refreshWorld`.
 
-import type { Unreachable } from "@gaia/schema";
+import { existsSync } from "node:fs";
 import type { MessagePortMain } from "electron";
 import type { FromBuilder } from "../builder/protocol.ts";
 import { type BuilderClient, createBuilderClient } from "./builder-client.ts";
@@ -13,6 +13,7 @@ import { createEngineClient } from "./engine-client.ts";
 import { refreshWorld, openWorld } from "./open-world.ts";
 import {
   type FromPainted,
+  type OpenedCode,
   PaintedPage,
   isFromPainted,
 } from "./painted-world.ts";
@@ -22,17 +23,21 @@ import type {
   FromMain,
   FromRenderer,
   StartChoice,
+  StartOffer,
   ToMain,
   ToRenderer,
   WorldDocument,
 } from "./protocol.ts";
 import {
+  forgetRecent,
   keepPainting,
   keepRecent,
   keepLastSpot,
   offeredWorlds,
   lastSpotIn,
+  recentWorlds,
 } from "./recent.ts";
+import { paintingsOf, takeDown } from "./wall.ts";
 
 const parent = process.parentPort;
 const toMain = (message: ToMain): void =>
@@ -87,6 +92,15 @@ function keep(write: () => Promise<void>): Promise<void> {
   return keeping;
 }
 
+/** Gaia's app data, which main names. */
+function appData(): string {
+  const dataDir = process.env.GAIA_DATA_DIR;
+  if (dataDir === undefined) {
+    throw new Error("GAIA_DATA_DIR names no folder to keep worlds in.");
+  }
+  return dataDir;
+}
+
 /** Settles the pending consent question, if any. A new page load rejects it. */
 let consenting: {
   resolve: (approve: boolean) => void;
@@ -124,18 +138,17 @@ async function engineUp(): Promise<void> {
   }
 }
 
-/** Sends one page the start page's offer: the worlds opened before, and why the last address failed, if it did. */
+/** Sends one page the start page's offer: the worlds opened before, and why the last choice could not be opened, if it couldn't. */
 async function offerStart(
   port: MessagePortMain,
-  refused?: { address: string; why: Unreachable },
+  failed: Omit<StartOffer, "recent"> = {},
 ): Promise<void> {
   try {
     await engineUp();
-    const recent = await offeredWorlds(engine);
-    send(port, {
-      type: "world.start",
-      offer: refused === undefined ? { recent } : { recent, refused },
-    });
+    const recent = await offeredWorlds(engine, (project) =>
+      paintingsOf(appData(), project),
+    );
+    send(port, { type: "world.start", offer: { recent, ...failed } });
   } catch (error) {
     send(port, {
       type: "world.failed",
@@ -207,18 +220,32 @@ function watchCommits(port: MessagePortMain, document: WorldDocument): void {
   watching = { port, stop };
 }
 
-/** Opens the painted world for one page. */
+/** Opens the painted world for one page. `cloned` is the "owner/repo" of a clone. */
 async function paint(
   port: MessagePortMain,
   painter: BuilderClient,
   folder: string,
+  cloned?: string,
 ): Promise<void> {
+  // A page that is loaded again opens the clone as a folder.
+  const recent = await recentWorlds(engine);
+  const github = cloned ?? recent.find(({ root: at }) => at === folder)?.github;
   // It may have been reloaded while the engine started or a repository was cloned.
   if (port !== renderer) return;
-  const dataDir = process.env.GAIA_DATA_DIR;
-  if (dataDir === undefined) {
-    throw new Error("GAIA_DATA_DIR names no folder to keep the world in.");
-  }
+  const opened = ({ projectId, name: called, commit }: OpenedCode): void => {
+    const name = github ?? called;
+    toMain({ type: "world.opened", root: folder, name });
+    void keep(() =>
+      keepRecent(engine, {
+        root: folder,
+        name,
+        ...(github !== undefined && { github }),
+        at: Date.now(),
+        ...(commit !== undefined && { commit }),
+        project: projectId,
+      }),
+    );
+  };
   const tell = (message: ToRenderer): void => send(port, message);
   painted?.close();
   const page = new PaintedPage({
@@ -228,13 +255,13 @@ async function paint(
       startPlanner(new URL("./plan-thread.js", import.meta.url), code),
     ready: engineUp,
     root: folder,
-    dataDir,
+    dataDir: appData(),
+    opened,
     tell,
   });
   painted = page;
   openedOn.set(port, { folder });
-  const name = await page.open();
-  if (name !== undefined) toMain({ type: "world.opened", root: folder, name });
+  await page.open();
 }
 
 /** Opens the world for one page and sends every message to that page's port only. `github` is the "owner/repo" of a clone. */
@@ -245,7 +272,7 @@ async function open(
 ): Promise<void> {
   try {
     await engineUp();
-    if (builder !== null) return await paint(port, builder, folder);
+    if (builder !== null) return await paint(port, builder, folder, github);
     const document = await openWorld({
       engine,
       root: folder,
@@ -296,7 +323,12 @@ async function choose(
   port: MessagePortMain,
   place: StartChoice,
 ): Promise<void> {
-  if ("folder" in place) return open(port, place.folder);
+  if ("folder" in place) {
+    const { folder } = place;
+    return builder !== null && !existsSync(folder)
+      ? offerStart(port, { gone: folder })
+      : open(port, folder);
+  }
   const started = Date.now();
   try {
     await engineUp();
@@ -304,7 +336,8 @@ async function choose(
       address: place.address,
     });
     if (!located.found) {
-      return offerStart(port, { address: place.address, why: located.why });
+      const { why } = located;
+      return offerStart(port, { refused: { address: place.address, why } });
     }
     send(port, {
       type: "world.progress",
@@ -314,7 +347,8 @@ async function choose(
       address: place.address,
     });
     if (!cloned.cloned) {
-      return offerStart(port, { address: place.address, why: cloned.why });
+      const { why } = cloned;
+      return offerStart(port, { refused: { address: place.address, why } });
     }
     console.log(
       `gaia: ${cloned.fetched ? "fetched into" : "cloned"} ${cloned.owner}/${cloned.repo} in ${Date.now() - started} ms`,
@@ -324,7 +358,8 @@ async function choose(
     console.error(
       `gaia: could not reach ${place.address}: ${(error as Error).message}`,
     );
-    return offerStart(port, { address: place.address, why: "offline" });
+    const refused = { address: place.address, why: "offline" } as const;
+    return offerStart(port, { refused });
   }
 }
 
@@ -346,6 +381,12 @@ function handleRendererMessage(
       break;
     case "world.choose":
       void choose(port, m.place);
+      break;
+    case "world.forget":
+      void keep(async () => {
+        const gone = await forgetRecent(engine, m.root);
+        if (gone !== undefined) await takeDown(appData(), gone);
+      });
       break;
     case "world.source":
       void sendSource(port, m.path);

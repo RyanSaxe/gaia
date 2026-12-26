@@ -23,6 +23,7 @@ import type { PlannedCode } from "./plan-thread.ts";
 import type { Planner } from "./planner.ts";
 import { packCode, projectCode, textsOf } from "./project-code.ts";
 import type { FromRenderer, PaintedWorld, ToRenderer } from "./protocol.ts";
+import { ON_WALL, hang, hanging } from "./wall.ts";
 import { placeAt, worldUrl, worldsOf } from "./world-files.ts";
 
 export interface PaintedOptions {
@@ -35,9 +36,14 @@ export interface PaintedOptions {
   readonly root: string;
   /** Gaia's app data. */
   readonly dataDir: string;
+  /** Called with the code whose world is there now: when the page gets one, and when its world has followed a commit. */
+  readonly opened: (code: OpenedCode) => void;
   /** Sends a message to the page. */
   readonly tell: (message: ToRenderer) => void;
 }
+
+/** The code that a page shows a world of. A folder that was read from the disk has no commit. */
+export type OpenedCode = Pick<CodeGraph, "projectId" | "name" | "commit">;
 
 type Picture = Extract<FromRenderer, { type: "world.picture" }>;
 type Broken = Extract<FromRenderer, { type: "world.broken" }>;
@@ -77,8 +83,8 @@ export class PaintedPage {
     this.#options = options;
   }
 
-  /** Opens the world, which is built if it isn't there or is the `broken` one. Gives the name of the codebase, or nothing if no world came of it. */
-  async open(broken?: string): Promise<string | undefined> {
+  /** Opens the world, which is built if it isn't there or is the `broken` one. */
+  async open(broken?: string): Promise<void> {
     const { root, tell } = this.#options;
     // A commit that comes now would stop this build. It is found afterward.
     this.#stopFollowing();
@@ -86,17 +92,16 @@ export class PaintedPage {
       const { world, graph } = await this.#built({
         ...(broken !== undefined && { broken }),
       });
-      if (this.#isClosed) return undefined;
+      if (this.#isClosed) return;
+      this.#options.opened(graph);
       // The page has nothing else to show.
       this.#give(world, true);
       this.#follow(graph.commit);
-      return world.name;
     } catch (error) {
-      if (this.#isClosed) return undefined;
+      if (this.#isClosed) return;
       const { message } = error as Error;
       console.error(`gaia: could not build ${root}: ${message}`);
       tell({ type: "world.failed", root, message });
-      return undefined;
     }
   }
 
@@ -157,6 +162,7 @@ export class PaintedPage {
         ...(broken !== undefined && { broken }),
       });
       if (own !== this.#builds || this.#isClosed) return;
+      this.#options.opened(graph);
       this.#offer(world);
       // Most commits change some text, also where the world stays as it is.
       await this.#tellCode(graph);
@@ -209,8 +215,10 @@ export class PaintedPage {
 
   /** Keeps a picture that the page has made of a world. */
   async #keep({ world, name, bytes }: Picture): Promise<void> {
+    const { dataDir } = this.#options;
     try {
-      await keepPicture(this.#folderOf(world), name, bytes);
+      if (name === ON_WALL) await hang(dataDir, this.#projectId, bytes);
+      else await keepPicture(this.#folderOf(world), name, bytes);
     } catch (error) {
       // The world may be gone by now. The page has its picture either way.
       console.error(`gaia: could not keep the picture ${name}:`, error);
@@ -355,14 +363,18 @@ export class PaintedPage {
     const urlOf = (file: string): string =>
       worldUrl({ projectId, world }, file);
     const pictures = Object.entries(await picturesIn(this.#folderOf(world)));
+    const wall = await hanging(this.#options.dataDir, projectId);
     return {
       world: {
         name,
         world,
         files: { sky: urlOf(sky), land: land.map(urlOf) },
-        pictures: Object.fromEntries(
-          pictures.map(([picture, file]) => [picture, urlOf(file)]),
-        ),
+        pictures: {
+          ...Object.fromEntries(
+            pictures.map(([picture, file]) => [picture, urlOf(file)]),
+          ),
+          ...(wall !== undefined && { [ON_WALL]: wall }),
+        },
       },
       graph,
     };

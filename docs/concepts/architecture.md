@@ -230,6 +230,13 @@ built anew, once. While a person walks in it that happens behind them. The same
 code gives the same files, so the page then reads again what it lacked
 ([`given.ts`](../../app/renderer/painted/given.ts)).
 
+The start page lists the worlds that were opened last
+([`recent.ts`](../../app/world-service/recent.ts)). A painted one hangs there as
+a painting, which the page makes from the finished map. It lies beside the
+project's worlds and not in one of them
+([`wall.ts`](../../app/world-service/wall.ts)), so it still hangs there when a
+new commit has another world or the old ones had to make room.
+
 Threads of the page fetch and unpack them, and the page hands every record to
 whoever draws it ([`world.ts`](../../app/renderer/painted/world/world.ts)).
 `land.*` stays on the graphics chip as long as the world is open: all of it as

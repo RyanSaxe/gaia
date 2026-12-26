@@ -1,7 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it, onTestFinished } from "vitest";
 import type { EngineClient } from "@gaia/schema";
 import {
+  type Paintings,
   RECENT_KEY,
+  forgetRecent,
   keepPainting,
   keepRecent,
   keepLastSpot,
@@ -9,6 +14,9 @@ import {
   recentWorlds,
   lastSpotIn,
 } from "./recent.ts";
+import { keepPicture } from "./pictures.ts";
+import { hang, hanging, paintingsOf } from "./wall.ts";
+import { worldsOf } from "./world-files.ts";
 
 interface StoreCallParams {
   key?: string;
@@ -47,6 +55,8 @@ function storeEngine(
     on: (): (() => void) => (): void => {},
   } as unknown as EngineClient;
 }
+
+const NO_WALL = (): Promise<Paintings> => Promise.resolve({});
 
 const painting = (fill: string): string =>
   `data:image/webp;base64,${fill.repeat(64)}`;
@@ -112,12 +122,40 @@ describe("the recent worlds", () => {
       },
       { root: "/code/other", name: "other", at: 2 },
     ]);
-    expect(await offeredWorlds(engine)).toEqual([
+    expect(await offeredWorlds(engine, NO_WALL)).toEqual([
       { root: "/code/gaia", name: "gaia", at: 3, painting: painting("A") },
       { root: "/code/other", name: "other", at: 2 },
     ]);
     // A new painting takes the old one's place.
     await keepPainting(engine, "/code/gaia", painting("B"));
     expect((await recentWorlds(engine))[0]?.painting).toBe(painting("B"));
+  });
+
+  it("offers a painted world with the painting on its wall and its full map until it is forgotten in every folder", async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), "gaia-recent-"));
+    onTestFinished(() => rm(dataDir, { recursive: true }));
+    const onWall = (project: string): Promise<Paintings> =>
+      paintingsOf(dataDir, project);
+    const engine = storeEngine();
+    const world = { name: "gaia", at: 1, project: "p1" };
+    await keepRecent(engine, { ...world, root: "/code/gaia" });
+    await keepRecent(engine, { ...world, root: "/code/copy" });
+    expect(await offeredWorlds(engine, onWall)).toEqual([
+      { root: "/code/copy", name: "gaia", at: 1 },
+      { root: "/code/gaia", name: "gaia", at: 1 },
+    ]);
+    await hang(dataDir, "p1", Uint8Array.of(1));
+    const picture = await hanging(dataDir, "p1");
+    expect(picture).toBeDefined();
+    const folder = join(worldsOf(dataDir, "p1"), "c0ff");
+    await mkdir(folder, { recursive: true });
+    await keepPicture(folder, "mapwide", Uint8Array.of(2));
+    expect(await forgetRecent(engine, "/code/gaia")).toBeUndefined();
+    const map = "gaia-world://files/p1/c0ff/picture.mapwide";
+    expect(await offeredWorlds(engine, onWall)).toEqual([
+      { root: "/code/copy", name: "gaia", at: 1, picture, map },
+    ]);
+    expect(await forgetRecent(engine, "/code/copy")).toBe("p1");
+    expect(await offeredWorlds(engine, onWall)).toEqual([]);
   });
 });
