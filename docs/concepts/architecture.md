@@ -128,6 +128,12 @@ Those that were used longest ago go first. When a new world finds no room, the
 pieces go before any world, since they only save time
 ([`limits.ts`](../../app/builder/limits.ts)).
 
+What the land remembers of its last plan lies in `land.json` beside the worlds,
+because it has to outlive them
+([`land-memory.ts`](../../app/world-service/land-memory.ts)). The world service
+reads it before it asks and orders, and the builder writes the next one when a
+new world is in its place.
+
 While a page shows a world, the world service looks for new commits. The world
 of a new commit is built in the background, with fewer threads, and the page
 gets it if it looks different. Both lie side by side until the page says that it

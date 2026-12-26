@@ -4,7 +4,7 @@ import { hashOf } from "@gaia/forms";
 import type { Footing, Land, LandPlan } from "@gaia/land";
 import { clamp, slopeOf } from "@gaia/numbers";
 import type { Blend, Stand } from "@gaia/pieces";
-import type { Placed } from "@gaia/plan";
+import { type Placed, bornAs } from "@gaia/plan";
 import { paletteNumber, regionPalette } from "./palettes.ts";
 
 /** Plants are painted for light from one side, so none turns farther than this from it, in radians. */
@@ -33,7 +33,7 @@ function colorsOf(
     return [own, own, 0];
   }
   if (stature !== "crown") return [paletteNumber(a), paletteNumber(b), share];
-  const own = paletteNumber(hashOf(entity.id) / 2 ** 32 < share ? b : a);
+  const own = paletteNumber(hashOf(bornAs(entity)) / 2 ** 32 < share ? b : a);
   return [own, own, 0];
 }
 

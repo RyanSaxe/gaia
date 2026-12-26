@@ -3,6 +3,7 @@
 // told where they lie.
 
 import { basename, join } from "node:path";
+import type { Memory } from "@gaia/plan";
 import type { CodeGraph, EngineClient } from "@gaia/schema";
 import { skySeedOf } from "@gaia/sky";
 import type { BuiltWorld } from "../builder/protocol.ts";
@@ -16,7 +17,9 @@ import {
 import type { BuildOrder, BuilderClient } from "./builder-client.ts";
 import { followCommits } from "./commits.ts";
 import { setLimit } from "./jev-terms.ts";
+import { rememberedLand } from "./land-memory.ts";
 import { keepPicture, picturesIn } from "./pictures.ts";
+import type { PlannedCode } from "./plan-thread.ts";
 import type { Planner } from "./planner.ts";
 import { packCode, projectCode, textsOf } from "./project-code.ts";
 import type { FromRenderer, PaintedWorld, ToRenderer } from "./protocol.ts";
@@ -25,7 +28,7 @@ import { placeAt, worldUrl, worldsOf } from "./world-files.ts";
 export interface PaintedOptions {
   readonly engine: EngineClient;
   readonly builder: BuilderClient;
-  readonly planner: (graph: CodeGraph) => Planner;
+  readonly planner: (code: PlannedCode) => Planner;
   /** Resolves when the engine can be asked, which may have just ended. */
   readonly ready: () => Promise<void>;
   /** The folder with the code. */
@@ -54,6 +57,7 @@ export const isFromPainted = (message: FromRenderer): message is FromPainted =>
   FROM_PAINTED.has(message.type);
 
 type How = Pick<BuildOrder, "broken" | "inBackground">;
+type Judging = Pick<Parameters<typeof judgedByJev>[0], "memory" | "check">;
 
 export class PaintedPage {
   readonly #options: PaintedOptions;
@@ -250,7 +254,7 @@ export class PaintedPage {
   async #judged(
     graph: CodeGraph,
     { inBackground = false }: How,
-    check: () => void,
+    { memory, check }: Judging,
   ): Promise<JudgedGraph> {
     const { engine, root, ready, planner, tell } = this.#options;
     const progress = (answered: number, total: number): void =>
@@ -271,6 +275,7 @@ export class PaintedPage {
         root,
         ready,
         planner,
+        memory,
         check,
         progress: inBackground ? (): void => {} : progress,
         tell: this.#tellJev,
@@ -285,11 +290,18 @@ export class PaintedPage {
   #ordered(
     { graph, says, isComplete }: JudgedGraph,
     how: How,
+    memory: Memory | undefined,
   ): Promise<BuiltWorld> {
     const isTold = how.inBackground !== true;
     const tell = isTold ? this.#options.tell : (): void => {};
     return this.#options.builder.build({
-      world: { sky: skySeedOf(graph.projectId), graph, says, isComplete },
+      world: {
+        sky: skySeedOf(graph.projectId),
+        graph,
+        says,
+        isComplete,
+        memory,
+      },
       worlds: this.#worlds,
       ...how,
       progress: (done, total) => tell({ type: "world.building", done, total }),
@@ -313,12 +325,17 @@ export class PaintedPage {
     const { projectId, name } = read;
     this.#projectId = projectId;
     const found = await this.#found(read, how);
-    const judged = found ? undefined : await this.#judged(read, how, check);
+    const memory = found
+      ? undefined
+      : await rememberedLand(this.#options.dataDir, projectId);
+    const judged = found
+      ? undefined
+      : await this.#judged(read, how, { memory, check });
     const graph = judged?.graph ?? read;
     if (how.inBackground !== true) {
       this.#tellCode(graph).catch(this.#tellCodeless);
     }
-    const built = judged ? await this.#ordered(judged, how) : found;
+    const built = judged ? await this.#ordered(judged, how, memory) : found;
     const { name: world, sky, land } = built as BuiltWorld;
     const urlOf = (file: string): string =>
       worldUrl({ projectId, world }, file);

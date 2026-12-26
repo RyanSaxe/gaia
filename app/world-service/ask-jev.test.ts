@@ -4,8 +4,14 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CATALOG, judgedSoFar, nextRound } from "@gaia/plan";
-import type { CodeGraph } from "@gaia/schema";
+import {
+  CATALOG,
+  type Memory,
+  compose,
+  judgeBy,
+  judgedSoFar,
+  nextRound,
+} from "@gaia/plan";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   type StandIn,
@@ -20,6 +26,8 @@ import {
 import type { LineClient } from "./engine-client.ts";
 import { sentenceOf } from "./judging.ts";
 import { setLimit } from "./jev-terms.ts";
+import { landFile, rememberedLand } from "./land-memory.ts";
+import type { PlannedCode } from "./plan-thread.ts";
 import type { Planner } from "./planner.ts";
 import { ENGINE_BUILD_MS, TestEngines, buildEngine } from "./test-engine.ts";
 
@@ -56,20 +64,25 @@ function codebase(name: string): { root: string; data: string } {
 }
 
 /** The same as `startPlanner`, without a thread, which would need the app's bundle. */
-const planner = (graph: CodeGraph): Planner => ({
+const planner = (code: PlannedCode): Planner => ({
   nextRound: (says, without) =>
-    Promise.resolve(nextRound({ graph, catalog: CATALOG, says, without })),
+    Promise.resolve(nextRound({ ...code, catalog: CATALOG, says, without })),
   judgedSoFar: (says) =>
-    Promise.resolve(judgedSoFar({ graph, catalog: CATALOG, says })),
+    Promise.resolve(judgedSoFar({ ...code, catalog: CATALOG, says })),
   close: (): void => {},
 });
 
-const judged = async (engine: LineClient, root: string): Promise<JudgedGraph> =>
+const judged = async (
+  engine: LineClient,
+  root: string,
+  memory?: Memory,
+): Promise<JudgedGraph> =>
   judgedByJev(
     {
       engine,
       root,
       planner,
+      memory,
       ready: () => Promise.resolve(),
       check: () => {},
       progress: () => {},
@@ -77,6 +90,8 @@ const judged = async (engine: LineClient, root: string): Promise<JudgedGraph> =>
     },
     await readGraph(engine, root),
   );
+
+const answers = ({ says }: JudgedGraph): number => Object.keys(says).length;
 
 describe("judging a codebase for the painted world", () => {
   it(
@@ -106,6 +121,31 @@ describe("judging a codebase for the painted world", () => {
         first.graph,
       );
       expect(says).toEqual([sentenceOf(first.judging)]);
+    },
+    SLOW,
+  );
+
+  it(
+    "needs no answer for what a remembered land already settles",
+    async () => {
+      const { root, data } = codebase("remembered");
+      const first = await judged(engines.start(data, standIn.endpoint), root);
+      const { memory } = compose(
+        first.graph,
+        CATALOG,
+        judgeBy(first.graph, first.says),
+      );
+      const { projectId } = first.graph;
+      expect(await rememberedLand(data, projectId)).toBeUndefined();
+      writeFileSync(landFile(data, projectId), JSON.stringify(memory));
+
+      const again = await judged(
+        engines.start(data, standIn.endpoint),
+        root,
+        await rememberedLand(data, projectId),
+      );
+      expect(answers(again)).toBeLessThan(answers(first) / 10);
+      expect(again.isComplete).toBe(true);
     },
     SLOW,
   );

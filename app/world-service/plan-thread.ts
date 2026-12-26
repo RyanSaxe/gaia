@@ -4,7 +4,9 @@
 
 import { parentPort, workerData } from "node:worker_threads";
 import { type Asking, CATALOG, judgedSoFar, nextRound } from "@gaia/plan";
-import type { CodeGraph } from "@gaia/schema";
+
+/** A project's code, and where its land lay before. */
+export type PlannedCode = Pick<Asking, "graph" | "memory">;
 
 export type PlanOrder =
   | ({ readonly want: "round" } & Pick<Asking, "says" | "without">)
@@ -14,9 +16,8 @@ if (parentPort === null) {
   throw new Error("The plan's thread runs in a worker only.");
 }
 const port = parentPort;
-const graph = workerData as CodeGraph;
+const code = { ...(workerData as PlannedCode), catalog: CATALOG };
 port.on("message", (order: PlanOrder) => {
-  const code = { graph, catalog: CATALOG };
   port.postMessage(
     order.want === "round"
       ? nextRound({ ...code, ...order })
