@@ -4,7 +4,13 @@
 // fails for want of an answer: what nobody judged stays unjudged, and the plan's
 // stand-in chooses what stands for it.
 
-import { type Asked, type Judged, type Says, saysOf } from "@gaia/plan";
+import {
+  type Asked,
+  type Judged,
+  type Memory,
+  type Says,
+  saysOf,
+} from "@gaia/plan";
 import type {
   CodeGraph,
   EngineClient,
@@ -21,12 +27,15 @@ import {
   filesJudged,
   sentenceOf,
 } from "./judging.ts";
+import type { PlannedCode } from "./plan-thread.ts";
 import type { Planner } from "./planner.ts";
 
 export interface AskOptions {
   readonly engine: EngineClient;
   readonly root: string;
-  readonly planner: (graph: CodeGraph) => Planner;
+  readonly planner: (code: PlannedCode) => Planner;
+  /** Where the project's land lay before. What it settles is not asked again. */
+  readonly memory: Memory | undefined;
   /** Resolves when the engine can be asked, which may have just ended. */
   readonly ready: () => Promise<void>;
   /** Throws once nobody waits for the world any more. */
@@ -200,11 +209,11 @@ async function keptSays(engine: EngineClient, project: string): Promise<Says> {
 
 /** Runs `work` with a planner for one graph. */
 async function planned<Result>(
-  { planner }: AskOptions,
+  { planner, memory }: AskOptions,
   graph: CodeGraph,
   work: (plans: Planner) => Promise<Result>,
 ): Promise<Result> {
-  const plans = planner(graph);
+  const plans = planner({ graph, ...(memory && { memory }) });
   try {
     return await work(plans);
   } finally {

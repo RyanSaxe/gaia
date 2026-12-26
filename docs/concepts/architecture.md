@@ -128,6 +128,12 @@ Those that were used longest ago go first. When a new world finds no room, the
 pieces go before any world, since they only save time
 ([`limits.ts`](../../app/builder/limits.ts)).
 
+What the land remembers of its last plan lies in `land.json` beside the worlds,
+because it has to outlive them
+([`land-memory.ts`](../../app/world-service/land-memory.ts)). The world service
+reads it before it asks and orders, and the builder writes the next one when a
+new world is in its place.
+
 While a page shows a world, the world service looks for new commits. The world
 of a new commit is built in the background, with fewer threads, and the page
 gets it if it looks different. Both lie side by side until the page says that it
@@ -166,8 +172,9 @@ soon as the land is measured it gets the plan, the heights and colors as they
 look from high above, and when each cell will be done
 ([`overview.ts`](../../app/builder/work/overview.ts)). Progress counts work and
 not pieces, so it goes evenly. The page can also ask for single things, such as
-a large house, and gets each as soon as it is finished, with a library of the
-shared parts it uses ([`watched.ts`](../../app/builder/watched.ts)).
+a large house, and gets each as soon as it is finished, with its yard and a
+library of the shared parts it uses
+([`watched.ts`](../../app/builder/watched.ts)).
 
 Before a world is built, Jev judges it
 ([`ask-jev.ts`](../../app/world-service/ask-jev.ts)). The understanding pass
@@ -266,23 +273,36 @@ turns blueprints into parts, and `render` draws them.
 their water and heights, where each piece of code stands and as what, and the
 ways between them. Jev chooses among closed options, and where he has not, a
 stand-in guesses. It also puts what is open into requests for him. It divides
-the land with functions of `world` and `terrain`. `forms` builds the things that
-stand in it, from stones and plants to homes and landmarks, as paint: brush
-marks, washed surfaces and small shared parts that are painted once and placed
-many times. `land` says how high the ground lies at every point of a plan and
-what is there. It is measured once into shared memory, which every thread then
-reads. A square of ground is worked out when a thread first asks for it, and
-shared from then on. `land` also paints that ground piece by piece: earth,
-cliffs, shores and water, what grows on it, the ways through it, the yard of
-every home with its fence, beds and name board, and the hills and woods around.
-`pieces` packs all that paint into the compact words the graphics chip reads,
-with coarser shapes and fewer, larger marks for afar. `app/builder` calls them
-all. `sky` composes and paints the clouds, says where the sun and the moon
-stand, and imports only `schema`. `numbers` holds the noise, random streams and
-vectors that `plan`, `forms` and `land` reckon with. `palettes` holds the ramps
-of color that every mark is painted from, green, in a dry summer and where land
-has failed, and says how they and the air look at any time of day. Settled looks
-stand at fixed hours, and the light passes between them without a step.
+the land with functions of `world` and `terrain`.
+
+A plan comes with a memory of where everything lies
+([`memory.ts`](../../packages/plan/src/memory.ts)), and the next plan can start
+from it. Then code that is still there keeps its place, its look and its region,
+also under another name. New files settle where there is elbow room, a large new
+folder gets land that belongs to nobody, and the land only ever grows, outward
+from its middle. Ground whose code is gone lies bare until something new takes
+it. A thing gives way only where it no longer fits. The memory is plain data and
+holds nothing that is needed to lay out a world: without one, or with one of
+another version, the land is laid out from nothing. What was only guessed gives
+way to what Jev says later, and what he has said is not asked again.
+
+`forms` builds the things that stand in it, from stones and plants to homes and
+landmarks, as paint: brush marks, washed surfaces and small shared parts that
+are painted once and placed many times. `land` says how high the ground lies at
+every point of a plan and what is there. It is measured once into shared memory,
+which every thread then reads. A square of ground is worked out when a thread
+first asks for it, and shared from then on. `land` also paints that ground piece
+by piece: earth, cliffs, shores and water, what grows on it, the ways through
+it, the yard of every home with its fence, beds and name board, and the hills
+and woods around. `pieces` packs all that paint into the compact words the
+graphics chip reads, with coarser shapes and fewer, larger marks for afar.
+`app/builder` calls them all. `sky` composes and paints the clouds, says where
+the sun and the moon stand, and imports only `schema`. `numbers` holds the
+noise, random streams and vectors that `plan`, `forms` and `land` reckon with.
+`palettes` holds the ramps of color that every mark is painted from, green, in a
+dry summer and where land has failed, and says how they and the air look at any
+time of day. Settled looks stand at fixed hours, and the light passes between
+them without a step.
 
 `draw` brings the painted world to the graphics chip with plain WebGL 2. Whoever
 draws a part of it offers the same few calls (`Drawn` in

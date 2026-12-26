@@ -22,8 +22,10 @@ import {
 import type { CodeModel, Coded } from "./model.ts";
 import { dirsOf } from "./model.ts";
 import { known, mostOf } from "./numbers.ts";
+import type { Stood } from "./remembered.ts";
 import { type Seeds, chanceIn } from "./seeds.ts";
 import { importanceStep } from "./steps.ts";
+import { bornAs } from "./world.ts";
 
 const STEPS = IMPORTANCE.length;
 
@@ -44,6 +46,8 @@ interface Offer extends Surroundings, Coded {
    */
   readonly weight: number;
   readonly seed: number;
+  /** The block that stood for it here before. Its like may have come to matter more since, and it stays what it is. */
+  readonly was: string | undefined;
 }
 
 /**
@@ -56,7 +60,9 @@ function offered(blocks: readonly Block[], offer: Offer): Block[] {
   const own = (importanceStep(offer.entity) + 0.5) / STEPS;
   return blocks.filter(
     (b) =>
-      b.stands.includes(offer.seat) && among >= b.rank[0] && own <= b.rank[1],
+      b.stands.includes(offer.seat) &&
+      (among >= b.rank[0] || b.id === offer.was) &&
+      own <= b.rank[1],
   );
 }
 
@@ -174,6 +180,12 @@ function weighed(like: readonly Coded[]): [string, number][] {
     ]);
 }
 
+/** The block that stood for something at a seat before, or would have. */
+function blockBefore(was: Stood | undefined, seat: Seat): string | undefined {
+  if (was?.seat === seat) return was.is;
+  return seat === "plot" ? was?.plot : undefined;
+}
+
 /** Everything that is asked for in one world: the blocks there are, and who judges. */
 export interface Choosing {
   readonly judge: Judge;
@@ -186,6 +198,7 @@ export function choosingFor(
   model: CodeModel,
   blocks: readonly Block[],
   judge: Judge,
+  had: ReadonlyMap<string, Stood> = new Map(),
 ): Choosing {
   const weights = new Map([
     ...weighed([model.root]),
@@ -198,14 +211,16 @@ export function choosingFor(
   return {
     judge,
     seeds,
-    block: ({ entity, facts }, seat, around = {}): Block =>
-      chooseBlock(judge, blocks, {
+    block: ({ entity, facts }, seat, around = {}): Block => {
+      return chooseBlock(judge, blocks, {
         ...around,
         entity,
         facts,
         seat,
         weight: known(weights, entity.id),
-        seed: seeds(`${seat}:${entity.id}`),
-      }),
+        was: blockBefore(had.get(entity.id), seat),
+        seed: seeds(`${seat}:${bornAs(entity)}`),
+      });
+    },
   };
 }

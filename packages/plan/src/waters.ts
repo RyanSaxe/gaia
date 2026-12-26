@@ -27,6 +27,7 @@ import {
   softened,
   wander,
 } from "./raster.ts";
+import type { Memory } from "./memory.ts";
 import type { Seeds } from "./seeds.ts";
 import type { Point, Stream, Water } from "./world.ts";
 
@@ -155,7 +156,7 @@ function broadHeights({
   inLake,
   toLake,
 }: Country): Float64Array {
-  const tall = tallnessOf(d.size);
+  const tall = tallnessOf(d.drawn);
   const riseOf = (region: number): number =>
     region < 0 ? 0 : RISE[(chosen[region] as RegionChosen).landform] * tall;
   const broad = softened(
@@ -165,7 +166,7 @@ function broadHeights({
     Math.max(1, Math.round(13 / d.step)),
   );
   // The land climbs from a round lake as wide as they mostly are in a world of this size, and not from every cove. So a cove that shifts by a stride only changes the height of its own bank.
-  const wide = 0.16 * Math.min(640, d.size);
+  const wide = 0.16 * Math.min(640, d.drawn);
   return broad.map((h, q) => {
     if (inLake[q] === 1) return 0;
     const [x, z] = pointOf(d, q);
@@ -453,34 +454,43 @@ function streamsOf(
   return streams;
 }
 
-export function reliefOf(
-  d: Divided,
-  chosen: readonly RegionChosen[],
-  seeds: Seeds,
-): Relief {
-  const { n, step } = d;
-  const seed = seeds("relief");
-  const plotOf = new Map(d.plots.map((p, i) => [p.id, i]));
-  const shaped = shoreIn(d, plotOf.get(LAKE) as number, {
-    inset: 4,
-    most: 1e4,
-    seed,
-  });
-  const lake: Water = {
+function lakeIn(d: Divided, plot: number, seed: number): Water {
+  const shaped = shoreIn(d, plot, { inset: 4, most: 1e4, seed });
+  return {
     region: 0,
     level: 0,
     depth: Math.min(7, 2 + shaped.radius / 14),
     ...shaped,
   };
+}
+
+export function reliefOf(
+  d: Divided,
+  chosen: readonly RegionChosen[],
+  seeds: Seeds,
+  had?: Pick<Memory, "waters" | "streams" | "regions">,
+): Relief {
+  const { n, step } = d;
+  const seed = seeds("relief");
+  const plotOf = new Map(d.plots.map((p, i) => [p.id, i]));
+  const lake = had?.waters[0] ?? lakeIn(d, plotOf.get(LAKE) as number, seed);
   const inLake = Uint8Array.from(d.plot, (plot, q) =>
     plot >= 0 && isIn(lake, ...pointOf(d, q)) ? 1 : 0,
   );
   const toLake = distances(n, step, (q) => inLake[q] === 1);
   const country = { d, chosen, seeds, seed, plotOf, lake, inLake, toLake };
   const base = broadHeights(country);
-  const ponds = d.regions.flatMap((r) => layPond(country, r, base) ?? []);
+  const ponds = d.regions.flatMap((r) => {
+    if (had?.regions[r.index] === undefined) {
+      return layPond(country, r, base) ?? [];
+    }
+    const pond = had.waters.slice(1).find((w) => w.region === r.index);
+    if (pond === undefined) return [];
+    levelRound(d, pond, base);
+    return [pond];
+  });
   const waters = [lake, ...ponds];
-  const streams = streamsOf(country, base, waters);
+  const streams = had?.streams ?? streamsOf(country, base, waters);
   const wet = Uint8Array.from(d.plot, (_, q) =>
     waters.some((w) => isIn(w, ...pointOf(d, q))) ? 1 : 0,
   );

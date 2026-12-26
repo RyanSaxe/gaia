@@ -2,7 +2,7 @@
 // its own that turns a code graph into the files the page draws. They talk
 // over a MessagePort that the main process hands to both.
 
-import type { Says } from "@gaia/plan";
+import type { Memory, Says } from "@gaia/plan";
 import type { CodeGraph } from "@gaia/schema";
 import type { FinishedThing } from "./watched.ts";
 import type { Overview } from "./work/overview.ts";
@@ -20,6 +20,8 @@ export interface WorldOrder {
   readonly says: Says;
   /** Whether nothing was left to ask, so that the same code always gives the same answers. */
   readonly isComplete: boolean;
+  /** Where the land lay when it was last laid out. The same order with the memory that came of it gives the same world. */
+  readonly memory?: Memory | undefined;
 }
 
 /** A finished world: its own name, which is that of its folder, and the names of its files there. */

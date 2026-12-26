@@ -224,8 +224,8 @@ async function paint(
   const page = new PaintedPage({
     engine,
     builder: painter,
-    planner: (graph): Planner =>
-      startPlanner(new URL("./plan-thread.js", import.meta.url), graph),
+    planner: (code): Planner =>
+      startPlanner(new URL("./plan-thread.js", import.meta.url), code),
     ready: engineUp,
     root: folder,
     dataDir,

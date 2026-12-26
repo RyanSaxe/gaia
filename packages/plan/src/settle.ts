@@ -37,7 +37,9 @@ import {
 import { cents, heldIn, known, mostOf } from "./numbers.ts";
 import type { Disc, Occupied } from "./occupied.ts";
 import { distances } from "./raster.ts";
+import type { Stood } from "./remembered.ts";
 import { type Seeds, chanceIn, chanceOf, rand } from "./seeds.ts";
+import { standAgain } from "./stay.ts";
 import { byImportance, sizeOf } from "./steps.ts";
 import { gatheringLean } from "./thing.ts";
 import type { Relief } from "./waters.ts";
@@ -45,6 +47,8 @@ import { GATHERINGS, type Gathering, type Point, type Water } from "./world.ts";
 
 /** The radius of a green by how many homes stand round it. */
 const GREENS = [7, 7, 8, 10, 12, 13, 14, 15];
+/** What it counts against a spot for a house that something small stands there already. */
+const IN_WAY = 0.35;
 /** An eighth of a turn. */
 const EIGHTH = 0.7854;
 /** The most small files a home takes into its garden. */
@@ -64,6 +68,11 @@ export interface Land {
   /** What stands on the ground of each file and directory. */
   readonly stands: Stands;
   readonly occupied: Occupied;
+  /** Where things stood before, and the greens of the hamlets there were. */
+  readonly had: ReadonlyMap<string, Stood>;
+  readonly greens: readonly Green[];
+  /** What small things stand where they stood, so that a new house looks for open ground among them. */
+  readonly small: Occupied;
 }
 
 /** The middle of some cells. */
@@ -183,6 +192,8 @@ export class Settler {
   readonly #lakeYard: number;
   readonly #leads: ReadonlySet<Member>;
   readonly #files: readonly AskedFile[];
+  /** What stands where it stood before, by the ids of the entities. */
+  readonly stayed = new Set<string>();
   /** How many small files each home has taken into its garden. */
   readonly #kept = new Map<Focus, number>();
 
@@ -191,7 +202,7 @@ export class Settler {
     this.#land = land;
     this.#seeds = model.seeds;
     this.#plotOf = new Map(d.plots.map((p, i) => [p.id, i]));
-    this.greens = d.hamlets.map((h) => greenOf(land, h));
+    this.greens = d.hamlets.map((h, i) => land.greens[i] ?? greenOf(land, h));
     this.#rim = distances(d.n, d.step, (q) => isBorder(d, q));
     this.#hearts = heartsOf(d);
     const lake = relief.waters[0] as Water;
@@ -251,7 +262,7 @@ export class Settler {
   }
 
   /** Stands the landmarks of the regions, then the homes. */
-  raise(): Focus[] {
+  raise(between: (stood: readonly Focus[]) => void): Focus[] {
     const { model, stands, choosing } = this.#land;
     const dirs = dirsOf(model.root);
     const homes = dirs.filter(
@@ -271,35 +282,82 @@ export class Settler {
         .filter((f) => !f.lead && isHouse(f))
         .map((f) => wantedFile(f, "plot")),
     ];
-    return wanted.map((w) => this.#settle(w, NO_WAY));
+    return this.#inTurn(wanted, NO_WAY, between);
+  }
+
+  /** Settles what stood here before first, where it stood, and then what is new. */
+  #inTurn(
+    wanted: readonly Wanted[],
+    wayAt: Field,
+    between: (stood: readonly Focus[]) => void,
+  ): Focus[] {
+    const stood = new Map<Wanted, Focus>();
+    for (const w of wanted) {
+      const again = this.#again(w);
+      if (again !== undefined) stood.set(w, again);
+    }
+    between([...stood.values()]);
+    return wanted.map((w) => stood.get(w) ?? this.#settle(w, wayAt));
+  }
+
+  /** Stands something where it stood before, if it still fits there. */
+  #again(wanted: Wanted): Focus | undefined {
+    const { had, occupied, height } = this.#land;
+    const { member, block, seat, by, region, plot, gathering, file } = wanted;
+    const was = had.get(member.entity.id);
+    if (was?.seat !== seat || was.keeper !== by?.entity.id) return undefined;
+    const { x, z, from } = was;
+    if (Number.isNaN(height(x, z))) return undefined;
+    const stood = standAgain(member, block, was, occupied, this.#seeds);
+    if (stood === undefined) return undefined;
+    this.stayed.add(member.entity.id);
+    if (isHouse(wanted)) this.#openDoor(x, z, stood.turn, stood.foot);
+    const [cx, cz] = from ?? [x, z];
+    return {
+      ...stood,
+      gathering,
+      region,
+      plot,
+      x: cx,
+      z: cz,
+      ...(file === undefined ? {} : { file }),
+    };
   }
 
   /** Stands everything smaller. `built` holds what `raise` stood, and `toWay` tells the meters to the nearest way. */
-  rest(built: readonly Focus[], toWay: Field): Focus[] {
-    const { model, choosing } = this.#land;
+  rest(built: readonly Focus[], toWay: Field, between: () => void): Focus[] {
+    const { model, choosing, had } = this.#land;
     const held = new Map<Focus, Map<string, number>>();
-    const files = this.#files
-      .filter((f) => !f.lead && !isHouse(f))
-      .map((f) => {
-        const by = this.#keeperOf(f, built);
-        if (by === undefined) return this.#settle(wantedFile(f, "plot"), toWay);
-        // What a house keeps for a small file stands among its other things, so it is chosen from those.
-        const beside = heldIn(held, by, () => new Map<string, number>());
-        const block = choosing.block(f.file, "garden", { beside });
-        beside.set(block.id, (beside.get(block.id) ?? 0) + 1);
-        const kept = { ...wantedFile(f, "garden"), block, by, plot: by.plot };
-        return this.#settle(kept, toWay);
-      });
+    const homeOf = new Map(built.map((h) => [h.entity.id, h]));
+    // Who keeps what already is known before anybody new is taken in.
+    const keptBy = new Map<AskedFile, Focus>();
+    const small = this.#files.filter((f) => !f.lead && !isHouse(f));
+    for (const f of small) {
+      const was = had.get(f.file.entity.id);
+      const by = was?.keeper === undefined ? undefined : homeOf.get(was.keeper);
+      if (by === undefined || was?.seat !== "garden") continue;
+      keptBy.set(f, by);
+      this.#kept.set(by, (this.#kept.get(by) ?? 0) + 1);
+    }
+    const files = small.map((f): Wanted => {
+      const stood = had.get(f.file.entity.id);
+      const by =
+        keptBy.get(f) ??
+        (stood?.seat === "plot" ? undefined : this.#keeperOf(f, built));
+      if (by === undefined) return wantedFile(f, "plot");
+      // What a house keeps for a small file stands among its other things, so it is chosen from those.
+      const beside = heldIn(held, by, () => new Map<string, number>());
+      const block = choosing.block(f.file, "garden", { beside });
+      beside.set(block.id, (beside.get(block.id) ?? 0) + 1);
+      return { ...wantedFile(f, "garden"), block, by, plot: by.plot };
+    });
     // A directory that stands for nothing larger keeps something by the wayside at its heart.
     const dirs = dirsOf(model.root)
       .filter((dir) => !this.#leads.has(dir) && !isHouse(this.#standing(dir)))
       .map((dir) =>
-        this.#settle(
-          this.#wantedDir(dir, this.#standing(dir).block, "plot", "grove"),
-          toWay,
-        ),
+        this.#wantedDir(dir, this.#standing(dir).block, "plot", "grove"),
       );
-    return [...files, ...dirs];
+    return this.#inTurn([...files, ...dirs], toWay, between);
   }
 
   #standing(m: Member): { readonly block: Block } {
@@ -363,13 +421,13 @@ export class Settler {
   }
 
   #settle(wanted: Wanted, wayAt: Field): Focus {
-    const { d, occupied, chosen, relief, height } = this.#land;
+    const { d, occupied, chosen, relief, height, small } = this.#land;
     const { member, block, seat, by, region, plot } = wanted;
     const { entity, facts } = member;
     const own = d.plots[plot] as Plot;
     const green = this.greens[own.yard];
     const house = isHouse(wanted);
-    const scale = scaleOf(entity.id, block, this.#seeds);
+    const scale = scaleOf(entity, block, this.#seeds);
     const size = sizeOf(block, entity, scale);
     const [mx, mz] = middleOf(d, own.cells);
     const seeking: Seeking = {
@@ -380,7 +438,7 @@ export class Settler {
       lakeside: house && own.yard >= 0 && own.yard === this.#lakeYard,
       home: [Math.round(mx / 8) * 8, Math.round(mz / 8) * 8],
     };
-    const spots = this.#ranked(entity.id, this.#spotsFor(seeking, wayAt));
+    const spots = this.#spotsFor(seeking, wayAt);
     const seed = this.#seeds(`stand:${entity.id}`);
     const { settling } = chosen[region] as RegionChosen;
     const outlook: Outlook = { d, relief, height, occupied };
@@ -396,7 +454,8 @@ export class Settler {
         green: seeking.lakeside ? undefined : green,
         settling: seeking.lakeside ? "waterside" : settling,
       };
-      return facingOf(outlook, facing);
+      const [turn, view] = facingOf(outlook, facing);
+      return [turn, view - IN_WAY * small.crowd(x, z, size.foot + 1)];
     };
     // The best few spots for a house are then judged by how a front would really look out from them.
     let best = { x: 0, z: 0, turn: 0 };
@@ -490,9 +549,16 @@ export class Settler {
     return true;
   }
 
+  /** The spots for something, the best first. */
   #spotsFor(seeking: Seeking, wayAt: Field): Spot[] {
-    const { d } = this.#land;
-    const { by, green, plot } = seeking;
+    const { d, had } = this.#land;
+    const { by, green, plot, member } = seeking;
+    const { id } = member.entity;
+    const was = had.get(id);
+    // What stood here before and has to give way goes no farther than it must.
+    if (was !== undefined && by === undefined) {
+      return [this.#nearestSpot(seeking, [was.x, was.z])];
+    }
     const own = d.plots[plot] as Plot;
     let { cells } = own;
     if (by !== undefined) cells = cellsRound(d, by);
@@ -505,17 +571,21 @@ export class Settler {
         ? [{ q, x, z, worth: this.#worthOf(seeking, q, x, z, wayAt) }]
         : [];
     });
-    return spots.length > 0 ? spots : [this.#nearestSpot(seeking, cells)];
-  }
-
-  /** Stands something whose own ground is full of water or too small as near to it as anything fits. */
-  #nearestSpot(seeking: Seeking, cells: readonly number[]): Spot {
-    const { d, relief } = this.#land;
-    const { green, region, foot, member } = seeking;
+    if (spots.length > 0) return this.#ranked(id, spots);
     const rootLot = d.plots[known(this.#plotOf, lotId(""))] as Plot;
     const middle = cells[Math.floor(cells.length / 2)] ?? rootLot.cells[0];
-    const [cx, cz] =
-      green === undefined ? pointOf(d, middle as number) : [green.x, green.z];
+    return [
+      this.#nearestSpot(
+        seeking,
+        green === undefined ? pointOf(d, middle as number) : [green.x, green.z],
+      ),
+    ];
+  }
+
+  /** The spot nearest to a point where something fits, for what finds none on its own ground: that may be full of water or too small. */
+  #nearestSpot(seeking: Seeking, [cx, cz]: Point): Spot {
+    const { d, relief } = this.#land;
+    const { region, foot, member } = seeking;
     const canHold = (q: number): boolean =>
       (d.plot[q] as number) >= 0 && (relief.toWater[q] as number) >= foot;
     let best: Spot | undefined;

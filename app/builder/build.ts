@@ -5,12 +5,13 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { gzip } from "node:zlib";
-import type { Plan } from "@gaia/plan";
+import type { Composed, Memory, Plan } from "@gaia/plan";
 import { type StoredBody, bodiesOf, skyFrom, writeSky } from "@gaia/sky";
 import { freePieces, trim } from "./keep.ts";
 import { WORLDS, needRoom, roomForPieces, threadsFor } from "./limits.ts";
 import { nameOf } from "./names.ts";
 import { type Job, type PoolOptions, effortOf, job, runJobs } from "./pool.ts";
+import { rememberLand } from "../world-service/land-memory.ts";
 import type { BuiltWorld, Finding, WorldOrder } from "./protocol.ts";
 import { whole } from "./scratch.ts";
 import { Shelf } from "./shelf.ts";
@@ -158,9 +159,10 @@ async function buildInto(
   const first = effortOf(world.jobs);
   const total = first + effortOf(sky.jobs);
   const data = { ...pool.data, world: { plan: land.plan, held: land.held } };
-  watched.begin(land.stood, (one) => {
+  const yards = new Set(land.yards.map(({ id }) => id));
+  watched.begin(land.stood, yards, (stood) => {
     const once = { ...pool, data, threads: 1, progress: (): void => {} };
-    runJobs([world.again(one)], once).catch((error: unknown) => {
+    runJobs(world.again(stood), once).catch((error: unknown) => {
       if (pool.signal.aborted) return;
       // The world comes all the same, only this picture lacks a thing.
       console.error("gaia: could not show a thing before its world:", error);
@@ -222,7 +224,8 @@ export async function buildWorld(
   }: BuildOptions,
 ): Promise<BuiltWorld> {
   if (broken !== undefined) await forget(join(worlds, broken));
-  const { isComplete, ...what } = ordered;
+  // The memory follows from the last world, and what is ordered with it gives that world again.
+  const { memory, isComplete, ...what } = ordered;
   const { sky, graph, says } = what;
   const names: Ordered = {
     order: nameOf([version, what]),
@@ -237,15 +240,19 @@ export async function buildWorld(
     ...offered,
     data: { keep: { folder: pieces, version } },
   };
-  const planned: Planned = {
-    sky,
-    plan: await answered<Plan>({ type: "plan", graph, says }, pool),
-  };
+  const next = await answered<Composed>(
+    { type: "plan", graph, says, memory },
+    pool,
+  );
+  const planned: Planned = { sky, plan: next.plan };
   const name = nameOf([version, planned]);
   const folder = join(worlds, name);
   // Much of a graph, such as its commit, changes nothing in the world.
   const same = await finishedIn(folder);
-  if (same !== undefined) return reopen(folder, same, names);
+  if (same !== undefined) {
+    await remember(worlds, next.memory);
+    return reopen(folder, same, names);
+  }
   /** A piece only saves time, so all of them go before any world. */
   const letGo = async (bytes: number): Promise<void> => {
     const gone = await freePieces(pieces, bytes);
@@ -261,12 +268,21 @@ export async function buildWorld(
     await noteFinished(fresh, names, world);
     return world;
   };
-  return whole(
-    folder,
-    dataDir,
-    make,
-    async () => (await finishedIn(folder)) !== undefined,
-  );
+  const isThere = async (): Promise<boolean> =>
+    (await finishedIn(folder)) !== undefined;
+  const world = await whole(folder, dataDir, make, isThere);
+  await remember(worlds, next.memory);
+  return world;
+}
+
+/** Notes where the land lies now, for the next plan of the project. */
+async function remember(worlds: string, memory: Memory): Promise<void> {
+  try {
+    await rememberLand(worlds, memory);
+  } catch (error) {
+    // The world stands. Only the next one may lie elsewhere.
+    console.error("gaia: could not keep where the land lies:", error);
+  }
 }
 
 /** Removes worlds and pieces that nobody needs any more, now that this world is there. */

@@ -11,6 +11,8 @@ export type Point = readonly [number, number];
 /** One piece of code that stands in the world, by its id in the code graph. */
 export interface Entity {
   readonly id: string;
+  /** The id it had when it was first put in the world, where it has been renamed since. */
+  readonly born?: string;
   readonly name: string;
   readonly of: "directory" | "package" | "file" | "definition";
   /** Absent for a directory. */
@@ -31,6 +33,10 @@ export interface Entity {
   readonly role: string;
   readonly line?: number;
 }
+
+/** What the seeds of a piece of code come from, so it looks the same under every name it is given. */
+export const bornAs = ({ id, born }: Pick<Entity, "id" | "born">): string =>
+  born ?? id;
 
 /** What a chooser answered, by the name of the choice. */
 export type Answers = Readonly<Record<string, string>>;
@@ -59,7 +65,7 @@ export interface Placed {
 
 /** A directory's land, or a stretch of a large one. A directory may hold several. */
 export interface Region {
-  /** The entity whose landmark stands in it, by id. */
+  /** The entity whose landmark stands in it, by id. Where all of its code is gone it is the folder above, whose landmark stands elsewhere. */
   readonly lead: string;
   readonly directory: string;
   readonly name: string;
@@ -181,6 +187,8 @@ export interface Plan {
   readonly seed: number;
   /** The width of the land. */
   readonly size: number;
+  /** The width its heights were drawn for, where it has grown since. */
+  readonly drawn?: number;
   readonly regions: readonly Region[];
   readonly placed: readonly Placed[];
   readonly ways: readonly Way[];

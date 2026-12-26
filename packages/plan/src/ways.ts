@@ -5,6 +5,7 @@
 import { type Divided, cellAt, pointOf } from "./divide.ts";
 import type { Focus } from "./focus.ts";
 import { type CodeModel, parentOf } from "./model.ts";
+import type { Joined } from "./memory.ts";
 import { byText, cents, heldIn } from "./numbers.ts";
 import {
   Least,
@@ -26,6 +27,8 @@ import {
 
 /** Meters from a foot to the middle of the nearest way. */
 const CLEAR = 1.7;
+/** The same where a way still passes with its whole width. */
+const TIGHT = 1.53;
 /** What it counts for that one folder lies in another, against the links of the code: as much as one reference. */
 const LIES_IN = 0.25;
 /** What a stride costs on a way that is trodden already, against one through the grass. */
@@ -95,7 +98,7 @@ function linksBetween(model: CodeModel, stops: Stops): Want[] {
 }
 
 /** Which places are joined already, by whatever way round. */
-class Joined {
+class Together {
   readonly #under = new Map<Focus, Focus>();
 
   #top(f: Focus): Focus {
@@ -117,43 +120,77 @@ class Joined {
   }
 }
 
-/** Which places to join: the strongest links that connect them, then each village still apart to the one its folder lies in. A home that nothing links to has no way to its door. */
-function wanted(model: CodeModel, d: Divided, homes: readonly Focus[]): Want[] {
-  const stops = new Stops(homes);
-  const joined = new Joined();
-  const degree = new Map<Focus, number>();
-  const wants: Want[] = [];
-  const take = (want: Want): void => {
-    wants.push(want);
-    joined.join(want.from, want.to);
-    for (const f of [want.from, want.to]) {
-      degree.set(f, (degree.get(f) ?? 0) + 1);
+/** The links that are to become ways, as they are chosen one after another. */
+class Wants {
+  readonly all: Want[] = [];
+  readonly #stops: Stops;
+  readonly #joined = new Together();
+  readonly #degree = new Map<Focus, number>();
+
+  constructor(stops: Stops, had: readonly Joined[]) {
+    this.#stops = stops;
+    for (const [a, b] of had) {
+      const [from, to] = [stops.of(a), stops.of(b)];
+      if (from !== undefined && to !== undefined) this.#joined.join(from, to);
     }
-  };
-  const spare: Want[] = [];
-  for (const link of linksBetween(model, stops)) {
-    if (joined.are(link.from, link.to)) spare.push(link);
-    else take(link);
   }
-  for (const { lead } of d.regions.slice(1)) {
-    const from = stops.of(lead.entity.id);
-    const to = stops.above(lead.path);
-    if (from === undefined || to === undefined) continue;
-    if (!joined.are(from, to)) take({ from, to, weight: LIES_IN });
+
+  #take(want: Want): void {
+    this.all.push(want);
+    this.#joined.join(want.from, want.to);
+    for (const f of [want.from, want.to]) {
+      this.#degree.set(f, (this.#degree.get(f) ?? 0) + 1);
+    }
   }
-  // A few strong links close loops, so a walk need not turn back.
-  const isShort = ({ from, to }: Want): boolean =>
-    (degree.get(from) ?? 0) < 4 &&
-    (degree.get(to) ?? 0) < 4 &&
-    farBetween(from, to) < 170;
-  let loops = Math.ceil(stops.size * 0.16);
-  for (const link of spare) {
-    if (loops === 0) break;
-    if (!isShort(link)) continue;
-    take(link);
-    loops--;
+
+  /** Takes the links between what is not joined yet, and returns the others. */
+  join(links: readonly Want[]): Want[] {
+    return links.filter((link) => {
+      const isSpare = this.#joined.are(link.from, link.to);
+      if (!isSpare) this.#take(link);
+      return isSpare;
+    });
   }
-  return wants;
+
+  /** The way from each village to the one its folder lies in. */
+  upwards({ regions }: Divided): Want[] {
+    return regions.slice(1).flatMap(({ lead }): Want[] => {
+      const from = this.#stops.of(lead.entity.id);
+      const to = this.#stops.above(lead.path);
+      return from === undefined || to === undefined
+        ? []
+        : [{ from, to, weight: LIES_IN }];
+    });
+  }
+
+  /** Closes at most so many loops with strong links, so a walk need not turn back. */
+  close(spare: readonly Want[], most: number): void {
+    const isFree = (f: Focus): boolean => (this.#degree.get(f) ?? 0) < 4;
+    let loops = most;
+    for (const link of spare) {
+      if (loops === 0) return;
+      const { from, to } = link;
+      if (!isFree(from) || !isFree(to) || farBetween(from, to) >= 170) continue;
+      this.#take(link);
+      loops--;
+    }
+  }
+}
+
+/** Which places to join: the strongest links that connect them, then each village still apart to the one its folder lies in. A home that nothing links to has no way to its door. `had` holds those that are joined already. */
+function wanted(
+  model: CodeModel,
+  d: Divided,
+  homes: readonly Focus[],
+  had: readonly Joined[],
+): readonly Want[] {
+  const stops = new Stops(homes);
+  const wants = new Wants(stops, had);
+  const spare = wants.join(linksBetween(model, stops));
+  wants.join(wants.upwards(d));
+  // The loops of a world that is laid out again are there already.
+  if (had.length === 0) wants.close(spare, Math.ceil(stops.size * 0.16));
+  return wants.all;
 }
 
 /** What a stride costs on each cell: more through a brook, beside water and close to a house, and Infinity where nobody can go. */
@@ -215,6 +252,8 @@ class Network {
   readonly #homes: readonly Focus[];
   readonly #model: CodeModel;
   readonly #cost: Float64Array;
+  /** How many of the ways were there before. */
+  #kept = 0;
   /** The way that runs over each cell, or -1. */
   readonly #owner: Int32Array;
 
@@ -230,6 +269,19 @@ class Network {
     this.#homes = homes;
     this.#cost = strideCosts(d, relief, homes);
     this.#owner = new Int32Array(d.n * d.n).fill(-1);
+  }
+
+  /** Takes over the ways there were, as wide as they were. */
+  keep(ways: readonly Way[]): void {
+    this.#kept = ways.length;
+    for (const way of ways) {
+      const id = this.ways.length;
+      const cells = way.points.map(([x, z]) => cellAt(this.#d, x, z));
+      this.ways.push({ ...way, cells: new Set(cells).size });
+      for (const q of cells) {
+        if (q >= 0 && (this.#owner[q] as number) < 0) this.#owner[q] = id;
+      }
+    }
   }
 
   /** Finds the easiest course between two cells, or null where there is none. */
@@ -301,7 +353,9 @@ class Network {
     this.#stretch(want, from, run, b);
     for (const [id, cells] of carried) {
       const way = this.ways[id] as Laid;
-      if (cells >= 0.4 * way.cells) way.weight += want.weight;
+      if (id >= this.#kept && cells >= 0.4 * way.cells) {
+        way.weight += want.weight;
+      }
     }
   }
 
@@ -355,6 +409,20 @@ function clearOf(point: Point, homes: readonly Focus[]): Point {
   return [cents(x), cents(z)];
 }
 
+/** Bends ways aside where a house beside them has grown. */
+export function bentRound(
+  ways: readonly Way[],
+  homes: readonly Focus[],
+): readonly Way[] {
+  const isTight = ([x, z]: Point): boolean =>
+    homes.some((f) => Math.hypot(x - f.x, z - f.z) < f.foot + TIGHT);
+  return ways.map((way) => {
+    if (!way.points.some(isTight)) return way;
+    const points = way.points.map((p) => (isTight(p) ? clearOf(p, homes) : p));
+    return { ...way, points };
+  });
+}
+
 /** Where two short pieces of line cross, as a share of the first, or null. */
 function crossingOf(
   [ax, az]: Point,
@@ -398,14 +466,61 @@ function crossingsOf(
   );
 }
 
+/** Meters from the walls of a house within which a way ends at it. */
+const AT_DOOR = 8;
+
+const keyOf = ([x, z]: Point): string => `${x},${z}`;
+
+/** Cuts ways back to where they still meet a house or one another, and takes away those that no longer lead anywhere. So where a house is gone its path ends at the last fork. */
+export function waysFor(
+  ways: readonly Way[],
+  homes: readonly Focus[],
+): readonly Way[] {
+  const isAtHome = ([x, z]: Point): boolean =>
+    homes.some((f) => Math.hypot(x - f.x, z - f.z) < f.foot + AT_DOOR);
+  let left = ways;
+  for (;;) {
+    const met = new Map<string, number>();
+    for (const key of left.flatMap((w) => [...new Set(w.points.map(keyOf))])) {
+      met.set(key, (met.get(key) ?? 0) + 1);
+    }
+    const isHeld = (p: Point): boolean =>
+      (met.get(keyOf(p)) ?? 0) > 1 || isAtHome(p);
+    const cut = left.flatMap((way): Way[] => {
+      const first = way.points.findIndex(isHeld);
+      const last = way.points.findLastIndex(isHeld);
+      if (last <= first) return [];
+      const isWhole = first === 0 && last === way.points.length - 1;
+      return [
+        isWhole ? way : { ...way, points: way.points.slice(first, last + 1) },
+      ];
+    });
+    const isDone =
+      cut.length === left.length && cut.every((way, i) => way === left[i]);
+    if (isDone) return cut;
+    left = cut;
+  }
+}
+
+/** What there is to walk on. */
+export interface Paths {
+  readonly ways: readonly Way[];
+  readonly crossings: readonly Crossing[];
+  readonly joined: readonly Joined[];
+}
+
 export function waysOf(
   model: CodeModel,
   d: Divided,
   relief: Relief,
   homes: readonly Focus[],
-): { readonly ways: Way[]; readonly crossings: Crossing[] } {
+  /** The ways there are already. They come first in what this returns. */
+  had: Pick<Paths, "ways" | "joined">,
+): Paths {
   const network = new Network(model, d, relief, homes);
-  for (const want of wanted(model, d, homes)) network.lay(want);
+  network.keep(had.ways);
+  const wants = wanted(model, d, homes, had.joined);
+  for (const want of wants) network.lay(want);
   const { ways } = network;
   return {
     ways: ways.map(({ from, to, weight, points }) => ({
@@ -415,5 +530,9 @@ export function waysOf(
       points,
     })),
     crossings: crossingsOf(ways, relief.streams),
+    joined: [
+      ...had.joined,
+      ...wants.map((w): Joined => [w.from.entity.id, w.to.entity.id]),
+    ],
   };
 }

@@ -12,6 +12,7 @@ import {
 import type { Catalog, Leaning } from "./blocks.ts";
 import { compose } from "./compose.ts";
 import { ASKED_IN, type Question, type Round } from "./judge.ts";
+import type { Memory } from "./memory.ts";
 import { heldIn } from "./numbers.ts";
 import { type Says, judgeBy } from "./said.ts";
 
@@ -154,13 +155,15 @@ export interface Asking {
   readonly graph: CodeGraph;
   readonly catalog: Catalog;
   readonly says: Says;
+  /** What is remembered of the world. What it settles is not asked again. */
+  readonly memory?: Memory | undefined;
   /** The keys of questions that are not to be asked, such as those that failed. */
   readonly without: ReadonlySet<string>;
 }
 
 /** The requests of the first round in which anything is still open. */
 export function nextRound(asking: Asking): Asked[] {
-  const { graph, catalog, says, without } = asking;
+  const { graph, catalog, says, memory, without } = asking;
   const open = new Map<string, Open>();
   let first: Round | undefined;
   const judge = judgeBy(graph, says, (key, question) => {
@@ -171,7 +174,7 @@ export function nextRound(asking: Asking): Asked[] {
     if (first === undefined || round < first) first = round;
   });
   try {
-    compose(graph, catalog, judge);
+    compose(graph, catalog, judge, memory);
   } catch (error) {
     if (!(error instanceof Enough)) throw error;
   }
@@ -193,6 +196,7 @@ export function judgedSoFar({
   graph,
   catalog,
   says,
+  memory,
 }: Omit<Asking, "without">): Judged {
   const open = new Map<string, Open>();
   const used: Record<string, Leaning> = {};
@@ -206,7 +210,7 @@ export function judgedSoFar({
       used[key] = said;
     },
   );
-  compose(graph, catalog, judge);
+  compose(graph, catalog, judge, memory);
   return { used, open: requestsFor([...open.values()], catalog) };
 }
 

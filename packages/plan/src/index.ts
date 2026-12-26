@@ -1,5 +1,7 @@
 export { CATALOG } from "./catalog.ts";
-export { compose } from "./compose.ts";
+export { type Composed, compose } from "./compose.ts";
+export type { Memory } from "./memory.ts";
+export { memoryFrom } from "./remembered.ts";
 export {
   type Asked,
   type Asking,
@@ -37,5 +39,11 @@ export {
 export { type Landform, REGION } from "./character.ts";
 export { distances } from "./raster.ts";
 export { importanceStep } from "./steps.ts";
-export { type Placed, type Plan, type Point, wayHalf } from "./world.ts";
+export {
+  type Placed,
+  type Plan,
+  type Point,
+  bornAs,
+  wayHalf,
+} from "./world.ts";
 export { type Build, buildOf, wholeness } from "./steps.ts";

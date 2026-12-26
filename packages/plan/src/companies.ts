@@ -22,6 +22,8 @@ export interface Gathered {
   readonly around: Standing[];
   /** The things that left for a company, by the ids of their entities, so the file's own place can still be measured. */
   readonly lent: Set<string>;
+  /** What stands where it stood before, and is not lent out any more. */
+  readonly stayed: ReadonlySet<string>;
 }
 
 type Sort = "approach" | "green" | "way" | "shore" | "home" | "open";
@@ -168,10 +170,15 @@ function lendersOf(gathered: readonly Gathered[], seeds: Seeds): Lender[] {
   const orderOf = (s: Standing): number =>
     chanceOf(seeds(`lend:${s.entity.id}`));
   return gathered.flatMap((g) => {
-    const { focus, around } = g;
+    const { focus, around, stayed } = g;
     const inOrder = (statures: readonly Stature[]): Standing[] =>
       around
-        .filter((s) => s.seat === "company" && statures.includes(statureOf(s)))
+        .filter(
+          (s) =>
+            s.seat === "company" &&
+            !stayed.has(s.entity.id) &&
+            statures.includes(statureOf(s)),
+        )
         .toSorted((a, b) => orderOf(a) - orderOf(b));
     const low = inOrder(LOW);
     const trees = inOrder(["crown"]);
@@ -181,7 +188,10 @@ function lendersOf(gathered: readonly Gathered[], seeds: Seeds): Lender[] {
       ...trees.slice(0, Math.round(lent)),
     ];
     const isAlone =
-      around.length === 0 && focus.seat === "plot" && !isHouse(focus);
+      around.length === 0 &&
+      focus.seat === "plot" &&
+      !isHouse(focus) &&
+      !stayed.has(focus.entity.id);
     if (isAlone && orderOf(focus) < LEND_ALONE) spare.push(focus);
     const { x, z, region } = focus;
     return spare.length === 0 ? [] : [{ from: g, x, z, region, spare }];

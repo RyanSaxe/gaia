@@ -17,7 +17,13 @@ import {
   measured,
   paintsOf,
 } from "@gaia/land";
-import { CATALOG, type Plan, compose, judgeBy } from "@gaia/plan";
+import {
+  CATALOG,
+  type Composed,
+  type Plan,
+  compose,
+  judgeBy,
+} from "@gaia/plan";
 import type { WorldOrder } from "../protocol.ts";
 import type { Stood } from "../world.ts";
 import { COVER } from "../records.ts";
@@ -26,12 +32,15 @@ import { type View, viewOf } from "./overview.ts";
 import { PALETTE_NAMES } from "./palettes.ts";
 import { standOf } from "./standing.ts";
 
-export interface PlanOrder extends Pick<WorldOrder, "graph" | "says"> {
+export interface PlanOrder extends Pick<
+  WorldOrder,
+  "graph" | "says" | "memory"
+> {
   readonly type: "plan";
 }
 
-export const planned = ({ graph, says }: PlanOrder): Plan =>
-  compose(graph, CATALOG, judgeBy(graph, says));
+export const planned = ({ graph, says, memory }: PlanOrder): Composed =>
+  compose(graph, CATALOG, judgeBy(graph, says), memory);
 
 export interface SurveyOrder {
   readonly type: "survey";
@@ -59,14 +68,14 @@ function lighter({ ground, ...plan }: Plan): LandPlan {
   return { ...plan, ground: { ...ground, grid: { n, step, min } } };
 }
 
-/** The cells of ground cover: a square of them over the land, and those of a beach that a person can walk down to. */
+/** The cells of ground cover: a square of them over the land, and those of a beach that a person can walk down to. They are counted from the middle, so that the same grass grows on a land that has become wider. */
 function coverCells(land: MeasuredLand): CoverCell[] {
   const { size } = land.plan;
-  const n = Math.ceil(size / COVER);
-  const middle = (k: number): number => -size / 2 + (k + 0.5) * COVER;
+  const most = Math.ceil(size / 2 / COVER);
+  const n = 2 * most;
   const inner = Array.from({ length: n * n }, (_, k): CoverCell => {
-    const [i, j] = [k % n, Math.floor(k / n)];
-    return { i, j, x: middle(i), z: middle(j) };
+    const [i, j] = [(k % n) - most, Math.floor(k / n) - most];
+    return { i, j, x: (i + 0.5) * COVER, z: (j + 0.5) * COVER };
   });
   const bays = bayCells(land, COVER);
   return [

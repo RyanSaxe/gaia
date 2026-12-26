@@ -148,12 +148,13 @@ function linksOf(graph: CodeGraph): Links {
 type FileNode = Of<"file">;
 type DefNode = Of<"def">;
 
-/** Importance for a file nobody has judged: what depends on it, how much it holds and what its name says. */
+/** Importance for a file nobody has judged: what depends on it, how much it holds and what its name says. `born` is the path it had first. */
 function guessedImportance(
   f: FileNode,
   defs: number,
   dependents: number,
   most: number,
+  born: string,
 ): number {
   const minor =
     isTest(f.path) ||
@@ -164,7 +165,7 @@ function guessedImportance(
       0.5 * Math.sqrt(dependents / most) +
       0.12 * Math.log10(1 + f.measures.lines / 40) +
       0.08 * (evidenceOf([f.path]).core ?? 0) +
-      0.12 * (chanceOf(seedOf(f.path)) - 0.5) -
+      0.12 * (chanceOf(seedOf(born)) - 0.5) -
       (minor ? 0.22 : 0),
     0.03,
   );
@@ -195,8 +196,14 @@ class Reader {
   readonly #dirs: ReadonlyMap<string, Of<"dir">>;
   readonly #defsOf = new Map<string, DefNode[]>();
   readonly #mostDependents: number;
+  readonly #born: ReadonlyMap<string, string>;
 
-  constructor(graph: CodeGraph, links: Links) {
+  constructor(
+    graph: CodeGraph,
+    links: Links,
+    born: ReadonlyMap<string, string>,
+  ) {
+    this.#born = born;
     this.#links = links;
     this.#dirs = new Map(nodesOf(graph, "dir").map((d) => [d.path, d]));
     for (const d of nodesOf(graph, "def")) {
@@ -210,7 +217,12 @@ class Reader {
   }
 
   add(entity: Unranked): Draft {
-    const draft = { ...entity, rank: 0 };
+    const born = this.#born.get(entity.id);
+    const draft = {
+      ...entity,
+      ...(born === undefined ? {} : { born }),
+      rank: 0,
+    };
     this.drafts.push(draft);
     return draft;
   }
@@ -242,6 +254,7 @@ class Reader {
           defs.length,
           usedBy,
           this.#mostDependents,
+          this.#born.get(f.id)?.slice("file:".length) ?? path,
         ),
         quality: this.#qualityAbove(directory),
       }),
@@ -413,9 +426,13 @@ function readDir(
   };
 }
 
-export function modelOf(graph: CodeGraph): CodeModel {
+/** `born` holds the first id of whatever has been renamed since it was put in the world. */
+export function modelOf(
+  graph: CodeGraph,
+  born: ReadonlyMap<string, string> = new Map(),
+): CodeModel {
   const links = linksOf(graph);
-  const reader = new Reader(graph, links);
+  const reader = new Reader(graph, links, born);
   const files = nodesOf(graph, "file")
     .toSorted((a, b) => byText(a.path, b.path))
     .map((f) => reader.file(f));
