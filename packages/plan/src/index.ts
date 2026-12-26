@@ -29,3 +29,4 @@ export { type Landform, REGION } from "./character.ts";
 export { distances } from "./raster.ts";
 export { importanceStep } from "./steps.ts";
 export { type Placed, type Plan, type Point, wayHalf } from "./world.ts";
+export { type Build, buildOf, wholeness } from "./steps.ts";
