@@ -2,7 +2,7 @@
 // service for the world, loads it once the builder has made it, and lets a person walk
 // through it.
 
-import { contextOf, prepared } from "@gaia/draw";
+import { NoChip, contextOf, prepared } from "@gaia/draw";
 import type { LandRecord } from "../../builder/records.ts";
 import type { PaintedWorld } from "../../world-service/protocol.ts";
 import { type WorldService, worldService } from "../service.ts";
@@ -18,6 +18,7 @@ import { Library } from "./board/code/library.ts";
 import CodeWorker from "./board/code/worker.ts?worker";
 import { bringBoards } from "./board/layer.ts";
 import { Change, type Readied } from "./change.ts";
+import { CHIP_SAYS, Chip } from "./chip.ts";
 import { SearchBoard } from "./board/search-board.ts";
 import { rest } from "./beat/rest.ts";
 import { Before } from "./before.ts";
@@ -320,8 +321,6 @@ async function entered(
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) change.unseen();
   });
-  // The world takes a second or two to load again. Nothing else can bring back what the chip has lost.
-  canvas.addEventListener("webglcontextlost", () => window.location.reload());
   return { gl, painter, stroll, owner, ground };
 }
 
@@ -330,8 +329,20 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const isCalm = (): boolean => calm.matches;
 /** The one painter, for every way into a world and for all jumps. */
 const artist = new Artist();
-const world = opened(canvas);
-world.catch((error: Error) => canvas.replaceWith(error.message));
+const chip = new Chip({
+  kept: sessionStorage,
+  now: (): number => Date.now(),
+  reload: (): void => window.location.reload(),
+});
+canvas.addEventListener("webglcontextlost", () => chip.lost());
+const world = chip.hasGivenUp
+  ? Promise.reject<Opened>(new Error(CHIP_SAYS.stops))
+  : opened(canvas);
+world.catch((error: Error) => {
+  // Without the chip anything may fail. The page is about to load again.
+  if (canvas.getContext("webgl2")?.isContextLost() === true) return;
+  canvas.replaceWith(error instanceof NoChip ? CHIP_SAYS.none : error.message);
+});
 
 declare global {
   interface Window {
