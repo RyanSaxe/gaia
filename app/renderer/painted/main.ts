@@ -18,6 +18,7 @@ import { bringBoards } from "./board/layer.ts";
 import { Change, type Readied } from "./change.ts";
 import { SearchBoard } from "./board/search-board.ts";
 import { rest } from "./beat/rest.ts";
+import { Before } from "./before.ts";
 import { openGiven } from "./given.ts";
 import { HungMaps } from "./hung-maps.ts";
 import { Guide } from "./go/guide.ts";
@@ -34,6 +35,7 @@ import { LENS, Stroll, hourOf } from "./stroll.ts";
 import { Obstacles, Underfoot } from "./walk/underfoot.ts";
 import { BrokenWorld, type Pace, pausing } from "./world/opening.ts";
 import type { Next } from "./world/next.ts";
+import { PlainStart } from "./start/plain.ts";
 import { Reader } from "./world/reader.ts";
 import { type Heard, heardIn, placesIn } from "./heard.ts";
 
@@ -169,8 +171,25 @@ async function readied(
 }
 
 async function opened(canvas: HTMLCanvasElement): Promise<Opened> {
-  const gl = contextOf(canvas);
   const service = connected();
+  const into = document.body;
+  const before = new Before({
+    service,
+    waitingRoom: (): Room => new Room({ into, hour: hourOf(new Date()) }),
+    startRoom: (asks): PlainStart => new PlainStart(into, asks),
+  });
+  try {
+    return await entered(canvas, service);
+  } finally {
+    before.over();
+  }
+}
+
+async function entered(
+  canvas: HTMLCanvasElement,
+  service: WorldService,
+): Promise<Opened> {
+  const gl = contextOf(canvas);
   const broken = (error: BrokenWorld): void =>
     service.send({ type: "world.broken", file: error.file, isShown: true });
   const given = await openGiven(service, {
@@ -303,16 +322,8 @@ async function shown(
 }
 
 const canvas = document.querySelector("canvas") as HTMLCanvasElement;
-/** Before a world is there one stands in the painter's room. */
-const room = new Room({ into: document.body, hour: hourOf(new Date()) });
 const world = opened(canvas);
-world.then(
-  () => room.leave(),
-  (error: Error) => {
-    room.leave();
-    canvas.replaceWith(error.message);
-  },
-);
+world.catch((error: Error) => canvas.replaceWith(error.message));
 
 /** What scripted checks ask of the page. */
 interface Checks {

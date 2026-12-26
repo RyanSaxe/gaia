@@ -33,7 +33,7 @@ function nextWorld(): Coming {
   return { promise, ...ends };
 }
 
-/** Opens the world that the service gives. It rejects when none can be built, or none that can be read. */
+/** Opens the world that the service gives, however long somebody takes to choose one. It rejects when none can be built, or none that can be read. */
 export async function openGiven<Painted>(
   service: Pick<WorldService, "on" | "send">,
   { load }: Opening<Painted>,
@@ -44,11 +44,6 @@ export async function openGiven<Painted>(
     if (message.type === "world.built") take(message.world);
     if (message.type === "world.failed") {
       coming.reject(new Error(message.message));
-    }
-    if (message.type === "world.start") {
-      coming.reject(
-        new Error("No codebase is open. Choose one with File > Open Folder."),
-      );
     }
   });
   service.send({ type: "world.open" });

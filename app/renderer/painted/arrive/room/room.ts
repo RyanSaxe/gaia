@@ -4,8 +4,10 @@
 import evenRoom from "./assets/room-even.webp";
 import tallRoom from "./assets/room-tall.webp";
 import wideRoom from "./assets/room-wide.webp";
+import type { Foyer } from "../../before.ts";
 import { type Form, ROOMS, formFor } from "./form.ts";
 import { type Light, lightAt } from "./hours.ts";
+import { wordsOn } from "./words.ts";
 
 const PICTURES: Readonly<Record<Form, string>> = {
   wide: wideRoom,
@@ -17,8 +19,16 @@ const WALL: Light = [168, 169, 144];
 /** Real pixels for one of the page's, at most. The pictures are no sharper. */
 const SHARPEST = 2;
 
-const colorOf = (light: Light, of: Light): string =>
-  `rgb(${light.map((v, k) => Math.min(255, Math.round(v * (of[k] as number)))).join(" ")})`;
+const lit = ([r, g, b]: Light, [x, y, z]: Light): Light => [
+  r * x,
+  g * y,
+  b * z,
+];
+const cssOf = (color: Light): string =>
+  `rgb(${color.map((v) => Math.min(255, Math.round(v))).join(" ")})`;
+
+/** The color of the wall in a light. */
+export const wallIn = (light: Light): Light => lit(light, WALL);
 
 export interface RoomOrder {
   /** What the room fills. It has to have a place of its own on the page (`position`). */
@@ -27,10 +37,11 @@ export interface RoomOrder {
   readonly hour: number;
 }
 
-export class Room {
+export class Room implements Foyer {
   readonly #canvas = document.createElement("canvas");
   readonly #light: Light;
   readonly #sized: ResizeObserver;
+  readonly #line = document.createElement("p");
   /** The pictures that were asked for. A window that changes its form may need more than one. */
   readonly #pictures = new Map<Form, HTMLImageElement>();
 
@@ -38,15 +49,24 @@ export class Room {
     this.#light = lightAt(hour);
     const { style } = this.#canvas;
     style.cssText = "position:absolute;inset:0;width:100%;height:100%";
-    style.background = colorOf(this.#light, WALL);
-    into.append(this.#canvas);
+    const wall = wallIn(this.#light);
+    style.background = cssOf(wall);
+    this.#line.style.cssText =
+      "position:absolute;inset:auto 0 6%;margin:0;text-align:center";
+    this.#line.style.color = cssOf(wordsOn(wall));
+    into.append(this.#canvas, this.#line);
     this.#sized = new ResizeObserver(() => this.#furnish());
     this.#sized.observe(this.#canvas);
+  }
+
+  say(line = ""): void {
+    this.#line.textContent = line;
   }
 
   /** The room is gone at once. */
   leave(): void {
     this.#sized.disconnect();
+    this.#line.remove();
     this.#canvas.remove();
   }
 
@@ -90,7 +110,7 @@ export class Room {
     }
     g.drawImage(picture, left, 0, aspect * height, height);
     g.globalCompositeOperation = "multiply";
-    g.fillStyle = colorOf(this.#light, [255, 255, 255]);
+    g.fillStyle = cssOf(lit(this.#light, [255, 255, 255]));
     g.fillRect(0, 0, width, height);
   }
 }
