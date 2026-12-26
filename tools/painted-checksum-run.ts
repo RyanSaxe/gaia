@@ -79,7 +79,7 @@ function cut(
 }
 
 const graph = snapshotGraphOf("showcase");
-const planned = Object.entries(compose(graph, CATALOG)).map(
+const planned = Object.entries(compose(graph, CATALOG).plan).map(
   ([part, value]) => `plan ${part} ${checksum(JSON.stringify(value))}`,
 );
 

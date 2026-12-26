@@ -44,9 +44,11 @@ const GROWS = 32;
 export const WIDEST_AGAIN = 40;
 /** A site stands for so much ground in square meters, as those of `divideLand` do. */
 const GROUND_OF_SITE = 256;
-/** What is new keeps so many meters from the edge of the land, and from all that stands. */
+/** What is new keeps so many meters from the edge of the land, and from the files, folders, ways and shores there are. */
 const FROM_EDGE = 8;
 const ELBOW = 3;
+/** Meters round a new site that count as taken. */
+const ROUND_SITE = 6;
 const BARE = "bare:";
 
 const plotIdOf = (m: Member): string =>
@@ -218,20 +220,20 @@ function elbowsOf({ had, byId }: Land, wider: number): Elbows {
 /** Finds ground for one new file or folder after another. */
 class Newcomers {
   readonly #land: Land;
-  readonly #elbows: Elbows;
   readonly #regions: readonly RegionDir[];
   readonly #cells: readonly {
     readonly q: number;
     readonly at: Point;
     readonly region: number;
   }[];
-  /** Where new sites lie, and where the first of each folder does. */
-  readonly #sites: Point[] = [];
+  /** How far each cell is from all that has a place already. */
+  readonly #room: Float64Array;
+  /** Where the first new site of each folder lies. */
   readonly #first = new Map<string, Point>();
 
   constructor(land: Land, elbows: Elbows, regions: readonly RegionDir[]) {
     this.#land = land;
-    this.#elbows = elbows;
+    this.#room = Float64Array.from(elbows.room);
     this.#regions = regions;
     const { plots } = land;
     const sites = plots.flatMap((p) => p.sites.map(([x, z]) => ({ x, z })));
@@ -282,15 +284,11 @@ class Newcomers {
     [nx, nz]: Point,
     far: number,
   ): Point | undefined {
-    const { room } = this.#elbows;
     let best: Point | undefined;
     let most = -Infinity;
     for (const { q, at, region: here } of this.#cells) {
       const [x, z] = at;
-      const free = Math.min(
-        room[q] as number,
-        ...this.#sites.map(([a, b]) => Math.hypot(a - x, b - z) - 6),
-      );
+      const free = this.#room[q] as number;
       if (free < ELBOW) continue;
       const worth =
         (2 * Math.min(free, wide)) / wide -
@@ -300,8 +298,15 @@ class Newcomers {
       most = worth;
       best = at;
     }
-    if (best !== undefined) this.#sites.push(best);
+    if (best !== undefined) this.#take(best);
     return best;
+  }
+
+  #take([x, z]: Point): void {
+    for (const { q, at } of this.#cells) {
+      const far = Math.hypot(x - at[0], z - at[1]) - ROUND_SITE;
+      this.#room[q] = Math.min(this.#room[q] as number, far);
+    }
   }
 
   /** The middle of what stands of a folder, or the place of the one above it. */

@@ -64,10 +64,14 @@ function regionKept(
   { key }: RegionDir,
   choices: Choices,
 ): RegionKept {
-  const names = [...Object.keys(chosen), "palette"];
   const guessed = choices.guessed(
     `region:${key}`,
-    names.map((name) => `region.${name}`),
+    Object.fromEntries(
+      Object.entries({ ...chosen, palette }).map(([name, option]) => [
+        `region.${name}`,
+        option,
+      ]),
+    ),
   );
   return {
     key,
@@ -83,12 +87,17 @@ function lookOf(
   { entity, kind, seat, chosen }: Placed,
   choices: Choices,
 ): LookKept {
-  const names = [
-    `stands.${seat}`,
-    ...Object.keys(chosen).map((c) => `${kind}.${c}`),
-  ];
+  const options = {
+    [`stands.${seat}`]: kind,
+    ...Object.fromEntries(
+      Object.entries(chosen).map(([name, option]) => [
+        `${kind}.${name}`,
+        option,
+      ]),
+    ),
+  };
   const guessed = choices
-    .guessed(entity.id, names)
+    .guessed(entity.id, options)
     .map((name) =>
       name === `stands.${seat}` ? "stands" : name.slice(kind.length + 1),
     );
@@ -131,17 +140,17 @@ export function memoryOf(laid: LaidOut): Memory {
     const { id } = focus.entity;
     const { keeper, file, gathering } = focus;
     const hasMoved = focus.x !== middle.x || focus.z !== middle.z;
-    const isOnPlot = focus.seat === "plot";
-    const guessed = choices.guessed(id, [
-      ...(file === undefined ? [] : [GATHERS]),
-      ...(isOnPlot ? [] : [ON_PLOT]),
-    ]);
+    const plot = focus.seat === "plot" ? undefined : known(laid.stands, id).id;
+    const guessed = choices.guessed(id, {
+      ...(file === undefined ? {} : { [GATHERS]: gathering }),
+      ...(plot === undefined ? {} : { [ON_PLOT]: plot }),
+    });
     return {
       id,
       at: standKept(focus, lent.has(id), {
         ...(hasMoved ? { from: [middle.x, middle.z] } : {}),
         ...(keeper === undefined ? {} : { keeper }),
-        ...(isOnPlot ? {} : { plot: known(laid.stands, id).id }),
+        ...(plot === undefined ? {} : { plot }),
         ...(guessed.length === 0 ? {} : { guessed }),
       }),
       ...(file === undefined ? {} : { gathering }),

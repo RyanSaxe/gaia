@@ -583,8 +583,7 @@ export function drawn(
 export const groundIn = (t: LandNode): number =>
   t.children.length === 0 ? t.ground : sumOf(t.children, groundIn);
 
-/** `divideLand` seeds each part by its id, so the ids it sees begin with the project's own seed. */
-/** Every id with the project's own seed before it, and how to take that off again. */
+/** Every id with the project's own seed before it, since `divideLand` seeds each part by its id, and how to take that off again. */
 export function markedBy(seeds: Seeds): {
   readonly tree: (t: LandNode) => LandNode;
   readonly plain: (id: string) => string;

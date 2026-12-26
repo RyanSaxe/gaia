@@ -63,7 +63,7 @@ export interface PlaceKept {
 export interface RegionKept {
   readonly key: string;
   readonly directory: string;
-  /** The entity whose landmark stands in it. */
+  /** The entity whose landmark stands in it, or the folder above where all of its code is gone. */
   readonly lead: string;
   readonly palette: string;
   readonly chosen: Answers;

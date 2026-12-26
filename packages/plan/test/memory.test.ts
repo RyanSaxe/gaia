@@ -1,5 +1,6 @@
 import {
   CATALOG,
+  type Judge,
   type Memory,
   type Placed,
   type Plan,
@@ -185,6 +186,23 @@ const isAnswered = ({ name }: Question): boolean => name === "stands.plot";
 
 const palettes = (plan: Plan): string[] => plan.regions.map((r) => r.palette);
 
+/** What stands for each piece of code. */
+const kindsOf = (plan: Plan): Record<string, string> =>
+  Object.fromEntries(plan.placed.map((p) => [p.entity.id, p.kind]));
+
+const thingIn = (of: Plan, id: string): Placed =>
+  of.placed.find((p) => p.entity.id === id) as Placed;
+
+/** Somebody who has read the code and answers everything, always with the option whose name comes first, or last. */
+const answering = (isFirstNamed: boolean): Judge =>
+  Object.assign(
+    ({ options }: Question): Record<string, number> => {
+      const names = Object.keys(options).toSorted();
+      return { [(isFirstNamed ? names[0] : names.at(-1)) as string]: 1 };
+    },
+    { hasSaid: (): boolean => true },
+  );
+
 describe("a world that is remembered", () => {
   it(
     "comes out the same when nothing has changed",
@@ -311,6 +329,35 @@ describe("a world that is remembered", () => {
       const next = compose(graph, CATALOG, judge, read(said.memory));
       expect(heard).not.toContain("stands.plot");
       expect(JSON.stringify(next.plan)).toBe(JSON.stringify(said.plan));
+    },
+    SLOW,
+  );
+
+  it(
+    "holds what was answered while other code comes and goes",
+    () => {
+      const before = compose(graph, CATALOG, answering(true));
+      const more = holding((p) => isFirst(p) || MARKET.includes(p));
+      const contrary = answering(false);
+      const grown = compose(more, CATALOG, contrary, read(before.memory));
+      const after = compose(graph, CATALOG, contrary, read(grown.memory));
+      expect(kindsOf(after.plan)).toEqual(kindsOf(before.plan));
+    },
+    SLOW,
+  );
+
+  it(
+    "follows a file to its new name when another takes the old one",
+    () => {
+      const [old, next] = ["guide/f1.py", "guide/moved.py"];
+      const code = renamed(old, next);
+      const newcomer = graph.nodes
+        .filter((n) => n.kind !== "dir" && fileOf(n.id) === old)
+        .map((n) => ({ ...n, lineage: `${n.lineage}, another` }));
+      const plan = again({ ...code, nodes: [...code.nodes, ...newcomer] });
+      const was = thingIn(first.plan, `file:${old}`);
+      expect(between(thingIn(plan, `file:${next}`), was)).toBe(0);
+      expect(between(thingIn(plan, `file:${old}`), was)).toBeGreaterThan(0);
     },
     SLOW,
   );
