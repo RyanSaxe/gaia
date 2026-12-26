@@ -238,6 +238,11 @@ start page says why there is none
 ([`unbuilt.ts`](../../app/world-service/unbuilt.ts)). Main starts the builder
 again when its process ends.
 
+Until a world is there, the page shows a start room, where one is chosen, or the
+painter's room, where one waits for it
+([`before.ts`](../../app/renderer/painted/before.ts)). Whoever waits is told
+when the engine stays away for more than a moment.
+
 The start page lists the worlds that were opened last
 ([`recent.ts`](../../app/world-service/recent.ts)). A painted one hangs there as
 a painting, which the page makes from the finished map. It lies beside the
