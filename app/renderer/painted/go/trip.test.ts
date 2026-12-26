@@ -31,6 +31,7 @@ function groundWith(posts: readonly Post[]): PersonGround {
     floor: () => 0,
     water: () => undefined,
     adrift: () => -1,
+    beyond: () => -1,
     clear: (x, z): ReturnType<PersonGround["clear"]> => ({
       ...clear(x, z),
       lift: 0,

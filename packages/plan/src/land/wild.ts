@@ -30,7 +30,7 @@ export const SKIRT = 84;
 export const SPURS = 48;
 
 /** `behind` counts so that the end of the walk lies this many meters out, wherever its line really runs. */
-const ENDS = 19;
+export const ENDS = 19;
 /** How much deeper the sea is at the foot of a spur, so that nobody stands there. */
 const POOL = 2.2;
 

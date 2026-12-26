@@ -10,6 +10,8 @@ export interface Ground {
   water(x: number, z: number, floor: number): number | undefined;
   /** How far adrift a swimmer is, in meters. The current begins at 42 and carries them down this slope, back to where they came from. */
   adrift(x: number, z: number): number;
+  /** Meters past the end of the land, over which nobody gets on foot. Below zero on this side of it. */
+  beyond(x: number, z: number): number;
   /** The nearest free place for a body that reaches from its feet to its eye, which is far above them in a fall, and how high the low things under it stand. */
   clear(x: number, z: number, feet: number, eye: number): Free;
   /** The same for built things and boulders alone, and only for those too high to be climbed over. */

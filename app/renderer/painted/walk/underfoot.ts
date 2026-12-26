@@ -2,6 +2,7 @@
 // and all that was built or grew there.
 
 import type { Land } from "@gaia/land";
+import { ENDS } from "@gaia/plan";
 import type { Stand } from "@gaia/pieces";
 import type {
   LandRecord,
@@ -76,6 +77,11 @@ export class Underfoot implements Ground {
 
   adrift(x: number, z: number): number {
     return this.#land.wild.adrift(x, z);
+  }
+
+  beyond(x: number, z: number): number {
+    const { wild, past } = this.#land;
+    return wild.behind(x, z, past(x, z)) - ENDS;
   }
 
   #built(x: number, z: number, feet: number): Flat & { readonly top: number } {

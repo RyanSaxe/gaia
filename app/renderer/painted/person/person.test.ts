@@ -7,6 +7,7 @@ const MEADOW: PersonGround = {
   floor: () => 0,
   water: () => undefined,
   adrift: () => -1,
+  beyond: () => -1,
   clear: (x, z) => ({ x, z, lift: 0 }),
   wall: (x, z) => ({ x, z }),
   isWalled: () => false,

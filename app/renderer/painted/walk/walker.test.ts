@@ -32,6 +32,7 @@ function world({
   return {
     floor,
     adrift,
+    beyond: () => -1,
     water: (_x, _z, height) => (level > height ? level : undefined),
     clear: (x, z, feet): ReturnType<Ground["clear"]> => {
       let [px, pz, top] = [x, z, -Infinity];
