@@ -47,7 +47,6 @@ export interface Link {
 }
 export interface CodeModel {
   readonly name: string;
-
   readonly seeds: Seeds;
   readonly root: CodeDir;
   readonly links: readonly Link[];
@@ -218,12 +217,10 @@ class Reader {
   }
 
   add(entity: Unranked): Draft {
-    const { id, ...others } = entity;
-    const born = this.#born.get(id);
+    const born = this.#born.get(entity.id);
     const draft = {
-      id,
+      ...entity,
       ...(born === undefined ? {} : { born }),
-      ...others,
       rank: 0,
     };
     this.drafts.push(draft);

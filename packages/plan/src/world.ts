@@ -65,7 +65,7 @@ export interface Placed {
 
 /** A directory's land, or a stretch of a large one. A directory may hold several. */
 export interface Region {
-  /** The entity whose landmark stands in it, by id. */
+  /** The entity whose landmark stands in it, by id. Where all of its code is gone it is the folder above, whose landmark stands elsewhere. */
   readonly lead: string;
   readonly directory: string;
   readonly name: string;

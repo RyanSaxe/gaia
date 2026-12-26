@@ -46,8 +46,16 @@ export class Choices {
     return isOffered ? certain(option) : says;
   };
 
-  /** Those of the questions about something that nobody has answered who read the code. */
-  guessed(about: string, names: readonly string[]): string[] {
-    return names.filter((name) => !this.#said.has(keyOf(about, name)));
+  /** The names of those choices about something that nobody has made who read the code. A choice that was made before counts also when nothing else was left to choose, so that nobody was asked. */
+  guessed(about: string, chosen: Readonly<Record<string, string>>): string[] {
+    const before = this.#before.get(about);
+    const isKept = (name: string, option: string): boolean =>
+      before?.options[name] === option && !before.guessed.has(name);
+    return Object.entries(chosen)
+      .filter(
+        ([name, option]) =>
+          !this.#said.has(keyOf(about, name)) && !isKept(name, option),
+      )
+      .map(([name]) => name);
   }
 }

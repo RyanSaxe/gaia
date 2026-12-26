@@ -22,9 +22,9 @@ import { Least, distances, eachAround } from "./raster.ts";
 import type { Seeds } from "./seeds.ts";
 import type { Point } from "./world.ts";
 
-/** Meters that a new country keeps from all that stands. */
+/** Meters that a new country keeps from the files, folders, ways and shores there are. */
 const APART = 9;
-/** Ground this far from every site belongs to nobody, since no plot reaches that far. So old land keeps its borders. */
+/** Ground this far from the site of every plot is empty. The nearest region only lends it its colors until something new takes it. */
 const NOBODYS = 16;
 /** Open ground counts only where a country can lie in it that is so many times as long as it is wide, and at least and at most this wide to each side. It is no gap that leads from one clearing to the next. */
 const LONG = 8;
@@ -74,7 +74,7 @@ export function foundingsIn(
   return foundings;
 }
 
-/** The raster of a land, and how far each cell is from all that stands. */
+/** The raster of a land, and how far each cell is from the files, folders, ways and shores there are. */
 export interface Elbows {
   readonly size: number;
   readonly step: number;

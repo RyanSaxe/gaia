@@ -51,7 +51,7 @@ function foldersMoved(was: string, is: string): [string, string][] {
   return moved;
 }
 
-/** Where folders went that are gone: to wherever most of their files did, since a folder's lineage ends with its name. */
+/** Where folders went that are gone and that the engine has not matched, such as one that holds only other folders: to wherever most of their files did. */
 function foldersNow(
   files: ReadonlyMap<string, string>,
   here: ReadonlySet<string>,
@@ -86,15 +86,15 @@ function namesNow(
 ): ReadonlyMap<string, string> {
   const here = new Set(graph.nodes.map((n) => n.id));
   const had = new Set(places.map((p) => p.id));
-  const gone = new Map(
-    places.filter((p) => !here.has(p.id)).map((p) => [p.lineage, p.id]),
-  );
+  const before = new Map(places.map((p) => [p.lineage, p.id]));
   const now = new Map<string, string>();
   for (const { id, lineage } of graph.nodes) {
-    const was = gone.get(lineage);
-    if (was !== undefined && !had.has(id)) now.set(was, id);
+    const was = before.get(lineage);
+    if (was !== undefined && was !== id) now.set(was, id);
   }
-  for (const [from, to] of foldersNow(now, here, had)) now.set(from, to);
+  for (const [from, to] of foldersNow(now, here, had)) {
+    if (!now.has(from)) now.set(from, to);
+  }
   return now;
 }
 /** The parts of an entity's id: the file that holds a definition, and its name there. */
@@ -188,7 +188,10 @@ export function rememberedBy(graph: CodeGraph, memory: Memory): Remembered {
     lineage: p.lineage ?? freshLineage(p.id),
   }));
   const now = namesNow(graph, stood);
-  const id = (was: string): string => now.get(was) ?? was;
+  // A name may go to other code. What had it and is no longer there must not be taken for that.
+  const given = new Set(now.values());
+  const id = (was: string): string =>
+    now.get(was) ?? (given.has(was) ? `gone:${was}` : was);
   const plotId = (was: string): string =>
     was.startsWith("lot:")
       ? id(was.replace(/^lot:/, DIR)).replace(/^dir:/, "lot:")
