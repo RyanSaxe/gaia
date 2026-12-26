@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { describe, expect, it } from "vitest";
-import { Crowd } from "./crowd.ts";
+import { Crowd, type Memory } from "./crowd.ts";
 import { type Job, effortOf, job, runJobs } from "./pool.ts";
 
 /** A thread that answers a number with its double, after a longer time for a smaller one. It refuses a negative number and never answers 0. */
@@ -104,10 +104,14 @@ describe("jobs shared out among threads", () => {
   it("are all done, in order, when threads come and go", async () => {
     let looks = 0;
     // Too much is held at first, and then hardly anything.
+    const all = 2 ** 40;
     const crowd = new Crowd({
-      room: 2 * 2 ** 30,
       offered: 5,
-      look: (): number => (looks++ < 3 ? 3 * 2 ** 30 : 1),
+      look: (): Memory => ({
+        held: looks++ < 3 ? all / 2 : 1,
+        free: all,
+        all,
+      }),
     });
     const numbers = Array.from({ length: 200 }, (_, i) => (i % 7) + 1);
     const { jobs, taken } = doubling(numbers);

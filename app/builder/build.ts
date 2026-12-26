@@ -8,7 +8,7 @@ import { gzip } from "node:zlib";
 import type { Composed, Memory, Plan } from "@gaia/plan";
 import { type StoredBody, bodiesOf, skyFrom, writeSky } from "@gaia/sky";
 import { piecesOf } from "./close.ts";
-import { Crowd, memoryForBuild } from "./crowd.ts";
+import { Crowd } from "./crowd.ts";
 import { freePieces, handOver, trim } from "./keep.ts";
 import { WORLDS, needRoom, roomForPieces } from "./limits.ts";
 import { nameOf } from "./names.ts";
@@ -156,8 +156,7 @@ async function buildInto(
   const sky = skyJobs(seed);
   const land = await answered<Surveyed>({ type: "survey", plan }, offered);
   const { size } = plan;
-  const crowd = (): Crowd =>
-    new Crowd({ room: memoryForBuild(), offered: offered.threads });
+  const crowd = (): Crowd => new Crowd({ offered: offered.threads });
   const shelf = new Shelf(folder);
   const world = worldJobs(land, shelf, watched);
   const first = effortOf(world.jobs);
