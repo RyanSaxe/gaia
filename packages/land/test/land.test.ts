@@ -379,13 +379,13 @@ describe("what a foot comes down on", () => {
     SLOW,
   );
 
-  it(
-    "is a deck over the water that both banks reach",
-    () => {
-      const decks = decksOf(land);
-      const planks = crossings.filter(({ by }) => by === "planks");
-      expect(decks.length).toBe(planks.length);
-      expect(decks.length).toBeGreaterThan(0);
+  it.each(["planks", "stones"] as const)(
+    "is dry over the water on %s, from one bank to the other",
+    (by) => {
+      const own = crossings.map((crossing) => ({ ...crossing, by }));
+      const tracks = { ...held.tracks, crossings: own };
+      const decks = decksOf({ ...land, held: { ...held, tracks } });
+      expect(decks.length).toBe(crossings.length);
       for (const deck of decks) {
         const middle = onDeck(deck, deck.x, deck.z) as number;
         expect(land.water(deck.x, deck.z, middle)).toBeUndefined();
