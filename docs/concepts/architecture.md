@@ -161,19 +161,25 @@ them small
 A large codebase has thousands of things, and the build has to stay within 4 GB.
 The jobs therefore go over the land row by row, and a cell is joined as soon as
 all that stands in it is there. After that its paint is let go
-([`world.ts`](../../app/builder/world.ts)). The wider a land is, the more memory
-each thread takes, so fewer of them build it. A build also checks that the disk
-has room for its world ([`limits.ts`](../../app/builder/limits.ts)). A thing
-that stands in many places is stored once, and so are its clumps, the few large
-marks that stand for it from afar. A cell only names them. `first.*` holds the
-record of the land and the parts that all marks point at, and `land.*` the rest
-of what the page reads before it opens. What it only reads when a person comes
-near is more than half of a world: the marks of a tree as painted, and the finer
-clumps. Each of those records is zipped by itself, and they lie one after
-another in `close.*` ([`close.ts`](../../app/builder/close.ts)). The record of
-the land says at which bytes each begins, so the page asks for just one. It also
-holds the plan with all that was measured, so the page has the same land the
-builder painted.
+([`world.ts`](../../app/builder/world.ts)). How many threads work follows from
+what the build really holds: one more comes while there is room, and one goes
+when there are too many ([`crowd.ts`](../../app/builder/crowd.ts)). A build also
+checks that the disk has room for its world
+([`limits.ts`](../../app/builder/limits.ts)). A thing that stands in many places
+is stored once, and so are its clumps, the few large marks that stand for it
+from afar. A cell only names them. `first.*` holds the record of the land and
+the parts that all marks point at. Every other record is zipped by itself, and
+they lie one after another: in `land.*` those that the page reads before it
+opens, and in `close.*` those that it only reads when a person comes near
+([`stretches.ts`](../../app/builder/stretches.ts)). Those are the marks of a
+tree as painted and the finer clumps, more than half of a world. The record of
+the land has an index of all of them (`RecordIndex` in
+[`records.ts`](../../app/builder/records.ts)), so the page can read any one
+alone. It also says for each whether it is the same as in another world. The
+print it has for that is taken over all that is in the record, with the shared
+parts by name, because their numbers move with every new part. The record of the
+land holds the plan with all that was measured as well, so the page has the same
+land the builder painted.
 
 A first build takes minutes, and the page has something to paint meanwhile. As
 soon as the land is measured it gets the plan, the heights and colors as they
@@ -224,6 +230,13 @@ built anew, once. While a person walks in it that happens behind them. The same
 code gives the same files, so the page then reads again what it lacked
 ([`given.ts`](../../app/renderer/painted/given.ts)).
 
+The start page lists the worlds that were opened last
+([`recent.ts`](../../app/world-service/recent.ts)). A painted one hangs there as
+a painting, which the page makes from the finished map. It lies beside the
+project's worlds and not in one of them
+([`wall.ts`](../../app/world-service/wall.ts)), so it still hangs there when a
+new commit has another world or the old ones had to make room.
+
 Threads of the page fetch and unpack them, and the page hands every record to
 whoever draws it ([`world.ts`](../../app/renderer/painted/world/world.ts)).
 `land.*` stays on the graphics chip as long as the world is open: all of it as
@@ -243,7 +256,9 @@ whatever was loaded. A worker
 side from which the world is seen best, turns the picture into a painting and
 writes the names of the villages into it. Each world has one map for wide and
 one for upright windows. The page makes the one it needs once the world is open,
-and the world service keeps it beside the world's files for the next time.
+and the world service keeps it beside the world's files for the next time. When
+the page goes over to a newer world, the old map stays until the new one is done
+and nothing is open on the easel.
 
 A person can open the code that stands in the world, and search in it. The world
 service reads all texts from the engine, at the commit the world is built from,
@@ -287,8 +302,9 @@ therefore paint from seeds alone, and the builder runs without V8's Maglev
 compiler, which has been seen to mix up numbers. One difference stays: Electron
 takes `**`, `Math.pow` and `Math.tanh` from the system's own math library, and
 their last digit is not the same on every system. The shelf therefore rounds
-single numbers to 32 bits as it writes a record, unless they are whole
-([`shelf.ts`](../../app/builder/shelf.ts)). Where a value may lie exactly at a
+single numbers to 32 bits as it writes a record, unless they are whole, and the
+checksum of a record is taken of what is written
+([`laid.ts`](../../app/builder/laid.ts)). Where a value may lie exactly at a
 limit, so that the last digit would decide, take `power` instead of `**`
 ([`power.ts`](../../packages/numbers/src/power.ts)).
 

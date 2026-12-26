@@ -4,10 +4,10 @@ import { WHOLE } from "@gaia/draw";
 import {
   CELL,
   type CellRecord,
-  type CloseIndex,
   type LandRecord,
   RANGES,
 } from "../../../builder/records.ts";
+import type { Lie, Lying } from "./lying.ts";
 import { nameOf } from "./names.ts";
 import { AHEAD, type Item, nearestOf } from "./near.ts";
 import type { Place, Spot } from "./sight.ts";
@@ -41,23 +41,6 @@ function placesOf(land: LandRecord): ReadonlyMap<string, readonly Spot[]> {
   return places;
 }
 
-/** Finds in the index of the land where a record lies, if there is such a one. */
-function finderIn({
-  names,
-  places,
-}: CloseIndex): (name: string) => Pick<Item, "bytes" | "name" | "stretch">[] {
-  const numbers = new Map(names.map((name, number) => [name, number]));
-  return (name) => {
-    const number = numbers.get(name);
-    if (number === undefined) return [];
-    const [file, from, length, bytes] = places.subarray(
-      number * 4,
-      number * 4 + 4,
-    ) as unknown as readonly [number, number, number, number];
-    return [{ name, stretch: { file, from, length }, bytes }];
-  };
-}
-
 /** What comes and goes, the marks of trees and the clumps each for themselves. */
 export interface Items {
   readonly marks: readonly Item[];
@@ -67,8 +50,13 @@ export interface Items {
 export function itemsOf(
   land: LandRecord,
   cells: readonly Pick<CellRecord, "i" | "j" | "clumps">[],
+  lie: Lie,
 ): Items {
-  const find = finderIn(land.close);
+  /** Not every build has all of them. */
+  const find = (name: string): readonly Lying[] => {
+    const lying = lie.find(name);
+    return lying ? [lying] : [];
+  };
   const builds = [...placesOf(land)];
   const marks = builds.flatMap(([build, places]) =>
     find(nameOf.near({ build })).map((found) => ({

@@ -1,6 +1,6 @@
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { EngineClient } from "@gaia/schema";
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -11,7 +11,7 @@ import { PaintedPage } from "./painted-world.ts";
 import type { Planner } from "./planner.ts";
 import { unpackCode } from "./project-code.ts";
 import type { PaintedWorld, ToRenderer } from "./protocol.ts";
-import { worldsOf } from "./world-files.ts";
+import { worldFileAt, worldsOf } from "./world-files.ts";
 
 let dataDir = "";
 beforeEach(async () => {
@@ -36,9 +36,11 @@ function pageOf({ isSlow = false, isThere = false } = {}): {
   readonly commit: (commit: string) => Promise<void>;
   readonly told: ToRenderer[];
   readonly ordered: ToBuilder[];
+  readonly opened: (string | undefined)[];
 } {
   const told: ToRenderer[] = [];
   const ordered: ToBuilder[] = [];
+  const opened: (string | undefined)[] = [];
   let commit = "w1";
   const nodes = [{ kind: "file", id: "file:a.ts", path: "a.ts" }];
   const graph = { projectId: "p1", name: "code", nodes, edges: [] };
@@ -88,6 +90,7 @@ function pageOf({ isSlow = false, isThere = false } = {}): {
     ready: (): Promise<void> => Promise.resolve(),
     root: "/code",
     dataDir,
+    opened: ({ commit: at }): void => void opened.push(at),
     tell,
   });
   const commits = async (next: string): Promise<void> => {
@@ -96,7 +99,7 @@ function pageOf({ isSlow = false, isThere = false } = {}): {
     // Only intervals are faked. The builder's folder comes from the real disk.
     await sleep(50);
   };
-  return { page, told, ordered, commit: commits };
+  return { page, told, ordered, opened, commit: commits };
 }
 
 const builtIn = (told: readonly ToRenderer[]): PaintedWorld[] =>
@@ -113,7 +116,7 @@ const codeIn = (told: readonly ToRenderer[]): (string | null | undefined)[] =>
 
 it("a page gets its world, and later the pictures it has made of it", async () => {
   const { page, told } = pageOf();
-  expect(await page.open()).toBe("code");
+  await page.open();
   const sky = "gaia-world://files/p1/w1/sky.bin.gz";
   expect(builtIn(told)).toMatchObject([
     { world: "w1", files: { sky }, pictures: {} },
@@ -124,6 +127,31 @@ it("a page gets its world, and later the pictures it has made of it", async () =
   expect(builtIn(told)[1]?.pictures).toEqual({
     map: "gaia-world://files/p1/w1/picture.map",
   });
+});
+
+it("the painting for the wall outlives its world, and the next one takes its place", async () => {
+  const { page, told, commit } = pageOf();
+  await page.open();
+  const hang = (world: string, byte: number): Promise<void> =>
+    page.hear({
+      type: "world.picture",
+      world,
+      name: "wall",
+      bytes: Uint8Array.of(byte),
+    });
+  await hang("w1", 1);
+  await commit("w2");
+  const first = builtIn(told).at(-1)?.pictures.wall ?? "";
+  const path = worldFileAt(dataDir, first) ?? "";
+  expect([...(await readFile(path))]).toEqual([1]);
+  await hang("w2", 2);
+  await page.open();
+  const second = builtIn(told).at(-1)?.pictures.wall ?? "";
+  expect(second).not.toBe(first);
+  expect([...(await readFile(worldFileAt(dataDir, second) ?? ""))]).toEqual([
+    2,
+  ]);
+  expect(await readdir(dirname(path))).toHaveLength(1);
 });
 
 it("a world that broke while somebody walks is mended behind them, once", async () => {
@@ -159,20 +187,22 @@ it("a broken world that nobody can walk in is built anew once, and then it has f
 });
 
 it("a page that is gone stops its build and hears nothing more", async () => {
-  const { page, told, ordered } = pageOf({ isSlow: true });
+  const { page, told, ordered, opened } = pageOf({ isSlow: true });
   const opening = page.open();
   await sleep(10);
   page.close();
-  expect(await opening).toBeUndefined();
+  await opening;
+  expect(opened).toEqual([]);
   expect(ordered.map(({ type }) => type)).toEqual(["build", "cancel"]);
   expect(told.map(({ type }) => type)).not.toContain("world.failed");
   expect(builtIn(told)).toEqual([]);
 });
 
 it("a page gets the world of a new commit only if it looks different, and says when it shows it", async () => {
-  const { page, told, ordered, commit } = pageOf();
+  const { page, told, ordered, opened, commit } = pageOf();
   await page.open();
   await commit("w1 again");
+  expect(opened).toEqual(["w1", "w1 again"]);
   expect(ordered.at(-1)).toMatchObject({ type: "build", inBackground: true });
   expect(builtIn(told)).toHaveLength(1);
   expect(codeIn(told)).toEqual(["as of w1", "as of w1 again"]);

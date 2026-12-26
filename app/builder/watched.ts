@@ -22,9 +22,8 @@ type PartsOf = (names: readonly string[]) => readonly NewPart[];
 function fileOf(records: readonly LaidRecord[], partsOf: PartsOf): Uint8Array {
   const library = new Growing();
   const names = records.flatMap(({ placements }) => placements?.parts ?? []);
-  for (const [id, numbers] of partsOf([...new Set(names)])) {
-    library.add(id, numbers);
-  }
+  const ids = [...new Set(names)];
+  for (const [id, numbers] of partsOf(ids)) library.add(id, numbers);
   const { marks, heads } = library.library;
   const filling = new Filling();
   for (const record of records) {
@@ -35,7 +34,7 @@ function fileOf(records: readonly LaidRecord[], partsOf: PartsOf): Uint8Array {
         : withPlacements(record, numbered(placements, library)),
     );
   }
-  filling.add(laid({ type: "parts", marks, heads }));
+  filling.add(laid({ type: "parts", ids, marks, heads }));
   return filling.whole();
 }
 

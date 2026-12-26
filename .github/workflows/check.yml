@@ -130,8 +130,11 @@ jobs:
           pattern: painted-*
           merge-multiple: true
       - run: |
-          diff painted-macOS.txt painted-Linux.txt
-          diff painted-macOS.txt painted-Windows.txt
+          # One run shows what differs on either system.
+          same=true
+          diff painted-macOS.txt painted-Linux.txt || same=false
+          diff painted-macOS.txt painted-Windows.txt || same=false
+          $same
 
   # The probe in the showcase and the proving ground, from their fixtures, in
   # Electron on a fresh profile: it fails on any WebGL error, such as a far

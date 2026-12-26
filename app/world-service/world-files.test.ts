@@ -1,6 +1,12 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { worldFileAt, worldsOf, worldUrl } from "./world-files.ts";
+import {
+  wallOf,
+  wallUrl,
+  worldFileAt,
+  worldsOf,
+  worldUrl,
+} from "./world-files.ts";
 
 const DATA = join("data", "gaia");
 
@@ -12,6 +18,12 @@ describe("the addresses of a built world's files", () => {
     );
   });
 
+  it("lead to the painting that hangs beside the worlds", () => {
+    const path = worldFileAt(DATA, wallUrl("Ab12", "c0ff"));
+    expect(path).toBe(join(wallOf(DATA, "Ab12"), "c0ff"));
+    expect(path?.startsWith(worldsOf(DATA, "Ab12"))).toBe(false);
+  });
+
   it.each([
     "gaia-world://files/ab12/c0ff/../../../store.json",
     "gaia-world://files/ab12/c0ff/%2e%2e%2f%2e%2e%2fstore.json",
@@ -19,6 +31,7 @@ describe("the addresses of a built world's files", () => {
     "gaia-world://files/ab12/c0ff/.hidden",
     "gaia-world://files/ab12/c0ff/deeper/sky.bin.gz",
     "gaia-world://files/ab12/c0ff/",
+    "gaia-world://files/ab12/wall/../store.json",
     "gaia-world://files/ab12/sky.bin.gz",
     "gaia-world://files/ab12/../c0ff/sky.bin.gz",
     "gaia-world://elsewhere/ab12/c0ff/sky.bin.gz",

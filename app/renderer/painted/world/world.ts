@@ -9,7 +9,8 @@ import {
 } from "../../../builder/records.ts";
 import type { Heights } from "./heights.ts";
 import { clumpBytes, itemsOf } from "./items.ts";
-import { Near, type Stretch } from "./near.ts";
+import type { Lying } from "./lying.ts";
+import { Near } from "./near.ts";
 import {
   BrokenWorld,
   type Opened,
@@ -25,37 +26,12 @@ const EVERY = 100;
 /** Meters from a goal at which somebody has arrived there. */
 const ARRIVED = 50;
 
-export interface WorldOptions extends Omit<OpeningOptions, "read"> {
-  /** The addresses of the files, as the world service names them. */
-  readonly files: readonly string[];
-  /** Reads the records of a file, or of a stretch of it that is zipped by itself. */
-  readonly read: (
-    address: string,
-    stretch?: Stretch,
-  ) => Promise<readonly WorldRecord[]>;
+export interface WorldOptions extends OpeningOptions {
   /** Is told once when a file can't be read any more while somebody walks, and once more if that is so after `mend`. All that was there stays. */
   readonly broken: (error: BrokenWorld) => void;
   /** Bytes for all that comes and goes. */
   readonly most?: number;
 }
-
-/** The addresses by the names of the files. A file may come in several parts. */
-function partsOf(files: readonly string[]): ReadonlyMap<string, string[]> {
-  const parts = new Map<string, string[]>();
-  for (const address of files) {
-    const file = address.slice(address.lastIndexOf("/") + 1);
-    const name = file.slice(0, file.indexOf("."));
-    const own = parts.get(name) ?? [];
-    parts.set(name, own);
-    own.push(address);
-  }
-  return parts;
-}
-
-/** The address of the file with a number, which its name says. */
-const addressIn = (files: readonly string[], number: number): string =>
-  files.find((address) => address.endsWith(`/close.${number}.bin`)) ??
-  `close.${number}.bin`;
 
 export class World {
   readonly land: LandRecord;
@@ -76,7 +52,7 @@ export class World {
   #looked = -Infinity;
 
   private constructor(
-    { land, cells, facts, heights, drawers, bytes }: Opened,
+    { land, lie, cells, facts, heights, drawers, bytes }: Opened,
     options: WorldOptions,
   ) {
     this.land = land;
@@ -90,15 +66,13 @@ export class World {
       height: heights.at,
       things: land.things,
     });
-    const { marks, clumps } = itemsOf(land, cells);
+    const { marks, clumps } = itemsOf(land, cells, lie);
     const most = options.most ?? NEAR_MOST;
     drawers.makeRoom(Math.min(most, clumpBytes(clumps, land.plan.size)));
-    const close = partsOf(options.files).get("close") ?? [];
     const { hold, release } = drawers;
     this.#near = new Near([...marks, ...clumps], {
       most,
-      read: (stretch): Promise<WorldRecord> =>
-        this.#read(addressIn(close, stretch.file), stretch),
+      read: (lying): Promise<WorldRecord> => this.#read(lying),
       hold,
       release,
       lost: (name, error): void => this.#lost(name, error),
@@ -108,9 +82,7 @@ export class World {
 
   /** Loads all that has to be there before anybody sees the world. It throws a `BrokenWorld` when a file can't be read. */
   static async open(options: WorldOptions): Promise<World> {
-    const parts = partsOf(options.files);
-    const [first = [], land = []] = [parts.get("first"), parts.get("land")];
-    return new World(await opened({ first, land }, options), options);
+    return new World(await opened(options), options);
   }
 
   /** Bytes that the world takes on the chip. */
@@ -118,9 +90,9 @@ export class World {
     return this.#afar + this.#near.bytes;
   }
 
-  async #read(address: string, stretch: Stretch): Promise<WorldRecord> {
+  async #read({ address, stretch }: Lying): Promise<WorldRecord> {
     try {
-      const [record] = await this.#options.read(address, stretch);
+      const [record] = await this.#options.read(address, [stretch]);
       if (record === undefined) throw new Error("Nothing lies there.");
       return record;
     } catch (error) {

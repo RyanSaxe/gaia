@@ -9,6 +9,15 @@ import type { LastSpot } from "@gaia/terrain";
 import { APP_STORE } from "./open-world.ts";
 import type { RecentWorld } from "./protocol.ts";
 
+/** A recent world as it is stored. */
+export interface KeptWorld extends Omit<
+  RecentWorld,
+  "picture" | "map" | "commitsSince"
+> {
+  /** The ID of a painted world's project, whose painting hangs on the wall. */
+  readonly project?: string;
+}
+
 /** The key of the recent worlds in the `APP_STORE` `settings` table. */
 export const RECENT_KEY = "recent-worlds";
 
@@ -52,9 +61,7 @@ const isLastSpot = (s: unknown): s is LastSpot => {
  * read. A record stored before paintings existed, with its old postcard or map
  * picture, therefore has no painting.
  */
-export async function recentWorlds(
-  engine: EngineClient,
-): Promise<RecentWorld[]> {
+export async function recentWorlds(engine: EngineClient): Promise<KeptWorld[]> {
   const kept = (
     await engine.call("store.get", {
       project: APP_STORE,
@@ -64,7 +71,7 @@ export async function recentWorlds(
   )?.value;
   if (!Array.isArray(kept)) return [];
   return kept.flatMap(
-    (r: Partial<Record<keyof RecentWorld, unknown>> | null): RecentWorld[] => {
+    (r: Partial<Record<keyof KeptWorld, unknown>> | null): KeptWorld[] => {
       if (typeof r?.root !== "string" || typeof r.name !== "string") return [];
       return [
         {
@@ -73,6 +80,7 @@ export async function recentWorlds(
           ...(typeof r.github === "string" ? { github: r.github } : {}),
           at: typeof r.at === "number" ? r.at : 0,
           ...(typeof r.commit === "string" ? { commit: r.commit } : {}),
+          ...(typeof r.project === "string" ? { project: r.project } : {}),
           ...(isLastSpot(r.stood) ? { stood: r.stood } : {}),
           ...(isPainting(r.painting) ? { painting: r.painting } : {}),
         },
@@ -81,15 +89,23 @@ export async function recentWorlds(
   );
 }
 
+/** What the start page shows of a painted world's project. */
+export type Paintings = Pick<RecentWorld, "picture" | "map">;
+
 /**
- * Returns the recent worlds for the start page. A world whose folder has moved on from its stored `commit` also gets
- * `commitsSince`.
+ * Returns the recent worlds for the start page. A painted world gets its `picture` and its `map`, and one whose folder has moved on
+ * from its stored `commit` also gets `commitsSince`. The page takes a constant from this module, so it can't read the
+ * disk itself.
  */
 export async function offeredWorlds(
   engine: EngineClient,
+  paintingsOf: (project: string) => Promise<Paintings>,
 ): Promise<RecentWorld[]> {
   return Promise.all(
-    (await recentWorlds(engine)).map(async ({ commit, stood: _, ...world }) => {
+    (await recentWorlds(engine)).map(async (kept) => {
+      const { commit, stood: _, project, ...rest } = kept;
+      const paintings = project === undefined ? {} : await paintingsOf(project);
+      const world = { ...rest, ...paintings };
       if (commit === undefined) return world;
       const now = (
         await engine
@@ -109,7 +125,7 @@ export async function offeredWorlds(
 
 async function keep(
   engine: EngineClient,
-  worlds: readonly RecentWorld[],
+  worlds: readonly KeptWorld[],
 ): Promise<void> {
   await engine.call("store.put", {
     project: APP_STORE,
@@ -129,7 +145,7 @@ async function keep(
  */
 export async function keepRecent(
   engine: EngineClient,
-  world: Omit<RecentWorld, "painting" | "stood" | "commitsSince">,
+  world: Omit<KeptWorld, "painting" | "stood">,
 ): Promise<void> {
   const kept = await recentWorlds(engine);
   const earlier = kept.find((r) => r.root === world.root);
@@ -141,6 +157,18 @@ export async function keepRecent(
     { ...world, ...stays },
     ...kept.filter((r) => r.root !== world.root),
   ]);
+}
+
+/** Drops the recent world of `root`. Gives its project if that isn't among the others any more, since it may be there from another folder too. */
+export async function forgetRecent(
+  engine: EngineClient,
+  root: string,
+): Promise<string | undefined> {
+  const kept = await recentWorlds(engine);
+  const project = kept.find((r) => r.root === root)?.project;
+  const others = kept.filter((r) => r.root !== root);
+  await keep(engine, others);
+  return others.some((r) => r.project === project) ? undefined : project;
 }
 
 /** Returns where the person was when they last left the world of `root`, if stored. */

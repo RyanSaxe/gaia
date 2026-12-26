@@ -9,7 +9,9 @@ const MB = 2 ** 20;
 /** The marks of a tree that stands so many meters toward -z. */
 const tree = (build: string, ...ahead: readonly number[]): Item => ({
   name: `near ${build}`,
-  stretch: { file: 0, from: 0, length: 1 },
+  address: "",
+  stretch: { from: 0, length: 1 },
+  print: "",
   bytes: MB,
   places: ahead.map((z) => ({ x: 0, z: -z })),
   wide: 10,
@@ -46,8 +48,7 @@ function stage(items: readonly Item[], most = 100 * MB): Stage {
   const broken = new Set<string>();
   const near = new Near(items, {
     most,
-    read: async (stretch): Promise<WorldRecord> => {
-      const { name } = items.find((item) => item.stretch === stretch) as Item;
+    read: async ({ name }): Promise<WorldRecord> => {
       if (broken.has(name)) throw new Error("cut short");
       return recordOf(name);
     },

@@ -1,6 +1,6 @@
 // Pictures of the world that are no part of a walk, such as that of the map.
 
-import type { Eye, Lens, Lighting, Opening, Taken } from "@gaia/draw";
+import type { Eye, Lens, Lighting, Opening, Strip } from "@gaia/draw";
 
 /** A picture that somebody wants to have. */
 export interface PictureOrder {
@@ -15,12 +15,12 @@ export interface PictureOrder {
   readonly air: number;
   /** For whose place it is lit: its colors, its homes and the shadows round it. */
   readonly about: { readonly x: number; readonly z: number };
-  /** Asks for a second picture of the same that is bare (`Frame.isBare`). */
+  /** Asks for a second picture of the same that is bare (`Frame.isBare`). It comes after the other. */
   readonly isBareToo?: boolean;
 }
-export interface Pictures {
-  readonly full: Taken;
-  readonly bare?: Taken;
+/** A strip of the picture, or of the bare one. */
+export interface PictureStrip extends Strip {
+  readonly isBare: boolean;
 }
 
 /** Meters up to which a picture reaches. */

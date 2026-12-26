@@ -14,7 +14,7 @@ import {
   farther,
   indexOf,
 } from "@gaia/pieces";
-import { type LaidRecord, laid, laidOut } from "../laid.ts";
+import { type LaidRecord, laid } from "../laid.ts";
 import { HEIGHTS } from "../records.ts";
 import { farUses } from "./afar.ts";
 import { lookOf } from "./looks.ts";
@@ -135,7 +135,13 @@ export function makeWater({ number }: WaterOrder, site: Site): WaterMade {
   const sheet = sheetOf(water.filter(({ mesh }) => mesh.index.length > 0));
   const look = landLook(site, paint, 400 + number, {});
   const { low, high } = sheet;
-  return { record: laidOut({ type: "water", number, sheet, look }), low, high };
+  const record = laid({
+    type: "water",
+    number,
+    sheet: { ...sheet, palette: 0 },
+    look,
+  });
+  return { record, low, high };
 }
 
 export interface HillsOrder {
