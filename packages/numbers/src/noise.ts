@@ -41,6 +41,74 @@ export function fbm(x: number, y: number, octaves: number): number {
   return sum / total;
 }
 
+/** For each point along a side of a sheet the two swells it lies between, and how far it is on its way to the second. */
+interface Along {
+  readonly first: Uint32Array;
+  readonly second: Uint32Array;
+  readonly share: Float64Array;
+}
+
+function alongSide(size: number, from: number, period: number): Along {
+  const places = Array.from(
+    { length: size },
+    (_, i) => (i / size + from) * period,
+  );
+  return {
+    first: Uint32Array.from(places, (x) => Math.floor(x) % period),
+    second: Uint32Array.from(places, (x) => (Math.floor(x) + 1) % period),
+    share: Float64Array.from(places, (x) => eased(x - Math.floor(x))),
+  };
+}
+
+/** Adds one octave to a sheet, `period` swells each way. */
+function addSwells(
+  sheet: Float64Array,
+  size: number,
+  { from, period, weight }: { from: number; period: number; weight: number },
+): void {
+  const heights = Float64Array.from({ length: period * period }, (_, k) =>
+    hash2(k % period, Math.floor(k / period)),
+  );
+  const across = alongSide(size, from, period);
+  const up = alongSide(size, 0, period);
+  for (let j = 0; j < size; j++) {
+    const low = (up.first[j] as number) * period;
+    const high = (up.second[j] as number) * period;
+    const v = up.share[j] as number;
+    for (let i = 0; i < size; i++) {
+      const left = across.first[i] as number;
+      const right = across.second[i] as number;
+      const u = across.share[i] as number;
+      const a = heights[low + left] as number;
+      const b = heights[low + right] as number;
+      const c = heights[high + left] as number;
+      const d = heights[high + right] as number;
+      const at = j * size + i;
+      sheet[at] =
+        (sheet[at] as number) +
+        weight * (a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v);
+    }
+  }
+}
+
+/** A square sheet of noise of several octaves, `size` points each way, that can be laid side by side without a seam. `swells` lie along each side of it, and `from` says how many sheets off it begins. */
+export function tiledFbm(
+  size: number,
+  octaves: number,
+  swells: number,
+  from = 0,
+): Float64Array {
+  const sheet = new Float64Array(size * size);
+  let weight = 0.5;
+  let total = 0;
+  for (let octave = 0; octave < octaves; octave++) {
+    addSwells(sheet, size, { from, period: swells * 2 ** octave, weight });
+    total += weight;
+    weight *= 0.5;
+  }
+  return sheet.map((sum) => sum / total);
+}
+
 /** Noise through a solid, for things seen from every side: no direction is stretched. */
 const noise3 = (x: number, y: number, z: number): number =>
   (noise(x + 0.31 * z, y + 0.57 * z) +

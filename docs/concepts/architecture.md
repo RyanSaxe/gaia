@@ -197,6 +197,12 @@ be seen, so nothing is looked for twice. One text for shaders says how light and
 color work, and every program is put together with it. `draw` knows nothing of
 the page: it takes a WebGL context, packed pieces and numbers.
 
+[`Light`](../../packages/draw/src/light/light.ts) says for each picture how it
+is lit, from the hour, the place of the eye and the countries that meet there.
+It owns the textures that every shader reads: the ramps of the hour, the shade
+of the clouds, the lamps, and how dry the land is. A picture of another place or
+hour asks again, and nothing of it is left in the next one.
+
 The world, terrain, kinds, primitives, realize, numbers, palettes, plan, forms,
 land, pieces and sky packages stay pure: no DOM, clock, filesystem,
 `Math.random` or Three.js. Only `forms` borrows Three.js's vectors, matrices,
