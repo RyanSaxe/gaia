@@ -3,8 +3,15 @@
 // cells. The division depends only on code sizes, rounded to rungs, so most edits
 // move nothing.
 
-import { nearestSite, pastTheEdge, warpPoint } from "@gaia/terrain";
-import { type LandNode, divideLand, nearestRung, rung } from "@gaia/world";
+import {
+  nearestSite,
+  pastTheEdge,
+  warpPoint,
+  type LandNode,
+  divideLand,
+  nearestRung,
+  rung,
+} from "./ground/index.ts";
 import { type Block, IMPORTANCE } from "./blocks.ts";
 import {
   type CodeDir,

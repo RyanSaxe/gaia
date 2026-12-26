@@ -77,6 +77,8 @@ export interface Skin {
   readonly rims: readonly Edge[];
   /** Whether anything still stands there, where some of it has fallen. */
   readonly stands?: (t: number, v: number) => boolean;
+  /** Whether it is really there at a place. Its squares follow the field only as closely as they are wide. */
+  readonly covers: (t: number, v: number) => boolean;
 }
 
 /** Lines across a sheet, sorted, with none too close to another. */
@@ -132,6 +134,10 @@ interface Corner extends Spot {
   /** Meters to the edge. */
   readonly d: number;
 }
+
+/** On which side of the line from `a` to `b` a place lies. */
+const sideOf = (a: Spot, b: Spot, { t, v }: Spot): number =>
+  (b.t - a.t) * (v - a.v) - (b.v - a.v) * (t - a.t);
 
 /** The squares of a sheet, and what is left of them once the field has cut it. */
 class Cut {
@@ -212,6 +218,18 @@ class Cut {
         this.#clip([b, d, c]);
       }
     }
+  }
+
+  covers(spot: Spot): boolean {
+    return this.triangles.some(([a, b, c]) => {
+      const whole = sideOf(a, b, c);
+      const parts = [
+        sideOf(a, b, spot),
+        sideOf(b, c, spot),
+        sideOf(c, a, spot),
+      ];
+      return whole !== 0 && parts.every((part) => part / whole >= 0);
+    });
   }
 
   #clip(corners: readonly [Corner, Corner, Corner]): void {
@@ -326,6 +344,7 @@ export function skin(site: Site, sheet: Sheet, asked: Skinning): Skin {
   return {
     outside: corners.mesh(outer),
     rims: cut.rims,
+    covers: (t, v) => cut.covers({ t, v }),
     ...stands,
   };
 }

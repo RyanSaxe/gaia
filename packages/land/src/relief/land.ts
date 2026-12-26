@@ -31,6 +31,7 @@ import {
   regionsOf,
 } from "./regions.ts";
 import { allShared } from "./shared.ts";
+import { type Settled, settledIn } from "../settled.ts";
 import { type SquareMemory, Squares, squareMemoryFor } from "./squares.ts";
 import { type Treads, treadsOf, troddenOn, walked } from "./treads.ts";
 
@@ -122,37 +123,44 @@ const lip = (d: number): number => 0.2 * (1 - Math.exp(-2 * d));
 
 const calmFor = (
   { near, feet }: CalmMaps,
-  size: number,
+  plan: Pick<LandPlan, "size" | "drawn">,
 ): Parameters<typeof bareLandOf>[2] => ({
-  near: calmIn(near, size),
-  feet: calmIn(feet, size),
+  near: calmIn(near, plan),
+  feet: calmIn(feet, plan),
 });
 
-/** Measures the ground of a plan, all but its squares, which fill as they are asked for. */
-export function groundTables(plan: Plan): GroundTables {
+/** Measures the ground of a plan, all but its squares, which fill as they are asked for. `before` is what was measured of the same land last time. */
+export function groundTables(plan: Plan, before?: Settled): GroundTables {
   const { regions, ways, placed, size, ground } = plan;
   const planned = plannedOf(plan);
-  const rasters = rastersFor(
-    planned,
-    ground.grid,
-    regions.map((r) => r.chosen.landform as Landform),
+  const keep = settledIn(plan, before);
+  const rasters = keep.rasters(
+    rastersFor(
+      planned,
+      ground.grid,
+      regions.map((r) => r.chosen.landform as Landform),
+    ),
   );
-  const calm = calmOf(plan);
-  const bare = bareLandOf(planned, rasters, calmFor(calm, size));
-  const floors = floorsOf(bare, ground.pads, placed);
+  const calm = keep.calm(calmOf(plan));
+  const bare = bareLandOf(planned, rasters, calmFor(calm, plan));
+  const floors = keep.floors(floorsOf(bare, ground.pads, placed));
   return {
     ...allShared({
       rasters,
       calm,
       floors,
-      palettes: paletteRastersOf(
-        planned,
-        rasters.region,
-        regions.map((r) => r.palette),
-        ground.pads,
+      palettes: keep.palettes(
+        paletteRastersOf(
+          planned,
+          rasters.region,
+          regions.map((r) => r.palette),
+          ground.pads,
+        ),
       ),
       wild: bare.wild.lines,
-      treads: treadsOf(bare, flooredOf(bare, floors), ways, ground.crossings),
+      treads: keep.treads(
+        treadsOf(bare, flooredOf(bare, floors), ways, ground.crossings),
+      ),
     }),
     squares: squareMemoryFor(size),
   };
@@ -160,12 +168,12 @@ export function groundTables(plan: Plan): GroundTables {
 
 /** The land of a plan as any thread that is given its tables has it at once. */
 export function landFrom(plan: LandPlan, held: GroundTables): Land {
-  const { size, regions: areas } = plan;
+  const { regions: areas } = plan;
   const planned = plannedOf(plan);
   const bare = bareLandOf(
     planned,
     held.rasters,
-    calmFor(held.calm, size),
+    calmFor(held.calm, plan),
     held.wild,
   );
   const { waters, wild, edge, o, dry } = bare;

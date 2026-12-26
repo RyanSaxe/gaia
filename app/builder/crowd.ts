@@ -43,6 +43,10 @@ export interface CrowdOptions {
 export class Crowd {
   readonly #look: () => Memory;
   #most: number;
+  /** What was held before the first of them began. An earlier crowd leaves something behind that the system hasn't taken back. */
+  #before = 0;
+  /** What was held at the last look. */
+  #held = 0;
   /** The most that was held since the number of threads last changed. */
   #peak = 0;
   /** What a build may hold by itself, and what others leave of that now. */
@@ -62,7 +66,8 @@ export class Crowd {
     this.look();
     this.#timer = setInterval(() => this.look(), LOOK);
     this.#looks = 0;
-    const first = Math.floor(this.#room / FIRST);
+    this.#before = this.#held;
+    const first = Math.floor((this.#room - this.#before) / FIRST);
     return Math.max(1, Math.min(this.#most, first));
   }
 
@@ -72,6 +77,7 @@ export class Crowd {
 
   look(): void {
     const { held, free, all } = this.#look();
+    this.#held = held;
     this.#limit = Math.min(MOST.bytes, MOST.ofAll * all);
     this.#room = Math.min(this.#limit, held + free - SPARED * all);
     this.#looks++;
@@ -88,7 +94,8 @@ export class Crowd {
       return this.#changed(working - 1);
     }
     // One more takes no more than each that is there, with all that they share.
-    const next = (this.#peak * (working + 1)) / working;
+    const each = (this.#peak - this.#before) / working;
+    const next = this.#peak + each;
     const isRoom = working < this.#most && next < this.#room;
     return isRoom ? this.#changed(working + 1) : working;
   }

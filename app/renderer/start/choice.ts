@@ -41,8 +41,7 @@ export const UNBUILT: Readonly<
   empty: "There is no code in that folder that Gaia can read.",
   read: "Gaia can't read the code there.",
   room: "There is no room on this computer for its world. Free some space, then try again.",
-  build:
-    "Its world could not be painted. That is Gaia's fault and not the code's.",
+  build: "Its world could not be painted. That is Gaia's fault, not yours.",
 };
 
 /** The choice that reopens a recent world. A GitHub world reopens through its address, so its clone is updated first. */

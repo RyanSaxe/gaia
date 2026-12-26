@@ -231,7 +231,7 @@ class World {
       easel: this.easel,
       clock: () => this.time,
       cover: (look): Cover => {
-        look(this.easel.opening());
+        void look(this.easel.opening());
         const cover = new FakeCover(() => this.time);
         this.covers.push(cover);
         return cover;
@@ -257,7 +257,7 @@ class World {
       prepare: (place) => (left-- <= 0 ? place : undefined),
       tend: () => this.isLit,
       draw: () => void this.drawn++,
-      look: (): Seen => NOTHING_SEEN,
+      look: async (): Promise<Seen> => NOTHING_SEEN,
       arrive: (place) => void (this.at = place),
       ground: (): Ground => LEVEL,
       light: (): HourLight => [1, 1, 1],

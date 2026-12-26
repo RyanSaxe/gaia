@@ -3,12 +3,14 @@ import {
   type Paints,
   type Signs,
   type Square,
+  decksOf,
   footfallOn,
   gatesOf,
   landMaps,
   landOf,
   landWith,
   measured,
+  onDeck,
   startOf,
   paintsOf,
 } from "@gaia/land";
@@ -372,6 +374,29 @@ describe("what a foot comes down on", () => {
       for (const crossing of crossings) {
         const by = crossing.by === "planks" ? "wood" : "stone";
         expect(under(crossing.x, crossing.z)).toBe(by);
+      }
+    },
+    SLOW,
+  );
+
+  it.each(["planks", "stones"] as const)(
+    "is dry over the water on %s, from one bank to the other",
+    (by) => {
+      const own = crossings.map((crossing) => ({ ...crossing, by }));
+      const tracks = { ...held.tracks, crossings: own };
+      const decks = decksOf({ ...land, held: { ...held, tracks } });
+      expect(decks.length).toBe(crossings.length);
+      for (const deck of decks) {
+        const middle = onDeck(deck, deck.x, deck.z) as number;
+        expect(land.water(deck.x, deck.z, middle)).toBeUndefined();
+        for (const [k, side] of [-1, 1].entries()) {
+          const px = deck.x + Math.sin(deck.turn) * deck.reach * side;
+          const pz = deck.z + Math.cos(deck.turn) * deck.reach * side;
+          const bank = land.height(px, pz);
+          expect(land.water(px, pz, bank)).toBeUndefined();
+          const up = (deck.ends[k] as number) - bank;
+          expect(up).toBeLessThan(0.8);
+        }
       }
     },
     SLOW,

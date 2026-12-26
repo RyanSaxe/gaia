@@ -19,7 +19,7 @@ import {
 } from "./sheet.ts";
 import type { Roof, Site } from "./site.ts";
 import { stack } from "./things.ts";
-import { raise } from "./walls.ts";
+import { type Wall, raise } from "./walls.ts";
 
 interface HouseAsked {
   /** How wide its gable is, how deep it is, how high its walls and how far its ridge rises above them. */
@@ -69,6 +69,8 @@ const DOOR = {
   isArched: true,
   kind: "door",
 } as const;
+/** How wide and how deep its rafters are. */
+const RAFTER = [0.1, 0.13] as const;
 const SHUTTERS = [R.blue, R.canna, R.clay, R.canna] as const;
 
 /** One of its four walls. Number 0 is the gable that it looks out from. */
@@ -94,6 +96,7 @@ class House {
   readonly #sag: number;
   /** How high each wall still stands, in a ruin. */
   readonly #tops: (Top | undefined)[] = [];
+  readonly #walls: Wall[] = [];
 
   constructor(site: Site, frame: Matrix4, asked: HouseAsked) {
     const { w, h, rise, seed } = asked;
@@ -216,7 +219,7 @@ class House {
     const all = this.#openings(face);
     const top = this.#topOf(face, sheet);
     const openings = this.#kept(all, isGable ? top : undefined);
-    raise(site, sheet, seed + k * 7, {
+    this.#walls[k] = raise(site, sheet, seed + k * 7, {
       openings,
       top,
       isClean: !site.isRuined,
@@ -351,28 +354,43 @@ class House {
     if (!site.isRuined) this.#verge(s);
   }
 
-  /** The rafters that show where the roof is torn or gone. A rafter needs its wall. */
+  /** Whether a rafter at `z` still lies on its wall. One that has lost it, or ends before it gets there, has come down. */
+  #isCarried(s: Side, z: number, foot: Vec3, head: Vec3): boolean {
+    const { w, l } = this.#how;
+    const [wide, deep] = RAFTER;
+    const share = ((s * w) / 2 - foot[0]) / (head[0] - foot[0]);
+    const under = lerp(foot[1], head[1], share) - deep / 2;
+    const wall = this.#walls[s > 0 ? 2 : 3];
+    return (
+      share < 1 &&
+      SIDES.every((e) => {
+        const along = clamp(0.5 - (s * (z + (e * wide) / 2)) / l);
+        return wall?.covers(along, under) === true;
+      })
+    );
+  }
+
+  /** The rafters that show where the roof is torn or gone. */
   #rafters(s: Side): void {
-    const { l, h } = this.#how;
+    const { l } = this.#how;
     const { decay, isRuined } = this.#site;
     const draw = this.#draw;
     const joiner = this.#site.joiner(this.#frame);
     const reach = this.#reach;
-    const top = this.#tops[s > 0 ? 2 : 3];
     const n = Math.round(l / 0.7);
     for (let i = 0; i <= n; i++) {
       if (draw() < decay * 0.45) continue;
       const z = lerp(-l / 2, l / 2, i / n);
       const c = isRuined ? 0.2 + 0.7 * draw() : 0;
-      if (top !== undefined && top(clamp(0.5 - (s * z) / l)) < h - 0.3) {
-        continue;
-      }
       const at = (k: number): Vec3 => [
         s * reach * k,
         this.#roofY(reach * k) - 0.2,
         z,
       ];
-      joiner.bar(at(0.94), at(c), 0.1, R.timber, -0.08, 0.13);
+      const [foot, head] = [at(0.94), at(c)];
+      if (isRuined && !this.#isCarried(s, z, foot, head)) continue;
+      const [wide, deep] = RAFTER;
+      joiner.bar(foot, head, wide, R.timber, -0.08, deep);
     }
   }
 

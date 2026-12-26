@@ -123,7 +123,7 @@ export class Person implements Traveller {
   }
 
   /** Where one stands, looking as one does. */
-  get place(): Place {
+  get place(): Required<Place> {
     const { x, z } = this.#walker;
     return { x, z, yaw: this.#yaw, pitch: this.#pitch };
   }

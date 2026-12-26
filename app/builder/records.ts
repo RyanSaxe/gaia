@@ -7,6 +7,7 @@ import type {
   LandPlan,
   LandTables,
   Start,
+  Deck,
   YardShape,
 } from "@gaia/land";
 import type { Vec3 } from "@gaia/numbers";
@@ -39,6 +40,8 @@ export interface LandRecord extends LandMaps {
   }[];
   readonly index: RecordIndex;
   readonly yards: readonly YardShape[];
+  /** What ways pass over water on: boards, and rows of stones. */
+  readonly decks: readonly Deck[];
   /** Where a person first stands. */
   readonly start: Start;
 }

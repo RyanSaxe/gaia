@@ -257,17 +257,19 @@ export class OpenedLand implements Land {
     this.#options.stroll.paintFrom(eye);
   }
 
-  look(place: Place, opening: Opening): Seen {
+  async look(place: Place, opening: Opening): Promise<Seen> {
     const { stroll, ground } = this.#options;
-    const { targets } = this.#known;
+    const known = this.#known;
     const eye = eyeOf(place);
-    const { glimpse, form } = stroll.glimpseFrom(
+    const { glimpse, form } = await stroll.glimpseFrom(
       eye,
       opening,
       SPOTS,
       MATERIAL_DYES,
     );
-    const standing = targets
+    // The land may have become another before the picture came.
+    if (this.#known !== known) return this.look(place, opening);
+    const standing = known.targets
       .filter(isLarge)
       .filter(({ x, z }) => Math.hypot(x - place.x, z - place.z) < IN_VIEW)
       .map(({ x, z, radius, scale, stature }) => ({

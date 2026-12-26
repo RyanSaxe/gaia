@@ -139,6 +139,15 @@ because it has to outlive them
 reads it before it asks and orders, and the builder writes the next one when a
 new world is in its place.
 
+The heights and colors of that land lie in `ground.bin` beside it
+([`ground.ts`](../../app/builder/ground.ts)). What is measured in one place
+reaches far, so a new country at the rim would move all ground by less than a
+hair, and every house would have to be painted again. Each value that is as good
+as the one before therefore stays that one, to the last digit
+([`settled.ts`](../../packages/land/src/settled.ts)). Without the file a world
+is built all the same, and all of its houses are painted again when its land has
+become wider.
+
 While a page shows a world, the world service looks for new commits. The world
 of a new commit is built in the background, with fewer threads, and the page
 gets it if it looks different. Both lie side by side until the page says that it
@@ -237,6 +246,11 @@ the boards still show what belongs to its houses. Without an older world the
 start page says why there is none
 ([`unbuilt.ts`](../../app/world-service/unbuilt.ts)). Main starts the builder
 again when its process ends.
+
+Until a world is there, the page shows a start room, where one is chosen, or the
+painter's room, where one waits for it
+([`before.ts`](../../app/renderer/painted/before.ts)). Whoever waits is told
+when the engine stays away for more than a moment.
 
 The start page lists the worlds that were opened last
 ([`recent.ts`](../../app/world-service/recent.ts)). A painted one hangs there as
@@ -346,8 +360,8 @@ limit, so that the last digit would decide, take `power` instead of `**`
 
 ## Packages
 
-The diagram lists each package's role and direct imports, except those of
-`numbers`, `palettes`, `plan`, `forms`, `land`, `pieces`, `sky` and `draw`.
+The diagram lists each package's role and direct imports, except those of and
+from `numbers`, `palettes`, `plan`, `forms`, `land`, `pieces`, `sky` and `draw`.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../images/architecture-packages-dark.svg">
@@ -365,8 +379,10 @@ turns blueprints into parts, and `render` draws them.
 `plan` lays out the painted world from the engine's code graph: the regions with
 their water and heights, where each piece of code stands and as what, and the
 ways between them. Jev chooses among closed options, and where he has not, a
-stand-in guesses. It also puts what is open into requests for him. It divides
-the land with functions of `world` and `terrain`.
+stand-in guesses. It also puts what is open into requests for him. How land is
+measured and divided lies apart in it
+([`ground`](../../packages/plan/src/ground/index.ts)), because `world` and
+`terrain` use it as well.
 
 A plan comes with a memory of where everything lies
 ([`memory.ts`](../../packages/plan/src/memory.ts)), and the next plan can start
@@ -376,8 +392,10 @@ folder gets land that belongs to nobody, and the land only ever grows, outward
 from its middle. Ground whose code is gone lies bare until something new takes
 it. A thing gives way only where it no longer fits. The memory is plain data and
 holds nothing that is needed to lay out a world: without one, or with one of
-another version, the land is laid out from nothing. What was only guessed gives
-way to what Jev says later, and what he has said is not asked again.
+another version, the land is laid out from nothing. The builder adds the color
+that all water shares ([`water.ts`](../../app/builder/water.ts)), since a new
+pond would otherwise give the old lakes another. What was only guessed gives way
+to what Jev says later, and what he has said is not asked again.
 
 `forms` builds the things that stand in it, from stones and plants to homes and
 landmarks, as paint: brush marks, washed surfaces and small shared parts that
@@ -557,14 +575,15 @@ complete `WorldDocument`.
 ## Laying out the land
 
 The land's division depends on the code alone, never on Jev's answers
-([`land.ts`](../../packages/world/src/land.ts)). A folder's land is divided
-among its subfolders and its own ground, which holds its files and its entity's
-lot. Each part's share is proportional to its ground, which comes from its lines
-and definitions. The division repeats down to every file and, within a file's
-patch, every definition. Each division is a power diagram on a raster of the
-land. Every part has a site and a weight. The site starts at a point seeded from
-the part's path and moves to the centroid of the part's cells, which makes the
-parts round. The weight is solved so the part's area matches its share.
+([`division.ts`](../../packages/plan/src/ground/division.ts)). A folder's land
+is divided among its subfolders and its own ground, which holds its files and
+its entity's lot. Each part's share is proportional to its ground, which comes
+from its lines and definitions. The division repeats down to every file and,
+within a file's patch, every definition. Each division is a power diagram on a
+raster of the land. Every part has a site and a weight. The site starts at a
+point seeded from the part's path and moves to the centroid of the part's cells,
+which makes the parts round. The weight is solved so the part's area matches its
+share.
 
 Placing the world stands each building and landmark on its own ground: its
 file's patch, or its entity's lot. It takes the spot nearest the thing's plot
