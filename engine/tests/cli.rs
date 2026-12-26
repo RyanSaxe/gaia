@@ -325,6 +325,31 @@ fn every_text_of_a_commit_comes_at_once_for_the_files_of_its_graph() {
     std::fs::remove_dir_all(&root).unwrap();
 }
 
+/// The app reads the engine's lines with Node's `readline`, which ends one at
+/// U+2028 and U+2029 too, so either would cut an answer in two.
+#[test]
+fn an_answer_is_one_line_whatever_line_ends_a_file_holds() {
+    let root = std::env::temp_dir().join(format!("gaia-cli-one-line-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let text = "one\u{2028}two\u{2029}three";
+    std::fs::write(root.join("a.txt"), text).unwrap();
+    let mut child = Command::new(BIN)
+        .arg("rpc")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let ask = serde_json::json!({ "id": 1, "method": "project.source", "params": { "root": root.to_str().unwrap(), "path": "a.txt" } });
+    writeln!(child.stdin.take().unwrap(), "{ask}").unwrap();
+    let out = child.wait_with_output().unwrap();
+    let said = String::from_utf8(out.stdout).unwrap();
+    assert!(!said.contains(['\u{2028}', '\u{2029}']));
+    let answer: serde_json::Value = serde_json::from_str(&said).unwrap();
+    assert_eq!(answer["result"]["lines"], serde_json::json!([text]));
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
 #[test]
 fn the_journal_reads_a_file_as_the_world_s_commit_holds_it() {
     let (root, git) = repository("source");
