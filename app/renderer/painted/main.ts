@@ -9,7 +9,7 @@ import { type WorldService, worldService } from "../service.ts";
 import { offerKey } from "./key.ts";
 import LoadWorker from "./load.ts?worker";
 import { Room } from "./arrive/room/room.ts";
-import { namesIn } from "./board/called.ts";
+import type { NameOf } from "./board/called.ts";
 import { CodeBoard } from "./board/code-board.ts";
 import { Library } from "./board/code/library.ts";
 import CodeWorker from "./board/code/worker.ts?worker";
@@ -17,7 +17,7 @@ import { bringBoards } from "./board/layer.ts";
 import { SearchBoard } from "./board/search-board.ts";
 import { rest } from "./beat/rest.ts";
 import { openGiven } from "./given.ts";
-import { hangMaps } from "./hang-maps.ts";
+import { HungMaps } from "./hung-maps.ts";
 import { Guide } from "./go/guide.ts";
 import { Targets } from "./go/targets.ts";
 import type { Target } from "./go/pick.ts";
@@ -79,10 +79,7 @@ const NO_PAINTER: Cover = {
   }),
 };
 
-async function hangBoards(
-  owner: Owner,
-  nameOf: Known["nameOf"],
-): Promise<void> {
+async function hangBoards(owner: Owner, nameOf: NameOf): Promise<void> {
   const boards = await bringBoards();
   owner.plug("code", new CodeBoard(code, nameOf, boards));
   owner.plug("search", new SearchBoard(code, nameOf, boards));
@@ -141,14 +138,12 @@ async function load(
 interface Known {
   readonly ground: Underfoot;
   readonly targets: readonly Target[];
-  readonly nameOf: ReturnType<typeof namesIn>;
 }
 function knownOf({ painter, obstacles, sizes }: Loaded): Known {
   const { land, world, floor } = painter;
   return {
     ground: new Underfoot(land, floor, obstacles),
     targets: sizes.all(world.land),
-    nameOf: namesIn(world.land.plan),
   };
 }
 
@@ -160,7 +155,7 @@ async function opened(canvas: HTMLCanvasElement): Promise<Opened> {
   });
   const { built, painter, heard } = given;
   const { world } = painter;
-  const { ground, targets, nameOf } = knownOf(given);
+  const { ground, targets } = knownOf(given);
   const keys = new HeldKeys();
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const isCalm = (): boolean => calm.matches;
@@ -198,10 +193,13 @@ async function opened(canvas: HTMLCanvasElement): Promise<Opened> {
   heard.enter();
   stroll.open(owner);
   listen({ canvas, owner, person, keys });
-  hangBoards(owner, nameOf).catch((error: Error) => {
+  const maps = new HungMaps(
+    { painter, easel, owner, person },
+    { built, targets },
+  );
+  hangBoards(owner, maps.nameOf).catch((error: Error) => {
     console.error(`gaia: there are no boards: ${error.message}`);
   });
-  hangMaps({ built, painter, targets, nameOf, easel, owner, person });
   // The world takes a second or two to load again. Nothing else can bring back what the chip has lost.
   canvas.addEventListener("webglcontextlost", () => window.location.reload());
   return { painter, stroll };

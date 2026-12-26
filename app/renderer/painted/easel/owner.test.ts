@@ -575,6 +575,19 @@ describe("the map and the board", () => {
     expect(pair(world)).toEqual(["search", "the map"]);
   });
 
+  it("keep the old map until nothing is open, when that of a newer world comes", () => {
+    const world = new World();
+    world.press("m");
+    const [old, newer] = [world.pages.map, new MapPage(world.easel)];
+    world.owner.renew(newer);
+    world.press("/");
+    world.press("Tab");
+    expect([old.view, newer.view]).toEqual([{ lights: [] }, undefined]);
+    while (world.owner.is !== "walking") world.press("Escape");
+    world.press("m");
+    expect([old.view, newer.view]).toEqual([undefined, { lights: [] }]);
+  });
+
   it("show what one read last, as one left it, and an empty search before that", () => {
     const world = new World();
     world.press("m");
