@@ -1,6 +1,7 @@
 // The start page's interface, the text for each refused address, and the
 // helpers that turn a recent world or a folder into a `StartChoice`.
 
+import { EXAMPLE_NAME } from "../../example/named.ts";
 import type { StartChoice, StartOffer } from "../../world-service/protocol.ts";
 
 /** The start page. It shows an offer and resolves once a place is chosen. */
@@ -45,10 +46,22 @@ export const UNBUILT: Readonly<
 };
 
 /** The choice that reopens a recent world. A GitHub world reopens through its address, so its clone is updated first. */
-export const placeOf = (r: StartOffer["recent"][number]): StartChoice =>
-  r.github === undefined
-    ? { folder: r.root }
-    : { address: `github.com/${r.github}` };
+export function placeOf({
+  example,
+  github,
+  root,
+}: StartOffer["recent"][number]): StartChoice {
+  if (example) return { example };
+  return github === undefined
+    ? { folder: root }
+    : { address: `github.com/${github}` };
+}
+
+/** What a person calls a place. */
+export function nameOf(place: StartChoice): string {
+  if ("example" in place) return EXAMPLE_NAME;
+  return "folder" in place ? place.folder : place.address;
+}
 
 /** Asks the app for a local folder. Returns null when the person cancels, or outside the app. */
 export async function askFolder(): Promise<string | null> {

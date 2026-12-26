@@ -64,6 +64,7 @@ const isLastSpot = (s: unknown): s is LastSpot => {
   );
 };
 
+const isTrue = (v: unknown): v is true => v === true;
 const isText = (v: unknown): v is string => typeof v === "string";
 
 /** A field with its value, or none when the value isn't what it has to be. */
@@ -95,6 +96,7 @@ export async function recentWorlds(engine: EngineClient): Promise<KeptWorld[]> {
         {
           root: r.root,
           name: r.name,
+          ...only("example", r.example, isTrue),
           ...only("github", r.github, isText),
           at: typeof r.at === "number" ? r.at : 0,
           ...only("commit", r.commit, isText),

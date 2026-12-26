@@ -1,8 +1,14 @@
 // A start room of bare words, until the painted one is there: the worlds that were
-// opened last, a folder, or an address.
+// opened last, the example, a folder, or an address.
 
 import type { StartOffer } from "../../../world-service/protocol.ts";
-import { REFUSALS, UNBUILT, askFolder, placeOf } from "../../start/choice.ts";
+import {
+  REFUSALS,
+  UNBUILT,
+  askFolder,
+  nameOf,
+  placeOf,
+} from "../../start/choice.ts";
 import type { StartAsks, StartFoyer } from "../before.ts";
 
 const GONE = "The folder of this world isn't on this computer any more.";
@@ -58,16 +64,13 @@ export class PlainStart implements StartFoyer {
         own.append(words(GONE), button("Take it off", takeDown));
         return own;
       }),
+      button("Open the example", () => choose({ example: true })),
       button("Open a folder", () => void folder()),
       field,
       button("Open", go),
       ...(refused ? [words(REFUSALS[refused.why])] : []),
       ...(failed
-        ? [
-            words(
-              `${Object.values(failed.place).join()}: ${UNBUILT[failed.why]}`,
-            ),
-          ]
+        ? [words(`${nameOf(failed.place)}: ${UNBUILT[failed.why]}`)]
         : []),
     );
   }

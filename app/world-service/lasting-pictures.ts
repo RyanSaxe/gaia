@@ -108,8 +108,7 @@ export async function paintingsOf(
   const { file, name, world } = painting;
   const picture = lastingUrl(projectId, file);
   const folder = join(worldsOf(dataDir, projectId), world);
-  const maps = existsSync(folder) ? await picturesIn(folder) : {};
-  const map = maps[COPIES[name] ?? ""];
+  const map = (await picturesIn(folder))[COPIES[name] ?? ""];
   if (map === undefined) return { picture };
   return { picture, map: worldUrl({ projectId, world }, map) };
 }

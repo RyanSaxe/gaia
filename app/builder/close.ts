@@ -5,7 +5,7 @@
 // A list beside the files says which kept piece each belongs to. The project's next
 // world takes the same bytes from there, so they aren't kept twice.
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
@@ -79,9 +79,9 @@ export class CloseShelf {
 const listIn = (folder: string): Places =>
   JSON.parse(readFileSync(join(folder, LIST), "utf8")) as Places;
 
-/** The names of all pieces that have close records in a world. */
+/** The names of all pieces that have close records in a world. What the page makes of a world that came with the app lies in a folder without any. */
 export const piecesOf = (folder: string): readonly string[] =>
-  Object.keys(listIn(folder));
+  existsSync(join(folder, LIST)) ? Object.keys(listIn(folder)) : [];
 
 /** The close records that lie in a finished world, by the pieces they belong to. */
 export class Lent {

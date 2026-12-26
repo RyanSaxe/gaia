@@ -16,6 +16,7 @@ import {
   standingIn,
   lastSpotIn,
 } from "./recent.ts";
+import { placeOf } from "../renderer/start/choice.ts";
 import { keepPicture } from "./pictures.ts";
 import {
   keepLasting,
@@ -89,6 +90,18 @@ describe("the recent worlds", () => {
     expect(await recentWorlds(engine)).toEqual([
       { root: "/code/gaia", name: "gaia", at: 5 },
       { root: "/code/other", name: "other", at: 4, commit: "c1" },
+    ]);
+  });
+
+  it("offers the example by the word that chooses it, whatever stands for its folder", async () => {
+    const engine = storeEngine();
+    const example = { root: "gaia:example", name: "a small world", at: 1 };
+    await keepRecent(engine, { ...example, example: true });
+    await keepRecent(engine, { root: "/code/gaia", name: "gaia", at: 2 });
+    const offered = await offeredWorlds(engine, NO_WALL);
+    expect(offered.map(placeOf)).toEqual([
+      { folder: "/code/gaia" },
+      { example: true },
     ]);
   });
 
