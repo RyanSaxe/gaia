@@ -211,6 +211,16 @@ nobody sees which one is read. The next one is made in slices before a person
 gets there. When the sun has moved on, the light turns slowly from the old map
 to a new one.
 
+`Surfaces` in `draw` draws ground, water, walls, roofs and wood. It holds what
+it is given by name and draws what the list of visible things names, so a piece
+that isn't loaded yet is only left out. Each surface has levels, and it draws
+the coarsest one that strays less than two pixels from what was painted. Trunks
+and branches have no triangles in memory. The chip reads the rings of each limb
+and works out its corners, fewer of them from afar, and moves them onto each
+other little by little, so nothing jumps. Limbs of many trees are drawn in one
+go. The order of the waters never depends on the eye, because a brook and the
+lake it runs into lie on each other.
+
 The world, terrain, kinds, primitives, realize, numbers, palettes, plan, forms,
 land, pieces and sky packages stay pure: no DOM, clock, filesystem,
 `Math.random` or Three.js. Only `forms` borrows Three.js's vectors, matrices,
