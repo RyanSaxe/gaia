@@ -233,6 +233,7 @@ async function opened(canvas: HTMLCanvasElement): Promise<Opened> {
     isHidden: (): boolean => document.hidden,
     shown: (name): void => service.send({ type: "world.shown", world: name }),
     clock: pace.clock,
+    rest,
   });
   const owner = new Owner({
     land,
