@@ -338,10 +338,17 @@ canvas.addEventListener("webglcontextlost", () => chip.lost());
 const world = chip.hasGivenUp
   ? Promise.reject<Opened>(new Error(CHIP_SAYS.stops))
   : opened(canvas);
+/** What somebody reads who can't see a world. The error itself is for the log. */
+function sentenceFor(error: Error): string {
+  if (chip.hasGivenUp) return CHIP_SAYS.stops;
+  if (error instanceof NoChip) return CHIP_SAYS.none;
+  return "This world can't be opened. Closing Gaia and opening it again may help.";
+}
 world.catch((error: Error) => {
   // Without the chip anything may fail. The page is about to load again.
   if (canvas.getContext("webgl2")?.isContextLost() === true) return;
-  canvas.replaceWith(error instanceof NoChip ? CHIP_SAYS.none : error.message);
+  console.error(`gaia: the world can't be opened: ${error.message}`);
+  canvas.replaceWith(sentenceFor(error));
 });
 
 declare global {
