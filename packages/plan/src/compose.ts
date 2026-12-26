@@ -18,7 +18,7 @@ import {
 } from "./divide.ts";
 import type { Green, Field } from "./facing.ts";
 import { type Focus, NoRoom } from "./focus.ts";
-import { divideAgain } from "./again.ts";
+import { WIDEST_AGAIN, divideAgain } from "./again.ts";
 import { gather, quietOf } from "./gather.ts";
 import { type Evidence, blended, evidenceOf } from "./ideas.ts";
 import { type Judge, standIn } from "./judge.ts";
@@ -504,12 +504,13 @@ export function compose(
   memory?: Memory,
 ): Composed {
   const given = givenFor(graph, catalog, judge, memory);
+  const widest = given.had === undefined ? WIDEST : WIDEST_AGAIN;
   // Whether everything finds room is only known once it all stands, so a world that turns out too narrow is laid out again a step wider.
   for (let wider = 0; ; wider++) {
     try {
       return laidOut(given, wider);
     } catch (error) {
-      if (!(error instanceof NoRoom) || wider === WIDEST) throw error;
+      if (!(error instanceof NoRoom) || wider === widest) throw error;
     }
   }
 }

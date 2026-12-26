@@ -38,8 +38,10 @@ import { distances } from "./raster.ts";
 import type { Remembered } from "./remembered.ts";
 import type { Point } from "./world.ts";
 
-/** Meters by which a land becomes wider at a time, half of them on each side. Whoever cuts it into pieces of 32 m from its middle finds the old ones where they were. */
-const GROWS = 64;
+/** Meters by which a land becomes wider at a time, half of them on each side, so all that was there stays where it was. */
+const GROWS = 32;
+/** By this many steps it may do so at once. */
+export const WIDEST_AGAIN = 40;
 /** A site stands for so much ground in square meters, as those of `divideLand` do. */
 const GROUND_OF_SITE = 256;
 /** What is new keeps so many meters from the edge of the land, and from all that stands. */
@@ -350,7 +352,7 @@ function found(
     const near = land.had.at.get(above.entity.id);
     const plots = landFor(
       founding,
-      { ...elbows, sites },
+      { ...elbows, sites, before: land.had.size },
       taken,
       near === undefined ? [0, 0] : [near.x, near.z],
       model.seeds,
