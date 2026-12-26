@@ -6,7 +6,7 @@ import { Program, type Values } from "../../gl/program.ts";
 import type { Frame, Slice } from "../../view/frame.ts";
 import type { Group, Seen } from "../../view/seen.ts";
 import { PER_STAND } from "../../view/stand.ts";
-import { LIMB_SHADE_TEXT, LIMB_TEXT } from "../text/index.ts";
+import { LIMB_PART_TEXT, LIMB_SHADE_TEXT, LIMB_TEXT } from "../text/index.ts";
 import { type Blocks, type List, type Lists, listsOf } from "./lists.ts";
 import { STRAY } from "./measure.ts";
 import { type Batch, Batches, roundedUp } from "./order.ts";
@@ -64,6 +64,7 @@ const outside = (v: number, low: number, high: number): number =>
 export class Limbs {
   readonly #gl: Gl;
   readonly #seen: Program;
+  readonly #parting: Program;
   readonly #shade: Program;
   readonly #pages: Pages;
   readonly #sheaves: Sheaves;
@@ -81,6 +82,7 @@ export class Limbs {
   constructor(gl: Gl) {
     this.#gl = gl;
     this.#seen = new Program(gl, LIMB_TEXT);
+    this.#parting = new Program(gl, LIMB_PART_TEXT);
     this.#shade = new Program(gl, LIMB_SHADE_TEXT);
     this.#pages = new Pages(gl);
     this.#sheaves = new Sheaves(gl);
@@ -92,6 +94,10 @@ export class Limbs {
 
   get programs(): readonly Program[] {
     return [this.#seen, this.#shade];
+  }
+
+  get parting(): readonly Program[] {
+    return [this.#parting];
   }
 
   /** Gives the bytes that they take on the chip. */
@@ -141,7 +147,7 @@ export class Limbs {
     this.#builds.delete(build);
   }
 
-  draw({ camera, from, seen, values }: Frame): void {
+  draw({ camera, from, seen, values, isOfParts }: Frame): void {
     /** Meters that a limb may stray for each meter from the eye. */
     const stray = (STRAY.pixels * camera.lens.fine) / camera.pixels;
     this.#begin();
@@ -156,9 +162,10 @@ export class Limbs {
         this.#add(held, list.fading, { at, drape, isFading: true });
       });
     }
-    this.#drawAll(seen, this.#seen, values, () => {
-      this.#seen.set("uShadowOn", 1);
-      this.#seen.set("uStray", stray);
+    const program = isOfParts ? this.#parting : this.#seen;
+    this.#drawAll(seen, program, values, () => {
+      program.set("uShadowOn", 1);
+      program.set("uStray", stray);
     });
   }
 
@@ -292,7 +299,8 @@ export class Limbs {
 
   drop(): void {
     this.#builds.clear();
-    for (const program of this.programs) program.drop();
+    const all = [...this.programs, ...this.parting];
+    for (const program of all) program.drop();
     this.#pages.drop();
     this.#sheaves.drop();
     for (const { buffer } of this.#buffers) this.#gl.deleteBuffer(buffer);

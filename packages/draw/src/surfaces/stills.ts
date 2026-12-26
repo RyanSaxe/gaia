@@ -100,6 +100,10 @@ export class Stills {
     return [...this.#painter.programs, this.#water, this.#depth];
   }
 
+  get parting(): readonly Program[] {
+    return this.#painter.parting;
+  }
+
   hold(name: string, { shapes, surfaces, sheet, box }: Still): number {
     const gl = this.#gl;
     const own = [
@@ -156,14 +160,15 @@ export class Stills {
     isOnPlan: boolean,
   ): void {
     const gl = this.#gl;
-    const { camera, from, planes, values } = frame;
+    const { camera, from, planes, values, isOfParts } = frame;
     const allowed = ball ? (STRAY * awayFrom(ball, from)) / camera.pixels : 0;
     if (sheet) this.#drawSheet(frame, sheet, isShaded);
     for (const own of shapes) {
       for (const shape of levelFor(own, allowed)?.shapes ?? []) {
         if (!isSeen(planes, shape.ball)) continue;
         const countries = isOnPlan && crowded.has(shape) ? "four" : "given";
-        this.#painter.prepare(shape, { values, isShaded }, { countries });
+        const drawing = { values, isShaded, isOfParts };
+        this.#painter.prepare(shape, drawing, { countries });
         gl.vertexAttrib3f(AT.palettes, ...shape.palette);
         this.#drawRun(shape);
       }
@@ -175,7 +180,13 @@ export class Stills {
     this.#gl.drawElements(mode, count, type, first);
   }
 
-  #drawSheet({ values }: Frame, sheet: HeldSheet, isShaded: boolean): void {
+  /** Water is a part of nothing. */
+  #drawSheet(
+    { values, isOfParts }: Frame,
+    sheet: HeldSheet,
+    isShaded: boolean,
+  ): void {
+    if (isOfParts) return;
     const gl = this.#gl;
     this.#painter.begin();
     this.#water.use(values);
@@ -218,6 +229,7 @@ export class Stills {
 
   drop(): void {
     for (const name of this.#held.keys()) this.release(name);
-    for (const program of this.programs) program.drop();
+    const all = [...this.programs, ...this.parting];
+    for (const program of all) program.drop();
   }
 }

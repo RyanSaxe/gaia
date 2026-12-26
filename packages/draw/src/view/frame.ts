@@ -61,10 +61,12 @@ export interface Frame extends View {
   readonly isBare: boolean;
   /** With what comes and goes with whoever walks. Without it a world always looks the same from a place, whatever was loaded. */
   readonly hasNear: boolean;
+  /** Shows what part of a building each pixel is and how it faces, in the place of colors (`PARTS`). Only `Surfaces` can. */
+  readonly isOfParts: boolean;
 }
 
 /** What is left out of a picture. Usually nothing is. */
-type LeftOut = Partial<Pick<Frame, "hasNear" | "isBare">>;
+type LeftOut = Partial<Pick<Frame, "hasNear" | "isBare" | "isOfParts">>;
 
 /** What is cast into a shadow map in one go. A map is made of several, so that no picture has to wait for all of it. */
 export interface Slice extends View {
@@ -127,6 +129,7 @@ export const frameOf = (
     seen,
     isBare = false,
     hasNear = true,
+    isOfParts = false,
   }: LeftOut & Pick<Frame, "seen" | "shaded" | "time">,
   light: LightValues,
   more: Values = {},
@@ -139,6 +142,7 @@ export const frameOf = (
   seen,
   isBare,
   hasNear,
+  isOfParts,
   values: {
     ...light,
     ...more,

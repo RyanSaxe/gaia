@@ -5,6 +5,7 @@ export {
   type Setting,
   type View,
 } from "./alone/index.ts";
+export { PARTS, type Part as HousePart } from "./surfaces/parts.ts";
 export { Film, contextOf } from "./gl/film.ts";
 export {
   Program,

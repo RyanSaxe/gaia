@@ -5,12 +5,15 @@
 import { distance } from "@gaia/numbers";
 import type { Moment } from "@gaia/palettes";
 import type { Blend, Look, Stand } from "@gaia/pieces";
+import { fetched } from "../gl/fetched.ts";
 import { Film } from "../gl/film.ts";
 import { prepared } from "../gl/program.ts";
 import type { DryMap } from "../light/dry-land.ts";
+import type { Dyes } from "../light/dyes.ts";
 import { Light } from "../light/light.ts";
 import { Marks, type Thing as Leaves } from "../marks/index.ts";
 import { Surfaces, type Thing as Walls } from "../surfaces/index.ts";
+import { MARK_DYES } from "../surfaces/parts.ts";
 import {
   type Camera,
   type Eye,
@@ -24,7 +27,8 @@ import type { Group, Piece, Seen } from "../view/seen.ts";
 import { PER_STAND, writeStand } from "../view/stand.ts";
 import { Ground, type HeightAt } from "./ground.ts";
 import { type Box, around, openingRound } from "./opening.ts";
-import { Spots } from "./spots.ts";
+import { type PartFilms, facesOf } from "./faces.ts";
+import { type Films, Spots } from "./spots.ts";
 
 type Gl = WebGL2RenderingContext;
 
@@ -69,6 +73,8 @@ export interface View {
 export interface Portrait extends Opening {
   /** Red, green, blue and how much of the spot is covered, 0 to 255, row by row from the upper left. The color is that of the thing alone, also where it covers little of a spot. */
   readonly colors: Uint8Array;
+  /** For each spot its number in `PARTS` and how the surface there faces, x, y and z, each from -1 to 1 as 0 to 255. Where leaves hang on a wall it is the way of the wall. A spot has one answer, and nothing is mixed at an edge. */
+  readonly faces: Uint8Array;
 }
 
 /** About so many rows a picture of a whole world is drawn with. With as many here each thing gets the marks that it has there. */
@@ -131,6 +137,8 @@ export class Alone {
   readonly #air: Blend;
   readonly #ground: Ground;
   readonly #films: readonly [Film, Film];
+  /** Every pixel of it has one part. */
+  readonly #parts: Film;
   readonly #spots: Spots;
   readonly #stands: WebGLBuffer;
   /** Ends with the last picture that was asked for. */
@@ -150,6 +158,7 @@ export class Alone {
       countries: ONE_COUNTRY,
     });
     this.#films = [new Film(gl), new Film(gl)];
+    this.#parts = new Film(gl, 0);
     this.#spots = new Spots(gl);
     this.#stands = gl.createBuffer();
   }
@@ -161,7 +170,7 @@ export class Alone {
     const programs = own.flatMap((part) => part.programs);
     await Promise.all([
       alone.#marks.paintBrushes(),
-      prepared([...programs, alone.#spots.program]),
+      prepared([...programs, ...alone.#surfaces.parting, alone.#spots.program]),
     ]);
     return alone;
   }
@@ -206,18 +215,66 @@ export class Alone {
     this.#hold(lone);
     this.#ground.lie(around(boxes));
     const frame = this.#frameOf(camera, lone, hour);
-    const [onBlack, onWhite] = this.#exposed(frame);
+    const rows = this.#spots.of(this.#exposed(frame), opening, fine);
+    const parts = this.#partsIn(camera, lone, hour.moment);
     this.#release(lone);
-    const rows = await this.#spots.of({ onBlack, onWhite }, opening, fine);
-    return { ...opening, colors: turnedOver(rows, opening.width) };
+    const [colors, films] = await Promise.all([rows, parts]);
+    return {
+      ...opening,
+      colors: turnedOver(colors, opening.width),
+      faces: facesOf(films, opening, fine),
+    };
   }
 
-  #exposed(frame: Frame): [WebGLTexture, WebGLTexture] {
+  #exposed(frame: Frame): Films {
     const drawers = this.#drawers;
     const [first, second] = this.#films;
     expose(frame, { film: first, drawers, empty: BLACK });
     expose(frame, { film: second, drawers, empty: WHITE });
-    return [first.develop(), second.develop()];
+    return { onBlack: first.develop(), onWhite: second.develop() };
+  }
+
+  /** Draws the parts of the surfaces, and then the dyes of the marks before surfaces that have none. */
+  async #partsIn(
+    camera: Camera,
+    lone: Lone,
+    moment: Moment,
+  ): Promise<PartFilms> {
+    const { film } = camera;
+    const [ground, surfaces] = [this.#ground, this.#surfaces];
+    const frame = this.#frameOf(camera, lone, { moment, haze: 0 });
+    const parted = { ...frame, isOfParts: true };
+    expose(parted, { film: this.#parts, drawers: [ground, surfaces] });
+    const told = this.#read(this.#parts, film);
+    const [dyed] = this.#films;
+    const inDyes = (drawer: Drawn, dyes: Dyes): Drawn => ({
+      programs: drawer.programs,
+      draw: (own): void => this.#light.dyed(dyes, () => drawer.draw(own)),
+      drop: (): void => {},
+    });
+    const drawers = [
+      ground,
+      inDyes(surfaces, {}),
+      inDyes(this.#marks, MARK_DYES),
+    ];
+    expose(frame, { film: dyed, drawers });
+    const marks = this.#read(dyed, film);
+    return { surfaces: await told, marks: await marks };
+  }
+
+  /** Every pixel of a film, once the chip has drawn it. */
+  #read(film: Film, { width, height }: Opening): Promise<Uint8Array> {
+    const gl = this.#gl;
+    const target = gl.createFramebuffer();
+    const picture = film.develop();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+    const at = [gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D] as const;
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, ...at, picture, 0);
+    const bytes = new Uint8Array(width * height * 4);
+    const coming = fetched(gl, { width, height }, bytes);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteFramebuffer(target);
+    return coming;
   }
 
   #hold({ thing, parts, yard }: Lone): void {
@@ -278,7 +335,8 @@ export class Alone {
 
   drop(): void {
     const own = [...this.#drawers, this.#light, this.#spots];
-    for (const part of [...own, ...this.#films]) part.drop();
+    const films = [...this.#films, this.#parts];
+    for (const part of [...own, ...films]) part.drop();
     this.#gl.deleteBuffer(this.#stands);
   }
 }
