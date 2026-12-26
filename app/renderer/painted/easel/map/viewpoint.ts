@@ -7,6 +7,9 @@ import { type Eye, type HeightAt, groundUnder, projection } from "./eye.ts";
 
 const LENS = (40 * Math.PI) / 180;
 const TILTS = [-0.44, -0.52, -0.68];
+/** In a slim picture the land takes little of the height, unless one looks at it from higher up. */
+const SLIM = { form: 0.8, tilts: [-0.68, -0.85, -1.05], usual: -0.95 } as const;
+const USUAL = -0.52;
 /** Ways round the land that are tried. */
 const SIDES = 24;
 /** Past so many widths of the world the land dissolves into the sky. */
@@ -18,12 +21,17 @@ const SIZES = {
   home: { tall: 11, wide: 9 },
   landmark: { tall: 27, wide: 12 },
 } as const;
-/** The part of the picture that all places fill, in a wide and in an upright one. */
+/** The part of the picture that all places fill, in a wide, an upright and a slim one. */
 const FRAMES = {
   wide: { left: 0.05, right: 0.95, top: 0.2, bottom: 0.95 },
   tall: { left: 0.05, right: 0.95, top: 0.16, bottom: 0.95 },
+  slim: { left: 0.04, right: 0.96, top: 0.16, bottom: 0.84 },
 } as const;
 type Frame = (typeof FRAMES)[keyof typeof FRAMES];
+function frameFor(form: number): Frame {
+  if (form < SLIM.form) return FRAMES.slim;
+  return FRAMES[form > 1 ? "wide" : "tall"];
+}
 /** Steps back and closer until all places just fill it. */
 const PASSES = 14;
 
@@ -249,7 +257,7 @@ function worthOf(
     bare * 0.7 +
     sun * 0.16 -
     Math.max(0, Math.abs(u - 0.5) - 0.38) * 1.5 -
-    Math.abs(eye.pitch + 0.52) * 0.8
+    Math.abs(eye.pitch - (form < SLIM.form ? SLIM.usual : USUAL)) * 0.8
   );
 }
 
@@ -262,10 +270,10 @@ export function viewpoint(
   const things = thingsIn(world, height);
   if (things.length === 0) return undefined;
   const { size } = world;
-  const frame = FRAMES[form > 1 ? "wide" : "tall"];
+  const frame = frameFor(form);
   let best: { readonly eye: Eye; readonly worth: number } | undefined;
   for (let side = 0; side < SIDES; side++) {
-    for (const pitch of TILTS) {
+    for (const pitch of form < SLIM.form ? SLIM.tilts : TILTS) {
       const yaw = (side / SIDES) * Math.PI * 2;
       const eye = filling(things, { yaw, pitch }, { size, form, frame });
       const worth = worthOf(eye, things, { size, form, height });

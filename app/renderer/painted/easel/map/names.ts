@@ -39,6 +39,8 @@ const WAYS = [
   { small: 0.82, touch: 0.08, apart: 0.8 },
 ] as const;
 type Way = (typeof WAYS)[number];
+/** A picture that is slimmer than this has smaller names, or they would find no room. */
+const SLIM = 0.95;
 /** Villages from which on all names are written smaller. */
 const MANY = 9;
 
@@ -172,9 +174,10 @@ export function placeNames(
       return region ? [{ mark, region }] : [];
     })
     .toSorted((a, b) => b.region.importance - a.region.importance);
-  const isWide = picture.width > picture.height;
+  const form = picture.width / picture.height;
   const crowd = clamp(Math.sqrt(MANY / villages.length), 0.72, 1);
-  const usual = SIZES[isWide ? "wide" : "tall"] * crowd;
+  const usual =
+    SIZES[form > 1 ? "wide" : "tall"] * crowd * Math.min(1, form / SLIM);
   const squares = picture.height / (picture.width / ground.width);
   const taken: Box[] = [];
   return villages.flatMap(({ mark, region }, n): WrittenName[] => {
