@@ -1,11 +1,13 @@
-// Keeps what somebody sees whenever they stand still for a moment, for the painter of
+// Keeps what somebody sees whenever they stand still for a while, for the painter of
 // their next visit. One begins where one stood last, so that is what one will see.
 
 import { bytesOf } from "./arrive/last/bytes.ts";
-import type { LastView, Standpoint } from "./arrive/last/view.ts";
+import type { Remembered, Standpoint } from "./arrive/last/view.ts";
 
 /** Milliseconds between two looks at whether somebody still stands where they stood. */
 const EVERY = 1000;
+/** Looks in a row that find somebody at the same place before the view is taken. Whoever only pauses on a walk is left alone. */
+const LONG = 20;
 
 /** Meters and radians below which nobody moves. Whoever stops comes to rest ever more slowly, and only after many seconds for good. */
 const REST = 0.001;
@@ -17,8 +19,8 @@ const isSame = (a: Standpoint, b: Standpoint): boolean =>
 export interface KeepingOrder {
   /** Where somebody stands, or nothing while they do something else than walk. */
   readonly where: () => Standpoint | undefined;
-  /** What one sees from there. */
-  readonly take: () => Promise<Omit<LastView, "from">>;
+  /** What one sees from there. It fails if somebody walks on meanwhile, which `isStill` tells. */
+  readonly take: (isStill: () => boolean) => Promise<Remembered>;
   readonly keep: (bytes: Uint8Array) => void;
 }
 
@@ -26,18 +28,32 @@ export function keepLastView({ where, take, keep }: KeepingOrder): void {
   let before: Standpoint | undefined;
   let kept: Standpoint | undefined;
   let isTaking = false;
-  const look = async (): Promise<void> => {
+  let still = 0;
+  /** Where somebody has stood for long, if they do. */
+  const rested = (): Standpoint | undefined => {
     const from = where();
-    const isStill = from && before && isSame(from, before);
+    still = from && before && isSame(from, before) ? still + 1 : 0;
     before = from;
-    if (!isStill || isTaking || (kept && isSame(kept, from))) return;
+    return still < LONG ? undefined : from;
+  };
+  const look = async (): Promise<void> => {
+    const from = rested();
+    if (from === undefined || isTaking) return;
+    if (kept && isSame(kept, from)) return;
     isTaking = true;
     kept = from;
+    const stays = (): boolean => {
+      const now = where();
+      return now !== undefined && isSame(now, from);
+    };
     try {
-      keep(bytesOf({ from, ...(await take()) }));
+      keep(bytesOf({ from, ...(await take(stays)) }));
     } catch (error) {
-      // The painter begins with an empty canvas then.
-      console.warn(`gaia: a view was not kept: ${(error as Error).message}`);
+      if (stays()) {
+        // The painter begins with an empty canvas then.
+        const { message } = error as Error;
+        console.warn(`gaia: a view was not kept: ${message}`);
+      } else kept = undefined;
     } finally {
       isTaking = false;
     }

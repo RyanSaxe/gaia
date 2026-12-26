@@ -106,40 +106,93 @@ type Color = readonly [red: number, green: number, blue: number];
 const isWay = ([red, green, blue]: Color): boolean =>
   red > green * 0.99 && red > blue * 1.12;
 
-export function seenIn(
-  { width, height, colors, distances, dyes }: DyedGlimpse,
-  from: Glimpsed,
-  { ground, standing }: Surroundings,
-): Seen {
-  const isHouse = houseAt(standing);
-  const wayTo = waysFrom(from);
-  const { left, right, top, bottom } = from.part;
-  const [ex, ey, ez] = from.eye.at;
-  const { scale = 1 } = from;
-  const kindOf = (i: number, j: number): SpotKind => {
-    const spot = j * width + i;
+/** What every spot is, told row by row. */
+class Telling {
+  readonly seen: Required<Seen>;
+  readonly #glimpse: DyedGlimpse;
+  readonly #from: Glimpsed;
+  readonly #ground: Surroundings["ground"];
+  readonly #isHouse: (x: number, z: number) => boolean;
+  readonly #wayTo: ReturnType<typeof waysFrom>;
+
+  constructor(
+    glimpse: DyedGlimpse,
+    from: Glimpsed,
+    { ground, standing }: Surroundings,
+  ) {
+    const { width, height, colors, distances } = glimpse;
+    const [kinds, materials] = [0, 1].map(
+      () => new Uint8Array(width * height),
+    ) as [Uint8Array, Uint8Array];
+    this.seen = { width, height, colors, kinds, distances, materials };
+    this.#glimpse = glimpse;
+    this.#from = from;
+    this.#ground = ground;
+    this.#isHouse = houseAt(standing);
+    this.#wayTo = waysFrom(from);
+  }
+
+  /** Tells the rows from `first` to `end`. */
+  tell(first: number, end: number): void {
+    const { width, kinds, materials } = this.seen;
+    for (let spot = first * width; spot < end * width; spot++) {
+      const kind = this.#kindOf(spot);
+      kinds[spot] = KINDS.indexOf(kind);
+      const dye = this.#glimpse.dyes[spot] as number;
+      materials[spot] = kind === "air" ? MATERIALS.indexOf("other") : dye;
+    }
+  }
+
+  #kindOf(spot: number): SpotKind {
+    const { width, height, colors, distances } = this.#glimpse;
+    const { eye, part, scale = 1 } = this.#from;
     const far = distances[spot] as number;
     if (far > HORIZON * scale) return "air";
-    const u = left + ((i + 0.5) / width) * (right - left);
-    const v = top + ((j + 0.5) / height) * (bottom - top);
-    const [dx, dy, dz] = wayTo(u, v);
+    const across = ((spot % width) + 0.5) / width;
+    const down = (Math.floor(spot / width) + 0.5) / height;
+    const [dx, dy, dz] = this.#wayTo(
+      part.left + across * (part.right - part.left),
+      part.top + down * (part.bottom - part.top),
+    );
+    const [ex, ey, ez] = eye.at;
     const [x, y, z] = [ex + dx * far, ey + dy * far, ez + dz * far];
-    const over = y - ground(x, z);
+    const over = y - this.#ground(x, z);
     if (over < Math.max(FLAT.least, (far * FLAT.share) / scale)) {
       const [r, g, b] = colors.subarray(spot * 3, spot * 3 + 3);
       return isWay([r, g, b] as unknown as Color) ? "way" : "ground";
     }
     if (far > AFAR * scale) return "afar";
-    if (isHouse(x, z)) return "house";
+    if (this.#isHouse(x, z)) return "house";
     return over < LOW ? "beds" : "tree";
-  };
-  const kinds = new Uint8Array(width * height);
-  for (let j = 0; j < height; j++) {
-    for (let i = 0; i < width; i++) {
-      kinds[j * width + i] = KINDS.indexOf(kindOf(i, j));
-    }
   }
-  const [air, other] = [KINDS.indexOf("air"), MATERIALS.indexOf("other")];
-  const materials = dyes.map((dye, i) => (kinds[i] === air ? other : dye));
-  return { width, height, colors, kinds, distances, materials };
+}
+
+export function seenIn(
+  glimpse: DyedGlimpse,
+  from: Glimpsed,
+  surroundings: Surroundings,
+): Seen {
+  const telling = new Telling(glimpse, from, surroundings);
+  telling.tell(0, glimpse.height);
+  return telling.seen;
+}
+
+/** Rows of spots that are told at once, in about a millisecond. */
+const ROWS = 8;
+/** The same a few rows at a time, for a page whose pictures must not be late meanwhile. */
+export async function seenSlowly(
+  glimpse: DyedGlimpse,
+  from: Glimpsed,
+  {
+    surroundings,
+    pause,
+  }: { surroundings: Surroundings; pause: () => Promise<void> },
+): Promise<Required<Seen>> {
+  const { height } = glimpse;
+  const telling = new Telling(glimpse, from, surroundings);
+  for (let row = 0; row < height; row += ROWS) {
+    telling.tell(row, Math.min(height, row + ROWS));
+    await pause();
+  }
+  return telling.seen;
 }

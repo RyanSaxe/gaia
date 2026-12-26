@@ -10,7 +10,10 @@ import {
 } from "@gaia/forms";
 import { type Vec3, drawsFrom } from "@gaia/numbers";
 import {
+  type Blend,
+  type Skin,
   type Strokes,
+  colored,
   factsOf,
   merged,
   packLibrary,
@@ -247,5 +250,43 @@ describe("a tree", () => {
       [1, 0],
       [0, 1],
     ]);
+  });
+});
+
+/** A square of 48 meters, as it is walked on. */
+function squareAt(blendAt: (x: number, z: number) => Blend): Skin {
+  const paint = new Paint(new Parts());
+  const mesh = gridOf((u, v) => [48 * v, 0, 48 * u], 12, 12);
+  paint.washes.push({ mesh, row: 3, patch: 1, rough: 0.2 });
+  return colored(skinsOf([paint])[0] as Skin, blendAt);
+}
+/** Each corner's place and how much it has of a country. */
+function sharesIn(skin: Skin, country: number): readonly (readonly number[])[] {
+  const { corners, count, stride, palette, mixes } = skin;
+  const view = new DataView(corners.buffer, corners.byteOffset);
+  return Array.from({ length: count }, (_, i) => {
+    const own = palette ?? mixes?.subarray(i * 3, i * 3 + 3);
+    const [first, second, share] = own as Float32Array;
+    const has =
+      (first === country ? 1 - (share as number) : 0) +
+      (second === country ? (share as number) : 0);
+    const at = (o: number): number => view.getFloat32(i * stride + o, true);
+    return [at(0), at(8), has];
+  });
+}
+/** How much of the land beyond a border lies at a place, where the border cuts off a corner. */
+const cutOff = (x: number, z: number): number =>
+  Math.min(1, Math.max(0, (18 - x - z) / 8));
+
+describe("the land", () => {
+  it("changes its colors where the border runs, even if that cuts off only a corner", () => {
+    const skin = squareAt((x, z) => [2, 5, cutOff(x, z)]);
+    for (const [x = 0, z = 0, share] of sharesIn(skin, 5)) {
+      expect(share).toBeCloseTo(cutOff(x, z), 5);
+    }
+  });
+
+  it("takes one mix for a surface that lies in one country", () => {
+    expect(squareAt(() => [2, 5, 0]).palette).toEqual([2, 2, 0]);
   });
 });

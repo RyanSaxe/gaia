@@ -1,29 +1,22 @@
-// The last view as a file: a line of JSON, and after it the lists of all its looks.
+// The last view as a file: a line of JSON, and after it all its lists.
 
-import type { Seen } from "../seen.ts";
 import { HOURS, type LastView } from "./view.ts";
 
-interface Head extends Pick<LastView, "from" | "frame"> {
+interface Head extends Pick<LastView, "from" | "frame" | "width" | "height"> {
   /** Another one can't be read. */
   readonly format: 1;
-  readonly width: number;
-  readonly height: number;
 }
 const LINE = 10;
 
-/** What a spot is and how far off stays the same all day, so it is taken from the first look. */
-export function bytesOf({ from, frame, looks }: LastView): Uint8Array {
-  const [first] = looks as readonly [Seen];
-  const { width, height, distances, kinds, materials } = first;
+export function bytesOf(view: LastView): Uint8Array {
+  const { from, frame, width, height, distances, kinds, materials } = view;
   const head: Head = { format: 1, from, frame, width, height };
   const parts = [
     new TextEncoder().encode(`${JSON.stringify(head)}\n`),
     new Uint8Array(distances.slice().buffer),
     kinds,
-    materials ?? new Uint8Array(kinds.length),
-    ...looks.map(({ colors }) =>
-      Uint8Array.from(colors, (v) => Math.round(255 * v)),
-    ),
+    materials,
+    ...view.lights,
   ];
   const bytes = new Uint8Array(parts.reduce((sum, p) => sum + p.length, 0));
   let at = 0;
@@ -47,13 +40,6 @@ export function viewIn(bytes: Uint8Array): LastView {
   }
   const distances = new Float32Array(next(count * 4).buffer);
   const [kinds, materials] = [next(count), next(count)];
-  const looks = HOURS.map(() => ({
-    width,
-    height,
-    kinds,
-    distances,
-    materials,
-    colors: Float32Array.from(next(count * 3), (v) => v / 255),
-  }));
-  return { from, frame, looks };
+  const lights = HOURS.map(() => next(count * 3));
+  return { from, frame, width, height, distances, kinds, materials, lights };
 }

@@ -1,18 +1,18 @@
 // How the painter's hand spends its time, and when it may stop.
 //
 // The strokes lie on a clock in seconds, in the rhythm of a hand. While a world loads
-// the coats follow its pace, and they are always finished. Over a picture that hangs
-// there already the hand is quick from the start and stops as soon as the place is
-// ready: a painting begun is enough. Only the first big shapes are always finished,
-// so that nothing old is left between them.
+// the coats follow its pace. As soon as one can go there he stops, however far he is:
+// nobody waits for a painting. Only over a picture that hangs there already he finishes
+// the first big shapes, if that takes but a moment, so that nothing old is left between
+// them.
 
-import { clamp, lerp } from "@gaia/numbers";
+import { clamp } from "@gaia/numbers";
 import type { Stage } from "../hand/stroke.ts";
 
 /** Seconds in which the canvas stands empty. */
 const EMPTY = 0.35;
-/** All pairs are for peace and for a hurry. Seconds for the drawing, while a world loads and once it is there. */
-const PENCIL = [1.5, 0.45] as const;
+/** Seconds for the drawing. */
+const PENCIL = 1.5;
 /** The shortest and the longest loading to prepare for, in seconds. */
 const LOADING = [3.4, 60] as const;
 /** As long as nothing is loaded he expects so many seconds, or so many times what has passed. */
@@ -25,11 +25,9 @@ const COATS = 0.45;
 const IN_COATS = 5;
 const AFTER_COATS = 3.8;
 const AT_ONCE = 7;
-/** Seconds for coats that are not done when the world is there, and at most for the brush in hand. */
-const REST_OF_COATS = [1.5, 0.9] as const;
-const EMPTYING = [0.45, 0.12] as const;
-/** Seconds in which somebody's hurry reaches the hand, and in which it changes its pace. */
-const HURRYING = 0.25;
+/** Seconds that he may take for the first big shapes once one can go there, in peace and in a hurry. */
+const SHAPES = [0.5, 0.15] as const;
+/** Seconds in which the hand changes its pace. */
 const CHANGING = { coats: 0.25, after: 0.6 } as const;
 
 /** What the hand knows of the world while it works. */
@@ -48,8 +46,6 @@ export interface Going {
 export interface Planned {
   /** When the hand is done with each stage, in seconds of the clock. */
   readonly marks: Readonly<Record<Stage, number>>;
-  /** The moments at which it dips the brush. */
-  readonly dips: readonly number[];
 }
 
 /** A stretch of the calm part that is laid once more, for the `turn`th time. */
@@ -65,13 +61,11 @@ export class Tempo {
   /** Runs over the strokes. */
   clock = 0;
   rate: number;
-  /** The brush is empty, and no stroke begins any more. */
+  /** No stroke begins any more. */
   isDry = false;
   again: Again | undefined;
-  /** From 0 for peace to 1 for a hurry. */
-  #haste = 0;
-  #coatRate: number | undefined;
-  #dryAt: number | undefined;
+  /** When one could go there, in seconds since the canvas is seen. */
+  #readyAt: number | undefined;
 
   constructor(planned: Planned, isOver: boolean) {
     this.#planned = planned;
@@ -82,15 +76,12 @@ export class Tempo {
   /** Goes on by so many seconds. */
   step(passed: number, going: Going): void {
     const { drawn, closed } = this.#stages;
-    if (going.isEager) {
-      this.#haste = Math.min(1, this.#haste + passed / HURRYING);
-    }
     this.again = undefined;
-    if (this.#isOver) this.#stepOver(passed, going);
-    else if (going.since < EMPTY && !going.isReady) return;
-    else if (this.clock < drawn) this.#draw(passed, going);
+    if (going.isReady && this.#mayStop(going)) this.isDry = true;
+    else if (this.#isOver) this.#stepOver(passed);
+    else if (going.since < EMPTY) return;
+    else if (this.clock < drawn) this.#draw(passed);
     else if (this.clock < closed) this.#coat(passed, going);
-    else if (going.isReady) this.#empty(passed);
     else this.#refine(passed, going);
   }
 
@@ -98,8 +89,12 @@ export class Tempo {
     const { sketched, closed } = this.#planned.marks;
     return { drawn: sketched, closed };
   }
-  #hasty([calm, quick]: readonly [number, number]): number {
-    return lerp(calm, quick, this.#haste);
+  /** Whether nothing old is left, or it would take too long. */
+  #mayStop({ since, isEager }: Going): boolean {
+    this.#readyAt ??= since;
+    const late = since - this.#readyAt;
+    const isShut = this.clock >= this.#planned.marks.washed;
+    return !this.#isOver || isShut || late >= SHAPES[isEager ? 1 : 0];
   }
   /** Seconds the whole loading will take, as far as one can tell. */
   #loading({ since, share }: Going): number {
@@ -112,32 +107,21 @@ export class Tempo {
     this.rate += (to - this.rate) * Math.min(1, share);
   }
 
-  #stepOver(passed: number, { isReady }: Going): void {
-    const { washed, closed } = this.#planned.marks;
-    if (isReady && this.clock >= washed) {
-      this.#empty(passed);
-      return;
-    }
+  #stepOver(passed: number): void {
+    const { closed } = this.#planned.marks;
     this.rate = this.clock < closed ? AT_ONCE : AFTER_COATS;
     this.clock += this.rate * passed;
   }
-  #draw(passed: number, { isReady }: Going): void {
+  #draw(passed: number): void {
     const { drawn } = this.#stages;
-    const goes = (drawn * passed) / PENCIL[isReady ? 1 : 0];
+    const goes = (drawn * passed) / PENCIL;
     this.clock = Math.min(drawn, this.clock + goes);
   }
   #coat(passed: number, going: Going): void {
-    const { drawn, closed } = this.#stages;
+    const { closed } = this.#stages;
     const left = closed - this.clock;
-    let wish: number;
-    if (going.isReady) {
-      const seconds = this.#hasty(REST_OF_COATS) * (left / (closed - drawn));
-      this.#coatRate ??= left / Math.max(0.35, seconds);
-      wish = Math.max(1, this.#coatRate);
-    } else {
-      const seconds = this.#loading(going) * COATS - going.since;
-      wish = clamp(left / Math.max(0.6, seconds), 1, IN_COATS);
-    }
+    const seconds = this.#loading(going) * COATS - going.since;
+    const wish = clamp(left / Math.max(0.6, seconds), 1, IN_COATS);
     this.#change(wish, passed / CHANGING.coats);
     this.clock = Math.min(closed, this.clock + this.rate * passed);
   }
@@ -158,15 +142,5 @@ export class Tempo {
     const start = ended + (turn - 1) * calm - painted;
     const from = Math.max(painted, before - start);
     this.again = { from, to: this.clock - start, turn };
-  }
-  /** Goes on to the next moment at which the brush would be dipped. */
-  #empty(passed: number): void {
-    const pace = Math.max(1, this.rate);
-    const next = this.#planned.dips.find((at) => at > this.clock);
-    const most = this.#isOver ? EMPTYING[1] : this.#hasty(EMPTYING);
-    this.#dryAt ??= Math.min(next ?? this.clock, this.clock + most * pace);
-    if (this.clock < this.#dryAt) {
-      this.clock = Math.min(this.#dryAt, this.clock + pace * passed);
-    } else this.isDry = true;
   }
 }

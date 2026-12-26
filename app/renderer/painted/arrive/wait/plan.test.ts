@@ -140,7 +140,8 @@ describe("a calm stroke, while nothing new is done", () => {
     const mean = greens.reduce((sum, v) => sum + v, 0) / greens.length;
     expect(mean).toBeGreaterThan(0.6);
     expect(mean).toBeLessThan(0.7);
-  });
+    // An hour of strokes takes a second to think out, and many times that on a busy machine.
+  }, 30_000);
   it("never goes over a house", () => {
     const house: Point = [0.3 * CANVAS.width, 0.56 * CANVAS.height];
     const offHouse = ({ way, width }: Stroke): number =>
