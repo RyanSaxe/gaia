@@ -14,7 +14,7 @@ import { buildWorld } from "../app/builder/build.ts";
 import type { BuiltWorld } from "../app/builder/protocol.ts";
 import type { WorldRecord } from "../app/builder/records.ts";
 import { recordsIn } from "../app/builder/shelved.ts";
-import { worldFolder } from "../app/world-service/world-files.ts";
+import { worldsOf } from "../app/world-service/world-files.ts";
 import { snapshotGraphOf } from "../app/renderer/terrain/snapshot-facts.ts";
 
 const [, , folder, kept] = process.argv;
@@ -83,7 +83,7 @@ const planned = Object.entries(compose(graph, CATALOG)).map(
 );
 
 const dataDir = join(folder, "data");
-const built = worldFolder(dataDir, "showcase");
+const worlds = worldsOf(dataDir, "showcase");
 // Small, with water, homes, two landmarks and a lot that is badly kept.
 const part = partOf(
   graph,
@@ -93,7 +93,7 @@ const build = (own: CodeGraph, progress: () => void): Promise<BuiltWorld> =>
   buildWorld(
     { sky: skySeedOf(graph.projectId), graph: own },
     {
-      folder: built,
+      worlds,
       dataDir,
       version: "checksum",
       module: new URL("./builder-thread.mjs", import.meta.url),
@@ -116,6 +116,7 @@ for (const same of [part, { ...part, commit: "another" }]) {
     throw new Error("A finished world was built again.");
   });
 }
+const built = join(worlds, world.name);
 const land = world.land.flatMap((name) =>
   recordsIn(gunzipSync(readFileSync(join(built, name)))).map(
     (record) => `${record.type} ${nameOf(record)} ${checksumOf(record)}`,

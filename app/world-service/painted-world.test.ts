@@ -1,0 +1,151 @@
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { EngineClient } from "@gaia/schema";
+import { setTimeout as sleep } from "node:timers/promises";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { ToBuilder } from "../builder/protocol.ts";
+import { createBuilderClient } from "./builder-client.ts";
+import { COMMIT_EVERY_MS } from "./commits.ts";
+import { PaintedPage } from "./painted-world.ts";
+import { unpackCode } from "./project-code.ts";
+import type { PaintedWorld, ToRenderer } from "./protocol.ts";
+import { worldsOf } from "./world-files.ts";
+
+let dataDir = "";
+beforeEach(async () => {
+  dataDir = await mkdtemp(join(tmpdir(), "gaia-page-"));
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+});
+afterEach(async () => {
+  vi.useRealTimers();
+  await rm(dataDir, { recursive: true });
+});
+
+/** A page whose builder makes an empty world at once, and what both were told. A commit's first letter names the world that comes of it. */
+function pageOf({ isSlow = false } = {}): {
+  readonly page: PaintedPage;
+  readonly commit: (commit: string) => Promise<void>;
+  readonly told: ToRenderer[];
+  readonly ordered: ToBuilder[];
+} {
+  const told: ToRenderer[] = [];
+  const ordered: ToBuilder[] = [];
+  let commit = "w1";
+  const nodes = [{ kind: "file", id: "file:a.ts", path: "a.ts" }];
+  const graph = { projectId: "p1", name: "code", nodes, edges: [] };
+  const engine = {
+    call: (method: string, asked: { commit?: string }) =>
+      Promise.resolve(
+        method === "project.texts"
+          ? { texts: { "a.ts": `as of ${asked.commit}` } }
+          : { ...graph, commit },
+      ),
+  } as unknown as EngineClient;
+  const files = { sky: "sky.bin.gz", land: ["land.0.bin.gz"] };
+  const builder = createBuilderClient((message) => {
+    ordered.push(message);
+    if (message.type === "cancel") {
+      builder.receive({ type: "cancelled", id: message.id });
+    }
+    if (message.type !== "build" || isSlow) return;
+    const { id, worlds } = message;
+    const world = {
+      name: message.world.graph.commit?.slice(0, 2) ?? "",
+      ...files,
+    };
+    void mkdir(join(worlds, world.name), { recursive: true }).then(() =>
+      builder.receive({ type: "built", id, world }),
+    );
+  });
+  const tell = (message: ToRenderer): void => void told.push(message);
+  const page = new PaintedPage({
+    engine,
+    builder,
+    root: "/code",
+    dataDir,
+    tell,
+  });
+  const commits = async (next: string): Promise<void> => {
+    commit = next;
+    await vi.advanceTimersByTimeAsync(COMMIT_EVERY_MS);
+    // Only intervals are faked. The builder's folder comes from the real disk.
+    await sleep(50);
+  };
+  return { page, told, ordered, commit: commits };
+}
+
+const builtIn = (told: readonly ToRenderer[]): PaintedWorld[] =>
+  told.flatMap((message) =>
+    message.type === "world.built" ? [message.world] : [],
+  );
+
+const codeIn = (told: readonly ToRenderer[]): (string | null | undefined)[] =>
+  told.flatMap((message) =>
+    message.type === "world.code"
+      ? [unpackCode(message.code).files[0]?.text]
+      : [],
+  );
+
+it("a page gets its world, and later the pictures it has made of it", async () => {
+  const { page, told } = pageOf();
+  expect(await page.open()).toBe("code");
+  const sky = "gaia-world://files/p1/w1/sky.bin.gz";
+  expect(builtIn(told)).toMatchObject([
+    { world: "w1", files: { sky }, pictures: {} },
+  ]);
+  const bytes = Uint8Array.of(1);
+  await page.hear({ type: "world.picture", world: "w1", name: "map", bytes });
+  await page.open();
+  expect(builtIn(told)[1]?.pictures).toEqual({
+    map: "gaia-world://files/p1/w1/picture.map",
+  });
+});
+
+it("a broken world is built anew once, and then it has failed", async () => {
+  const { page, told, ordered } = pageOf();
+  await page.open();
+  const file = builtIn(told)[0]?.files.sky ?? "";
+  const reports = [1, 2].map(() => page.hear({ type: "world.broken", file }));
+  await Promise.all(reports);
+  expect(ordered[1]).toMatchObject({
+    worlds: worldsOf(dataDir, "p1"),
+    broken: "w1",
+  });
+  expect(builtIn(told)).toHaveLength(2);
+  await page.hear({ type: "world.broken", file });
+  expect(ordered).toHaveLength(2);
+  expect(told.at(-1)).toMatchObject({ type: "world.failed" });
+});
+
+it("a page that is gone stops its build and hears nothing more", async () => {
+  const { page, told, ordered } = pageOf({ isSlow: true });
+  const opening = page.open();
+  await sleep(10);
+  page.close();
+  expect(await opening).toBeUndefined();
+  expect(ordered.map(({ type }) => type)).toEqual(["build", "cancel"]);
+  expect(builtIn(told)).toEqual([]);
+});
+
+it("a page gets the world of a new commit only if it looks different, and says when it shows it", async () => {
+  const { page, told, ordered, commit } = pageOf();
+  await page.open();
+  await commit("w1 again");
+  expect(ordered.at(-1)).toMatchObject({ type: "build", inBackground: true });
+  expect(builtIn(told)).toHaveLength(1);
+  expect(codeIn(told)).toEqual(["as of w1", "as of w1 again"]);
+  await commit("w2");
+  expect(builtIn(told).map(({ world }) => world)).toEqual(["w1", "w2"]);
+  // It waits until the page has taken the second one over.
+  await commit("w3");
+  expect(builtIn(told)).toHaveLength(2);
+  await page.hear({ type: "world.shown", world: "w2" });
+  expect(ordered.at(-2)).toMatchObject({ type: "shown", name: "w2" });
+  await sleep(50);
+  expect(builtIn(told).at(-1)?.world).toBe("w3");
+  page.close();
+  const count = ordered.length;
+  await commit("w4");
+  expect(ordered).toHaveLength(count);
+});
