@@ -1,5 +1,6 @@
-// Builds the app's four bundles: the main process and the world service, which
-// run in Node, the preload script, and the renderer.
+// Builds the app's bundles: the main process, the world service and the builder
+// with its worker thread, which run in Node, the preload script, and the
+// renderer's pages.
 
 import { resolve } from "node:path";
 import { defineConfig } from "electron-vite";
@@ -15,6 +16,7 @@ export default defineConfig({
       externalizeDeps: {
         exclude: [
           "@gaia/schema",
+          "@gaia/sky",
           "@gaia/world",
           "@gaia/kinds",
           "@gaia/primitives",
@@ -27,6 +29,8 @@ export default defineConfig({
         input: {
           index: resolve(here, "main/index.ts"),
           "world-service": resolve(here, "world-service/index.ts"),
+          builder: resolve(here, "builder/index.ts"),
+          "builder-thread": resolve(here, "builder/thread.ts"),
         },
       },
     },
@@ -45,7 +49,12 @@ export default defineConfig({
     // Builds the proving ground from its plan as the `virtual:proving-ground` module.
     plugins: [provingGroundVite()],
     build: {
-      rollupOptions: { input: { index: resolve(here, "renderer/index.html") } },
+      rollupOptions: {
+        input: {
+          index: resolve(here, "renderer/index.html"),
+          painted: resolve(here, "renderer/painted.html"),
+        },
+      },
     },
   },
 });

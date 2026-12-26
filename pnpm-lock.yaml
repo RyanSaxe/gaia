@@ -17,6 +17,9 @@ importers:
       '@gaia/schema':
         specifier: workspace:*
         version: link:packages/schema
+      '@gaia/sky':
+        specifier: workspace:*
+        version: link:packages/sky
       '@gaia/world':
         specifier: workspace:*
         version: link:packages/world
@@ -62,6 +65,9 @@ importers:
       '@gaia/schema':
         specifier: workspace:*
         version: link:../packages/schema
+      '@gaia/sky':
+        specifier: workspace:*
+        version: link:../packages/sky
       '@gaia/terrain':
         specifier: workspace:*
         version: link:../packages/terrain
@@ -140,6 +146,12 @@ importers:
         version: 0.186.0
 
   packages/schema: {}
+
+  packages/sky:
+    dependencies:
+      '@gaia/schema':
+        specifier: workspace:*
+        version: link:../schema
 
   packages/terrain:
     dependencies:

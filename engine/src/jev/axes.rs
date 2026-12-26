@@ -701,7 +701,7 @@ fn own_quality(concepts: &BTreeMap<String, Concept>, axes: &Value) -> Option<f64
             weight += c.weight;
         }
     }
-    (weight > 0.0).then(|| sum / weight)
+    (weight > 0.0).then_some(sum / weight)
 }
 
 fn blend(parts: Option<f64>, own: Option<f64>) -> Option<f64> {

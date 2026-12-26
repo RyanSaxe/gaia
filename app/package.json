@@ -17,6 +17,7 @@
     "@gaia/realize": "workspace:*",
     "@gaia/render": "workspace:*",
     "@gaia/schema": "workspace:*",
+    "@gaia/sky": "workspace:*",
     "@gaia/terrain": "workspace:*",
     "@gaia/world": "workspace:*",
     "three": "^0.186.1"

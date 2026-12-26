@@ -8,20 +8,63 @@
 //
 // A small main of its own (`opens.mjs`) runs before the app's: it gives the run
 // its own profile and store, keeps the window hidden and muted, and reads the
-// page through the lab's hooks (`window.__lab`).
-// Usage: pnpm app-opens
+// page through its hooks (`window.__lab`).
+//
+// With --painted it opens the showcase's code as the painted world
+// (`GAIA_WORLD=painted`), which the app builds itself: the engine reads the
+// code, the builder makes the world's files, and the page loads them.
+// Usage: pnpm app-opens [--painted]
 
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
 import { webglErrors } from "../app/main/webgl-errors.ts";
+import { showcaseFiles } from "../app/renderer/terrain/showcase-code.ts";
 import { cargoEnv } from "./cargo-env.ts";
 
 /** How long the world may take to open. CI's macOS runners draw on a paravirtual GPU, where the first open takes minutes. */
 const OPEN_MS = 900_000;
+
+/** What the page has to do, step by step: what the run waits for, and the script that ends when it is there. The last one tells what opened. */
+type Steps = readonly (readonly [waiting: string, script: string])[];
+
+const LAB: Steps = [
+  [
+    "for the page",
+    "new Promise((r) => { const t = () => (window.__lab ? r() : setTimeout(t, 50)); t(); })",
+  ],
+  ["for the world to open", "window.__lab.open()"],
+  // The engine answers the world service's ping once it is up.
+  [
+    "for the engine to connect",
+    "new Promise((r) => { const t = () => (/connected/.test(window.__lab.status()) ? r() : setTimeout(t, 100)); t(); })",
+  ],
+  ["for frames", "window.__lab.frames(30).then(() => window.__lab.status())"],
+];
+const PAINTED: Steps = [
+  [
+    "for the page",
+    "new Promise((r) => { const t = () => (window.__painted ? r() : setTimeout(t, 50)); t(); })",
+  ],
+  [
+    "for the world to be built and loaded",
+    'window.__painted.sky.then((sky) => "a sky of " + sky.bodies.length + " clouds")',
+  ],
+];
+
+const { painted } = parseArgs({
+  options: { painted: { type: "boolean", default: false } },
+}).values;
 
 const repo = resolve(import.meta.dirname, "..");
 const appDir = resolve(repo, "app");
@@ -46,7 +89,7 @@ writeFileSync(
 import { writeFileSync } from "node:fs";
 process.stdout.on("error", () => {});
 process.stderr.on("error", () => {});
-const { appDir, appMain, out, profile, openMs } = JSON.parse(process.env.GAIA_OPENS);
+const { appDir, appMain, out, profile, openMs, steps } = JSON.parse(process.env.GAIA_OPENS);
 const problems = [];
 const messages = [];
 let result = null;
@@ -76,17 +119,14 @@ app.on("browser-window-created", (_, win) => {
   win.webContents.on("render-process-gone", (_, d) => problems.push("the page's process went: " + d.reason));
   win.webContents.once("did-finish-load", async () => {
     const run = (js) => win.webContents.executeJavaScript(js);
-    let waiting = "for the page";
+    let waiting = "";
     const late = setTimeout(() => (problems.push("still waiting " + waiting + " after " + openMs / 1000 + " s"), done(null)), openMs);
     try {
-      await run("new Promise((r) => { const t = () => (window.__lab ? r() : setTimeout(t, 50)); t(); })");
-      waiting = "for the world to open";
-      await run("window.__lab.open()");
-      // The engine answers the world service's ping once it is up.
-      waiting = "for the engine to connect";
-      const status = await run("new Promise((r) => { const t = () => (/connected/.test(window.__lab.status()) ? r(window.__lab.status()) : setTimeout(t, 100)); t(); })");
-      waiting = "for frames";
-      await run("window.__lab.frames(30)");
+      let status = "";
+      for (const [forWhat, script] of steps) {
+        waiting = forWhat;
+        status = await run(script);
+      }
       clearTimeout(late);
       done({ status, title: win.getTitle() });
     } catch (error) {
@@ -103,6 +143,16 @@ await import(appMain);
 const electron = createRequire(resolve(appDir, "package.json"))(
   "electron",
 ) as string;
+/** The folder of the showcase's code. The world that is not painted opens from fixtures in the page instead. */
+function showcaseFolder(): string {
+  const folder = join(scratch, "showcase");
+  const bundle = resolve(appDir, "renderer/terrain/fixtures/showcase-code.txt");
+  for (const [path, text] of showcaseFiles(readFileSync(bundle, "utf8"))) {
+    mkdirSync(dirname(join(folder, path)), { recursive: true });
+    writeFileSync(join(folder, path), text);
+  }
+  return folder;
+}
 const env: NodeJS.ProcessEnv = {
   ...process.env,
   GAIA_OPENS: JSON.stringify({
@@ -111,10 +161,13 @@ const env: NodeJS.ProcessEnv = {
     out,
     profile: join(scratch, "profile"),
     openMs: OPEN_MS,
+    steps: painted ? PAINTED : LAB,
   }),
-  GAIA_PROJECT: "showcase",
+  GAIA_PROJECT: painted ? showcaseFolder() : "showcase",
   GAIA_DATA_DIR: join(scratch, "data"),
 };
+if (painted) env.GAIA_WORLD = "painted";
+else delete env.GAIA_WORLD;
 delete env.ELECTRON_RUN_AS_NODE;
 delete env.ELECTRON_RENDERER_URL;
 // Jev is off unless asked for, so the showcase opens from its kept answers alone.

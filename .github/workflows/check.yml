@@ -1,6 +1,7 @@
 # Pull requests run prek hooks on Ubuntu, plus the type checker, linter, tests,
 # Rust tests and clippy on Linux, Windows and macOS. The GPU-backed Electron
-# probe runs on macOS.
+# probe runs on macOS. A change to the painted world's builder also builds its
+# sky on all three, which have to agree.
 name: check
 
 on:
@@ -40,6 +41,7 @@ jobs:
       - run: uvx prek@0.5.11 run --all-files --show-diff-on-failure
 
   check:
+    needs: painted-changes
     strategy:
       fail-fast: false
       matrix:
@@ -63,9 +65,55 @@ jobs:
       - run: pnpm check
       - run: cargo test --locked --quiet
       - run: cargo clippy --all-targets --quiet -- -D warnings
+      # The builder makes the painted world of one fixed project in the Electron the
+      # app ships with, whose arithmetic is not Node's.
+      - if: needs.painted-changes.outputs.changed == 'true'
+        run: pnpm painted-checksum --out painted-${{ runner.os }}.txt
+      - if: needs.painted-changes.outputs.changed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: painted-${{ runner.os }}
+          path: painted-${{ runner.os }}.txt
+          retention-days: 7
       # The real app opens the showcase with the engine built above: about two minutes.
       - if: runner.os == 'macOS'
         run: pnpm app-opens
+
+  # Whether this change can alter a piece of the painted world. The last commit
+  # is the merge of the pull request, or the one pushed, so its first parent is
+  # what it is compared with.
+  painted-changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      changed: ${{ steps.compare.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - id: compare
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- \
+            packages/sky packages/schema/src/rand.ts app/builder \
+            "tools/painted-checksum*" pnpm-lock.yaml .github/workflows/check.yml
+          then echo "changed=false" >> "$GITHUB_OUTPUT"
+          else echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  # The same plan has to give the same world on every system.
+  painted-same:
+    needs: [painted-changes, check]
+    if: needs.painted-changes.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: painted-*
+          merge-multiple: true
+      - run: |
+          diff painted-macOS.txt painted-Linux.txt
+          diff painted-macOS.txt painted-Windows.txt
 
   # The probe in the showcase and the proving ground, from their fixtures, in
   # Electron on a fresh profile: it fails on any WebGL error, such as a far
@@ -91,17 +139,20 @@ jobs:
   # Branch protection requires this stable name as the platform matrix changes.
   required-check:
     name: check
-    needs: [prek, check, probe]
+    needs: [prek, check, probe, painted-changes, painted-same]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Require prek, all platform checks and the rendering probe
+      - name: Require every check, and the painted world's where it ran
         env:
           PREK_RESULT: ${{ needs.prek.result }}
           PLATFORM_RESULT: ${{ needs.check.result }}
           PROBE_RESULT: ${{ needs.probe.result }}
+          PAINTED_CHANGED: ${{ needs.painted-changes.outputs.changed }}
+          PAINTED_RESULT: ${{ needs.painted-same.result }}
         run: |
           test "$PREK_RESULT" = success
           test "$PLATFORM_RESULT" = success
           test "$PROBE_RESULT" = success
+          test "$PAINTED_CHANGED" = false || test "$PAINTED_RESULT" = success
