@@ -161,17 +161,19 @@ them small
 A large codebase has thousands of things, and the build has to stay within 4 GB.
 The jobs therefore go over the land row by row, and a cell is joined as soon as
 all that stands in it is there. After that its paint is let go
-([`world.ts`](../../app/builder/world.ts)). The wider a land is, the more memory
-each thread takes, so fewer of them build it. A build also checks that the disk
-has room for its world ([`limits.ts`](../../app/builder/limits.ts)). A thing
-that stands in many places is stored once, and so are its clumps, the few large
-marks that stand for it from afar. A cell only names them. `first.*` holds the
-record of the land and the parts that all marks point at. Every other record is
-zipped by itself, and they lie one after another: in `land.*` those that the
-page reads before it opens, and in `close.*` those that it only reads when a
-person comes near ([`stretches.ts`](../../app/builder/stretches.ts)). Those are
-the marks of a tree as painted and the finer clumps, more than half of a world.
-The record of the land has an index of all of them (`RecordIndex` in
+([`world.ts`](../../app/builder/world.ts)). How many threads work follows from
+what the build really holds: one more comes while there is room, and one goes
+when there are too many ([`crowd.ts`](../../app/builder/crowd.ts)). A build also
+checks that the disk has room for its world
+([`limits.ts`](../../app/builder/limits.ts)). A thing that stands in many places
+is stored once, and so are its clumps, the few large marks that stand for it
+from afar. A cell only names them. `first.*` holds the record of the land and
+the parts that all marks point at. Every other record is zipped by itself, and
+they lie one after another: in `land.*` those that the page reads before it
+opens, and in `close.*` those that it only reads when a person comes near
+([`stretches.ts`](../../app/builder/stretches.ts)). Those are the marks of a
+tree as painted and the finer clumps, more than half of a world. The record of
+the land has an index of all of them (`RecordIndex` in
 [`records.ts`](../../app/builder/records.ts)), so the page can read any one
 alone. It also says for each whether it is the same as in another world. The
 print it has for that is taken over all that is in the record, with the shared
