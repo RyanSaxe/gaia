@@ -5,6 +5,7 @@ import {
   type Growth,
   type HomeAsked,
   type HomePlan,
+  PER_MARK,
   Parts,
   type Post,
   R,
@@ -14,7 +15,16 @@ import {
   planHome,
   vertexOf,
 } from "@gaia/forms";
-import { type Vec3, cross, mix, streamOf, sub, totalOf } from "@gaia/numbers";
+import {
+  type Vec3,
+  cross,
+  distance,
+  dot,
+  mix,
+  streamOf,
+  sub,
+  totalOf,
+} from "@gaia/numbers";
 import { beforeAll, describe, expect, it } from "vitest";
 
 const GROWTHS = [
@@ -177,6 +187,31 @@ function overTurf({ paints }: Form, places: readonly Vec3[]): number {
   return over.reduce((p, q) => Math.max(p, q), 0);
 }
 
+/** The corners of everything that was built in one color. */
+const cornersIn = ({ paints }: Form, color: number): Vec3[] =>
+  paints.flatMap(({ built: { positions, rows } }) =>
+    rows.flatMap((row, i) => (row === color ? [vertexOf(positions, i)] : [])),
+  );
+
+/** The share of some places that lie behind the nearest stroke on a wall of logs. */
+function behindLogs({ paints }: Form, places: readonly Vec3[]): number {
+  const strokes = paints.flatMap(({ bags: { solids } }) =>
+    Array.from({ length: solids.count }, (_, i) =>
+      solids.numbers.slice(i * PER_MARK, (i + 1) * PER_MARK),
+    ),
+  );
+  const logs = strokes
+    .filter((mark) => mark[13] === R.bark || mark[13] === R.timber)
+    .map((mark) => ({ p: vertexOf(mark, 0), n: vertexOf(mark.slice(4), 0) }));
+  const behind = places.filter((place) => {
+    const { p, n } = logs.reduce((a, b) =>
+      distance(b.p, place) < distance(a.p, place) ? b : a,
+    );
+    return dot(sub(place, p), n) < 0;
+  });
+  return behind.length / places.length;
+}
+
 describe("homes", () => {
   let whole: Form;
   beforeAll(() => {
@@ -274,6 +309,18 @@ describe("homes", () => {
       const over = overTurf(roofed, patches);
       expect(over).toBeGreaterThan(0.1);
       expect(over).toBeLessThan(0.32);
+    },
+    SLOW,
+  );
+
+  it(
+    "hang their shutters before a wall of logs, and not in it",
+    () => {
+      const asked = { ...COTTAGE, tradition: "turf", age: 0 } as const;
+      const logHouse = built(asked, "a home");
+      const shutters = cornersIn(logHouse, R.canna);
+      expect(shutters).not.toEqual([]);
+      expect(behindLogs(logHouse, shutters)).toBeLessThan(0.2);
     },
     SLOW,
   );
