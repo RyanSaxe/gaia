@@ -43,7 +43,7 @@ export type { Dyes } from "./light/dyes.ts";
 export {
   Mosaic,
   type MosaicSize,
-  type Taken,
+  type Strip,
   smallerOn,
 } from "./glimpse/mosaic.ts";
 export { Paper, type Sheet } from "./paper/paper.ts";

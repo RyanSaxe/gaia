@@ -84,6 +84,8 @@ export interface Sheet {
   readonly target: WebGLFramebuffer | null;
   readonly width: number;
   readonly height: number;
+  /** Finishes only so many of its rows, counted from below. */
+  readonly strip?: { readonly low: number; readonly high: number };
 }
 
 export class Paper {
@@ -100,7 +102,7 @@ export class Paper {
   }
 
   /** Brings a developed film of the same size to a sheet. It leaves the sheet bound. */
-  bring(picture: WebGLTexture, { target, width, height }: Sheet): void {
+  bring(picture: WebGLTexture, { target, width, height, strip }: Sheet): void {
     const gl = this.#gl;
     const { program } = this;
     gl.bindFramebuffer(gl.FRAMEBUFFER, target);
@@ -111,7 +113,12 @@ export class Paper {
       uGrain: Number((height / ROWS).toFixed(3)),
     });
     program.bind("uPicture", gl.TEXTURE_2D, picture);
+    if (strip) {
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(0, strip.low, width, strip.high);
+    }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disable(gl.SCISSOR_TEST);
     gl.enable(gl.DEPTH_TEST);
   }
 

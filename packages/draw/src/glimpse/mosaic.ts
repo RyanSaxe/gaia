@@ -10,16 +10,24 @@ import type { Lens, Opening } from "../view/camera.ts";
 
 type Gl = WebGL2RenderingContext;
 
-/** A finished picture. Every list has its pixels row after row from the upper left. */
-export interface Taken {
+/** Some rows of a finished picture, from the row `top` on. */
+export interface Strip {
+  readonly top: number;
   readonly width: number;
   readonly height: number;
-  /** Red, green, blue and an alpha of 255. */
+  /** Red, green, blue and an alpha of 255 for each pixel, from the upper left. The next strip comes in the same memory. */
   readonly data: Uint8ClampedArray<ArrayBuffer>;
 }
 
+export interface Taking {
+  /** Is given every strip, from the top. */
+  readonly take: (strip: Strip) => void;
+  /** Is called before each. It may give up by throwing. */
+  readonly pause: () => Promise<void>;
+}
+
 export interface MosaicSize {
-  /** The size of the picture that is read back. */
+  /** The size of the finished picture. */
   readonly width: number;
   readonly height: number;
   /** So many pixels are drawn each way for one of it. */
@@ -33,14 +41,14 @@ void main() {
 }
 `;
 
-/** The mean of all pixels that were drawn for one. */
+/** The mean of all pixels that were drawn for one, with the uppermost row first. */
 const SMALLER = /* glsl */ `${VERSION}
 uniform sampler2D uPicture;
-uniform float uFine;
+uniform float uFine, uHigh;
 out vec4 fragColor;
 void main() {
   int n = int(uFine);
-  ivec2 from = ivec2(gl_FragCoord.xy)*n;
+  ivec2 from = ivec2(gl_FragCoord.x, uHigh - gl_FragCoord.y)*n;
   vec3 sum = vec3(0.);
   for (int j = 0; j < n; j++) {
     for (int i = 0; i < n; i++) sum += texelFetch(uPicture, from + ivec2(i, j), 0).rgb;
@@ -48,6 +56,9 @@ void main() {
   fragColor = vec4(sum/float(n*n), 1.);
 }
 `;
+
+/** The most rows of a strip. Paper for all of them at once would hold up a walk, and so would the browser as it tidies up after a whole picture. */
+const STRIP = 180;
 
 interface Sheet {
   readonly texture: WebGLTexture;
@@ -122,16 +133,24 @@ export class Mosaic {
     gl.deleteFramebuffer(from);
   }
 
-  #fill(): void {
+  /** Makes a strip of the finished picture smaller, and turns it over, since the chip counts its rows from below. */
+  #shrink(finished: Sheet, small: Sheet, top: number, high: number): void {
     const gl = this.#gl;
+    const { width, height, fine } = this.#size;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, small.target);
+    gl.viewport(0, 0, width, height);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(0, top, width, high);
     gl.disable(gl.DEPTH_TEST);
+    this.#smaller.use({ uFine: fine, uHigh: height });
+    this.#smaller.bind("uPicture", gl.TEXTURE_2D, finished.texture);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.enable(gl.DEPTH_TEST);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.disable(gl.SCISSOR_TEST);
   }
 
-  /** Brings all of it to paper, and reads it back without holding up the page. */
-  async take(paper: Paper): Promise<Taken> {
+  /** Brings all of it to paper and reads it back, strip by strip. It waits for the chip after each. */
+  async take(paper: Paper, { take, pause }: Taking): Promise<void> {
     const gl = this.#gl;
     const { width, height, fine } = this.#size;
     const large = { width: width * fine, height: height * fine };
@@ -140,26 +159,28 @@ export class Mosaic {
     gl.generateMipmap(gl.TEXTURE_2D);
     const finished = this.#sheet(gl.RGBA8, large);
     const small = this.#sheet(gl.RGBA8, this.#size);
-    paper.bring(this.#whole.texture, { target: finished.target, ...large });
-    gl.bindFramebuffer(gl.FRAMEBUFFER, small.target);
-    gl.viewport(0, 0, width, height);
-    this.#smaller.use({ uFine: fine });
-    this.#smaller.bind("uPicture", gl.TEXTURE_2D, finished.texture);
-    this.#fill();
-    this.#drop(finished);
-    const all = width * height * 4;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, small.target);
-    const fetching = fetched(gl, this.#size, new Uint8Array(all));
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    const below = await fetching;
-    this.#drop(small);
-    const data = new Uint8ClampedArray(all);
-    for (let j = 0; j < height; j++) {
-      // The chip counts its rows from below.
-      const row = (height - 1 - j) * width * 4;
-      data.set(below.subarray(row, row + width * 4), j * width * 4);
+    const memory = new Uint8ClampedArray(width * STRIP * 4);
+    try {
+      for (let top = 0; top < height; top += STRIP) {
+        await pause();
+        const high = Math.min(STRIP, height - top);
+        const low = (height - top - high) * fine;
+        paper.bring(this.#whole.texture, {
+          target: finished.target,
+          ...large,
+          strip: { low, high: high * fine },
+        });
+        this.#shrink(finished, small, top, high);
+        const data = memory.subarray(0, width * high * 4);
+        const fetching = fetched(gl, { low: top, width, height: high }, data);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        await fetching;
+        take({ top, width, height: high, data });
+      }
+    } finally {
+      this.#drop(finished);
+      this.#drop(small);
     }
-    return { width, height, data };
   }
 
   #drop({ texture, target }: Sheet): void {
