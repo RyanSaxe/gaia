@@ -37,11 +37,12 @@ interface Notes {
 const fileOf = (form: MapForm): string => `map${form}`;
 const notesOf = (form: MapForm): string => `map${form}names`;
 
-/** Tells a studio something and waits for its answer. */
+/** Tells a studio something and waits for its answer. What is `given` isn't copied, and is gone here. */
 function asked<T extends "eye" | "painted">(
   studio: Studio,
   message: ToStudio,
   about: T,
+  given: Transferable[] = [],
 ): Promise<Extract<FromStudio, { type: T }>> {
   return new Promise((resolve, reject) => {
     const hear = ({ data }: MessageEvent<FromStudio>): void => {
@@ -55,7 +56,7 @@ function asked<T extends "eye" | "painted">(
       { once: true },
     );
     // oxlint-disable-next-line unicorn/require-post-message-target-origin -- A worker's postMessage takes no target origin.
-    studio.postMessage(message);
+    studio.postMessage(message, given);
   });
 }
 
@@ -137,6 +138,7 @@ export class Maps {
         studio,
         { type: "views", views },
         "painted",
+        [full.data.buffer, bare.data.buffer],
       );
       const { file, names } = painted;
       const notes = JSON.stringify({ eye, names } satisfies Notes);
