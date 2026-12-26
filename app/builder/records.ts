@@ -17,6 +17,7 @@ import type {
   UsedClumps,
   WaterSheet,
 } from "@gaia/pieces";
+import type { EarshotRecord } from "./earshot.ts";
 
 /** Where everything stands. */
 export interface LandRecord extends LandMaps {
@@ -199,6 +200,7 @@ export type WorldRecord =
   | CellRecord
   | ClumpsRecord
   | CoverRecord
+  | EarshotRecord
   | FineRecord
   | NearRecord
   | ThingRecord

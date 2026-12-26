@@ -13,6 +13,7 @@ import {
 } from "@gaia/land";
 import { Box, Growing, type Stand, type Use, numbered } from "@gaia/pieces";
 import { type Placed, buildOf } from "@gaia/plan";
+import { EARSHOT } from "./earshot.ts";
 import { type Job, job } from "./pool.ts";
 import { type LaidRecord, type Near, laid, withPlacements } from "./laid.ts";
 import { type BuiltIn, CELL } from "./records.ts";
@@ -23,6 +24,7 @@ import type {
   CoverOrder,
   WoodsOrder,
 } from "./work/cover.ts";
+import type { EarshotOrder } from "./work/earshot/index.ts";
 import type { ThingMade, ThingOrder } from "./work/form.ts";
 import type {
   HillsOrder,
@@ -65,6 +67,7 @@ export interface Files {
 const EFFORT = {
   cell: 7,
   cover: 19,
+  earshot: 60,
   hills: 15,
   square: 5,
   water: 2,
@@ -490,9 +493,15 @@ export function worldJobs(
     order: (): WoodsOrder => ({ type: "woods" }),
     take,
   });
+  const earshot = job<LaidRecord>({
+    effort: EFFORT.earshot,
+    order: (): EarshotOrder => ({ type: "earshot" }),
+    take: (record) => files.put(record, EARSHOT),
+  });
   const { all, last } = cells.jobs;
   return {
-    jobs: [woods, hills, ...water, ...all],
+    // It takes longest by itself, so no other piece is left waiting for it at the end.
+    jobs: [earshot, woods, hills, ...water, ...all],
     cells: last,
     again: (places) => again(places, { yards, parts, watched }),
     finish: async (): Promise<void> => {
