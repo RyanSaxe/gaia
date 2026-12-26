@@ -26,6 +26,7 @@ import {
   CELL,
   type ClumpsRecord,
   type HillsRecord,
+  type LandRecord,
   type WaterRecord,
   type WoodsRecord,
   type WorldRecord,
@@ -51,6 +52,9 @@ import type { NewPart } from "./work/site.ts";
 import type { Surveyed } from "./work/survey.ts";
 import type { YardMade, YardOrder } from "./work/yard.ts";
 
+/** The file that is read before all others: where everything stands, and the parts that all marks point at. */
+const FIRST = "first";
+
 /** What every thread is given of a world. */
 export interface WorldData {
   readonly plan: LandPlan;
@@ -66,7 +70,7 @@ export interface Stood {
 
 /** Where the records go. */
 export interface Files {
-  /** Puts a record into a file. `land` holds what the page reads before it opens, and the others what it reads when a person comes near. */
+  /** Puts a record into a file. `FIRST` and `land` hold what the page reads before it opens, and the others what it reads when a person comes near. */
   readonly put: (record: WorldRecord, file?: string) => Promise<void>;
   /** Says that nothing more goes into these. */
   readonly close: (files: readonly string[]) => Promise<void>;
@@ -385,7 +389,7 @@ function waterJobs(
 
 /** The jobs that make a world. Its records go into `files` in the order of the jobs, and last where everything stands and the shared parts. */
 export function worldJobs(
-  { plan, held, maps, stood, squares, waters, cover, yards }: Surveyed,
+  { plan, held, maps, start, stood, squares, waters, cover, yards }: Surveyed,
   files: Files,
 ): {
   readonly jobs: readonly Job[];
@@ -425,8 +429,17 @@ export function worldJobs(
       const builds = cells.byRows.flatMap(({ filed }) => filed);
       const { rasters, palettes, calm, wild, floors, treads } = held;
       const tables = { rasters, palettes, calm, wild, floors, treads };
-      await take({ type: "land", plan, tables, ...maps, things, builds });
-      await take(parts.record());
+      const land: LandRecord = {
+        type: "land",
+        start,
+        plan,
+        tables,
+        ...maps,
+        things,
+        builds,
+      };
+      await files.put(land, FIRST);
+      await files.put(parts.record(), FIRST);
     },
   };
 }

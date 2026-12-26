@@ -10,7 +10,9 @@ import {
   type YardPlace,
   bayCells,
   footingOf,
+  type Start,
   landMaps,
+  startOf,
   landOf,
   measured,
   paintsOf,
@@ -46,6 +48,7 @@ export interface Surveyed {
   readonly cover: readonly CoverCell[];
   readonly yards: readonly YardPlace[];
   readonly maps: LandMaps;
+  readonly start: Start;
 }
 
 /** The plan without the raster that nobody reads once the land is measured. */
@@ -87,5 +90,6 @@ export function survey({ plan }: SurveyOrder): Surveyed {
     cover: coverCells(land),
     yards: held.yards.places,
     maps: landMaps(land, PALETTE_NAMES),
+    start: startOf(land),
   };
 }

@@ -15,7 +15,7 @@ export interface WorldOrder {
 /** The names of a finished world's files in its folder. */
 export interface BuiltWorld {
   readonly sky: string;
-  /** What stands under it, a list of records in each (`records.ts`). `land.*` are read first, and the others when a person comes near. */
+  /** What stands under it, a list of records in each (`records.ts`). `first.*` and then `land.*` are read before anybody sees it, and the others when a person comes near. */
   readonly land: readonly string[];
 }
 
