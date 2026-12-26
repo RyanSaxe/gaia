@@ -22,7 +22,12 @@ import { keepPicture, picturesIn } from "./pictures.ts";
 import type { PlannedCode } from "./plan-thread.ts";
 import type { Planner } from "./planner.ts";
 import { packCode, projectCode, textsOf } from "./project-code.ts";
-import type { FromRenderer, PaintedWorld, ToRenderer } from "./protocol.ts";
+import type {
+  FromRenderer,
+  PaintedWorld,
+  Standing,
+  ToRenderer,
+} from "./protocol.ts";
 import { ON_WALL, hang, hanging } from "./wall.ts";
 import { placeAt, worldUrl, worldsOf } from "./world-files.ts";
 
@@ -38,6 +43,8 @@ export interface PaintedOptions {
   readonly dataDir: string;
   /** Called with the code whose world is there now: when the page gets one, and when its world has followed a commit. */
   readonly opened: (code: OpenedCode) => void;
+  /** Where the person stood last in a world of this folder. */
+  readonly standing: () => Promise<Standing | undefined>;
   /** Sends a message to the page. */
   readonly tell: (message: ToRenderer) => void;
 }
@@ -364,6 +371,7 @@ export class PaintedPage {
       worldUrl({ projectId, world }, file);
     const pictures = Object.entries(await picturesIn(this.#folderOf(world)));
     const wall = await hanging(this.#options.dataDir, projectId);
+    const standing = await this.#options.standing();
     return {
       world: {
         name,
@@ -375,6 +383,7 @@ export class PaintedPage {
           ),
           ...(wall !== undefined && { [ON_WALL]: wall }),
         },
+        ...(standing !== undefined && { standing }),
       },
       graph,
     };
