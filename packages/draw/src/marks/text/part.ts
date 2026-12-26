@@ -157,8 +157,8 @@ const JOINED = /* glsl */ `
       ao = mix(PART_OPEN[(pmw.w>>30u)&3u], ao, t);
       // It parts from its parent as its likeness, or a whole bunch of flowers comes forward in one picture.
       po.tone += (fract(float((pmw.w>>17u)&63u)*0.6180339887 + ofPlace) - seed)*(1.0 - t)*uJit;
-      // Color and brush can't be mixed, so each mark changes them at a time of its own.
-      if (t <= fract(float(markIdx + plIdx)*0.6180339887)) look = pmw;
+      // Color and brush can't be mixed, so each mark changes them at a time of its own. It goes by its number within the part, since the list of all parts changes with every commit.
+      if (t <= fract(float(markIdx - firstMark + plIdx)*0.6180339887)) look = pmw;
       // Four in one place would fight for the front.
       tieLift = float(k&3)*0.06*t*(1.0 - t);
       eased = t;
