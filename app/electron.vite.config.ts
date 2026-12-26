@@ -5,19 +5,15 @@
 import { resolve } from "node:path";
 import { defineConfig } from "electron-vite";
 import { provingGroundVite } from "../tools/proving-ground.ts";
-import app from "./package.json" with { type: "json" };
 
 const here = import.meta.dirname;
 
 export default defineConfig({
   main: {
     build: {
-      // Gaia's own packages are TypeScript, which nothing can require at run time, so the build bundles all of them.
-      externalizeDeps: {
-        exclude: Object.keys(app.dependencies).filter((name) =>
-          name.startsWith("@gaia/"),
-        ),
-      },
+      // The build bundles every dependency. Gaia's own packages are TypeScript, which nothing can require at run time, and
+      // the packaged app has no `node_modules` for any other.
+      externalizeDeps: false,
       rollupOptions: {
         input: {
           index: resolve(here, "main/index.ts"),
