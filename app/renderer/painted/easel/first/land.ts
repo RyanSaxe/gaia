@@ -16,10 +16,10 @@ import type { LaidLand } from "./laid.ts";
 /** The way toward the sun by which every map is painted. */
 export const SUN: Vec3 = unit([-0.62, 0.6, 0.55]);
 const SKY: Color = [0.72, 0.88, 0.92];
-const HAZE: Color = [0.36, 0.66, 0.58];
+const HAZE: Color = [0.29, 0.56, 0.5];
 const SAND: Color = [0.86, 0.8, 0.6];
 const DEEP: Color = [0.1, 0.5, 0.86];
-const SHALLOW: Color = [0.24, 0.66, 0.86];
+const SHALLOW: Color = [0.28, 0.7, 0.8];
 /** Meters over the water up to which the shore is sand, and how far from it. */
 const BEACH = 1.1;
 const SHORE = 7;
@@ -42,9 +42,9 @@ const ROUND = [
   [-0.65, -0.75],
 ] as const;
 /** The hills round the land are of one green, with little of their countries in it. */
-const HILLS: Color = [0.24, 0.62, 0.4];
+const HILLS: Color = [0.25, 0.55, 0.38];
 /** Where the haze begins and where all is haze, against how far the middle of the land is. */
-const HAZY = [1.4, 5] as const;
+const HAZY = [0.9, 3] as const;
 /** Shares of a picture's width and height by which the shade of the woods is coarser. */
 const COARSE = 2;
 
@@ -73,6 +73,12 @@ function fresh([r, g, b]: Color): Color {
   return [more(r) * 0.92, more(g), more(b)];
 }
 
+/** The sun warms what is light. */
+function sunny([r, g, b]: Color, tone: number): Color {
+  const warm = 0.07 * smooth(0.45, 0.85, tone);
+  return [clamp(r + warm), g, clamp(b - warm)];
+}
+
 /** The color of open ground: that of its country, in drifts, lighter where it lies toward the sun. `hills` says from 0 to 1 how far it belongs to the hills round the land. */
 function meadow(
   land: LaidLand,
@@ -96,7 +102,11 @@ function meadow(
   const color = fresh([mean(0), mean(1), mean(2)]);
   const light = 0.4 + tone;
   const [r, g, b] = HILLS;
-  return mixed(color, [r * light, g * light, b * light], 0.7 * hills);
+  return mixed(
+    sunny(color, tone),
+    [r * light, g * light, b * light],
+    0.85 * hills,
+  );
 }
 
 /** How much of the ground is sand: low land close to the sea, which lies past the edge of the land. */
@@ -136,7 +146,7 @@ function spotAt(
     const water = mixed(SHALLOW, DEEP, smooth(0, 5, deep));
     // The bed shines through where a brook is shallow.
     const clear = mixed(grass, water, 0.45 + 0.55 * smooth(0, 2, deep));
-    return { color: mixed(clear, SKY, haze * 0.7), kind: "air", when: 0 };
+    return { color: mixed(clear, SKY, haze * 0.4), kind: "air", when: 0 };
   }
   const isInside = out <= 0;
   const ground = mixed(grass, SAND, sandAt(land, [x, z], size));
