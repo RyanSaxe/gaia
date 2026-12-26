@@ -133,6 +133,9 @@ export interface CoverRecord {
   readonly look: Look;
 }
 
+/** Meters along the side of a cell of ground cover. Four of them make a tile. */
+export const COVER = 32;
+
 /** The surfaces of some cells of ground cover in one. */
 export interface TileRecord {
   readonly type: "tile";

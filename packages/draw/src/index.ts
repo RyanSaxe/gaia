@@ -53,6 +53,19 @@ export {
   writeStand,
 } from "./view/stand.ts";
 export {
+  type IsCrowded,
+  RINGS,
+  type Still,
+  Surfaces,
+  type Thing,
+} from "./surfaces/index.ts";
+export {
+  type Bounds,
+  type BuildFacts,
+  type CellFacts,
+  type PieceFacts,
+  type SceneFacts,
+} from "./seen/facts.ts";
 export { Lookout, type Sight } from "./seen/lookout.ts";
 export { Scene } from "./seen/scene.ts";
 export { EASE, WHOLE, earlyFrom } from "./seen/takeover.ts";
