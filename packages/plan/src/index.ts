@@ -1,6 +1,6 @@
 export { CATALOG } from "./catalog.ts";
 export { type Composed, compose } from "./compose.ts";
-export type { Memory } from "./memory.ts";
+export type { Memory, WaterKept } from "./memory.ts";
 export { memoryFrom } from "./remembered.ts";
 export {
   type Asked,

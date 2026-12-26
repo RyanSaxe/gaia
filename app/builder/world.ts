@@ -36,7 +36,11 @@ import type {
   WaterMade,
   WaterOrder,
 } from "./work/ground.ts";
-import { regionPalette } from "./work/palettes.ts";
+import {
+  PALETTE_NAMES,
+  paletteNumber,
+  regionPalette,
+} from "./work/palettes.ts";
 import type { NewPart } from "./work/site.ts";
 import type { Surveyed } from "./work/survey.ts";
 import type { Watched } from "./watched.ts";
@@ -371,11 +375,13 @@ function sow(cells: Cells, cover: readonly CoverCell[]): void {
   for (const [cell, own] of tiles) cell.cover(own);
 }
 
-/** The jobs of all waters. They take the palette of the region under the middle of them all, so they are written when the last one is there. */
+/** The jobs of all waters. They take the palette of the region under the middle of them all, unless they had one before, so they are written when the last one is there. `chosen` hears its name. */
 function waterJobs(
   count: number,
   land: Land,
   put: (record: LaidRecord) => Promise<void>,
+  had: string | undefined,
+  chosen: (palette: string) => void,
 ): readonly Job[] {
   const made: WaterMade[] = [];
   const paint = async (): Promise<void> => {
@@ -388,7 +394,9 @@ function waterJobs(
       (box.low[0] + box.high[0]) / 2,
       (box.low[2] + box.high[2]) / 2,
     );
-    const palette = regionPalette(land.plan, a);
+    const palette =
+      had === undefined ? regionPalette(land.plan, a) : paletteNumber(had);
+    chosen(PALETTE_NAMES[palette] as string);
     for (const { record } of made) {
       const { sheet, ...water } = record.list as { readonly sheet: object };
       const list = { ...water, sheet: { ...sheet, palette } };
@@ -442,15 +450,16 @@ export interface WorldJobs {
   readonly cells: readonly Joining[];
   /** Makes a build and the yards at all its places once more for whoever watches, after they were finished. */
   readonly again: (places: readonly Stood[]) => readonly Job[];
-  /** Writes what is only known after all jobs. */
-  readonly finish: () => Promise<void>;
+  /** Writes what is only known after all jobs. Gives the palette of the waters, if there are any. */
+  readonly finish: () => Promise<string | undefined>;
 }
 
-/** The jobs that make a world. Its records go into `files` in the order of the jobs, and last where everything stands and the shared parts. */
+/** The jobs that make a world. `had` is the palette that its waters keep. Its records go into `files` in the order of the jobs, and last where everything stands and the shared parts. */
 export function worldJobs(
   { plan, held, maps, start, stood, squares, waters, cover, yards }: Surveyed,
   files: Files,
   watched: Watched,
+  had?: string,
 ): WorldJobs {
   const parts = new Parts();
   const cells = new Cells({ parts, files, watched });
@@ -461,7 +470,9 @@ export function worldJobs(
   sow(cells, cover);
   furnish(cells, stood);
   const take = (record: LaidRecord): Promise<void> => files.put(record);
-  const water = waterJobs(waters, landOf(plan, held), take);
+  let palette: string | undefined;
+  const chosen = (name: string): void => void (palette = name);
+  const water = waterJobs(waters, landOf(plan, held), take, had, chosen);
   const hills = job<LaidRecord>({
     effort: EFFORT.hills,
     order: (): HillsOrder => ({ type: "hills" }),
@@ -485,7 +496,7 @@ export function worldJobs(
     jobs: [earshot, woods, hills, ...water, ...all],
     cells: last,
     again: (places) => again(places, { yards, parts, watched }),
-    finish: async (): Promise<void> => {
+    finish: async (): Promise<string | undefined> => {
       const things = stood.map(({ thing, stand }) => ({
         id: thing.entity.id,
         build: buildOf(thing).name,
@@ -507,6 +518,7 @@ export function worldJobs(
       files.putApart(heard as LaidRecord, EARSHOT);
       files.putApart(land, FIRST);
       files.putApart(parts.record(), FIRST);
+      return palette;
     },
   };
 }

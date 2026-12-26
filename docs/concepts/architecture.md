@@ -382,8 +382,10 @@ folder gets land that belongs to nobody, and the land only ever grows, outward
 from its middle. Ground whose code is gone lies bare until something new takes
 it. A thing gives way only where it no longer fits. The memory is plain data and
 holds nothing that is needed to lay out a world: without one, or with one of
-another version, the land is laid out from nothing. What was only guessed gives
-way to what Jev says later, and what he has said is not asked again.
+another version, the land is laid out from nothing. The builder adds the color
+that all water shares ([`water.ts`](../../app/builder/water.ts)), since a new
+pond would otherwise give the old lakes another. What was only guessed gives way
+to what Jev says later, and what he has said is not asked again.
 
 `forms` builds the things that stand in it, from stones and plants to homes and
 landmarks, as paint: brush marks, washed surfaces and small shared parts that

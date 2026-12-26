@@ -88,6 +88,12 @@ export interface HamletKept {
 /** Two places that can be reached from each other, by a way of their own or over those of others. */
 export type Joined = readonly [from: string, to: string];
 
+/** The palette of all lakes and brooks. Whoever paints the land chooses it once, by the plan with this name. */
+export interface WaterKept {
+  readonly palette: string;
+  readonly plan: string;
+}
+
 export interface Memory {
   readonly version: typeof MEMORY_VERSION;
   /** The project whose land it is. */
@@ -107,6 +113,8 @@ export interface Memory {
   readonly joined: readonly Joined[];
   readonly looks: readonly LookKept[];
   readonly places: readonly PlaceKept[];
+  /** Absent until a world with water was painted. */
+  readonly water?: WaterKept;
 }
 
 /** The lineage that the engine gives a node it has not seen before: FNV-1a over its id. */
