@@ -2,10 +2,21 @@
 // stand, those nearest to the eye are always lit.
 
 import { smooth } from "@gaia/numbers";
+import type { Stand } from "@gaia/pieces";
 import { GLADES } from "./text/index.ts";
 
 /** Its middle, and how wide it is along x and z. */
 export type Glade = readonly [x: number, z: number, wide: number, deep: number];
+
+/** The least and the usual width of a glade to each side, in meters. */
+const LEAST = 10;
+const USUAL = 5.5 * 1.45;
+
+/** The glade round a home or a landmark. */
+export function gladeOf({ at, scale }: Pick<Stand, "at" | "scale">): Glade {
+  const wide = Math.max(LEAST, USUAL * scale);
+  return [at[0], at[2], wide, wide];
+}
 
 /** Farther than this from the eye no home is lit for its own sake. */
 const REACH = 75;
