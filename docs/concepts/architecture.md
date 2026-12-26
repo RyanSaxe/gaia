@@ -180,10 +180,13 @@ that ground piece by piece: earth, cliffs, shores and water, what grows on it,
 the ways through it, the yard of every home with its fence, beds and name board,
 and the hills and woods around. `pieces` packs all that paint into the compact
 words the graphics chip reads, with coarser shapes and fewer, larger marks for
-afar. `app/builder` calls them all. `sky` composes and paints the clouds and
-imports only `schema`. `numbers` holds the noise, random streams and vectors
-that `plan`, `forms` and `land` reckon with, and `palettes` the ramps of color
-that every mark is painted from.
+afar. `app/builder` calls them all. `sky` composes and paints the clouds, says
+where the sun and the moon stand, and imports only `schema`. `numbers` holds the
+noise, random streams and vectors that `plan`, `forms` and `land` reckon with.
+`palettes` holds the ramps of color that every mark is painted from, green, in a
+dry summer and where land has failed, and says how they and the air look at any
+time of day. Settled looks stand at fixed hours, and the light passes between
+them without a step.
 
 `draw` brings the painted world to the graphics chip with plain WebGL 2. Whoever
 draws a part of it offers the same few calls (`Drawn` in
@@ -193,6 +196,26 @@ map. Each call takes the picture that is being made, with one list of what can
 be seen, so nothing is looked for twice. One text for shaders says how light and
 color work, and every program is put together with it. `draw` knows nothing of
 the page: it takes a WebGL context, packed pieces and numbers.
+
+[`Light`](../../packages/draw/src/light/light.ts) says for each picture how it
+is lit, from the hour, the place of the eye and the countries that meet there.
+It owns the textures that every shader reads: the ramps of the hour, the shade
+of the clouds, the lamps, and how dry the land is. A picture of another place or
+hour asks again, and nothing of it is left in the next one.
+
+[`Sky`](../../packages/draw/src/sky/sky.ts) draws behind everything that is
+there: the bare colors with sun, moon and stars, the painted clouds, and land's
+end. The chip paints land's end once, as form and not as color, so any hour can
+light it. Which clouds stand at a moment is decided in `sky`, apart for whoever
+walks and for a picture of its own. `Paper` brings the finished film to the
+screen or into another texture.
+
+[`Shadows`](../../packages/draw/src/shadows/shadows.ts) keeps two shadow maps.
+What a map holds depends on its place and its sun alone. Maps stand on a grid of
+16 meters, and any two of them under one sun say the same where they overlap, so
+nobody sees which one is read. The next one is made in slices before a person
+gets there. When the sun has moved on, the light turns slowly from the old map
+to a new one.
 
 The world, terrain, kinds, primitives, realize, numbers, palettes, plan, forms,
 land, pieces and sky packages stay pure: no DOM, clock, filesystem,

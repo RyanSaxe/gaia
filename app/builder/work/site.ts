@@ -2,7 +2,7 @@
 
 import { Parts } from "@gaia/forms";
 import { type MeasuredLand, type Paints, landOf, paintsOf } from "@gaia/land";
-import { type Country, RAMPS, rampsAtNoon } from "@gaia/palettes";
+import { type Country, RAMPS, rampsAt } from "@gaia/palettes";
 import {
   type Blend,
   type Library,
@@ -32,7 +32,7 @@ const USUAL: Country = "garden";
 
 /** The ramps in daylight. A shape for afar mixes the color of a slim thing into what it lies on by these. */
 export const DAYLIGHT: readonly Ramp[] = RAMPS.map((name) => ({
-  colors: rampsAtNoon(USUAL)[name].map((hex) => [
+  colors: rampsAt(USUAL, "noon")[name].map((hex) => [
     (hex >> 16) & 255,
     (hex >> 8) & 255,
     hex & 255,

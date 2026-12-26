@@ -9,7 +9,7 @@ import {
   type Country,
   PALETTES,
   type Ramps,
-  rampsAtNoon,
+  rampsAt,
 } from "@gaia/palettes";
 import type { PaletteMix } from "../relief/regions.ts";
 import type { Row } from "./covers.ts";
@@ -61,7 +61,7 @@ const PLACE = new Map(SHARES.map(([row], i) => [row, i]));
 /** For each country, the shift of each lifted ramp. */
 const LIFTS = new Map<string, readonly number[]>(
   (Object.keys(PALETTES) as Country[]).map((country) => {
-    const ramps = rampsAtNoon(country);
+    const ramps = rampsAt(country, "noon");
     return [country, SHARES.map(([row, share]) => evening(ramps, row) * share)];
   }),
 );
