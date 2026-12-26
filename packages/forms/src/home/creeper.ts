@@ -337,7 +337,9 @@ class Creeper {
       const root = this.#joiner.at(stem.x, 0, 0.06);
       const from = 0.02 + Math.min(0, ground.at(root[0], root[2]));
       for (let y = from; y < top * 0.75; y += 0.13) {
-        if (!this.#woodAt(stem, y, 0.11 - 0.05 * (y / top), draw)) break;
+        // On falling land it starts below the floor, and is no thicker there.
+        const thick = 0.11 - 0.05 * (Math.max(0, y) / top);
+        if (!this.#woodAt(stem, y, thick, draw)) break;
       }
     }
   }

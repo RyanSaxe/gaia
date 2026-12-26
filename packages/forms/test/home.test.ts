@@ -5,8 +5,10 @@ import {
   type Growth,
   type HomeAsked,
   type HomePlan,
+  MARK,
   type Mesh,
   PER_MARK,
+  type Paint,
   Parts,
   type Post,
   R,
@@ -361,6 +363,29 @@ describe("homes", () => {
       // At a sharp fold a corner or two may lean the other way.
       const astray = facing.filter((agrees) => !agrees).length;
       expect(astray).toBeLessThan(facing.length * 0.02);
+    },
+    SLOW,
+  );
+
+  it(
+    "grow no stem of a climber thicker below the floor than above it",
+    () => {
+      const land = {
+        height: (x: number, z: number): number => -0.1 * Math.hypot(x, z),
+      };
+      const asked = { ...COTTAGE, tradition: "halftimber", land } as const;
+      const { bags } = built(asked, "house 5").paints[0] as Paint;
+      const strokes = Array.from({ length: bags.solids.count }, (_, k) =>
+        bags.solids.numbers.slice(k * PER_MARK, (k + 1) * PER_MARK),
+      );
+      // Stems are streaks of timber of one length.
+      const stems = strokes.filter(
+        (mark) =>
+          mark[3] === 0.11 && mark[12] === MARK.streak && mark[13] === R.timber,
+      );
+      expect(stems).not.toEqual([]);
+      const heights = stems.map((mark) => mark[7] as number);
+      expect(Math.max(...heights)).toBeLessThanOrEqual(0.11);
     },
     SLOW,
   );
