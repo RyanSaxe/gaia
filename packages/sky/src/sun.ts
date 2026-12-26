@@ -86,6 +86,24 @@ export function lightAt(hour: number): LightFall {
   };
 }
 
+/** What lights the clouds. */
+export interface CloudLight {
+  /** Where it stands on the road that sun and moon both travel, as the hour at which the sun is there. So what is known of a cloud's light by hour serves for day and night. */
+  readonly hour: number;
+  readonly strength: number;
+}
+
+/** What lights the clouds at an hour: the sun, or the moon once it has gone, and between them nothing but the sky. */
+export function cloudLightAt(hour: number): CloudLight {
+  const now = onClock(hour);
+  const [, sun] = sunAt(now);
+  const [, moon] = sunAt(now + 12);
+  const bySun = smooth(-0.1, 0, sun);
+  if (bySun > 0) return { hour: now, strength: bySun };
+  const byMoon = smooth(-0.14, -0.26, sun) * smooth(0, 0.12, moon);
+  return { hour: onClock(now + 12), strength: 0.95 * byMoon };
+}
+
 /**
  * The way toward a light, seen from a cloud that stands at `azimuth` and
  * `elevation`. A painter helps a little: light flat behind his own back comes

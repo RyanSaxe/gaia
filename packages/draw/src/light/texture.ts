@@ -39,3 +39,29 @@ export function textureOn(
   gl.texParameteri(target, gl.TEXTURE_WRAP_R, past);
   return texture;
 }
+
+/** The unit in which textures are made that belong to one program alone. Nobody counts on what lies there. */
+const WORKBENCH = 0;
+
+/** A new smooth picture without its paint yet, bound where the next upload goes. One that is round goes on from its right edge at its left. */
+export function textureOf(
+  gl: Gl,
+  {
+    wide,
+    high,
+    format,
+    isRound = false,
+  }: {
+    readonly wide: number;
+    readonly high: number;
+    readonly format: GLenum;
+    readonly isRound?: boolean;
+  },
+): WebGLTexture {
+  const made = textureOn(gl, WORKBENCH, gl.TEXTURE_2D, smoothly(gl));
+  if (isRound) {
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+  }
+  gl.texStorage2D(gl.TEXTURE_2D, 1, format, wide, high);
+  return made;
+}

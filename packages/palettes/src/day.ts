@@ -57,6 +57,8 @@ export class Day implements Moment {
   #seconds = 0;
   readonly #speed: number;
   readonly #isPinned: boolean;
+  /** Seconds of the wind in one of a person's. */
+  readonly #haste: number;
 
   /** A pinned hour holds the sun and leaves the wind. */
   constructor(
@@ -69,6 +71,7 @@ export class Day implements Moment {
     this.#clock = onClock(clock);
     this.#speed = speed;
     this.#isPinned = isPinned;
+    this.#haste = Math.max(1, speed) ** 0.75;
   }
 
   get clock(): number {
@@ -79,9 +82,15 @@ export class Day implements Moment {
     return this.#seconds;
   }
 
+  /** Hours that the clock moves on with each second of the wind. */
+  get pace(): number {
+    if (this.#isPinned) return 0;
+    return (this.#speed * 24) / DAY_SECONDS / this.#haste;
+  }
+
   /** When a day is hurried its clouds hurry too, though a little less, or they would only flicker by. */
   advance(seconds: number): void {
-    this.#seconds += seconds * Math.max(1, this.#speed) ** 0.75;
+    this.#seconds += seconds * this.#haste;
     if (this.#isPinned) return;
     this.set(this.#clock + (seconds * this.#speed * 24) / DAY_SECONDS);
   }
