@@ -126,6 +126,11 @@ export class Field {
     this.#count.textContent =
       of === undefined ? "" : `${which}${of}${more ? "+" : ""}`;
   }
+  /** Writes on another line, or larger or smaller. The next picture shows it. */
+  move(at: FieldPlace): void {
+    this.#place = at;
+    this.#frame ??= requestAnimationFrame(() => this.#write());
+  }
   focus(): void {
     this.#input.focus({ preventScroll: true });
   }

@@ -16,8 +16,15 @@ export interface Foyer {
   leave(): Promise<void> | void;
 }
 
+/** A picture that already lies in the frame when somebody comes to wait: the painting they went up to. It has the form of the canvas there. */
+export interface Lying {
+  readonly first: CanvasImageSource;
+  /** The same in full size. It may come late, or never. */
+  readonly sharper?: Promise<CanvasImageSource>;
+}
+
 export interface StartAsks {
-  readonly choose: (place: StartChoice) => void;
+  readonly choose: (place: StartChoice, picture?: Lying) => void;
   /** Takes the painting of a world off the wall. */
   readonly forget: (root: string) => void;
 }
@@ -29,7 +36,7 @@ export interface StartFoyer extends Foyer {
 
 export interface BeforeOptions {
   readonly service: Pick<WorldService, "on" | "send">;
-  readonly waitingRoom: () => Foyer;
+  readonly waitingRoom: (picture?: Lying) => Foyer;
   readonly startRoom: (asks: StartAsks) => StartFoyer;
 }
 
@@ -82,11 +89,11 @@ export class Before {
 
   #starting(): Starting {
     const { service, startRoom, waitingRoom } = this.#options;
-    const choose = (place: StartChoice): void => {
+    const choose = (place: StartChoice, picture?: Lying): void => {
       // A room that leaves slowly can still be clicked on.
       if (this.#stands !== starting) return;
       service.send({ type: "world.choose", place });
-      this.#stand({ is: "waiting", room: waitingRoom() });
+      this.#stand({ is: "waiting", room: waitingRoom(picture) });
     };
     const forget = (root: string): void =>
       service.send({ type: "world.forget", root });

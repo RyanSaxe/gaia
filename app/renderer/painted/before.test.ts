@@ -4,7 +4,13 @@ import type {
   StartOffer,
   ToRenderer,
 } from "../../world-service/protocol.ts";
-import { Before, type StartAsks, type StartFoyer } from "./before.ts";
+import {
+  Before,
+  type Lying,
+  type StartAsks,
+  type Foyer,
+  type StartFoyer,
+} from "./before.ts";
 
 /** What stands on the page, and what is said there. */
 let stands: string[] = [];
@@ -12,6 +18,8 @@ let line: string | undefined;
 let offers: StartOffer[] = [];
 let asks: StartAsks | undefined;
 let sent: FromRenderer[] = [];
+/** The painting that each room to wait in was given. */
+let lying: (Lying | undefined)[] = [];
 let hear: (message: ToRenderer) => void = () => {};
 
 const room = (
@@ -35,7 +43,10 @@ const page = (): Before =>
         return (): void => void (hear = (): void => {});
       },
     },
-    waitingRoom: () => room("painter's room"),
+    waitingRoom: (picture): Foyer => {
+      lying.push(picture);
+      return room("painter's room");
+    },
     startRoom: (own): StartFoyer => {
       asks = own;
       return {
@@ -58,6 +69,7 @@ const engine = (state: "connected" | "restarting"): void =>
 beforeEach(() => {
   vi.useFakeTimers();
   [stands, offers, sent, line, asks] = [[], [], [], undefined, undefined];
+  lying = [];
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -129,4 +141,12 @@ it("nothing is said to somebody who walks", () => {
   expect(line).toBeUndefined();
   start();
   expect(stands).toEqual([]);
+});
+
+it("whoever goes up to a painting finds it where they wait", () => {
+  page();
+  start();
+  const picture: Lying = { first: {} as ImageBitmap };
+  asks?.choose({ folder: "/code/harbor" }, picture);
+  expect(lying).toEqual([undefined, picture]);
 });

@@ -253,6 +253,18 @@ painter's room, where one waits for it
 ([`before.ts`](../../app/renderer/painted/before.ts)). Whoever waits is told
 when the engine stays away for more than a moment.
 
+The start room is a flat wall in meters. For a window and the number of
+paintings, [`walls.ts`](../../app/renderer/painted/start/walls.ts) says where
+everything hangs or stands, and
+[`drawing.ts`](../../app/renderer/painted/start/drawing.ts) draws it on one
+canvas from pictures that were painted in full light. The light of the hour
+comes over them as small pictures by which their colors are multiplied
+([`light.ts`](../../app/renderer/painted/arrive/room/light.ts)). Real buttons of
+the page lie over what one can choose. Whoever chooses goes up to it until it
+lies where the canvas of the painter's room hangs, and that room, which stands
+behind it from the click on, takes over. The world is asked for with the click
+and never waits for the way there.
+
 The start page lists the worlds that were opened last
 ([`recent.ts`](../../app/world-service/recent.ts)). A painted one hangs there as
 a painting, which the page makes from the finished map. It lies beside the

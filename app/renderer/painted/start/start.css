@@ -1,0 +1,120 @@
+/* The start room. Everything in it is drawn on one canvas, and what one can choose
+   lies over it as real buttons of the page. */
+
+.start-room {
+  position: fixed;
+  z-index: 1;
+  inset: 0;
+  overflow: hidden;
+  margin: 0;
+}
+
+.start-room > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: default;
+}
+
+.start-room button {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  outline: none;
+}
+
+.start-room .choice {
+  position: absolute;
+}
+
+.start-room .mark {
+  position: absolute;
+  visibility: hidden;
+}
+
+.start-room .choice:focus-visible .mark {
+  visibility: visible;
+}
+
+/* The light lies on it in the drawing already. */
+.start-slate.start-slate canvas {
+  filter: none;
+}
+
+/* Words that one sees only while one is at a painting. */
+.start-room .down {
+  position: absolute;
+  opacity: 0;
+  transition: opacity 0.18s;
+}
+
+.start-room .painting:hover .down,
+.start-room .painting:focus-within .down {
+  opacity: 0.86;
+}
+
+.start-room .down:hover,
+.start-room .down:focus-visible {
+  opacity: 1;
+  text-decoration: underline;
+}
+
+.start-room .down > canvas {
+  display: block;
+  position: absolute;
+  height: auto;
+  cursor: pointer;
+}
+
+.start-room .line {
+  position: absolute;
+  inset: auto 0 4%;
+  text-align: center;
+  color: #f6ecccd9;
+}
+
+.start-slate.start-slate {
+  position: absolute;
+  inset: auto;
+  z-index: auto;
+  overflow: visible;
+}
+
+.start-slate .rule {
+  position: absolute;
+  opacity: 0.55;
+}
+
+.start-slate .why {
+  position: absolute;
+  margin: 0;
+  color: #efe7d4;
+  font: var(--font) / 1.62 var(--hand);
+  user-select: text;
+}
+
+.start-slate .answers {
+  position: absolute;
+  display: flex;
+  gap: 2.2em;
+  font: var(--font) / 1.62 var(--hand);
+  color: #7fa09c;
+}
+
+.start-slate .answers button:hover,
+.start-slate .answers button:focus-visible {
+  color: #efe7d4;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+.start-slate .answers .do {
+  color: #d6a65a;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}

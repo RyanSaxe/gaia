@@ -41,7 +41,7 @@ import { Obstacles, Underfoot } from "./walk/underfoot.ts";
 import { BrokenWorld, type Pace, pausing } from "./world/opening.ts";
 import type { Next } from "./world/next.ts";
 import { beginsAt, tellStanding } from "./standing.ts";
-import { PlainStart } from "./start/plain.ts";
+import { StartRoom } from "./start/start-room.ts";
 import { Reader } from "./world/reader.ts";
 import { type Heard, heardIn, placesIn } from "./heard.ts";
 
@@ -179,7 +179,13 @@ async function opened(canvas: HTMLCanvasElement): Promise<Opened> {
     service,
     // Whoever chooses another world on the start page waits anew.
     waitingRoom: (): Entrance => (entrance = comeIn()),
-    startRoom: (asks): PlainStart => new PlainStart(document.body, asks),
+    startRoom: (asks): StartRoom =>
+      new StartRoom({
+        into: document.body,
+        asks,
+        hour: hourOf(new Date()),
+        isCalm,
+      }),
   });
   try {
     return await entered(canvas, service, () => entrance ?? comeIn());
