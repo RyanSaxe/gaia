@@ -1,8 +1,10 @@
 // The colors of a land that nobody has built yet. The plan says how every house, tree
 // and landmark will be made, and these are the ramps that their makers will take.
 
+import { clamp, smooth } from "@gaia/numbers";
 import type { Placed } from "@gaia/plan";
 import { PALETTES, type Ramp } from "@gaia/palettes";
+import { lightnessOf } from "../map/pixels.ts";
 
 export type Country = keyof typeof PALETTES;
 /** Every country, in the order in which the builder counts them. */
@@ -29,6 +31,21 @@ export const mixed = (from: Color, to: Color, share: number): Color => [
   from[1] + (to[1] - from[1]) * share,
   from[2] + (to[2] - from[2]) * share,
 ];
+
+/** How much richer the green of meadows and woods is from the air. */
+const RICH = 1.35;
+/** From the air meadows and woods are greener than their blades and leaves: many shades run into one. */
+export function fresh([r, g, b]: Color): Color {
+  const light = lightnessOf(r, g, b);
+  const more = (v: number): number => clamp(light + (v - light) * RICH);
+  return [more(r) * 0.92, more(g), more(b)];
+}
+
+/** The sun warms what is light. */
+export function sunny([r, g, b]: Color, tone: number): Color {
+  const warm = 0.07 * smooth(0.45, 0.85, tone);
+  return [clamp(r + warm), g, clamp(b - warm)];
+}
 
 interface Coat {
   readonly dark: Ramp;
@@ -90,7 +107,7 @@ function coatOf({ kind, chosen }: Pick<Placed, "kind" | "chosen">): Coat {
 /** Where on its ramp each color lies: a roof and a lit wall, or a crown's shade and its light. */
 const TONES = {
   built: { dark: 0.52, light: 0.74 },
-  tree: { dark: 0.3, light: 0.72 },
+  tree: { dark: 0.52, light: 0.82 },
 } as const;
 
 /** The two colors of a thing: its roof and its lit wall, or the shade and the light of its crown. */
@@ -99,9 +116,10 @@ export function colorsOf(
   country: Country,
 ): { readonly dark: Color; readonly light: Color } {
   const { dark, light } = coatOf(thing);
-  const tones = TONES[thing.kind === "tree" ? "tree" : "built"];
-  return {
-    dark: colorIn(country, dark, tones.dark),
-    light: colorIn(country, light, tones.light),
-  };
+  const isTree = thing.kind === "tree";
+  const tones = TONES[isTree ? "tree" : "built"];
+  const shade = colorIn(country, dark, tones.dark);
+  const lit = colorIn(country, light, tones.light);
+  if (!isTree) return { dark: shade, light: lit };
+  return { dark: fresh(shade), light: sunny(fresh(lit), tones.light) };
 }

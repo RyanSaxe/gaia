@@ -8,11 +8,11 @@ import { sunAt } from "@gaia/sky";
 import { KINDS, type Seen, type SpotKind } from "../../arrive/seen.ts";
 import { nearWater, warmDryLand } from "../map/dryland.ts";
 import { type Eye, groundUnder } from "../map/eye.ts";
-import { type Pixels, lightnessOf } from "../map/pixels.ts";
+import type { Pixels } from "../map/pixels.ts";
 import { type Crown, floorShade, layShade } from "../map/shade.ts";
 import { balanceLight } from "../map/tones.ts";
 import { HOUR } from "../map/viewpoint.ts";
-import { type Color, colorIn, mixed } from "./colors.ts";
+import { type Color, colorIn, fresh, mixed, sunny } from "./colors.ts";
 import type { LaidLand } from "./laid.ts";
 
 /** The way toward the sun at the clock of the finished map. */
@@ -25,12 +25,12 @@ const SHALLOW: Color = [0.28, 0.7, 0.8];
 /** Meters over the water up to which the shore is sand, and how far from it. */
 const BEACH = 1.1;
 const SHORE = 7;
-/** How much richer the green of a meadow is from the air. */
-const RICH = 1.35;
 /** Meters over which one country passes into the next, on the land and in the hills round it. */
 const BORDER = { land: 14, hills: 90 } as const;
 /** Meters over which the land passes into the hills, to each side of its edge. */
 const EDGE = 45;
+/** Meters past the edge at which the hills are lightest, and at which that is over. */
+const RIM = [40, 150] as const;
 /** Places round a spot whose countries count there, in shares of that. */
 const ROUND = [
   [0, 0],
@@ -68,25 +68,13 @@ interface Sheet {
   readonly when: Float32Array;
 }
 
-/** From the air a meadow is greener than its blades: many shades of it run into one. */
-function fresh([r, g, b]: Color): Color {
-  const light = lightnessOf(r, g, b);
-  const more = (v: number): number => clamp(light + (v - light) * RICH);
-  return [more(r) * 0.92, more(g), more(b)];
-}
-
-/** The sun warms what is light. */
-function sunny([r, g, b]: Color, tone: number): Color {
-  const warm = 0.07 * smooth(0.45, 0.85, tone);
-  return [clamp(r + warm), g, clamp(b - warm)];
-}
-
-/** The color of open ground: that of its country, in drifts, lighter where it lies toward the sun. `hills` says from 0 to 1 how far it belongs to the hills round the land. */
+/** The color of open ground: that of its country, in drifts, lighter where it lies toward the sun. `out` says how many meters it lies past the edge of the land, where the hills begin. */
 function meadow(
   land: LaidLand,
   [x, z]: readonly [number, number],
-  hills: number,
+  out: number,
 ): Color {
+  const hills = smooth(-EDGE, 2 * EDGE, out);
   const step = 6;
   const slope = unit([
     land.height(x - step, z) - land.height(x + step, z),
@@ -102,7 +90,9 @@ function meadow(
   const mean = (c: 0 | 1 | 2): number =>
     colors.reduce((sum, color) => sum + color[c], 0) / colors.length;
   const color = fresh([mean(0), mean(1), mean(2)]);
-  const light = 0.4 + tone;
+  // Even in their shade the hills keep the light of the sky, and most of it on the rim behind the land.
+  const rim = smooth(0, RIM[0], out) * smooth(RIM[1], RIM[0], out);
+  const light = 0.87 + 0.42 * tone + 0.08 * rim;
   const [r, g, b] = HILLS;
   return mixed(
     sunny(color, tone),
@@ -141,7 +131,7 @@ function spotAt(
 ): Spot {
   const haze = smooth(...HAZY, far / middle) * 0.8;
   const out = Math.max(Math.abs(x), Math.abs(z)) - size / 2;
-  const grass = meadow(land, [x, z], smooth(-EDGE, EDGE, out));
+  const grass = meadow(land, [x, z], out);
   const level = land.water(x, z);
   if (level !== undefined) {
     const deep = level - land.height(x, z);
