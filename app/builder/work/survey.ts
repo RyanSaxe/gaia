@@ -68,14 +68,14 @@ function lighter({ ground, ...plan }: Plan): LandPlan {
   return { ...plan, ground: { ...ground, grid: { n, step, min } } };
 }
 
-/** The cells of ground cover: a square of them over the land, and those of a beach that a person can walk down to. */
+/** The cells of ground cover: a square of them over the land, and those of a beach that a person can walk down to. They are counted from the middle, so that the same grass grows on a land that has become wider. */
 function coverCells(land: MeasuredLand): CoverCell[] {
   const { size } = land.plan;
-  const n = Math.ceil(size / COVER);
-  const middle = (k: number): number => -size / 2 + (k + 0.5) * COVER;
+  const most = Math.ceil(size / 2 / COVER);
+  const n = 2 * most;
   const inner = Array.from({ length: n * n }, (_, k): CoverCell => {
-    const [i, j] = [k % n, Math.floor(k / n)];
-    return { i, j, x: middle(i), z: middle(j) };
+    const [i, j] = [(k % n) - most, Math.floor(k / n) - most];
+    return { i, j, x: (i + 0.5) * COVER, z: (j + 0.5) * COVER };
   });
   const bays = bayCells(land, COVER);
   return [
