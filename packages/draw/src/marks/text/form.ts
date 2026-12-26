@@ -54,7 +54,7 @@ export function outputsOf({ form, isSoft = false }: Touch): string {
   }
   return isSoft
     ? `out vec2 vQ;\n${soft}`
-    : "out vec2 vT, vQ;\nflat out uvec4 vP;";
+    : "out vec2 vT, vQ;\nflat out uvec2 vP;";
 }
 
 /** The number of the mark within a draw, and which corner of it this is. */
@@ -79,7 +79,7 @@ const quadEnd = (isSoft: boolean): string => /* glsl */ `
     isSoft
       ? ""
       : `${ON_SHEET}${PACKED_COLOR}
-  vP = uvec4(low, high, floatBitsToUint(seed), floatBitsToUint(2.0*px*sc*uCssPerPx));`
+  vP = uvec2(low, high);`
   }`;
 
 /** `vInv` takes a pixel of the square back to where it lies on the mark. */

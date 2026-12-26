@@ -91,7 +91,7 @@ layout(location = 8) in vec4 cellBox;
 layout(location = 9) in vec4 cellShares;
 uniform usampler2D uStrokeTex;
 uniform mat4 uViewProj;
-uniform float uPx, uMax, uJit, uOwn, uThru, uGap, uNear, uCssPerPx;
+uniform float uPx, uMax, uJit, uOwn, uThru, uGap, uNear;
 `;
 
 const COUNTRY = /* glsl */ `

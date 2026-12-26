@@ -27,6 +27,18 @@ export type { LandEndOf } from "./sky/land-end/pictures.ts";
 export { Sky } from "./sky/sky.ts";
 export { VERSION, lightOfMarks, lightOfPixels } from "./light/text/index.ts";
 export {
+  type Joined,
+  Marks,
+  type Range,
+  type Still as StillMarks,
+  type Thing as ThingMarks,
+  cellName,
+  clumpsName,
+  fineName,
+  nearName,
+} from "./marks/index.ts";
+export type { Patch } from "./marks/patch.ts";
+export {
   type Camera,
   type Eye,
   type Lens,

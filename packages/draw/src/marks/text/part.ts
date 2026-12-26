@@ -44,7 +44,7 @@ uniform mat4 uViewProj;
 uniform int uLibShift;
 #define CLUMPS (uLibShift != 11)
 uniform float uPartThreshPx;
-uniform float uPx, uMin, uMax, uJit, uOwn, uThru, uGap, uNear, uCssPerPx;
+uniform float uPx, uMin, uMax, uJit, uOwn, uThru, uGap, uNear;
 `;
 
 const LIBRARY = /* glsl */ `

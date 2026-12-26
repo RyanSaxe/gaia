@@ -12,6 +12,7 @@ export {
 } from "./countries.ts";
 export { type Packed, type PackedBag, type Packing, packed } from "./pack.ts";
 export {
+  COVER,
   type PackedMarks,
   type Strokes,
   packMarks,
@@ -28,6 +29,7 @@ export {
   skinsOf,
 } from "./skins.ts";
 export {
+  PART_STEPS,
   type PartFacts,
   type Placements,
   type Run,
