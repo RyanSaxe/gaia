@@ -16,9 +16,9 @@ import {
 import type { BuildOrder, BuilderClient } from "./builder-client.ts";
 import { followCommits } from "./commits.ts";
 import { limitOf, setLimit } from "./jev-terms.ts";
-import { dialogSays } from "./judging.ts";
+import { type LeftOpen, dialogSays } from "./judging.ts";
 import { rememberedLand } from "./land-memory.ts";
-import { Pace } from "./pace.ts";
+import { Pace, againAfter } from "./pace.ts";
 import { pageWorld } from "./page-world.ts";
 import { keepPicture } from "./pictures.ts";
 import type { PlannedCode } from "./plan-thread.ts";
@@ -122,6 +122,8 @@ export class PaintedPage {
   #judging: JudgedGraph["judging"] | undefined;
   /** How often Jev is asked for the worlds that are built in the background. */
   readonly #pace = new Pace();
+  /** How often in a row something was left open because no answer came. */
+  #inVain = 0;
   /** What builds the world once more when enough time has passed to ask what is open. */
   #later: NodeJS.Timeout | undefined;
 
@@ -505,10 +507,18 @@ export class PaintedPage {
     check();
     this.#judging = judged.judging;
     await this.#tellJev(dialogSays(judged.judging));
-    if (judged.judging.why === "later") {
-      this.#later = setTimeout(() => this.#fallBehind(), wait);
-    }
+    this.#askLater(judged.judging.why, wait);
     return judged;
+  }
+
+  /** Asks for what was left open once more, behind the person. What a person has to mend first waits for them. */
+  #askLater(why: LeftOpen | null, wait: number): void {
+    const isUnanswered =
+      why === "time" || why === "offline" || why === "failed";
+    const after = isUnanswered ? againAfter(this.#inVain) : wait;
+    if (why !== "later") this.#inVain = isUnanswered ? this.#inVain + 1 : 0;
+    if (!isUnanswered && why !== "later") return;
+    this.#later = setTimeout(() => this.#fallBehind(), after);
   }
 
   /** Has a world built. In the background the page hears nothing of it. */

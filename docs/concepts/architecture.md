@@ -54,8 +54,9 @@ correctness, readability, simplicity, cohesion, coupling, explicitness,
 consistency, testability, robustness and efficiency. A container's quality
 combines its own criteria with its contents. Files that hold no code, such as
 data, a license or a package file, are not asked about coupling and testability.
-A document is asked instead whether what it says is right and up to date, and
-its request carries the code it mentions. The levels, weights, kinds of file,
+What a package manager locked and very large data are not judged at all. A
+document is asked instead whether what it says is right and up to date, and its
+request carries the code it mentions. The levels, weights, kinds of file,
 excluded data roles, and key and weak block selections are defined in
 [`understanding.toml`](../../engine/vocab/understanding.toml).
 
@@ -216,8 +217,9 @@ chooses what stands for it, in five rounds, because each needs the answers of
 the one before: what stands on each file's and folder's ground, the character of
 the regions, how each place gathers, what stands in gardens and in company, and
 how each thing looks. `plan` lays the world out for each round to find out what
-is open, in a thread of its own. A world is built once, with the answers there
-are, and what is answered later waits for the next build.
+is open, in a thread of its own. Gaia waits as long as answers come. When a call
+brings none, the world is built with the answers there are, and the rest is
+asked for behind the person, after a minute and then less and less often.
 
 - **An answer is kept by its question** in the store's `choices` table: who it
   is about, by lineage, and the facts it rests on
@@ -245,11 +247,10 @@ are, and what is answered later waits for the next build.
   store ([`spend.rs`](../../engine/src/jev/spend.rs)). There is no limit until a
   person sets one for the project. Before anything is sent, the most that it can
   cost is set aside, so a crash leaves the sum too high and not too low. The
-  limit and the longest wait are in
-  [`jev-terms.ts`](../../app/world-service/jev-terms.ts). When not everything
-  can be asked, the share of the choices is set aside first. Quality is then
-  asked for files that nobody ever judged, the most important first, and last
-  for those whose judgment is only renewed.
+  limit is in [`jev-terms.ts`](../../app/world-service/jev-terms.ts). When not
+  everything can be asked, the share of the choices is set aside first. Quality
+  is then asked for files that nobody ever judged, the most important first, and
+  last for those whose judgment is only renewed.
 - **A world never fails for want of an answer.** Without a key, a network or
   money the plan's stand-in chooses. An entity carries what Jev judged of it
   apart from the numbers it is painted by (`Entity.judged`), and null there

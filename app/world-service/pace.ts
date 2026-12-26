@@ -8,6 +8,10 @@ const LEAST_MS = 60_000;
  * folder that changes without end comes to a few hundred requests a day, or a few thousand if every file changes. */
 const FOR_EACH_MS = 5_000;
 
+/** Asks again for what no answer came for, after a minute and then twice as long each time, up to an hour. */
+export const againAfter = (inVain: number): number =>
+  Math.min(60 * 60_000, LEAST_MS * 2 ** inVain);
+
 export class Pace {
   #asked: { readonly at: number; readonly requests: number }[] = [];
 

@@ -20,7 +20,7 @@ import type {
   JevTerms,
   UnderstandProgress,
 } from "@gaia/schema";
-import { CHOOSING_MS, WAIT_MS, limitOf, termsFor } from "./jev-terms.ts";
+import { CALL_MS, limitOf, termsFor } from "./jev-terms.ts";
 import { type Judging, type LeftOpen, filesJudged, lineOf } from "./judging.ts";
 import type { PlannedCode } from "./plan-thread.ts";
 import type { Planner } from "./planner.ts";
@@ -52,15 +52,18 @@ export interface JudgedGraph {
   readonly judging: Judging;
 }
 
+/** Whether a call brought anything, and nothing but its own end stopped it. */
+const goesOn = ({ sent, settled, stopped }: UnderstandProgress): boolean =>
+  (!stopped || stopped === "time") && (sent > 0 || settled.length > 0);
+
 /** So many requests go out together, as many as the engine sends at once. */
 const LOT = 64;
 
-/** Asks for what is open in one graph, until all of it is answered or the terms end it. */
+/** Asks for what is open in one graph, as long as answers come, until all of it is answered. A call that brings none ends it. */
 class Asking {
   readonly #options: AskOptions;
   readonly #project: string;
   readonly #usd: number | null;
-  readonly #until = Date.now() + WAIT_MS;
   answered = 0;
   /** What the project has cost this month, in US dollars, as far as it is known. */
   spentUsd: number | null = null;
@@ -74,9 +77,8 @@ class Asking {
   }
 
   /** The terms for one call, which keep something back for what is asked later. */
-  #terms(aside = { usd: 0, ms: 0 }): JevTerms {
-    const usd = this.#usd === null ? null : this.#usd - aside.usd;
-    return termsFor(usd, this.#until - aside.ms - Date.now());
+  #terms(aside = 0): JevTerms {
+    return termsFor(this.#usd === null ? null : this.#usd - aside, CALL_MS);
   }
 
   /** Sends some requests, or with none only finds out what the project has cost. */
@@ -99,15 +101,13 @@ class Asking {
     return result;
   }
 
-  /** What is kept back for what will be asked `later`. */
-  async #aside(
-    later: readonly Asked[],
-  ): Promise<{ readonly usd: number; readonly ms: number }> {
-    if (this.#usd === null) return { usd: 0, ms: CHOOSING_MS };
+  /** What is kept back for what will be asked `later`, in US dollars. */
+  async #aside(later: readonly Asked[]): Promise<number> {
+    if (this.#usd === null) return 0;
     const { mostUsd } = await this.#options.engine.call("jev.estimate", {
       requests: later.map(({ request }) => request),
     });
-    return { usd: Math.min(mostUsd, this.#usd / 2), ms: CHOOSING_MS };
+    return Math.min(mostUsd, this.#usd / 2);
   }
 
   /** Has the quality and importance of the code judged, and keeps something back for `later`. */
@@ -127,13 +127,8 @@ class Asking {
       this.spentUsd = slice.spentUsd ?? this.spentUsd;
       progress(this.answered, this.answered + slice.left + later.length);
       if (slice.failed > 0) this.why = "failed";
-      if (slice.stopped) this.why = slice.stopped;
-    } while (
-      !slice.stopped &&
-      slice.left > 0 &&
-      (slice.sent > 0 || slice.settled.length > 0)
-    );
-    if (slice.left > 0) this.why ??= "failed";
+    } while (slice.left > 0 && goesOn(slice));
+    if (slice.left > 0) this.why = slice.stopped ?? "failed";
   }
 
   /** Whether nobody can be asked any more. When only the share of the first part is used up, the second still has its own. */
@@ -152,11 +147,12 @@ class Asking {
       if (asked.length === 0) return;
       const { fresh, stopped } = await this.#round(asked);
       progress(this.answered, this.answered);
+      Object.assign(says, fresh);
+      if (stopped === "time" && Object.keys(fresh).length > 0) continue;
       if (stopped !== null) {
         this.why = stopped;
         return;
       }
-      Object.assign(says, fresh);
       const keys = asked.flatMap(({ questions }) =>
         Object.values(questions).map(({ key }) => key),
       );

@@ -33,6 +33,13 @@ struct Kind {
 }
 
 #[derive(Deserialize)]
+struct LeftOut {
+    extensions: Vec<String>,
+    names: Vec<String>,
+    data_bytes: usize,
+}
+
+#[derive(Deserialize)]
 struct Scale {
     instructions: String,
     levels: Vec<String>,
@@ -79,6 +86,7 @@ struct More {
 struct Vocab {
     parts: Parts,
     kinds: BTreeMap<String, Kind>,
+    left_out: LeftOut,
     importance: Scale,
     definition: BTreeMap<String, Concept>,
     file: BTreeMap<String, Concept>,
@@ -160,10 +168,25 @@ fn concept_json(c: &Concept, instructions: &str) -> Value {
     }
 }
 
+/// A file's name, and its extension or nothing.
+fn name_of(file: &FileNode) -> (&str, &str) {
+    let name = file.path.rsplit('/').next().unwrap_or(&file.path);
+    (name, name.rsplit_once('.').map_or("", |(_, e)| e))
+}
+
+/// Whether a file is one that nobody wrote or keeps.
+fn is_left_out(file: &FileNode) -> bool {
+    let v = &vocab().left_out;
+    let (name, extension) = name_of(file);
+    v.names.iter().any(|n| n == name)
+        || v.extensions.iter().any(|e| e == extension)
+        || (kind_of(file) == "data"
+            && usize::try_from(file.bytes).unwrap_or(usize::MAX) >= v.data_bytes)
+}
+
 /// The kind of a file: "document", "data" or "code".
 fn kind_of(file: &FileNode) -> &'static str {
-    let name = file.path.rsplit('/').next().unwrap_or(&file.path);
-    let extension = name.rsplit_once('.').map_or("", |(_, e)| e);
+    let (name, extension) = name_of(file);
     let is = |kind: &Kind| {
         file.language.as_ref().map_or_else(
             || {
@@ -726,7 +749,7 @@ impl Call for FileAxes {
         "files"
     }
     fn applies(&self, _: &Ctx, unit: Unit) -> bool {
-        file_of(unit).is_some_and(|f| !f.binary)
+        file_of(unit).is_some_and(|f| !f.binary && !is_left_out(f))
     }
     fn part(&self, ctx: &Ctx, unit: Unit, budget: usize) -> Option<Value> {
         let file = file_of(unit)?;
@@ -1076,9 +1099,15 @@ mod tests {
 
     #[test]
     fn only_code_is_asked_how_testable_it_is_and_only_a_document_whether_it_is_right() {
+        let recorded = format!("[{}0]\n", "1, ".repeat(70_000));
+        let long = "export const x = 1;\n".repeat(11_000);
         let (root, graph) = repository(
             "kinds",
             &[
+                ("pnpm-lock.yaml", "lockfileVersion: 9\n"),
+                ("uv.lock", "version = 1\n"),
+                ("recorded.json", &recorded),
+                ("lib/long.ts", &long),
                 (
                     "README.md",
                     "# Shop\n\nCall `sellAll()` in lib/till.ts. Settings are in old.json.\n",
@@ -1109,6 +1138,16 @@ mod tests {
             "testability",
         ];
         assert_eq!(asked("lib/till.ts"), code);
+
+        // What no person wrote or keeps is left out, however long code may be.
+        let applies = |path: &str| {
+            FileAxes.applies(&ctx, Unit::File(ctx.files[format!("file:{path}").as_str()]))
+        };
+        assert!(!applies("pnpm-lock.yaml"));
+        assert!(!applies("uv.lock"));
+        assert!(!applies("recorded.json"));
+        assert!(applies("package.json"));
+        assert!(applies("lib/long.ts"));
 
         // It is told of the code the document mentions, and of what isn't there.
         let readme = Unit::File(ctx.files["file:README.md"]);

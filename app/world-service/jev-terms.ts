@@ -1,11 +1,9 @@
-// What Jev may cost for the painted world, and how long a person waits for him.
+// What Jev may cost for the painted world, and how long one call to him may take.
 
 import type { EngineClient, JevTerms } from "@gaia/schema";
 
-/** After this long the world is built with the answers there are. */
-export const WAIT_MS = 4 * 60_000;
-/** So much of the wait is kept for choosing what stands for the code, once its quality is judged. */
-export const CHOOSING_MS = 90_000;
+/** One call to the engine is over after so long. That is far longer than its few hundred requests take, so none is cut off that is still paid for. */
+export const CALL_MS = 120_000;
 
 /** Where a project's store keeps its limit. */
 const LIMIT = { table: "settings", key: "jev-limit" } as const;

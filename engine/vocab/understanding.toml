@@ -39,6 +39,13 @@ names = [
   ".editorconfig",
 ]
 
+# Files that no person wrote or keeps, so a judgment of them says nothing: what a
+# package manager locked, and data from so many bytes on, such as recordings.
+[left_out]
+extensions = ["lock"]
+names = ["pnpm-lock.yaml", "package-lock.json", "npm-shrinkwrap.json", "go.sum"]
+data_bytes = 200_000
+
 # Importance, asked of every part in its folder's or file's request. The
 # state holds the project's description and the answers above the part.
 [importance]

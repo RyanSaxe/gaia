@@ -416,7 +416,7 @@ fn questions_of(
     calls: &[&dyn Call],
     known: &BTreeSet<String>,
 ) -> Vec<Asked> {
-    calls
+    let open: Vec<Asked> = calls
         .iter()
         .flat_map(|c| {
             let call = format!("{}@{}", c.id(), c.version());
@@ -440,7 +440,12 @@ fn questions_of(
             )
         })
         .filter(|q| !known.contains(&q.words))
-        .collect()
+        .collect();
+    // What Jev would like to read as well only helps to judge the rest, so it is never asked alone.
+    if open.iter().all(|q| q.field.starts_with("more.")) {
+        return Vec::new();
+    }
+    open
 }
 
 /// Questions that don't fit beside a state go in more requests that share it.
@@ -1162,6 +1167,21 @@ fn settle_units(
         if !mine.iter().all(|p| answered(&p.hash)) {
             continue;
         }
+        // What was held for just this content is held again as it was, so nothing that was chosen by it changes.
+        let last: Vec<&Map<String, Value>> = mine
+            .iter()
+            .filter(|_| pass != LINK)
+            .filter_map(|p| stored[content_of(p, &w.selves)]["held"].as_object())
+            .collect();
+        if last.len() == mine.len() {
+            for (key, value) in last.into_iter().flatten() {
+                writes.push(json!({ "table": "held", "key": key, "value": value }));
+            }
+            let about = mine.iter().flat_map(|p| p.questions.iter());
+            settled.extend(about.map(|q| q.about.clone()));
+            settled.insert(unit.to_string());
+            continue;
+        }
         let mut gathered: BTreeMap<(String, String, String), Vec<(f64, Value)>> = BTreeMap::new();
         let mut offered: HashMap<String, Vec<&str>> = HashMap::new();
         for p in &mine {
@@ -1388,7 +1408,7 @@ pub fn next(root: &Path, max: Option<usize>, terms: Option<Terms>) -> Result<Val
     let answered = |h: &str| answered_before.contains(h) || fresh.contains_key(h);
     let left = w.planned.iter().filter(|p| !answered(&p.hash)).count()
         + usize::from(sent > 0 || held_anew);
-    let judged = judged_now(&w.planned, &w.selves);
+    let judged = judged_now(&w, &held, &writes);
     let project = w.project.clone();
     let (done, quality) = finished(root, w, &settled, &stored, &answered)?;
     // The call may be the last one for now, and what surrounds these may be another by the next.
@@ -1413,22 +1433,40 @@ pub fn next(root: &Path, max: Option<usize>, terms: Option<Terms>) -> Result<Val
 }
 
 /// What has to be written down of each file and folder once it is judged: what
-/// it is by itself, what it was asked, and which answers belong to that.
-fn judged_now(
-    planned: &[Planned],
-    selves: &HashMap<String, Itself>,
-) -> BTreeMap<String, Vec<Value>> {
+/// it is by itself, what it was asked, and which answers belong to that and are
+/// held for it now, after `writes`.
+fn judged_now(w: &Wanted, held: &Value, writes: &[Value]) -> BTreeMap<String, Vec<Value>> {
+    let lineage = lineage_map(&w.graph);
+    let anew: HashMap<&str, &Value> = writes
+        .iter()
+        .filter(|w| w["table"] == "held")
+        .filter_map(|w| Some((w["key"].as_str()?, &w["value"])))
+        .collect();
     let mut asked: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
     let mut out: BTreeMap<String, Vec<Value>> = BTreeMap::new();
-    for p in planned.iter().filter(|p| p.pass != LINK) {
+    for p in w.planned.iter().filter(|p| p.pass != LINK) {
         let words = p.questions.iter().map(|q| q.words.as_str());
         asked.entry(&p.unit).or_default().extend(words);
-        let last =
-            json!({ "table": "calls", "key": content_of(p, selves), "value": { "as": p.hash } });
+        let keys = p.questions.iter().filter_map(|q| {
+            let call_id = q.call.split('@').next()?;
+            Some(format!(
+                "{}|{call_id}|{}",
+                lineage.get(q.about.as_str())?,
+                q.field
+            ))
+        });
+        let all: Map<String, Value> = keys
+            .filter_map(|key| {
+                let now = anew.get(key.as_str()).copied().or_else(|| held.get(&key))?;
+                Some((key, now.clone()))
+            })
+            .collect();
+        let value = json!({ "as": p.hash, "held": all });
+        let last = json!({ "table": "calls", "key": content_of(p, &w.selves), "value": value });
         out.entry(p.unit.clone()).or_default().push(last);
     }
     for (unit, mut words) in asked {
-        let Some(now) = selves.get(unit) else {
+        let Some(now) = w.selves.get(unit) else {
             continue;
         };
         words.extend(now.known.iter().map(String::as_str));
@@ -1611,6 +1649,8 @@ mod tests {
         let own = ctx.files["file:a.ts"].hash.clone();
         assert!(of(&own, "nothing").is_empty());
         assert_eq!(of(&own, "file.testability"), ["own:testability"]);
+        // When a file is once more what it was, what it wanted to read then may be held without having been asked now.
+        assert!(of(&own, "more").is_empty());
         assert_eq!(
             of("other content", "nothing").len(),
             whole[0].questions.len()

@@ -45,6 +45,8 @@ interface Settings extends Partial<Pick<PaintedOptions, "project" | "start">> {
   readonly owner?: string;
   readonly quality?: number | null;
   readonly hasKey?: boolean;
+  /** So often nobody can be reached. */
+  readonly offline?: number;
 }
 
 /** A page whose builder makes an empty world at once, and what both were told. A commit's first letter names the world that comes of it. */
@@ -56,6 +58,7 @@ function pageOf({
   owner = "p1",
   quality = null,
   hasKey = false,
+  offline = 0,
   ...own
 }: Settings = {}): {
   readonly page: PaintedPage;
@@ -99,7 +102,9 @@ function pageOf({
     "jev.estimate": () => ({ mostUsd: 0 }),
     "understanding.next": () => {
       asked++;
-      return { sent: 1, failed: 0, left: 0, settled: [] };
+      return asked > offline
+        ? { sent: 1, failed: 0, left: 0, settled: [], stopped: null }
+        : { sent: 0, failed: 1, left: 1, settled: [], stopped: "offline" };
     },
   };
   const engine = {
@@ -428,6 +433,31 @@ it("Jev is not asked about every one of many commits, and about the last one in 
   await vi.advanceTimersByTimeAsync(60 * 60_000);
   await sleep(50);
   expect(asked()).toBe(3);
+});
+
+it("Jev is asked again behind the person when he could not be reached, and then no more", async () => {
+  vi.useFakeTimers({
+    toFake: [
+      "setInterval",
+      "clearInterval",
+      "setTimeout",
+      "clearTimeout",
+      "Date",
+    ],
+  });
+  const { page, ordered, asked } = pageOf({ hasKey: true, offline: 2 });
+  await page.open();
+  expect(asked()).toBe(1);
+  const after = async (minutes: number): Promise<number> => {
+    await vi.advanceTimersByTimeAsync(minutes * 60_000);
+    await sleep(50);
+    return asked();
+  };
+  expect(await after(1)).toBe(2);
+  expect(await after(1)).toBe(2);
+  expect(await after(1)).toBe(3);
+  expect(await after(60)).toBe(3);
+  expect(ordered.at(-1)).toMatchObject({ type: "build", inBackground: true });
 });
 
 it("a world whose code was judged completely comes without judging or building", async () => {
