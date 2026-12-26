@@ -199,12 +199,12 @@ export class Stroll {
   }
 
   /** Reads back a part of what one sees from somewhere, about so many spots of it. */
-  glimpseFrom(
+  async glimpseFrom(
     eye: Eye,
     part: Part,
     spots: number,
     dyes: Dyes,
-  ): { readonly glimpse: DyedGlimpse; readonly form: number } {
+  ): Promise<{ readonly glimpse: DyedGlimpse; readonly form: number }> {
     const { width, height } = this.#canvas;
     const [wide, high] = [part.right - part.left, part.bottom - part.top];
     const form = (wide * width) / (high * height);
@@ -218,7 +218,8 @@ export class Stroll {
     const { isTurned } = this.#painter.film;
     const camera = cameraOf(eye, { ...LENS, ...film }, isTurned);
     const shot = { camera, moment: this.#day, time: this.#time };
-    const glimpse = this.#painter.glimpse(shot, { part, ...size }, dyes);
+    const spotted = { part, ...size };
+    const glimpse = await this.#painter.glimpse(shot, spotted, dyes);
     return { glimpse, form: film.width / film.height };
   }
 

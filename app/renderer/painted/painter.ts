@@ -129,6 +129,14 @@ interface Scenery {
   readonly clouds: readonly StandingCloud[];
 }
 
+/** A view that is read back, and the film it is drawn on. */
+interface Glimpsed {
+  readonly film: Film;
+  readonly shot: Shot;
+  readonly around: Scenery;
+  readonly spots: Spots;
+}
+
 export interface DyedGlimpse extends Glimpse {
   /** For each spot the dye of the ramp that it was painted from. */
   readonly dyes: Uint8Array;
@@ -399,34 +407,43 @@ export class Painter {
   /**
    * Reads back a part of what somebody sees from the place that `approach` has made ready:
    * so many spots, each from four pixels where the camera's film is twice as fine. It
-   * is drawn twice, the second time to learn by `dyes` which ramps the spots have.
+   * is drawn twice, the second time to learn by `dyes` which ramps the spots have. Both
+   * are drawn at once, since the next moment of the walk needs the same film.
    */
-  glimpse(shot: Shot, spots: Spots, dyes: Dyes): DyedGlimpse {
+  async glimpse(shot: Shot, spots: Spots, dyes: Dyes): Promise<DyedGlimpse> {
     const { film } = this.#parts;
-    return this.#glimpseOn(film, shot, this.#walking(shot, 0), { spots, dyes });
+    const around = this.#walking(shot, 0);
+    const view = { film, shot, around, spots };
+    const [glimpse, own] = await Promise.all([
+      this.#colorsOf(view),
+      this.#dyesOf(view, dyes),
+    ]);
+    return { ...glimpse, dyes: own };
   }
 
-  #glimpseOn(
-    film: Film,
-    shot: Shot,
-    around: Scenery,
-    { spots, dyes }: { readonly spots: Spots; readonly dyes: Dyes },
-  ): DyedGlimpse {
-    const { light } = this.#parts;
-    const on = {
-      film,
-      ...(film === this.film && { pyramid: this.#pyramid }),
-    };
-    this.#expose(shot, around, on);
-    const { eye, film: size, lens } = shot.camera;
-    const [paper, glimpser] = [this.#paper, this.#glimpser];
-    const glimpse = glimpser.take({ film, paper, size, lens, ...spots });
+  #onFilm(film: Film): Pick<Exposure, "film" | "pyramid"> {
+    return { film, ...(film === this.film && { pyramid: this.#pyramid }) };
+  }
+
+  #colorsOf({ film, shot, around, spots }: Glimpsed): Promise<Glimpse> {
+    this.#expose(shot, around, this.#onFilm(film));
+    const { film: size, lens } = shot.camera;
+    const paper = this.#paper;
+    return this.#glimpser.take({ film, paper, size, lens, ...spots });
+  }
+
+  #dyesOf(
+    { film, shot, around, spots }: Glimpsed,
+    dyes: Dyes,
+  ): Promise<Uint8Array> {
     // Neither a low sun nor lamps nor air are to change the dyes.
     const { seconds, pace } = shot.moment;
     const noon = { clock: 12, seconds, pace };
-    const lit = withAir(this.#lighting(eye.at, noon), 0);
-    light.dyed(dyes, () => this.#expose(shot, { ...around, lit }, on));
-    return { ...glimpse, dyes: glimpser.dyes(film, spots) };
+    const lit = withAir(this.#lighting(shot.camera.eye.at, noon), 0);
+    this.#parts.light.dyed(dyes, () =>
+      this.#expose(shot, { ...around, lit }, this.#onFilm(film)),
+    );
+    return this.#glimpser.dyes(film, spots);
   }
 
   /** A picture for itself, from anywhere and at any hour. It leaves the walk as it is. */
@@ -477,7 +494,14 @@ export class Painter {
         throw new Error(`${width * fine} by ${height * fine} is too large.`);
       }
       const spots = { part: ALL, width, height };
-      return this.#glimpseOn(film, shot, surrounding(), { spots, dyes });
+      const view = { film, shot, spots };
+      const glimpse = await this.#colorsOf({ ...view, around: surrounding() });
+      await this.#pause();
+      const around = surrounding();
+      return {
+        ...glimpse,
+        dyes: await this.#dyesOf({ ...view, around }, dyes),
+      };
     });
   }
 
@@ -564,10 +588,7 @@ export class Painter {
   #expose(
     { camera, time, rings = NO_RINGS, isBare = false, hasNear = true }: Shot,
     { by, lit, shading: { values, shaded }, clouds }: Scenery,
-    on: Pick<Exposure, "film" | "pyramid"> = {
-      film: this.film,
-      pyramid: this.#pyramid,
-    },
+    on = this.#onFilm(this.film),
   ): void {
     const { sky, drawers } = this.#parts;
     on.pyramid?.fit(camera.film.width, camera.film.height);

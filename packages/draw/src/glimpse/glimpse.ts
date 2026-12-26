@@ -1,6 +1,7 @@
 // A small copy of a part of a picture that is read back from the chip: its colors, and
 // how far off every spot is.
 
+import { fetched } from "../gl/fetched.ts";
 import type { Film } from "../gl/film.ts";
 import { Program } from "../gl/program.ts";
 import { VERSION } from "../light/text/index.ts";
@@ -103,16 +104,17 @@ export class Glimpser {
     this.programs = [this.#colors, this.#dyes];
   }
 
-  /** Waits for the chip, so it holds up the page. It leaves the screen bound. */
-  take(order: GlimpseOrder): Glimpse {
+  /** Copies the picture before it returns, so the film is free for another one, and doesn't hold up the page until the copy has come. It leaves the screen bound. */
+  async take(order: GlimpseOrder): Promise<Glimpse> {
     const { film, paper, size, lens, width, height } = order;
     const gl = this.#gl;
     const deep = film.depths();
     const picture = this.#finished(film, paper, size);
     this.#colors.bind("uDeep", gl.TEXTURE_2D, deep);
     this.#colors.bind("uPicture", gl.TEXTURE_2D, picture);
-    const read = this.#read(order, this.#colors);
+    const reading = this.#read(order, this.#colors);
     gl.deleteTexture(picture);
+    const read = await reading;
     const colors = new Float32Array(width * height * 3);
     const distances = new Float32Array(width * height);
     for (let to = 0; to < distances.length; to++) {
@@ -122,10 +124,10 @@ export class Glimpser {
     return { width, height, colors, distances };
   }
 
-  /** The number of the dye of each spot (`Light.dyed`), row after row from the upper left. It also waits for the chip. */
-  dyes(film: Film, spots: Spots): Uint8Array {
+  /** The number of the dye of each spot (`Light.dyed`), row after row from the upper left. The film is free again as with `take`. */
+  async dyes(film: Film, spots: Spots): Promise<Uint8Array> {
     this.#dyes.bind("uPicture", this.#gl.TEXTURE_2D, film.develop());
-    const read = this.#read(spots, this.#dyes);
+    const read = await this.#read(spots, this.#dyes);
     return Uint8Array.from({ length: spots.width * spots.height }, (_, k) => {
       const [red = 0, green = 0, blue = 0] = read.subarray(k * 4, k * 4 + 3);
       return dyeIn(red, green, blue);
@@ -133,7 +135,10 @@ export class Glimpser {
   }
 
   /** Reads four numbers for each spot, row after row from the upper left. */
-  #read({ part, width, height }: Spots, program: Program): Float32Array {
+  #read(
+    { part, width, height }: Spots,
+    program: Program,
+  ): Promise<Float32Array> {
     const gl = this.#gl;
     const copy = gl.createRenderbuffer();
     const target = gl.createFramebuffer();
@@ -149,11 +154,11 @@ export class Glimpser {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.enable(gl.DEPTH_TEST);
     const read = new Float32Array(width * height * 4);
-    gl.readPixels(0, 0, width, height, gl.RGBA, gl.FLOAT, read);
+    const reading = fetched(gl, { width, height }, read);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.deleteFramebuffer(target);
     gl.deleteRenderbuffer(copy);
-    return read;
+    return reading;
   }
 
   /** The picture as it comes on the screen. */
