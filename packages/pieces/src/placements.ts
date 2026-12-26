@@ -246,7 +246,7 @@ function rampWord({ row = 0, into, share = 0 }: Placed): number {
 }
 
 /** How thick a twig can be told beside colors, in meters. */
-const STEMS = [0, 0.03, 0.05, 0.08, 0.12, 0.18, 0.28, 0.45] as const;
+export const STEMS = [0, 0.03, 0.05, 0.08, 0.12, 0.18, 0.28, 0.45] as const;
 
 /** The last bits of words 4 and 5: colors of its own, and how thick its twig is. */
 function endsOf({ colors, stem = 0 }: Use): readonly [number, number] {

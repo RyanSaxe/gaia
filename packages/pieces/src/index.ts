@@ -30,14 +30,21 @@ export {
 export {
   type PartFacts,
   type Placements,
+  type Run,
+  STEMS,
   type Use,
   factsOf,
   packPlacements,
 } from "./placements.ts";
 export {
+  FACES,
   Growing,
+  LIFTS,
   type Library,
+  OPENS,
   type PackedPart,
+  SWAYS,
+  TINTED,
   packLibrary,
 } from "./parts/library.ts";
 export { numbered } from "./parts/numbered.ts";
