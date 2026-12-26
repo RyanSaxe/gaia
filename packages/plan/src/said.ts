@@ -38,7 +38,7 @@ const CLOSE_LOOK = 0.15;
 const KIN = 2 / 3;
 
 /** The file that holds a definition, and everything else itself. */
-const familyOf = (about: string): string =>
+export const familyOf = (about: string): string =>
   about.replace(/^def:([^#]*)#.*$/s, "file:$1");
 
 /**

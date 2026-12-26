@@ -31,7 +31,7 @@ export interface Question {
   readonly name: string;
   readonly round: Round;
   /** What has to be known to answer it, whatever it is about. */
-  readonly given: string;
+  readonly given?: string;
   readonly ask: string;
   readonly options: Readonly<Record<string, string>>;
   /** All that whoever answers may know of what it is about, in words. */
