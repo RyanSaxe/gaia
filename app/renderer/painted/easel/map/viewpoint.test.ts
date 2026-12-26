@@ -61,6 +61,34 @@ describe("where the map is painted from", () => {
     });
   });
 
+  describe("after a commit", () => {
+    const town = WORLDS["a tower among twenty houses"] as Viewed;
+    const best = viewpoint(town, flat, 1.78) as Eye;
+    /** A ridge before the houses hides them from where the map was painted. */
+    const ridge = (x: number, z: number): number => {
+      const [toX, toZ] = [Math.sin(best.yaw), Math.cos(best.yaw)];
+      const before = x * toX + z * toZ;
+      return before > 165 && before < 215 ? 190 : 1;
+    };
+
+    it("keeps the side from which somebody knows the land", () => {
+      const known = { yaw: best.yaw + 0.26, pitch: best.pitch };
+      const more = {
+        ...town,
+        placed: [...town.placed, thing("home", 170, 60)],
+      };
+      const { yaw, pitch } = viewpoint(more, flat, 1.78, known) as Eye;
+      expect({ yaw, pitch }).toEqual(known);
+    });
+
+    it("changes the side once when the land hides behind a ridge, and doesn't come back when that is gone", () => {
+      const other = viewpoint(town, ridge, 1.78, best) as Eye;
+      expect(other.yaw).not.toBe(best.yaw);
+      const after = viewpoint(town, flat, 1.78, other) as Eye;
+      expect(after.yaw).toBe(other.yaw);
+    });
+  });
+
   it("is nowhere for a world without buildings", () => {
     expect(viewpoint({ size: 100, placed: [] }, flat, 1.6)).toBeUndefined();
   });

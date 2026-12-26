@@ -32,8 +32,7 @@ export const isBallSeen = (
   { camera, horizon }: View,
   { x, y, z, radius, top }: Ball,
 ): boolean =>
-  isInside(camera.planes, [x, y, z], radius) &&
-  !horizon.hides(x, top, z, radius);
+  isInside(camera.planes, x, y, z, radius) && !horizon.hides(x, top, z, radius);
 
 /** Whether any of a box may be in the picture. */
 export function isBoxInside(planes: Planes, { low, high }: Box): boolean {
@@ -45,6 +44,22 @@ export function isBoxInside(planes: Planes, { low, high }: Box): boolean {
       a * (a >= 0 ? high[0] : low[0]) +
       b * (b >= 0 ? high[1] : low[1]) +
       c * (c >= 0 ? high[2] : low[2]) +
+      (planes[i + 3] as number);
+    if (off < 0) return false;
+  }
+  return true;
+}
+
+/** Whether all of a box is in the picture. */
+export function isBoxWhole(planes: Planes, { low, high }: Box): boolean {
+  for (let i = 0; i < planes.length; i += 4) {
+    const a = planes[i] as number;
+    const b = planes[i + 1] as number;
+    const c = planes[i + 2] as number;
+    const off =
+      a * (a >= 0 ? low[0] : high[0]) +
+      b * (b >= 0 ? low[1] : high[1]) +
+      c * (c >= 0 ? low[2] : high[2]) +
       (planes[i + 3] as number);
     if (off < 0) return false;
   }

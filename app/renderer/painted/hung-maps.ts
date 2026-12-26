@@ -5,37 +5,37 @@ import type { LandRecord } from "../../builder/records.ts";
 import type { PaintedWorld } from "../../world-service/protocol.ts";
 import { worldService } from "../service.ts";
 import { type NameOf, namesIn } from "./board/called.ts";
-import { type MapForm, mapFor, roomFor } from "./easel/furniture.ts";
+import { MATERIAL_DYES } from "./arrive/materials.ts";
+import { MAPS, type MapForm, mapFor, roomFor } from "./easel/furniture.ts";
+import { ComingMap } from "./easel/map/coming.ts";
 import { Maps } from "./easel/map/maps.ts";
 import { MapPage, type PaintedMap } from "./easel/map/page.ts";
-import type { Crown } from "./easel/map/shade.ts";
+import { Sides } from "./easel/map/sides.ts";
+import type { Standing } from "./easel/map/studio.ts";
 import MapWorker from "./easel/map/worker.ts?worker";
-import type { Owner, Place } from "./easel/owner.ts";
+import type { CoverWith, Land, Owner, Place } from "./easel/owner.ts";
 import type { WoodenEasel } from "./easel/wood/easel.ts";
 import type { Target } from "./go/pick.ts";
-import type { Painter } from "./painter.ts";
+import type { DyedGlimpse, Painter } from "./painter.ts";
 import type { Person } from "./person/person.ts";
 import { LENS } from "./stroll.ts";
 
-/** Meters up to which a crown is too small to throw a shade that shows on the map. */
-const SMALL = 1;
-
-const crownsOf = (targets: readonly Target[]): Crown[] =>
-  targets
-    .filter(({ kind }) => kind === "tree")
-    .map(({ x, z, radius, height, scale }) => ({
-      x,
-      z,
-      radius: radius * scale,
-      tall: height * scale,
-    }))
-    .filter(({ radius }) => radius > SMALL);
+const standingIn = (targets: readonly Target[]): Standing[] =>
+  targets.flatMap(({ kind, stature, names, x, z, radius, height, scale }) => {
+    const isHouse = stature === "walls" && names === undefined;
+    if (!isHouse && kind !== "tree") return [];
+    const size = { radius: radius * scale, tall: height * scale };
+    return [{ x, z, ...size, isHouse }];
+  });
 
 export interface Hanging {
   readonly painter: Painter;
   readonly easel: WoodenEasel;
   readonly owner: Owner;
   readonly person: Person;
+  /** The painter who is at work on a map until it is done. */
+  readonly cover: CoverWith;
+  readonly land: Pick<Land, "isCalm" | "light">;
 }
 /** The world that the painter shows now. */
 export interface Shown {
@@ -49,8 +49,18 @@ function formNow(): MapForm {
   return mapFor(roomFor({ width: innerWidth, height: innerHeight, lens }));
 }
 
+/** Keeps something that was made of a world. */
+const keptFor =
+  (world: string) =>
+  (name: string, bytes: Uint8Array): void => {
+    worldService()?.send({ type: "world.picture", world, name, bytes });
+  };
+
 export class HungMaps {
   readonly #hanging: Hanging;
+  readonly #coming: ComingMap;
+  /** They belong to the project, and so to every world of it. */
+  readonly #sides: Sides;
   #maps: Maps;
   #names: NameOf;
   /** What hangs there now, or leans. */
@@ -59,7 +69,14 @@ export class HungMaps {
   constructor(hanging: Hanging, shown: Shown) {
     this.#hanging = hanging;
     this.#names = namesIn(hanging.painter.world.land.plan);
+    this.#coming = new ComingMap({
+      ...hanging,
+      form: (): number => MAPS[formNow()],
+    });
+    const { world, pictures } = shown.built;
+    this.#sides = new Sides({ kept: pictures, keep: keptFor(world) });
     this.#maps = this.#mapsOf(shown);
+    hanging.owner.wait(this.#coming);
     // Whoever turns the window gets the other map.
     window.addEventListener("resize", () => this.#want());
     this.#want();
@@ -76,9 +93,14 @@ export class HungMaps {
   }
 
   #want(): void {
-    this.#maps.want(formNow()).catch((error: Error) => {
-      console.error(`gaia: there is no map: ${error.message}`);
-    });
+    const maps = this.#maps;
+    maps.want(formNow()).catch(this.#told(maps, "there is no map"));
+  }
+  /** What to do when something of a map fails. That of a world that has given way to a newer one was only broken off. */
+  #told(maps: Maps, what: string): (error: Error) => void {
+    return ({ message }) => {
+      if (maps === this.#maps) console.error(`gaia: ${what}: ${message}`);
+    };
   }
 
   #mapsOf({ built: { world, pictures }, targets }: Shown): Maps {
@@ -86,13 +108,19 @@ export class HungMaps {
     const { plan, tables, dry } = painter.world.land;
     const names = this.#names;
     const maps: Maps = new Maps({
-      world: { plan, tables, dry, crowns: crownsOf(targets) },
+      world: { plan, tables, dry, things: standingIn(targets) },
       studio: (): Worker => new MapWorker(),
       take: async (order, each): Promise<void> => painter.picture(order, each),
-      kept: pictures,
-      keep: (name, bytes): void => {
-        worldService()?.send({ type: "world.picture", world, name, bytes });
+      survey: async (order): Promise<DyedGlimpse> =>
+        painter.survey(order, MATERIAL_DYES),
+      begun: (form, seen): void => {
+        // The map itself may come all the same.
+        seen.catch(this.#told(maps, "the painter can't see the map"));
+        this.#coming.begin(form, seen);
       },
+      sides: this.#sides,
+      kept: pictures,
+      keep: keptFor(world),
       hang: (map): void => {
         // The one of a world that is gone meanwhile comes too late.
         if (maps !== this.#maps) return;
@@ -112,7 +140,10 @@ export class HungMaps {
       return;
     }
     owner.plug("map", page);
-    if (owner.is !== "walking" && owner.is !== "stepping") owner.resize();
+    // The first one takes its place by itself where somebody waits for it.
+    const isThere = hung === undefined && owner.is === "map";
+    const isOpen = owner.is !== "walking" && owner.is !== "stepping";
+    if (isOpen && !isThere) owner.resize();
   }
 
   #pageOf(

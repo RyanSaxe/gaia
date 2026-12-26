@@ -41,6 +41,7 @@ function pageOf({
   isThere = false,
   isEmpty = false,
   hasLast = false,
+  project = undefined as string | undefined,
 } = {}): {
   readonly page: PaintedPage;
   readonly commit: (commit: string) => Promise<void>;
@@ -117,7 +118,7 @@ function pageOf({
     dataDir,
     opened: ({ commit: at }): void => void opened.push(at),
     standing: (): Promise<Standing> => Promise.resolve(STANDING),
-    project: undefined,
+    project,
     failed: (why): void => void failed.push(why),
     tell,
   });
@@ -134,6 +135,12 @@ const builtIn = (told: readonly ToRenderer[]): PaintedWorld[] =>
   told.flatMap((message) =>
     message.type === "world.built" ? [message.world] : [],
   );
+
+/** Waits until the page was told of a world, however long the disk takes. */
+const arrival = (told: readonly ToRenderer[], world: string): Promise<void> =>
+  vi.waitFor(() => expect(builtIn(told).at(-1)?.world).toBe(world), {
+    timeout: 10_000,
+  });
 
 const codeIn = (told: readonly ToRenderer[]): (string | null | undefined)[] =>
   told.flatMap((message) =>
@@ -170,6 +177,7 @@ it("the painting for the wall and the side of a map outlive their world, and the
   await keep("w1", "sidewide", 7);
   await keep("w1", "wallwide", 1);
   await commit("w2");
+  await arrival(told, "w2");
   const first = builtIn(told).at(-1)?.pictures.wallwide ?? "";
   const path = worldFileAt(dataDir, first) ?? "";
   expect([...(await readFile(path))]).toEqual([1]);
@@ -182,6 +190,21 @@ it("the painting for the wall and the side of a map outlive their world, and the
     2,
   ]);
   expect(await readdir(dirname(path))).toHaveLength(2);
+});
+
+it("a page hears of the view of the last visit before its world is read", async () => {
+  const first = pageOf();
+  await first.page.open();
+  const name = "lastview";
+  const bytes = Uint8Array.of(7);
+  await first.page.hear({ type: "world.picture", world: "w1", name, bytes });
+  expect(first.told.map(({ type }) => type)).not.toContain("world.remembered");
+  const { page, told } = pageOf({ project: "p1" });
+  await page.open();
+  const [remembered] = told;
+  if (remembered?.type !== "world.remembered") throw new Error("Not told.");
+  const file = worldFileAt(dataDir, remembered.view) ?? "";
+  expect([...(await readFile(file))]).toEqual([7]);
 });
 
 it("a world that broke while somebody walks is mended behind them, once", async () => {
@@ -197,7 +220,7 @@ it("a world that broke while somebody walks is mended behind them, once", async 
   expect(told.map(({ type }) => type)).not.toContain("world.failed");
   // Commits are followed as before.
   await commit("w2");
-  expect(builtIn(told).at(-1)?.world).toBe("w2");
+  await arrival(told, "w2");
 });
 
 it("a broken world that nobody can walk in is built anew once, and then it has failed", async () => {
@@ -246,7 +269,7 @@ it("a page gets the last world with its own code when none can be built, and tha
   expect(codeIn(told).at(-1)).toBe("old");
   expect(opened).toEqual(["c0"]);
   await commit("w2");
-  expect(builtIn(told).at(-1)?.world).toBe("w2");
+  await arrival(told, "w2");
   expect((await codeKeptIn(join(worldsOf(dataDir, "p1"), "w2")))?.commit).toBe(
     "w2",
   );
@@ -286,6 +309,7 @@ it("a page gets the world of a new commit only if it looks different, and says w
   expect(builtIn(told)).toHaveLength(1);
   expect(codeIn(told)).toEqual(["as of w1", "as of w1 again"]);
   await commit("w2");
+  await arrival(told, "w2");
   expect(builtIn(told).map(({ world }) => world)).toEqual(["w1", "w2"]);
   // It waits until the page has taken the second one over.
   await commit("w3");

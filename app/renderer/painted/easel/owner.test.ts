@@ -12,6 +12,7 @@ import {
 } from "./owner.ts";
 import type {
   CodeView,
+  ComingPiece,
   Entry,
   Hand,
   Light,
@@ -81,6 +82,15 @@ class MapPage extends Page<"map"> implements MapPiece {
       light: (lights): void => void (this.lit = lights),
       frame: (): void => {},
     };
+  }
+}
+class ComingPage extends Page<"map"> implements ComingPiece {
+  readonly log: string[] = [];
+  giveWay(): void {
+    this.log.push("gives way");
+  }
+  frame(): void {
+    this.log.push("goes on");
   }
 }
 class CodePage extends Page<"code"> {
@@ -178,6 +188,13 @@ class FakeCover implements Cover {
     isHurried,
   }: Parameters<Cover["leave"]>[0]): ReturnType<Cover["leave"]> {
     this.log.push("leave");
+    return this.#away(isHurried);
+  }
+  melt({ isHurried }: Parameters<Cover["melt"]>[0]): ReturnType<Cover["melt"]> {
+    this.log.push("melt");
+    return this.#away(isHurried);
+  }
+  #away(isHurried: boolean): ReturnType<Cover["leave"]> {
     const [now, left] = [this.#now, this.#now()];
     let long = isHurried ? 200 : 500;
     return {
@@ -576,6 +593,23 @@ describe("the map and the board", () => {
     expect(pair(world)).toEqual(["map", "the board of the search"]);
     world.click(0.1, 0.9);
     expect(pair(world)).toEqual(["search", "the map"]);
+  });
+
+  it("show the coming map until there is one, and that in its place", () => {
+    const world = new World();
+    const owner = world.newOwner();
+    const coming = new ComingPage();
+    owner.wait(coming);
+    owner.key(event({ key: "m", code: "" }));
+    expect([owner.is, coming.view]).toEqual(["map", { lights: [] }]);
+    owner.plug("map", world.pages.map);
+    expect(world.pages.map.view).toEqual({ lights: [] });
+    expect(coming.log).toEqual(["gives way"]);
+    owner.frame(100);
+    expect(coming.log).toEqual(["gives way", "goes on"]);
+    // Whoever closes the map meanwhile sees no more of it.
+    owner.key(event({ key: "Escape", code: "" }));
+    expect([owner.is, coming.view]).toEqual(["walking", undefined]);
   });
 
   it("keep the old map until nothing is open, when that of a newer world comes", () => {

@@ -74,7 +74,8 @@ export class Horizon {
     const z = this.#aheadZ + this.#aheadX * aside;
     const long = 1 / Math.sqrt(x * x + z * z);
     let steepest = NOTHING;
-    for (const [ring, far] of RINGS.entries()) {
+    for (let ring = 0; ring < RINGS.length; ring++) {
+      const far = RINGS[ring] as number;
       this.#slopes[ring * COLUMNS + column] = steepest;
       const ground = this.#scene.height(
         this.#x + x * long * far,
@@ -124,8 +125,8 @@ export class Horizon {
       Math.floor(this.#columnOf((aside + inner) / (ahead + inner))),
     );
     const slope = (of(6) - this.#y) / back;
-    for (const [ring, far] of RINGS.entries()) {
-      if (far <= back) continue;
+    for (let ring = 0; ring < RINGS.length; ring++) {
+      if ((RINGS[ring] as number) <= back) continue;
       for (let i = ring * COLUMNS + from; i <= ring * COLUMNS + to; i++) {
         if (slope > (this.#slopes[i] as number)) this.#slopes[i] = slope;
       }
@@ -147,7 +148,8 @@ export class Horizon {
 
   /** Whether an upright thing about (x, z) is hidden, with all that is lower than `top`. */
   hides(x: number, top: number, z: number, radius: number): boolean {
-    const [dx, dz] = [x - this.#x, z - this.#z];
+    const dx = x - this.#x;
+    const dz = z - this.#z;
     const ahead = this.#ahead(dx, dz);
     if (ahead <= radius + LEAST.ahead) return false;
     const off = Math.sqrt(dx * dx + dz * dz) - radius;

@@ -36,35 +36,43 @@ export function roundedUp(count: number): number {
   return eighth > 2 ? Math.ceil(count / eighth) * eighth : eighth * 8;
 }
 
+/** The batches of all lists. They stay from picture to picture, so a list has to ask for its own only once. */
 export class Batches {
-  readonly #batches = new Map<number, Batch>();
+  readonly #all = new Map<number, Batch>();
+  /** Those of this picture. */
+  readonly #used: Batch[] = [];
 
   clear(): void {
-    this.#batches.clear();
+    for (const batch of this.#used) batch.count = 0;
+    this.#used.length = 0;
   }
 
   /** The batch that a list of so many blocks goes to. */
-  add(count: number, alike: Alike): Batch {
+  of(count: number, alike: Alike): Batch {
     const { quads, page, style, isFading } = alike;
     const blocks = roundedUp(count);
     const place = blocks * quads * 1024 + page * 32 + style;
     const key = (place * 32 + quads) * 2 + Number(isFading);
-    const had = this.#batches.get(key);
-    if (had) {
-      had.count++;
-      return had;
-    }
-    const made = { ...alike, blocks, key, count: 1, first: 0, next: 0 };
+    const had = this.#all.get(key);
+    if (had) return had;
+    const made = { ...alike, blocks, key, count: 0, first: 0, next: 0 };
     const batch = made as Batch;
     batch.into = batch;
-    this.#batches.set(key, batch);
+    this.#all.set(key, batch);
     return batch;
+  }
+
+  /** Puts one more list into this picture. */
+  add(batch: Batch): void {
+    if (batch.count++ > 0) return;
+    batch.into = batch;
+    this.#used.push(batch);
   }
 
   /** The draws in their order: what is solid comes first, because it hides what is behind it at no cost, and then the largest. A batch goes with a larger one where its idle corners cost less than a draw. */
   laid(): readonly Batch[] {
     const sizeOf = ({ blocks, quads }: Batch): number => blocks * quads;
-    const sorted = [...this.#batches.values()].toSorted(
+    const sorted = this.#used.toSorted(
       (a, b) =>
         Number(a.isFading) - Number(b.isFading) ||
         sizeOf(b) - sizeOf(a) ||

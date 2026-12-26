@@ -1,0 +1,159 @@
+// The way into a world. One stands in the painter's room until it is there, watches
+// him paint, and then the painting opens and is the place itself.
+
+import type { ToRenderer } from "../../world-service/protocol.ts";
+import type { WorldService } from "../service.ts";
+import { Arrival } from "./arrive/arrival.ts";
+import type { Painter } from "./arrive/painter.ts";
+import type { Seen } from "./arrive/seen.ts";
+import { viewIn } from "./arrive/last/bytes.ts";
+import { type Standpoint, seenAt } from "./arrive/last/view.ts";
+import { frameIn } from "./arrive/room/form.ts";
+import { sittersOf } from "./arrive/wait/sitters.ts";
+import type { Foyer } from "./before.ts";
+import type { Laid } from "./easel/first/laid.ts";
+import type { HeldKey } from "./easel/held.ts";
+import type { Leaving } from "./easel/owner.ts";
+import type { Opening } from "./easel/piece.ts";
+import { LENS } from "./stroll.ts";
+
+export interface EntranceOrder {
+  readonly painter: Painter;
+  /** The time of day, 0 to 24. */
+  readonly hour: number;
+  /** Whether somebody asked for less motion. */
+  readonly isCalm: () => boolean;
+  /** Tells of the world while it is built. */
+  readonly service: Pick<WorldService, "on" | "send">;
+}
+
+/** Meters and radians by which somebody may stand elsewhere than in the picture he painted. */
+const NEAR = { along: 0.05, round: 0.01 } as const;
+const isNear = (a: Standpoint, b: Standpoint): boolean =>
+  Math.hypot(a.x - b.x, a.z - b.z) < NEAR.along &&
+  Math.max(Math.abs(a.yaw - b.yaw), Math.abs(a.pitch - b.pitch)) < NEAR.round;
+
+/** Meters that somebody may be set back, so that they begin in the very picture. */
+const BACK = 15;
+
+const nextFrame = (): Promise<number> =>
+  new Promise((resolve) => requestAnimationFrame(resolve));
+
+export class Entrance implements Foyer {
+  readonly #service: EntranceOrder["service"];
+  readonly #arrival: Arrival;
+  readonly #hour: number;
+  /** All that he was told to begin so far, one after the other. */
+  #begun: Promise<void>;
+  /** From where the view is seen that is on the canvas, if it is that of the last visit. */
+  #view: Standpoint | undefined;
+  #isLeft = false;
+  /** Stops listening to the service. */
+  readonly #end: () => void;
+  /** Ends the pictures of the houses that are being built. */
+  #sitting = new AbortController();
+  /** Whether nothing hides the world any more. What is left of the room goes by itself. */
+  #isAway = false;
+
+  constructor({ painter, hour, isCalm, service }: EntranceOrder) {
+    const into = document.createElement("div");
+    into.style.cssText = "position:fixed;inset:0;overflow:hidden";
+    document.body.append(into);
+    this.#service = service;
+    this.#hour = hour;
+    this.#arrival = new Arrival({ into, hour, painter, isCalm });
+    this.#end = service.on((message) => this.#hear(message));
+    // The world opens without him, too.
+    this.#begun = this.#arrival.prime().catch((error: Error) => {
+      console.error(`gaia: nobody paints: ${error.message}`);
+    });
+  }
+  /** Has him begin something once he is at work on what came before. */
+  #next(begin: () => Promise<void>, what: string): void {
+    const go = async (): Promise<void> => {
+      if (!this.#isLeft) await begin();
+    };
+    this.#begun = this.#begun.then(go).catch((error: Error) => {
+      console.error(`gaia: ${what}: ${error.message}`);
+    });
+  }
+
+  say(line: string | undefined): void {
+    this.#arrival.say(line);
+  }
+  #hear(message: ToRenderer): void {
+    if (message.type === "world.building" && this.#view === undefined) {
+      this.#arrival.tell(message.done / message.total);
+    }
+    if (message.type === "world.remembered") {
+      const { view } = message;
+      this.#next(() => this.#recall(view), "the last view can't be painted");
+    }
+    if (message.type === "world.laid") {
+      const { land } = message;
+      this.#sitting.abort();
+      this.#sitting = new AbortController();
+      const { signal } = this.#sitting;
+      this.#next(() => this.#lay(land, signal), "there is no first map");
+    }
+  }
+  /** What somebody saw last of this world, in the light of now. */
+  async #recall(address: string): Promise<void> {
+    const answer = await fetch(address);
+    const view = viewIn(new Uint8Array(await answer.arrayBuffer()));
+    const frame = frameIn(
+      { width: innerWidth, height: innerHeight },
+      LENS.upright,
+    );
+    const seen = seenAt(view, this.#hour, frame);
+    if (seen === undefined || this.#isLeft) return;
+    this.#view = view.from;
+    await this.#arrival.paint(seen);
+  }
+  /** How much of a finished world is loaded, 0 to 1. */
+  loading(share: number): void {
+    if (this.#view !== undefined) this.#arrival.tell(share);
+  }
+  /** The world that is being built is measured. That may happen again, if a file of the first one was broken. */
+  async #lay(laid: Laid, signal: AbortSignal): Promise<void> {
+    this.#view = undefined;
+    await this.#arrival.map(laid, sittersOf(this.#service, laid, signal));
+  }
+
+  /** Where somebody begins who was at `last` when they left. If they had just walked on from the place that he paints, it is there. */
+  beginning(last: Standpoint | undefined): Standpoint | undefined {
+    const view = this.#view;
+    if (view === undefined || last === undefined) return last;
+    const isClose = Math.hypot(view.x - last.x, view.z - last.z) < BACK;
+    return isClose ? view : last;
+  }
+  /** The world can be drawn, and somebody begins at `from`. `look` gives what one sees there through an opening. Resolves when it has to be drawn, since the painting is about to go. */
+  async open(
+    from: Standpoint,
+    look: (opening: Opening) => Promise<Seen>,
+  ): Promise<Leaving> {
+    this.#listenNoMore();
+    await this.#begun;
+    const isThere = this.#view !== undefined && isNear(this.#view, from);
+    return this.#arrival.leave(isThere ? undefined : look);
+  }
+  /** Resolves with the keys that are held down, once nothing hides the world any more. */
+  async away(leaving: Leaving): Promise<readonly HeldKey[]> {
+    const finish = (): void => leaving.finish();
+    addEventListener("resize", finish);
+    while (!leaving.isAway) await nextFrame();
+    removeEventListener("resize", finish);
+    this.#isAway = true;
+    return this.#arrival.handOver();
+  }
+  /** Another room takes the place of this one, or there will be no world. */
+  leave(): void {
+    this.#listenNoMore();
+    this.#isLeft = true;
+    if (!this.#isAway) this.#arrival.drop();
+  }
+  #listenNoMore(): void {
+    this.#end();
+    this.#sitting.abort();
+  }
+}

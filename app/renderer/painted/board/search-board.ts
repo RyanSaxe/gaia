@@ -484,9 +484,8 @@ export class SearchBoard implements SearchPiece {
     { line, match, path }: ListRow,
     page: PageView["page"],
     box: Box,
-    { isNarrow, lead }: Sizes,
+    { isNarrow }: Sizes,
   ): PageView {
-    const above = Math.floor((box.height / lead) * (isNarrow ? 0.35 : 0.42));
     const { sheet } = (this.#layer as Layer).place;
     return new PageView(sheet, {
       page,
@@ -496,7 +495,7 @@ export class SearchBoard implements SearchPiece {
       hasTitle: !isNarrow,
       line,
       match,
-      top: { line: Math.max(0, line - above), letter: 0 },
+      isGlance: true,
       follow: (goal) => this.#open(goal),
       who: (at, name) =>
         this.#hand?.show("search", usersOf({ path, line: at }, name)),

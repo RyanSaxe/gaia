@@ -65,12 +65,25 @@ interface Blade {
   /** Its width as a share of its length. */
   readonly thin: number;
   readonly row?: number;
+  /** How far the wind moves it, in meters. */
+  readonly flex?: number;
 }
+
+/** How far the wind moves a blade of so many meters. What sits on a blade sways as far, or it would hang in the air beside it. */
+export const swayOf = (long: number): number => long * 0.1;
 
 export const blade = (
   to: Pick<Sheet, "grass">,
   draw: Draw,
-  { p: [x, y, z], long, lean: [lx, lz], tone, thin, row = TINT }: Blade,
+  {
+    p: [x, y, z],
+    long,
+    lean: [lx, lz],
+    tone,
+    thin,
+    row = TINT,
+    flex = swayOf(long),
+  }: Blade,
 ): void =>
   to.grass.add({
     p: [x + lx * long * 0.5, y + long * 0.42, z + lz * long * 0.5],
@@ -83,7 +96,7 @@ export const blade = (
     tone,
     face: 0.9,
     seed: draw(),
-    flex: long * 0.1,
+    flex,
   });
 
 /** How light a tussock is: dark where it meets its neighbors, light on the crown and on the side toward the sun. */

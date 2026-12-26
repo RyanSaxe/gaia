@@ -5,6 +5,7 @@
 import { EASE } from "../../seen/takeover.ts";
 import type { Call, Calls } from "../chip/calls.ts";
 import { counted, uncounted } from "../crown.ts";
+import { joinsOf } from "../sizes.ts";
 import { FACTS } from "./blocks.ts";
 import { type Kept, type Moment, joinBalls, roomFor } from "./kept.ts";
 import { AT, type Drawing, ROW, squaresFor, writeRow } from "./row.ts";
@@ -159,10 +160,12 @@ export class Chooser {
     o: number,
     edge: number,
   ): void {
-    const { joins, point } = this.#now.sizes;
+    const { sizes } = this.#now;
+    const { point } = sizes;
     const facts = run.blocks;
     const finest = facts[o + 8] as number;
-    const least = joins[uses.table ? "clumps" : "parts"] * (crown || 1);
+    const isClumps = uses.table !== undefined;
+    const least = joinsOf(sizes, run.look, isClumps) * (crown || 1);
     const [far, back] = crown ? [counted, uncounted] : [same, same];
     // Meters within which a mark of the coarsest level would be too large.
     const full = ((facts[o + 4] as number) * pixels) / least;

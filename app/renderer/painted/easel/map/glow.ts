@@ -7,6 +7,8 @@ import type { Light } from "../piece.ts";
 const EASE = 65;
 /** Houses from which on whole villages glow. */
 const MANY = 40;
+/** How strongly glows what one points at, softer than what one looked for. */
+const POINTED = 0.55;
 /** How high the picture of the light is. It is so soft that it can be small. */
 const HEIGHT = 270;
 
@@ -77,6 +79,9 @@ export class Glow {
   /** What glows now and what should, by the ID of a thing or the number of a village. */
   readonly #now = new Map<string | number, number>();
   #wanted: ReadonlyMap<string | number, number> = new Map();
+  /** How strong the strongest light of a search is now. */
+  #strongest = 0;
+  #strongestWanted = 0;
 
   /** `form` is the painting's width by its height. */
   constructor(places: readonly Glowing[], form: number) {
@@ -85,27 +90,34 @@ export class Glow {
     this.canvas = this.#c.canvas;
   }
 
-  /** The strongest light there is now, from 0 to 1. */
+  /** The strongest light of a search there is now, from 0 to 1. What one only points at doesn't count. */
   get strongest(): number {
-    return Math.max(0, ...this.#now.values());
+    return this.#strongest;
   }
 
-  /** Says what should glow. Where many houses do, their villages glow instead, and only the brightest of them alone. */
-  set(lights: readonly Light[]): void {
+  /** Says what should glow for a search, and what for the pointer. */
+  set(lights: readonly Light[], pointed?: string): void {
+    const wanted = this.#wantedFor(lights);
+    this.#strongestWanted = Math.max(0, ...wanted.values());
+    if (pointed !== undefined && this.#places.has(pointed)) {
+      wanted.set(pointed, Math.max(POINTED, wanted.get(pointed) ?? 0));
+    }
+    this.#wanted = wanted;
+  }
+
+  /** Where many houses should glow, their villages do instead, and only the brightest of them alone. */
+  #wantedFor(lights: readonly Light[]): Map<string | number, number> {
     const houses = new Map<string, number>();
     for (const { id, strength } of lights) {
       if (!this.#places.has(id)) continue;
       houses.set(id, Math.min(1, Math.max(houses.get(id) ?? 0, strength)));
     }
-    if (houses.size <= MANY) {
-      this.#wanted = houses;
-      return;
-    }
+    if (houses.size <= MANY) return new Map(houses);
     const lit = [...houses.keys()].map((id) => this.#places.get(id) as Glowing);
     const built = new Set(
       [...this.#places.values()].flatMap((p) => (p.isBuilt ? [p.region] : [])),
     );
-    this.#wanted = new Map<string | number, number>([
+    return new Map<string | number, number>([
       ...[...villageLights(lit)].filter(([region]) => built.has(region)),
       ...[...houses].filter(([, strength]) => strength >= 1),
     ]);
@@ -114,11 +126,14 @@ export class Glow {
   /** Lets the light go on toward what it should be, and says whether it still moved. */
   step(milliseconds: number): boolean {
     const go = 1 - Math.exp(-milliseconds / EASE);
-    let isMoving = false;
+    const eased = (from: number, to: number): number =>
+      Math.abs(to - from) < 0.01 ? to : from + (to - from) * go;
+    const strongest = eased(this.#strongest, this.#strongestWanted);
+    let isMoving = strongest !== this.#strongest;
+    this.#strongest = strongest;
     for (const id of new Set([...this.#now.keys(), ...this.#wanted.keys()])) {
-      const to = this.#wanted.get(id) ?? 0;
       const from = this.#now.get(id) ?? 0;
-      const next = Math.abs(to - from) < 0.01 ? to : from + (to - from) * go;
+      const next = eased(from, this.#wanted.get(id) ?? 0);
       isMoving ||= next !== from;
       if (next > 0) this.#now.set(id, next);
       else this.#now.delete(id);

@@ -5,7 +5,7 @@ import { type BuildFacts, isHouse, isWithCell } from "./facts.ts";
 import { Groups } from "./groups.ts";
 import { PER_PLACE, type Scene } from "./scene.ts";
 import { EASE, earlyFrom } from "./takeover.ts";
-import { type View, isBoxInside, isBoxSeen } from "./view.ts";
+import { type View, isBoxInside, isBoxSeen, isBoxWhole } from "./view.ts";
 
 /** Whoever stands so close to a thing sees it, wherever they look. */
 const BESIDE = 6;
@@ -23,8 +23,10 @@ interface Place {
 }
 
 function distance({ camera }: View, { x, y, z }: Place): number {
-  const [ex, ey, ez] = camera.eye.at;
-  const [dx, dy, dz] = [x - ex, y - ey, z - ez];
+  const { at } = camera.eye;
+  const dx = x - at[0];
+  const dy = y - at[1];
+  const dz = z - at[2];
   return Math.sqrt(dx * dx + dy * dy + dz * dz);
 }
 
@@ -38,6 +40,9 @@ export class Things {
   readonly limbs: Groups;
   /** The place of the thing that is asked about. */
   readonly #at: Place = { x: 0, y: 0, z: 0, scale: 1, radius: 0, height: 0 };
+
+  /** Whether all that is asked about just now lies in the picture, so that nobody has to ask it of each thing. */
+  #isInView = false;
 
   constructor(scene: Scene) {
     this.#scene = scene;
@@ -54,6 +59,7 @@ export class Things {
       if (!isBoxInside(view.camera.planes, box)) continue;
       for (const field of fields) {
         if (!isBoxSeen(view, field.box)) continue;
+        this.#isInView = isBoxWhole(view.camera.planes, field.box);
         for (const thing of field.things) this.#ask(view, thing, isWhole);
       }
     }
@@ -71,13 +77,13 @@ export class Things {
     if (!isAlone && build.limbs === undefined) return;
     const off = distance(view, at);
     if (!this.#isSeen(view, off)) return;
-    const found = { thing, off, scale: at.scale };
+    const { scale } = at;
     if (isFar && this.#hasLimbsSeen(view, build)) {
-      this.limbs.add(number, { ...found, isShared: false });
+      this.limbs.add(number, thing, off, scale, false);
     }
     if (!isAlone || this.#isTooSmall(view, build, off)) return;
     const isShared = this.#isShared(build, cell);
-    (isFar ? this.far : this.near).add(number, { ...found, isShared });
+    (isFar ? this.far : this.near).add(number, thing, off, scale, isShared);
   }
 
   /** Whether the cell of a thing draws some of it while the thing is still drawn by itself. */
@@ -114,7 +120,7 @@ export class Things {
     const half = height * 0.5;
     const ball = Math.sqrt(radius * radius + half * half) + SPARE.thing;
     return (
-      isInside(camera.planes, [x, y + half, z], ball) &&
+      (this.#isInView || isInside(camera.planes, x, y + half, z, ball)) &&
       !horizon.hides(x, y + height, z, radius)
     );
   }
@@ -127,7 +133,7 @@ export class Things {
     const height = limbs.height * scale;
     const ball = Math.hypot(radius, height / 2) + SPARE.limbs;
     return (
-      isInside(camera.planes, [x, y + height / 2, z], ball) &&
+      (this.#isInView || isInside(camera.planes, x, y + height / 2, z, ball)) &&
       !horizon.hides(x, y + height, z, radius)
     );
   }

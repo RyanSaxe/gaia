@@ -1,5 +1,7 @@
 // The three rooms there are, and which of them a window shows.
 
+import type { Frame } from "../last/view.ts";
+
 /** `wide` for most windows, `even` for one about as wide as high, `tall` for a slim one. */
 export type Form = "wide" | "even" | "tall";
 
@@ -9,6 +11,11 @@ export interface Part {
   readonly top: number;
   readonly right: number;
   readonly bottom: number;
+}
+/** How bright each part of a room is, and which part of it the canvas takes. */
+export interface Glow {
+  readonly picture: ImageBitmap;
+  readonly part: Part;
 }
 export interface RoomForm {
   /** Its width as a share of its height. */
@@ -43,4 +50,49 @@ export function formFor(window: { width: number; height: number }): Form {
     return (canvas.right - canvas.left) * aspect + FRAME <= shape;
   };
   return WIDEST_FIRST.find(fits) ?? "tall";
+}
+
+/** What of a view with such an upright angle the canvas shows. It hangs in the middle of the window. */
+export function frameIn(
+  window: { width: number; height: number },
+  upright: number,
+): Frame {
+  const { canvas } = hangingIn(window, formFor(window), 1);
+  const share = canvas.height / window.height;
+  return {
+    upright: 2 * Math.atan(Math.tan(upright / 2) * share),
+    form: canvas.width / canvas.height,
+  };
+}
+
+interface Box {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+/** Where a room and the canvas in it lie in a window, in pixels of the page. The room is as high as the window, or lower if its frame would not fit. The canvas begins and ends at whole real pixels. */
+export function hangingIn(
+  window: { width: number; height: number },
+  form: Form,
+  density: number,
+): { room: Box; canvas: Box } {
+  const { aspect, canvas } = ROOMS[form];
+  const needs = (canvas.right - canvas.left) * aspect + FRAME;
+  const height = Math.min(window.height, window.width / needs);
+  const width = height * aspect;
+  const x = (window.width - width) / 2;
+  const y = (window.height - height) / 2;
+  const snap = (v: number): number => Math.round(v * density) / density;
+  const left = snap(x + canvas.left * width);
+  const top = snap(y + canvas.top * height);
+  return {
+    room: { x, y, width, height },
+    canvas: {
+      x: left,
+      y: top,
+      width: snap(x + canvas.right * width) - left,
+      height: snap(y + canvas.bottom * height) - top,
+    },
+  };
 }

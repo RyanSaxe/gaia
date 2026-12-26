@@ -95,6 +95,14 @@ describe("what is seen", () => {
     expect(oaks?.farthest).toBeCloseTo(Math.hypot(1.7, 90));
   });
 
+  it("is only what lies in the picture, also of things beside each other at its edge", () => {
+    const seen = lookoutOver({
+      things: [26, 37].map((x) => ({ build: "daisies", stand: at(x, 0, -60) })),
+    }).see(looking());
+    expect(seen.near.map(({ count }) => count)).toEqual([1]);
+    expect(seen.stands[0]).toBe(26);
+  });
+
   it("has the place of each thing where its group says", () => {
     const seen = lookoutOver({
       things: [

@@ -34,7 +34,7 @@ export interface Seen {
   readonly colors: Float32Array;
   /** By their number in `KINDS`. */
   readonly kinds: Uint8Array;
-  /** In meters. */
+  /** In meters. The sky may be infinitely far. */
   readonly distances: Float32Array;
   /** By their number in `MATERIALS`. With them the painter knows beams, windows and doors, without them he paints a house by its colors alone. */
   readonly materials?: Uint8Array;

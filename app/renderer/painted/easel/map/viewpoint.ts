@@ -18,6 +18,12 @@ const TILTS = [-0.44, -0.52, -0.68];
 /** In a slim picture the land takes little of the height, unless one looks at it from higher up. */
 const SLIM = { form: 0.8, tilts: [-0.68, -0.85, -1.05], usual: -0.95 } as const;
 const USUAL = -0.52;
+/** How a map looks at the land. */
+export type Side = Pick<Eye, "pitch" | "yaw">;
+export const isSameSide = (a: Side, b: Side): boolean =>
+  a.yaw === b.yaw && a.pitch === b.pitch;
+/** How much better another side has to be before a map leaves the one from which somebody knows it. In real worlds one village more made up to 0.28, and a side taken by chance is about as far behind the best as this. To come back the old side would have to be better by as much, so a map never goes to and fro. */
+const CLEARLY = 0.35;
 /** Ways round the land that are tried. */
 const SIDES = 24;
 /** Past so many widths of the world the land dissolves into the sky. */
@@ -269,24 +275,34 @@ function worthOf(
   );
 }
 
-/** The eye that sees a world best in a picture of a form, or undefined for a world without any building. */
+/** All ways to look at a land that are tried for a picture of a form. */
+const sidesFor = (form: number): Side[] =>
+  Array.from(
+    { length: SIDES },
+    (_, side) => (side / SIDES) * Math.PI * 2,
+  ).flatMap((yaw) =>
+    (form < SLIM.form ? SLIM.tilts : TILTS).map((pitch) => ({ yaw, pitch })),
+  );
+
+/** The eye that sees a world best in a picture of a form, or undefined for a world without any building. It looks from the side that is `known` from the last map, unless another is clearly better. */
 export function viewpoint(
   world: Viewed,
   height: HeightAt,
   form: number,
+  known?: Side,
 ): Eye | undefined {
   const things = thingsIn(world, height);
   if (things.length === 0) return undefined;
   const { size } = world;
   const frame = frameFor(form);
-  let best: { readonly eye: Eye; readonly worth: number } | undefined;
-  for (let side = 0; side < SIDES; side++) {
-    for (const pitch of form < SLIM.form ? SLIM.tilts : TILTS) {
-      const yaw = (side / SIDES) * Math.PI * 2;
-      const eye = filling(things, { yaw, pitch }, { size, form, frame });
-      const worth = worthOf(eye, things, { size, form, height });
-      if (best === undefined || worth > best.worth) best = { eye, worth };
-    }
-  }
-  return best?.eye;
+  const from = (side: Side): { readonly eye: Eye; readonly worth: number } => {
+    const eye = filling(things, side, { size, form, frame });
+    return { eye, worth: worthOf(eye, things, { size, form, height }) };
+  };
+  const best = sidesFor(form)
+    .map(from)
+    .reduce((a, b) => (b.worth > a.worth ? b : a));
+  if (known === undefined) return best.eye;
+  const kept = from({ yaw: known.yaw, pitch: known.pitch });
+  return best.worth - kept.worth > CLEARLY ? best.eye : kept.eye;
 }

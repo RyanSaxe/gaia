@@ -24,28 +24,36 @@ const soft: Order = (a, b) =>
 /** So many marks a row may have to be drawn whole although the edge of the view cuts it. To cut it would take longer. */
 const WHOLE = 256;
 
-/** How much of a ball is in view. */
-const OUT = 0;
-const CUT = 1;
-const IN = 2;
+/** What `cutting` says of a ball that is out of view. */
+const OUT = -1;
+/** All sides of the view, one bit for each. */
+const ALL = 0b111111;
 
-function seen(planes: Planes, balls: Float32Array, i: number): number {
+/** Which sides of the view cut a ball, one bit for each: none if all of it is in view. Only the sides `among` are asked, since what cuts nothing of a whole cuts none of its parts. */
+function cutting(
+  planes: Planes,
+  balls: Float32Array,
+  i: number,
+  among: number,
+): number {
   const o = i * 4;
   const x = balls[o] as number;
   const y = balls[o + 1] as number;
   const z = balls[o + 2] as number;
   const r = balls[o + 3] as number;
-  let much = IN;
-  for (let p = 0; p < 24; p += 4) {
+  let cuts = 0;
+  for (let side = 0; among >> side > 0; side++) {
+    if (((among >> side) & 1) === 0) continue;
+    const p = side * 4;
     const away =
       (planes[p] as number) * x +
       (planes[p + 1] as number) * y +
       (planes[p + 2] as number) * z +
       (planes[p + 3] as number);
     if (away < -r) return OUT;
-    if (away < r) much = CUT;
+    if (away < r) cuts |= 1 << side;
   }
-  return much;
+  return cuts;
 }
 
 export class PartRows {
@@ -105,9 +113,9 @@ export class PartRows {
   /** Puts what is in view of the rows into this picture. */
   place(kept: Kept): void {
     if (kept.count === 0) return;
-    const much = seen(this.#planes, kept.ball, 0);
-    if (much === OUT) return;
-    if (much === IN) {
+    const cuts = cutting(this.#planes, kept.ball, 0, ALL);
+    if (cuts === OUT) return;
+    if (cuts === 0) {
       for (let i = 0; i < kept.count;) {
         const alike = kept.alike[i] as number;
         (kept.calls[i] as Call).show(kept.rows, i, alike);
@@ -115,24 +123,24 @@ export class PartRows {
       }
       return;
     }
-    for (let i = 0; i < kept.count; i++) this.#placeRow(kept, i);
+    for (let i = 0; i < kept.count; i++) this.#placeRow(kept, i, cuts);
   }
 
-  #placeRow(kept: Kept, i: number): void {
-    const much = seen(this.#planes, kept.balls, i);
-    if (much === OUT) return;
+  #placeRow(kept: Kept, i: number, among: number): void {
+    const cuts = cutting(this.#planes, kept.balls, i, among);
+    if (cuts === OUT) return;
     const o = i * ROW;
     const marks =
       (kept.rows[o + AT.count] as number) * (kept.rows[o + AT.slots] as number);
-    if (much === IN || marks <= WHOLE) {
+    if (cuts === 0 || marks <= WHOLE) {
       (kept.calls[i] as Call).show(kept.rows, i, 1);
     } else {
-      this.#trim(kept, i);
+      this.#trim(kept, i, cuts);
     }
   }
 
   /** Puts a row into this picture without its blocks that are out of view. */
-  #trim(kept: Kept, i: number): void {
+  #trim(kept: Kept, i: number, among: number): void {
     const first = kept.of[i * 3] as number;
     const blocks = kept.of[i * 3 + 1] as number;
     const each = kept.of[i * 3 + 2] as number;
@@ -142,7 +150,8 @@ export class PartRows {
     let from = -1;
     for (let b = Math.floor(first / each); b * each < end; b++) {
       const start = Math.max(first, b * each);
-      const isSeen = seen(this.#planes, kept.blocks, blocks + b) !== OUT;
+      const cuts = cutting(this.#planes, kept.blocks, blocks + b, among);
+      const isSeen = cuts !== OUT;
       if (isSeen && from < 0) from = start;
       if (!isSeen && from >= 0) {
         this.#part(kept, i, from - first, start - from);

@@ -34,8 +34,8 @@ const TELL: Readonly<
     declared: `${STYLE}${STYLE_AT}
 out vec4 vATMP;`,
     told: /* glsl */ `
-  vATMP = vec4(aAo, solidTone(), aMix, pW);
-  vWM = (uint(pAB.x + .5) & 15u) | ((uint(pAB.y + .5) & 15u) << 4u) | ((uint(aRow + .5) & 63u) << 8u) | (solidStyleIdx() << 14u);`,
+  vATMP = vec4(aPaint.z, solidTone(), aPaint.w, pW);
+  vWM = (uint(pAB.x + .5) & 15u) | ((uint(pAB.y + .5) & 15u) << 4u) | ((uint(solidRow() + .5) & 63u) << 8u) | (solidStyleIdx() << 14u);`,
   },
   shares: {
     declared: /* glsl */ `
@@ -44,7 +44,7 @@ out vec4 vShare;
 out vec3 vATP;`,
     told: /* glsl */ `
   vShare = aShare;
-  vATP = vec3(aAo, solidTone(), pW);
+  vATP = vec3(aPaint.z, solidTone(), pW);
   vWM = (uint(pAB.x + .5) & 15u) | ((uint(pAB.y + .5) & 15u) << 4u);`,
   },
 };

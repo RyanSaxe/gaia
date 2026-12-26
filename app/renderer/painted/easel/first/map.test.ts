@@ -63,7 +63,18 @@ function laidWith(things: readonly unknown[]): Laid {
       },
     ],
     ground: {
-      waters: [{ at: [-60, 40], radius: 20 }],
+      waters: [
+        {
+          at: [-60, 40],
+          radius: 20,
+          shore: [
+            [-40, 40],
+            [-60, 60],
+            [-80, 40],
+            [-60, 20],
+          ],
+        },
+      ],
       streams: [
         {
           points: [

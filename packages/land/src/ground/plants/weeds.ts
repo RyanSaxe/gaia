@@ -13,7 +13,7 @@ import {
 } from "@gaia/forms";
 import { lerp, oneOf } from "@gaia/numbers";
 import { type Draw, UP } from "../../relief/stones.ts";
-import { blade } from "./grass.ts";
+import { blade, swayOf } from "./grass.ts";
 import { type At, LEAN, ROUND, leaned, planned, put } from "./put.ts";
 
 /** Three square stems with toothed leaves in pairs, broad below and small at the drooping tip. */
@@ -187,7 +187,7 @@ const spikeOf = (draw: Draw): readonly Stroke[] => {
       tone: 0.05 * (draw() - 0.3),
       face: 0.8,
       seed: draw(),
-      flex: 0.03,
+      flex: swayOf(1),
     });
   }
   return to.grass.all;
@@ -257,6 +257,7 @@ export function mace(planter: Planter, look: number, at: At): void {
       tone: -0.2 + 0.06 * k,
       face: 0.9,
       seed: k,
+      flex: swayOf(h),
     }));
   put(planter, "grass", "mace-stem", look, stems, at);
   put(planter, "solids", "mace", look, heads, { ...at, own: 1, tone: 0 });

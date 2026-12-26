@@ -3,12 +3,12 @@
 
 import { villageNames } from "@gaia/land";
 import { clamp, smooth } from "@gaia/numbers";
-import type { Plan } from "@gaia/plan";
 import { letter, widthOf } from "../letterer.ts";
 import type { Eye, HeightAt } from "./eye.ts";
 import {
   type Box,
   type MapGround,
+  type Named,
   type Standing,
   mapGround,
 } from "./ground.ts";
@@ -31,12 +31,14 @@ export interface WrittenName {
 
 /** The height of an x as a share of the height of a wide and of an upright painting. */
 const SIZES = { wide: 0.027, tall: 0.03 } as const;
-/** What a village may do for its name, one after the other: write it smaller, touch a roof with a share of it, and come closer to the next name. No village goes without one. */
+/** What a village may do for its name, one after the other: write it smaller, touch a roof with a share of it, and come closer to the next name. Only then may its landmark not be the nearest one. The last way always finds a place, since no village goes without a name. */
 const WAYS = [
-  { small: 1, touch: 0.01, apart: 3 },
-  { small: 0.9, touch: 0.01, apart: 2.2 },
-  { small: 0.82, touch: 0.015, apart: 1.4 },
-  { small: 0.82, touch: 0.08, apart: 0.8 },
+  { small: 1, touch: 0.01, apart: 3, isNearest: true },
+  { small: 0.9, touch: 0.01, apart: 2.2, isNearest: true },
+  { small: 0.82, touch: 0.015, apart: 1.4, isNearest: true },
+  { small: 0.82, touch: 0.08, apart: 0.8, isNearest: true },
+  { small: 0.82, touch: 0.08, apart: 0.8, isNearest: false },
+  { small: 0.75, touch: 1, apart: 0, isNearest: false },
 ] as const;
 type Way = (typeof WAYS)[number];
 /** A picture that is slimmer than this has smaller names, or they would find no room. */
@@ -53,6 +55,10 @@ interface Spot {
 /** A name that looks for a place beside its landmark. Its measures are in squares. */
 interface Seeking {
   readonly mark: Standing;
+  /** All other landmarks, and the buildings of its own village and of all others. */
+  readonly others: readonly Standing[];
+  readonly own: readonly Standing[];
+  readonly foreign: readonly Standing[];
   readonly wide: number;
   readonly size: number;
   readonly way: Way;
@@ -106,23 +112,29 @@ function hasRoom(
   return ground.roofs.mean({ left, right, top, bottom }) <= way.touch;
 }
 
+/** How far a name at a place is from the nearest of some buildings, in squares. */
+const gapTo = (
+  { x, y }: Spot,
+  { wide, size }: Seeking,
+  all: readonly Standing[],
+): number =>
+  all.reduce((least, to) => {
+    const aside = Math.max(0, Math.abs(x - to.x) - wide / 2);
+    const down = y - size * 0.5 - (to.y - 9 * to.meter);
+    return Math.min(least, Math.hypot(aside, down));
+  }, 1e9);
+
 /** How little a place suits a name. It suits best on calm, dark, open land, close to its own landmark and far from others. */
 function costOf(
-  { x, y, box }: Spot,
-  { mark, wide, size }: Seeking,
-  { light, unrest, water, crowns, landmarks }: MapGround,
+  spot: Spot,
+  seeking: Seeking,
+  { light, unrest, crowns }: MapGround,
 ): number {
-  const gapTo = (to: Standing): number =>
-    Math.hypot(
-      Math.max(0, Math.abs(x - to.x) - wide / 2),
-      y - size * 0.5 - (to.y - 9 * to.meter),
-    );
+  const { x, y, box } = spot;
+  const { mark, others, wide, size } = seeking;
   const { meter } = mark;
-  const own = Math.max(gapTo(mark), 8 * meter);
-  const other = Math.min(
-    1e9,
-    ...landmarks.filter((m) => m !== mark).map(gapTo),
-  );
+  const own = Math.max(gapTo(spot, seeking, [mark]), 8 * meter);
+  const other = gapTo(spot, seeking, others);
   const [dx, dy] = [x - mark.x, y - mark.y];
   const far =
     Math.hypot(
@@ -132,7 +144,6 @@ function costOf(
   return (
     unrest.mean(box) * 18 +
     smooth(0.42, 0.6, light.mean(box)) * 1.1 +
-    water.mean(box) * 1.6 +
     crowns.mean(box) * 1.8 +
     far * 1.2 +
     (dy < -20 * meter ? 0.35 : 0) +
@@ -140,19 +151,44 @@ function costOf(
   );
 }
 
+function leastOf(
+  spots: readonly Spot[],
+  costAt: (spot: Spot) => number,
+): Spot | undefined {
+  let best: Spot | undefined;
+  let least = Infinity;
+  for (const spot of spots) {
+    const cost = costAt(spot);
+    if (cost < least) [best, least] = [spot, cost];
+  }
+  return best;
+}
+
+/** The best place for a name. One sees at once what it belongs to, so it leaves a lake only for a place that is as near to its landmark and beside its own village. */
 function bestFor(
   seeking: Seeking,
   ground: MapGround,
   taken: readonly Box[],
 ): Spot | undefined {
-  let best: Spot | undefined;
-  let least = Infinity;
-  for (const spot of spotsFor(seeking)) {
-    if (!hasRoom(spot.box, seeking, ground, taken)) continue;
-    const cost = costOf(spot, seeking, ground);
-    if (cost < least) [best, least] = [spot, cost];
-  }
-  return best;
+  const { mark, others, own, foreign, way } = seeking;
+  const spots = [...spotsFor(seeking)].filter(
+    (spot) =>
+      hasRoom(spot.box, seeking, ground, taken) &&
+      (!way.isNearest ||
+        gapTo(spot, seeking, [mark]) <= gapTo(spot, seeking, others)),
+  );
+  const best = leastOf(spots, (spot) => costOf(spot, seeking, ground));
+  if (best === undefined || ground.water.mean(best.box) === 0) return best;
+  const far = gapTo(best, seeking, [mark]);
+  const near = spots.filter(
+    (spot) =>
+      gapTo(spot, seeking, [mark]) <= far &&
+      gapTo(spot, seeking, own) < gapTo(spot, seeking, foreign),
+  );
+  return leastOf(
+    [best, ...near],
+    (spot) => costOf(spot, seeking, ground) + ground.water.mean(spot.box) * 1.6,
+  );
 }
 
 const rounded = (value: number, digits: number): number =>
@@ -160,15 +196,20 @@ const rounded = (value: number, digits: number): number =>
 
 /** Finds a place for the name of every village, the most important first. `picture` is the painting without names. */
 export function placeNames(
-  { placed, regions }: Pick<Plan, "placed" | "regions">,
+  world: Named,
   height: HeightAt,
   eye: Eye,
   picture: Pixels,
 ): WrittenName[] {
-  const ground = mapGround(placed, height, eye, picture);
+  const { regions } = world;
+  const ground = mapGround(world, height, eye, picture);
+  const { buildings } = ground;
+  const landmarks = buildings.filter(({ thing }) => thing.kind === "landmark");
+  const leadOf = ({ thing }: Standing): string | undefined =>
+    regions[thing.region]?.lead;
   const texts = villageNames(regions);
   const byLead = new Map(regions.map((region) => [region.lead, region]));
-  const villages = ground.landmarks
+  const villages = landmarks
     .flatMap((mark) => {
       const region = byLead.get(mark.thing.entity.id);
       return region ? [{ mark, region }] : [];
@@ -182,12 +223,19 @@ export function placeNames(
   const taken: Box[] = [];
   return villages.flatMap(({ mark, region }, n): WrittenName[] => {
     const text = texts.get(region.lead) as string;
+    const others = landmarks.filter((one) => one !== mark);
+    const own = buildings.filter((one) => leadOf(one) === region.lead);
+    const foreign = buildings.filter((one) => leadOf(one) !== region.lead);
     const seed = 3 + n;
     for (const way of WAYS) {
       const share = usual * way.small;
       const size = share * squares;
       const wide = widthOf(text, size, seed);
-      const spot = bestFor({ mark, wide, size, way }, ground, taken);
+      const spot = bestFor(
+        { mark, others, own, foreign, wide, size, way },
+        ground,
+        taken,
+      );
       if (spot === undefined) continue;
       taken.push(spot.box);
       return [
