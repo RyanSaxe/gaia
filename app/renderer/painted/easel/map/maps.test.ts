@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { PictureOrder, Pictures } from "../../picture.ts";
+import type { PictureOrder } from "../../picture.ts";
 import type { Eye } from "./eye.ts";
 import { Maps } from "./maps.ts";
 import type { PaintedMap } from "./page.ts";
@@ -55,11 +55,8 @@ function benchWith(pictures: Readonly<Record<string, string>> = {}): Bench {
       studios.push(studio);
       return studio as unknown as Worker;
     },
-    take: async (order): Promise<Pictures> => {
+    take: async (order): Promise<void> => {
       orders.push(order);
-      const { width, height } = order;
-      const taken = { width, height, data: new Uint8ClampedArray() };
-      return { full: taken, bare: taken };
     },
     kept: pictures,
     keep: (name, bytes): void => {

@@ -1,7 +1,7 @@
 // The maps of a finished world. Each is painted once, in the form that fills the window
 // best, and lies beside the world's files from then on.
 
-import type { PictureOrder, Pictures } from "../../picture.ts";
+import type { PictureOrder, PictureStrip } from "../../picture.ts";
 import { MAPS, type MapForm } from "../furniture.ts";
 import type { Eye } from "./eye.ts";
 import type { WrittenName } from "./names.ts";
@@ -21,8 +21,11 @@ type Studio = Pick<Worker, "addEventListener" | "postMessage" | "terminate">;
 export interface MapsOptions {
   readonly world: MapWorld;
   readonly studio: () => Studio;
-  /** Takes a picture of the finished world. */
-  readonly take: (order: PictureOrder) => Promise<Pictures>;
+  /** Takes a picture of the finished world, strip by strip. The memory of a strip holds the next one after the call. */
+  readonly take: (
+    order: PictureOrder,
+    each: (strip: PictureStrip) => void,
+  ) => Promise<void>;
   /** The addresses of what was kept before, by its names. */
   readonly kept: Readonly<Record<string, string>>;
   readonly keep: (name: string, bytes: Uint8Array) => void;
@@ -37,12 +40,16 @@ interface Notes {
 const fileOf = (form: MapForm): string => `map${form}`;
 const notesOf = (form: MapForm): string => `map${form}names`;
 
-/** Tells a studio something and waits for its answer. What is `given` isn't copied, and is gone here. */
+function tell(studio: Studio, message: ToStudio): void {
+  // oxlint-disable-next-line unicorn/require-post-message-target-origin -- A worker's postMessage takes no target origin.
+  studio.postMessage(message);
+}
+
+/** Tells a studio something and waits for its answer. */
 function asked<T extends "eye" | "painted">(
   studio: Studio,
   message: ToStudio,
   about: T,
-  given: Transferable[] = [],
 ): Promise<Extract<FromStudio, { type: T }>> {
   return new Promise((resolve, reject) => {
     const hear = ({ data }: MessageEvent<FromStudio>): void => {
@@ -55,8 +62,7 @@ function asked<T extends "eye" | "painted">(
       (event) => reject(new Error(event.message)),
       { once: true },
     );
-    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- A worker's postMessage takes no target origin.
-    studio.postMessage(message, given);
+    tell(studio, message);
   });
 }
 
@@ -112,34 +118,29 @@ export class Maps {
     const { world, take, keep } = this.#options;
     const form = MAPS[name];
     const height = HEIGHTS[name];
+    const size = { width: Math.round(height * form), height };
     const studio = this.#options.studio();
     try {
       const { eye } = await asked(
         studio,
-        { type: "world", world, form },
+        { type: "world", world, size },
         "eye",
       );
       if (eye === undefined) return undefined;
       const { x, y, z, yaw, pitch, lens } = eye;
-      const { full, bare } = await take({
+      const order: PictureOrder = {
+        ...size,
         eye: { at: [x, y, z], yaw, pitch },
         lens: { near: NEAR, upright: lens },
-        width: Math.round(height * form),
-        height,
         fine: FINE,
         hour: HOUR,
         air: airOver(world.plan.size),
         about: { x: 0, z: 0 },
         isBareToo: true,
-      });
-      if (bare === undefined) throw new Error("There is no bare picture.");
-      const views = { full, bare };
-      const { painted } = await asked(
-        studio,
-        { type: "views", views },
-        "painted",
-        [full.data.buffer, bare.data.buffer],
-      );
+      };
+      // Copied and not given away: the copies are the worker's, so the page has nothing to tidy up.
+      await take(order, (strip) => tell(studio, { type: "strip", strip }));
+      const { painted } = await asked(studio, { type: "paint" }, "painted");
       const { file, names } = painted;
       const notes = JSON.stringify({ eye, names } satisfies Notes);
       keep(notesOf(name), new TextEncoder().encode(notes));
