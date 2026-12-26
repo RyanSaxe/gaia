@@ -8,6 +8,7 @@ import {
   type Seen,
   Shadows,
   type Slice,
+  UNITS,
 } from "@gaia/draw";
 import { PaperChip } from "./chip.ts";
 
@@ -48,7 +49,7 @@ const lit = (clock: number): Lighting => {
 };
 
 /** Shadows with the stands that every picture casts. */
-function watched(): {
+function watched(chip = new PaperChip()): {
   readonly shadows: Shadows;
   readonly castIn: (go: () => void) => number[];
 } {
@@ -59,7 +60,7 @@ function watched(): {
     cast: (slice): void => void cast.push(...standsIn(slice)),
     drop: (): void => {},
   };
-  const shadows = new Shadows(new PaperChip().gl, {
+  const shadows = new Shadows(chip.gl, {
     castersIn: (): Seen => SEEN,
     drawers: [drawer],
     ground: (): number => 0,
@@ -73,6 +74,12 @@ function watched(): {
     },
   };
 }
+/** The pictures of a shadow that shaders read now. */
+const readIn = ({ pictures, gl }: PaperChip): unknown[] =>
+  [UNITS.uShadow, UNITS.uShadowB, UNITS.uShadeSpan].map((unit) =>
+    pictures.get(String(gl.TEXTURE0) + String(unit)),
+  );
+
 /** Which way the light of a map falls, whatever place the map stands at. */
 const wayOf = (lookup: unknown): string =>
   Array.from((lookup as Float32Array).subarray(0, 11), (v) =>
@@ -94,6 +101,20 @@ describe("the shadows of a walk", () => {
     expect(all.toSorted((a, b) => a - b).slice(0, 2)).toEqual([0, 0]);
     expect(all).toHaveLength(2 * THINGS);
     expect(new Set(all).size).toBe(THINGS);
+  });
+
+  it("are those of whoever looks, however many do so on one chip", () => {
+    const chip = new PaperChip();
+    const [walk, visit] = [watched(chip).shadows, watched(chip).shadows];
+    walk.step(at(0), lit(NOON), STEP);
+    const own = readIn(chip);
+    visit.step(at(90), lit(9), STEP);
+    const theirs = readIn(chip);
+    expect(theirs.filter((picture) => own.includes(picture))).toEqual([]);
+    walk.step(at(0.1), lit(NOON), STEP);
+    for (const [i, picture] of readIn(chip).entries()) {
+      expect(picture).toBe(own[i]);
+    }
   });
 
   it("turn with the sun and never jump, whichever edges are crossed meanwhile", () => {
