@@ -15,12 +15,14 @@ import {
   tiled,
   usualRadius,
 } from "@gaia/pieces";
-import type { CoverRecord, TileRecord, WoodsRecord } from "../records.ts";
+import {
+  COVER,
+  type CoverRecord,
+  type TileRecord,
+  type WoodsRecord,
+} from "../records.ts";
 import { lookOf } from "./looks.ts";
 import { DAYLIGHT, type NewPart, type Site } from "./site.ts";
-
-/** Meters along the side of a cell of ground cover. Four of them make a tile. */
-export const COVER = 32;
 
 export interface CoverCell {
   readonly i: number;

@@ -6,23 +6,13 @@
 import type { Sky } from "@gaia/sky";
 import type { PaintedWorld } from "../../world-service/protocol.ts";
 import { worldService } from "../service.ts";
-import type { Loaded } from "./load.ts";
 import LoadWorker from "./load.ts?worker";
+import { Reader } from "./world/reader.ts";
 
-function loadSky(address: string): Promise<Sky> {
-  const worker = new LoadWorker();
-  return new Promise<Sky>((resolve, reject) => {
-    worker.addEventListener("message", (event: MessageEvent<Loaded>) => {
-      if ("error" in event.data) reject(new Error(event.data.error));
-      else resolve(event.data.sky);
-    });
-    worker.addEventListener("error", (event) =>
-      reject(new Error(event.message)),
-    );
-    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- A worker's postMessage takes no target origin.
-    worker.postMessage(address);
-  }).finally(() => worker.terminate());
-}
+const reader = new Reader(
+  () => new LoadWorker(),
+  navigator.hardwareConcurrency,
+);
 
 /** The share of the world's pieces that are made, from 0 to 1. */
 let made = 0;
@@ -45,7 +35,7 @@ const built = new Promise<PaintedWorld>((resolve, reject) => {
   });
   service.send({ type: "world.open" });
 });
-const sky = built.then(({ files }) => loadSky(files.sky));
+const sky = built.then(({ files }) => reader.sky(files.sky));
 sky.catch((error: Error) => {
   document.body.textContent = error.message;
 });

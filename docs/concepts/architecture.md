@@ -138,6 +138,16 @@ serves ([`world-scheme.ts`](../../app/main/world-scheme.ts)). An address can
 name only a file in a built world's folder. Two running Gaias share those
 folders, so one can replace or remove a world that the other is still reading.
 
+Threads of the page fetch and unpack them, and the page hands every record to
+whoever draws it ([`world.ts`](../../app/renderer/painted/world/world.ts)).
+`land.*` stays on the graphics chip as long as the world is open: all of it as
+it is seen from afar, and every thing but its finest marks. The rest comes and
+goes with the person. It is asked for long before it is needed, the nearest
+first, and let go some way behind them. One limit holds for all of it. Without
+it everything is still drawn, only coarser, so nobody ever waits for it.
+Whatever comes late or has to go waits until nobody looks at it
+([`near.ts`](../../app/renderer/painted/world/near.ts)).
+
 The same code has to give the same files on every machine. The packages
 therefore paint from seeds alone, and the builder runs without V8's Maglev
 compiler, which has been seen to mix up numbers.
