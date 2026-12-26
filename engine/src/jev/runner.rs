@@ -9,7 +9,7 @@
 
 use super::calls::{self, Call, Ctx, Question, Unit};
 use super::tokens::tokens;
-use super::{client, hold};
+use super::{Terms, client, hold, now, send_within};
 use crate::graph::model::{CodeGraph, DirNode, FileNode, Node};
 use crate::store;
 use serde_json::{Map, Value, json};
@@ -18,7 +18,6 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 const MODEL: &str = "typesafe/jev-1.13";
 /// Jev's window is 32,000 tokens. A request stops at 30,000 estimated tokens
@@ -103,12 +102,6 @@ fn hex_bytes(bytes: &[u8]) -> String {
 
 fn hash(request: &Value) -> String {
     hex_bytes(&Sha256::digest(request.to_string().as_bytes())[..16])
-}
-
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs())
 }
 
 /// How many tokens Jev bills for each estimated token, from this project's
@@ -947,6 +940,9 @@ fn record_answers<'a>(w: &'a Wanted, ready: &[usize], answers: &[Value]) -> Batc
     let mut touched: BTreeSet<(&'a str, &'static str)> = BTreeSet::new();
     for (&i, answer) in ready.iter().zip(answers) {
         let p = &w.planned[i];
+        if answer.get("unsent").is_some() {
+            continue;
+        }
         if let Some(e) = answer.get("error") {
             let error: String = e.as_str().unwrap_or("").chars().take(300).collect();
             if failed < 3 {
@@ -1114,17 +1110,56 @@ fn settled_file_quality(
     Ok(quality)
 }
 
+/// Puts the requests in the order in which they are worth sending when not all
+/// of them can be: what the others wait for first, then files that nobody ever
+/// judged, and then those whose judgment is only renewed. Among files the most
+/// important go first.
+fn by_worth(w: &Wanted, held: &Value, ready: &mut [usize]) {
+    let lineage = lineage_map(&w.graph);
+    let mut judged: HashSet<&str> = HashSet::new();
+    let mut importance: HashMap<&str, f64> = HashMap::new();
+    for (key, value) in held.as_object().into_iter().flatten() {
+        let mut parts = key.splitn(3, '|');
+        let (Some(of), Some(_), Some(field)) = (parts.next(), parts.next(), parts.next()) else {
+            continue;
+        };
+        if field == "axes.importance" {
+            importance.insert(of, value["answer"]["score"].as_f64().unwrap_or(0.0));
+        } else if field.starts_with("axes.") {
+            judged.insert(of);
+        }
+    }
+    let worth = |i: usize| {
+        let p = &w.planned[i];
+        let of = lineage.get(p.unit.as_str()).copied().unwrap_or("");
+        let is_renewed = judged.contains(of);
+        let matters = importance.get(of).copied().unwrap_or(0.0);
+        (p.pass == "files", is_renewed, matters)
+    };
+    ready.sort_by(|&a, &b| {
+        let ((a_file, a_renewed, a_matters), (b_file, b_renewed, b_matters)) = (worth(a), worth(b));
+        a_file
+            .cmp(&b_file)
+            .then(a_renewed.cmp(&b_renewed))
+            .then(b_matters.total_cmp(&a_matters))
+    });
+}
+
 /// Sends up to `max` ready requests, and holds the answers of every file or
-/// directory whose requests in a pass are now all answered.
-pub fn next(root: &Path, max: Option<usize>) -> Result<Value, String> {
+/// directory whose requests in a pass are now all answered. With `terms` it
+/// sends what is worth the most, within them.
+pub fn next(root: &Path, max: Option<usize>, terms: Option<Terms>) -> Result<Value, String> {
     let concurrency = concurrency_of(root)?;
     let w = wanted(root)?;
-    let ready: Vec<usize> = (0..w.planned.len())
-        .filter(|&i| !w.planned[i].waiting && !w.answered.contains(&w.planned[i].hash))
-        .take(max.unwrap_or(DEFAULT_SLICE))
-        .collect();
     let stored = store::read(&w.project, "calls")?;
     let held = store::read(&w.project, "held")?;
+    let mut ready: Vec<usize> = (0..w.planned.len())
+        .filter(|&i| !w.planned[i].waiting && !w.answered.contains(&w.planned[i].hash))
+        .collect();
+    if terms.is_some() {
+        by_worth(&w, &held, &mut ready);
+    }
+    ready.truncate(max.unwrap_or(DEFAULT_SLICE));
     let unsettled = unsettled(&w, &held, &stored);
     if ready.is_empty() && unsettled.is_empty() {
         return Ok(
@@ -1142,12 +1177,16 @@ pub fn next(root: &Path, max: Option<usize>) -> Result<Value, String> {
         .iter()
         .map(|&i| w.planned[i].request.clone())
         .collect();
-    let (answers, overloaded) = if requests.is_empty() {
-        (Vec::new(), false)
+    let (lot, spent_usd) = if requests.is_empty() {
+        (client::Lot::default(), None)
+    } else if let Some(terms) = terms {
+        let (lot, spent) = send_within(&w.project, requests, concurrency, terms)?;
+        (lot, Some(spent))
     } else {
-        client::send_all(requests, concurrency)?
+        let lot = client::send_all(client::access()?, requests, concurrency, None)?;
+        (lot, None)
     };
-    let next_concurrency = if overloaded {
+    let next_concurrency = if lot.overloaded {
         (concurrency / 2).max(1)
     } else if ready.is_empty() {
         concurrency
@@ -1165,12 +1204,13 @@ pub fn next(root: &Path, max: Option<usize>) -> Result<Value, String> {
         failed,
         failures,
         mut touched,
-    } = record_answers(&w, &ready, &answers);
+    } = record_answers(&w, &ready, &lot.answers);
     touched.extend(unsettled);
     let settled = settle_units(&w, touched, &fresh, &stored, &held, &mut writes);
     let held_anew = writes.iter().any(|w| w["table"] == "held");
     store::put(&w.project, &writes)?;
-    let sent = ready.len() - failed;
+    let unsent = lot.answers.iter().filter(|a| a.get("unsent").is_some());
+    let sent = ready.len() - failed - unsent.count();
     let answered_before = &w.answered;
     let answered = |h: &str| answered_before.contains(h) || fresh.contains_key(h);
     let left = w.planned.iter().filter(|p| !answered(&p.hash)).count()
@@ -1183,6 +1223,8 @@ pub fn next(root: &Path, max: Option<usize>) -> Result<Value, String> {
         "left": left,
         "settled": settled,
         "quality": quality,
+        "stopped": lot.stopped,
+        "spentUsd": spent_usd,
     }))
 }
 

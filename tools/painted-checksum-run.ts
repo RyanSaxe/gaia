@@ -92,7 +92,12 @@ const part = partOf(
 );
 const build = (own: CodeGraph, progress: () => void): Promise<BuiltWorld> =>
   buildWorld(
-    { sky: skySeedOf(graph.projectId), graph: own },
+    {
+      sky: skySeedOf(graph.projectId),
+      graph: own,
+      says: {},
+      isComplete: false,
+    },
     {
       worlds,
       dataDir,

@@ -21,7 +21,7 @@ import { gather, quietOf } from "./gather.ts";
 import { type Evidence, blended, evidenceOf } from "./ideas.ts";
 import { type Judge, standIn } from "./judge.ts";
 import { landOf } from "./land/index.ts";
-import { landsOf } from "./lands.ts";
+import { type Land, landsOf } from "./lands.ts";
 import {
   type CodeDir,
   type CodeModel,
@@ -111,7 +111,7 @@ function charactersFor(
   const lands = landsOf(model, d, beside);
   const asked = d.regions.map((r, i) => ({
     key: r.key,
-    told: lands[i] as Settled["told"],
+    ...(lands[i] as Land),
     seed: model.seeds(`region:${r.key}`),
     says: namesIn(r, d),
     importance: r.lead.entity.importance,
@@ -125,8 +125,8 @@ function charactersFor(
     options: Object.fromEntries(catalog.palettes.map((p) => [p.id, p.doc])),
   };
   return charactersOf(asked, palettes, judge).map((character, index) => {
-    const { told, seed, says } = asked[index] as (typeof asked)[number];
-    return { index, told, seed, says, ...character };
+    const { told, rests, seed, says } = asked[index] as (typeof asked)[number];
+    return { index, told, rests, seed, says, ...character };
   });
 }
 

@@ -12,7 +12,13 @@ import {
   type Trait,
 } from "./blocks.ts";
 import { DOING, type Facts } from "./facts.ts";
-import { type Judge, decide } from "./judge.ts";
+import {
+  ASKED_IN,
+  type Judge,
+  type Question,
+  type Round,
+  decide,
+} from "./judge.ts";
 import type { CodeModel, Coded } from "./model.ts";
 import { dirsOf } from "./model.ts";
 import { known, mostOf } from "./numbers.ts";
@@ -54,28 +60,43 @@ function offered(blocks: readonly Block[], offer: Offer): Block[] {
   );
 }
 
-function oftenIn(n: number): string {
-  if (n === 0) return "nowhere";
-  if (n < 3) return "in a few places";
-  return n < 12 ? "in several places" : "in many places";
-}
-function lengthOf(lines: number): string {
-  if (lines < 6) return "a few lines";
-  if (lines < 30) return "short";
-  return lines < 120 ? "of some length" : "long";
-}
+const OFTEN = [
+  "nowhere",
+  "in a few places",
+  "in several places",
+  "in many places",
+] as const;
+const oftenStep = (n: number): number =>
+  [1, 3, 12].filter((least) => n >= least).length;
+const LENGTH = ["a few lines", "short", "of some length", "long"] as const;
+const lengthStep = (lines: number): number =>
+  [6, 30, 120].filter((least) => lines >= least).length;
+
+const doesMostly = (f: Facts): Trait =>
+  f.test ? "checks" : mostOf(DOING, (trait) => f.traits[trait]);
+
+/** What an answer about a piece of code rests on. Its path is no part of that, so a file can move. */
+export const restsOf = (f: Facts): Question["rests"] => ({
+  name: f.name,
+  of: f.of,
+  role: f.role,
+  does: doesMostly(f),
+  length: lengthStep(f.lines),
+  usedBy: oftenStep(f.usedBy),
+  uses: oftenStep(f.uses),
+  holds: f.holds,
+});
 
 /** What whoever judges is told of any piece of code: facts in words, and nothing out of the code itself. */
-export function toldOf(f: Facts): Record<string, unknown> {
-  const most = mostOf(DOING, (trait) => f.traits[trait]);
+export function toldOf(f: Facts): Question["told"] {
   return {
     name: f.name,
     path: f.path,
     is: f.of === "definition" || f.of === "file" ? `${f.role} ${f.of}` : f.of,
-    "what it does": TRAITS[f.test ? "checks" : most],
-    size: lengthOf(f.lines),
-    "used elsewhere": oftenIn(f.usedBy),
-    "uses other code": oftenIn(f.uses),
+    "what it does": TRAITS[doesMostly(f)],
+    size: LENGTH[lengthStep(f.lines)],
+    "used elsewhere": OFTEN[oftenStep(f.usedBy)],
+    "uses other code": OFTEN[oftenStep(f.uses)],
     ...(f.holds.length > 0 ? { holds: f.holds } : {}),
     ...(f.test ? { "part of the tests": true } : {}),
   };
@@ -95,6 +116,13 @@ function guessOf(block: Block, { facts, weight, seed }: Offer): number {
     0.7 * Math.log(-Math.log(clamp(chanceIn(seed, block.id), 0.001, 0.999)))
   );
 }
+
+const CHOSEN_IN: Readonly<Record<Seat, Round>> = {
+  plot: ASKED_IN.grounds,
+  heart: ASKED_IN.regions,
+  garden: ASKED_IN.company,
+  company: ASKED_IN.company,
+};
 
 function chooseBlock(
   judge: Judge,
@@ -117,9 +145,13 @@ function chooseBlock(
     judge,
     {
       about: id,
-      ask: `What should stand for this piece of code? It stands ${SEATS[seat]}. Whatever is offered already suits how much it matters, so choose by character: whose way of being is most like what this code does?`,
+      name: `stands.${seat}`,
+      round: CHOSEN_IN[seat],
+      given: `It stands ${SEATS[seat]}. Whatever is offered already suits how much it matters, so choose by character: whose way of being is most like what this code does?`,
+      ask: "What should stand for this piece of code?",
       options: Object.fromEntries(can.map((b) => [b.id, b.says])),
       told: toldOf(facts),
+      rests: restsOf(facts),
       guess: Object.fromEntries(can.map((b) => [b.id, guessOf(b, offer)])),
     },
     leaning,

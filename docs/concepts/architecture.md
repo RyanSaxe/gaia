@@ -99,10 +99,11 @@ a world never has a hole in it. The messages are declared in
 A world whose code hasn't changed is opened without being built, because the
 builder uses the finished one again. It lies in a folder named after its plan,
 and a note beside its files ([`worlds.ts`](../../app/builder/worlds.ts)) names
-the graph it was ordered with. If only the graph differs, the plan is made
-again, which takes seconds, and may lead to the same folder. Both names also
-hold the version of the code that builds. The builder takes it from its own
-bundle, which has every package in it
+what it was ordered with: the graph and what Jev chose for it. If nothing was
+left to ask him, the code alone is enough to find it again, and nobody has to be
+asked or to plan. Else the plan is made again, which takes seconds, and may lead
+to the same folder. All these names also hold the version of the code that
+builds. The builder takes it from its own bundle, which has every package in it
 ([`names.ts`](../../app/builder/names.ts)), so nobody has to raise a number
 after a change. In development, a change to anything a world is painted by
 therefore builds the next one anew, and a change to the page doesn't. A world
@@ -168,6 +169,38 @@ not pieces, so it goes evenly. The page can also ask for single things, such as
 a large house, and gets each as soon as it is finished, with a library of the
 shared parts it uses ([`watched.ts`](../../app/builder/watched.ts)).
 
+Before a world is built, Jev judges it
+([`ask-jev.ts`](../../app/world-service/ask-jev.ts)). The understanding pass
+says how good and how important the code is, as in the other world. Then Jev
+chooses what stands for it, in five rounds, because each needs the answers of
+the one before: what stands on each file's and folder's ground, the character of
+the regions, how each place gathers, what stands in gardens and in company, and
+how each thing looks. `plan` lays the world out for each round to find out what
+is open, in a thread of its own. A world is built once, with the answers there
+are, and what is answered later waits for the next build.
+
+- **An answer is kept by its question** in the store's `choices` table: who it
+  is about, by lineage, and the facts it rests on
+  ([`said.ts`](../../packages/plan/src/said.ts)). An edit asks only about what
+  it changed. The words of a question are not part of its key, so better words
+  keep every answer that is paid for. Asking anew is a decision, taken by
+  raising the question's number in `ASKED_ANEW`.
+- **The engine holds the limit of cost.** It writes down what a project spends
+  in `spent.json` beside its store
+  ([`spend.rs`](../../engine/src/jev/spend.rs)). Before it sends anything it
+  sets aside the most that can cost, so a crash leaves the sum too high and not
+  too low. The limit, which a person can change for each project, and the
+  longest wait are in [`jev-terms.ts`](../../app/world-service/jev-terms.ts).
+  When not everything can be asked, the share of the choices is set aside first.
+  Quality is then asked for files that nobody ever judged, the most important
+  first, and last for those whose judgment is only renewed.
+- **A world never fails for want of an answer.** Without a key, a network or
+  money the plan's stand-in chooses. An entity carries what Jev judged of it
+  apart from the numbers it is painted by (`Entity.judged`), and null there
+  means that nobody has judged it. The dialog for the OpenRouter key says how
+  much is judged, what it cost and why the rest is not, and nothing of it shows
+  in the world.
+
 The page loads the finished files from `gaia-world://`, a scheme that main
 serves ([`world-scheme.ts`](../../app/main/world-scheme.ts)). An address can
 name only a file in a built world's folder, and always means the same bytes. If
@@ -231,25 +264,25 @@ turns blueprints into parts, and `render` draws them.
 
 `plan` lays out the painted world from the engine's code graph: the regions with
 their water and heights, where each piece of code stands and as what, and the
-ways between them. Whoever judges chooses among closed options, and until Jev
-does, a stand-in guesses. It divides the land with functions of `world` and
-`terrain`. `forms` builds the things that stand in it, from stones and plants to
-homes and landmarks, as paint: brush marks, washed surfaces and small shared
-parts that are painted once and placed many times. `land` says how high the
-ground lies at every point of a plan and what is there. It is measured once into
-shared memory, which every thread then reads. A square of ground is worked out
-when a thread first asks for it, and shared from then on. `land` also paints
-that ground piece by piece: earth, cliffs, shores and water, what grows on it,
-the ways through it, the yard of every home with its fence, beds and name board,
-and the hills and woods around. `pieces` packs all that paint into the compact
-words the graphics chip reads, with coarser shapes and fewer, larger marks for
-afar. `app/builder` calls them all. `sky` composes and paints the clouds, says
-where the sun and the moon stand, and imports only `schema`. `numbers` holds the
-noise, random streams and vectors that `plan`, `forms` and `land` reckon with.
-`palettes` holds the ramps of color that every mark is painted from, green, in a
-dry summer and where land has failed, and says how they and the air look at any
-time of day. Settled looks stand at fixed hours, and the light passes between
-them without a step.
+ways between them. Jev chooses among closed options, and where he has not, a
+stand-in guesses. It also puts what is open into requests for him. It divides
+the land with functions of `world` and `terrain`. `forms` builds the things that
+stand in it, from stones and plants to homes and landmarks, as paint: brush
+marks, washed surfaces and small shared parts that are painted once and placed
+many times. `land` says how high the ground lies at every point of a plan and
+what is there. It is measured once into shared memory, which every thread then
+reads. A square of ground is worked out when a thread first asks for it, and
+shared from then on. `land` also paints that ground piece by piece: earth,
+cliffs, shores and water, what grows on it, the ways through it, the yard of
+every home with its fence, beds and name board, and the hills and woods around.
+`pieces` packs all that paint into the compact words the graphics chip reads,
+with coarser shapes and fewer, larger marks for afar. `app/builder` calls them
+all. `sky` composes and paints the clouds, says where the sun and the moon
+stand, and imports only `schema`. `numbers` holds the noise, random streams and
+vectors that `plan`, `forms` and `land` reckon with. `palettes` holds the ramps
+of color that every mark is painted from, green, in a dry summer and where land
+has failed, and says how they and the air look at any time of day. Settled looks
+stand at fixed hours, and the light passes between them without a step.
 
 `draw` brings the painted world to the graphics chip with plain WebGL 2. Whoever
 draws a part of it offers the same few calls (`Drawn` in

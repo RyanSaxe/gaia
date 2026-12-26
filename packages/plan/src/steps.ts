@@ -39,9 +39,11 @@ const CARE: Readonly<Record<Quality, string>> = {
   sound: "well kept",
   thriving: "kept with great care",
 };
-/** The same in the words a judge reads. */
-export const careOf = (e: Pick<Entity, "quality">): string =>
-  CARE[qualityOf(e)];
+/** The same in the words a judge reads, who isn't told how something is kept that nobody has judged. */
+export const careOf = (
+  e: Pick<Entity, "quality" | "judged">,
+): { readonly care?: string } =>
+  e.judged.quality === null ? {} : { care: CARE[qualityOf(e)] };
 
 export const sizeOf = (
   block: Block,

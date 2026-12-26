@@ -11,7 +11,7 @@ import { freePieces, trim } from "./keep.ts";
 import { WORLDS, needRoom, roomForPieces, threadsFor } from "./limits.ts";
 import { nameOf } from "./names.ts";
 import { type Job, type PoolOptions, effortOf, job, runJobs } from "./pool.ts";
-import type { BuiltWorld, WorldOrder } from "./protocol.ts";
+import type { BuiltWorld, Finding, WorldOrder } from "./protocol.ts";
 import { whole } from "./scratch.ts";
 import { Shelf } from "./shelf.ts";
 import type { CloudOrder } from "./work/cloud.ts";
@@ -22,6 +22,7 @@ import type { Watched } from "./watched.ts";
 import { type WorldJobs, worldJobs } from "./world.ts";
 import { CELL } from "./records.ts";
 import {
+  type Ordered,
   finishedFor,
   finishedIn,
   forget,
@@ -190,6 +191,22 @@ async function buildInto(
   return { sky: SKY_FILE, land: files };
 }
 
+const codeName = (
+  version: string,
+  { sky, graph }: Pick<WorldOrder, "sky" | "graph">,
+): string => nameOf([version, "code", sky, graph]);
+
+/** Gives the world of some code without planning anything, if it is there and all answers were complete when it was built. */
+export async function findWorld(
+  finding: Finding,
+  version: string,
+): Promise<BuiltWorld | undefined> {
+  const { worlds } = finding;
+  const code = codeName(version, finding);
+  const last = await finishedFor(worlds, "code", code);
+  return last && reopen(join(worlds, last.world.name), last, last);
+}
+
 /** Gives the world that was ordered. If it is there already, it is used again. Else it is built beside the last one. */
 export async function buildWorld(
   ordered: WorldOrder,
@@ -205,12 +222,16 @@ export async function buildWorld(
   }: BuildOptions,
 ): Promise<BuiltWorld> {
   if (broken !== undefined) await forget(join(worlds, broken));
-  const order = nameOf([version, ordered]);
-  const last = await finishedFor(order, worlds);
+  const { isComplete, ...what } = ordered;
+  const { sky, graph, says } = what;
+  const names: Ordered = {
+    order: nameOf([version, what]),
+    ...(isComplete && { code: codeName(version, what) }),
+  };
+  const last = await finishedFor(worlds, "order", names.order);
   if (last !== undefined) {
-    return reopen(join(worlds, last.world.name), last, order);
+    return reopen(join(worlds, last.world.name), last, names);
   }
-  const { sky, graph } = ordered;
   const pieces = piecesIn(dataDir);
   const pool: Threads = {
     ...offered,
@@ -218,13 +239,13 @@ export async function buildWorld(
   };
   const planned: Planned = {
     sky,
-    plan: await answered<Plan>({ type: "plan", graph }, pool),
+    plan: await answered<Plan>({ type: "plan", graph, says }, pool),
   };
   const name = nameOf([version, planned]);
   const folder = join(worlds, name);
   // Much of a graph, such as its commit, changes nothing in the world.
   const same = await finishedIn(folder);
-  if (same !== undefined) return reopen(folder, same, order);
+  if (same !== undefined) return reopen(folder, same, names);
   /** A piece only saves time, so all of them go before any world. */
   const letGo = async (bytes: number): Promise<void> => {
     const gone = await freePieces(pieces, bytes);
@@ -237,7 +258,7 @@ export async function buildWorld(
     );
     offered.signal.throwIfAborted();
     const world = { name, ...files };
-    await noteFinished(fresh, order, world);
+    await noteFinished(fresh, names, world);
     return world;
   };
   return whole(

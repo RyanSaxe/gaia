@@ -8,6 +8,15 @@ mod calls;
 pub mod client;
 mod hold;
 pub mod runner;
+mod spend;
 pub mod tokens;
 
 pub use client::{batch, dry_run, has_key, live};
+pub use spend::{Terms, send_within};
+
+/// The time in seconds since 1970.
+fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}

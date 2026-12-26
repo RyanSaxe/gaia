@@ -6,6 +6,7 @@ import { cameraOf, contextOf } from "@gaia/draw";
 import { Day } from "@gaia/palettes";
 import type { PaintedWorld } from "../../world-service/protocol.ts";
 import { worldService } from "../service.ts";
+import { offerKey } from "./key.ts";
 import LoadWorker from "./load.ts?worker";
 import { Library } from "./board/code/library.ts";
 import CodeWorker from "./board/code/worker.ts?worker";
@@ -35,6 +36,7 @@ function built(): Promise<PaintedWorld> {
   if (service === null) {
     throw new Error("The painted world opens in the app only.");
   }
+  offerKey(service);
   return new Promise((resolve, reject) => {
     service.on((message) => {
       if (message.type === "world.building") {

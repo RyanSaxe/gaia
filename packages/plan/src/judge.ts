@@ -4,20 +4,50 @@
 
 import type { Leaning } from "./blocks.ts";
 
+/**
+ * What has to be settled before a question can be asked at all. Whoever judges
+ * over a network answers one round after the other, so nothing is asked for a
+ * thing that will not stand.
+ */
+export const ASKED_IN = {
+  /** What stands on the ground of each file and directory. */
+  grounds: 0,
+  /** The character of each region, and what stands at its heart. */
+  regions: 1,
+  /** How each place gathers what belongs to it. */
+  places: 2,
+  /** What stands in the gardens and in company. */
+  company: 3,
+  /** How each thing looks. */
+  looks: 4,
+} as const;
+export type Round = (typeof ASKED_IN)[keyof typeof ASKED_IN];
+
 /** One closed question. */
 export interface Question {
   /** The piece of code or the region it is about. */
   readonly about: string;
+  /** Names the question itself, such as `tree.species`. It stays when the words change. */
+  readonly name: string;
+  readonly round: Round;
+  /** What has to be known to answer it, whatever it is about. */
+  readonly given: string;
   readonly ask: string;
   readonly options: Readonly<Record<string, string>>;
-  /** All that whoever answers may know. */
+  /** All that whoever answers may know of what it is about, in words. */
   readonly told: Readonly<Record<string, unknown>>;
+  /** The facts that the answer rests on, and no words. While they stay, the answer does. */
+  readonly rests: Readonly<Record<string, unknown>>;
   /** What the stand-in thinks of each option, as the logarithm of its weight. A judge that can read the code has no need of it. */
   readonly guess: Leaning;
 }
 
 /** How likely each option is the right one, from 0 to 1. */
-export type Judge = (question: Question) => Leaning;
+export interface Judge {
+  (question: Question): Leaning;
+  /** Whether somebody who read the code has answered this. A guess gives way to that later. */
+  readonly hasSaid?: (question: Question) => boolean;
+}
 
 /** Answers without a network, by each question's own guess. */
 export const standIn: Judge = ({ guess }) => {

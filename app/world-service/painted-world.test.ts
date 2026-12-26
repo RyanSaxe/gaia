@@ -8,6 +8,7 @@ import type { ToBuilder } from "../builder/protocol.ts";
 import { createBuilderClient } from "./builder-client.ts";
 import { COMMIT_EVERY_MS } from "./commits.ts";
 import { PaintedPage } from "./painted-world.ts";
+import type { Planner } from "./planner.ts";
 import { unpackCode } from "./project-code.ts";
 import type { PaintedWorld, ToRenderer } from "./protocol.ts";
 import { worldsOf } from "./world-files.ts";
@@ -22,8 +23,15 @@ afterEach(async () => {
   await rm(dataDir, { recursive: true });
 });
 
+/** Finds nothing left to ask. */
+const PLANNER: Planner = {
+  nextRound: () => Promise.resolve([]),
+  judgedSoFar: () => Promise.resolve({ used: {}, open: [] }),
+  close: (): void => {},
+};
+
 /** A page whose builder makes an empty world at once, and what both were told. A commit's first letter names the world that comes of it. */
-function pageOf({ isSlow = false } = {}): {
+function pageOf({ isSlow = false, isThere = false } = {}): {
   readonly page: PaintedPage;
   readonly commit: (commit: string) => Promise<void>;
   readonly told: ToRenderer[];
@@ -34,17 +42,31 @@ function pageOf({ isSlow = false } = {}): {
   let commit = "w1";
   const nodes = [{ kind: "file", id: "file:a.ts", path: "a.ts" }];
   const graph = { projectId: "p1", name: "code", nodes, edges: [] };
+  /** An engine without a key for Jev. */
+  const answers: Readonly<Record<string, () => unknown>> = {
+    "project.graph": () => ({ ...graph, commit }),
+    "project.commit": () => ({ commit }),
+    "project.texts": () => ({ texts: { "a.ts": `as of ${commit}` } }),
+    "store.get": () => null,
+    "store.read": () => ({ records: {} }),
+    "jev.status": () => ({ key: false, live: false }),
+    "jev.batch": () => ({ responses: [], spentUsd: 0 }),
+  };
   const engine = {
-    call: (method: string, asked: { commit?: string }) =>
-      Promise.resolve(
-        method === "project.texts"
-          ? { texts: { "a.ts": `as of ${asked.commit}` } }
-          : { ...graph, commit },
-      ),
+    call: (method: string): Promise<unknown> =>
+      Promise.resolve(answers[method]?.()),
   } as unknown as EngineClient;
   const files = { sky: "sky.bin.gz", land: ["land.0.bin.gz"] };
   const builder = createBuilderClient((message) => {
-    ordered.push(message);
+    // Whether a world is there is asked before each build.
+    if (message.type !== "find") ordered.push(message);
+    if (message.type === "find") {
+      builder.receive({
+        type: "found",
+        id: message.id,
+        world: isThere ? { name: "w0", ...files } : null,
+      });
+    }
     if (message.type === "cancel") {
       builder.receive({ type: "cancelled", id: message.id });
     }
@@ -62,6 +84,8 @@ function pageOf({ isSlow = false } = {}): {
   const page = new PaintedPage({
     engine,
     builder,
+    planner: (): Planner => PLANNER,
+    ready: (): Promise<void> => Promise.resolve(),
     root: "/code",
     dataDir,
     tell,
@@ -125,6 +149,7 @@ it("a page that is gone stops its build and hears nothing more", async () => {
   page.close();
   expect(await opening).toBeUndefined();
   expect(ordered.map(({ type }) => type)).toEqual(["build", "cancel"]);
+  expect(told.map(({ type }) => type)).not.toContain("world.failed");
   expect(builtIn(told)).toEqual([]);
 });
 
@@ -141,11 +166,23 @@ it("a page gets the world of a new commit only if it looks different, and says w
   await commit("w3");
   expect(builtIn(told)).toHaveLength(2);
   await page.hear({ type: "world.shown", world: "w2" });
-  expect(ordered.at(-2)).toMatchObject({ type: "shown", name: "w2" });
+  expect(ordered).toContainEqual({
+    type: "shown",
+    worlds: worldsOf(dataDir, "p1"),
+    name: "w2",
+  });
   await sleep(50);
   expect(builtIn(told).at(-1)?.world).toBe("w3");
   page.close();
   const count = ordered.length;
   await commit("w4");
   expect(ordered).toHaveLength(count);
+});
+
+it("a world whose code was judged completely comes without judging or building", async () => {
+  const { page, told, ordered } = pageOf({ isThere: true });
+  await mkdir(join(worldsOf(dataDir, "p1"), "w0"), { recursive: true });
+  await page.open();
+  expect(builtIn(told).map(({ world }) => world)).toEqual(["w0"]);
+  expect(ordered).toEqual([]);
 });

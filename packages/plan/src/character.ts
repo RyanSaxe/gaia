@@ -3,7 +3,7 @@
 
 import type { Choice, Choices, Chosen, Leaning } from "./blocks.ts";
 import { type Evidence, scoresOf } from "./ideas.ts";
-import { type Judge, decide } from "./judge.ts";
+import { ASKED_IN, type Judge, type Question, decide } from "./judge.ts";
 import { byText } from "./numbers.ts";
 import type { Answers } from "./world.ts";
 
@@ -108,7 +108,8 @@ export const RISE: Readonly<Record<Landform, number>> = {
 interface RegionAsked {
   readonly key: string;
   /** What a judge is told of it. */
-  readonly told: Readonly<Record<string, unknown>>;
+  readonly told: Question["told"];
+  readonly rests: Question["rests"];
   readonly seed: number;
   readonly says: Evidence;
   readonly importance: number;
@@ -190,9 +191,13 @@ export function charactersOf(
         judge,
         {
           about: `region:${r.key}`,
-          ask: `${APART} ${choice.ask}`,
+          name: `region.${name}`,
+          round: ASKED_IN.regions,
+          given: APART,
+          ask: choice.ask,
           options: choice.options,
           told: r.told,
+          rests: r.rests,
           guess: scoresOf(choice, { says, sway: [[r.seed, 0.7]] }),
         },
         leaningOf(name, choice, mine, beside, used),

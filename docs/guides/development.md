@@ -20,7 +20,7 @@ Set `GAIA_WORLD=painted` to open a folder as the
 [painted world](../concepts/architecture.md#the-painted-world), which is still
 being made: it can be walked through, and has no map, journal or sound yet. Name
 the folder in `GAIA_PROJECT` or choose it with File > Open Folder. It has no
-bundled worlds, and it asks Jev nothing.
+bundled worlds. Without live access Gaia guesses what Jev has not judged yet.
 
 To test requests without spending money or sending code to OpenRouter, use the
 local stand-in described in

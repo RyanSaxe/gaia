@@ -4,11 +4,12 @@
 //! JSON-RPC protocol. `endpoint` keeps the key from going anywhere but
 //! `OpenRouter`.
 
+use serde::Serialize;
 use serde_json::{Value, json};
 use std::io::Write;
 use std::process::{Command, Stdio};
-use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 pub const ENDPOINT: &str = "https://openrouter.ai/api/alpha/decisions";
 /// USD per million input tokens for typesafe/jev-1.13. Output tokens are free.
@@ -97,6 +98,7 @@ pub fn dry_run(requests: &[Value]) -> Value {
         "bytes": priced.iter().map(|p| p.0.len()).sum::<usize>(),
         "estimatedTokens": priced.iter().map(|p| p.1).sum::<u64>(),
         "estimatedUsd": priced.iter().map(|p| p.2).sum::<f64>(),
+        "mostUsd": requests.iter().map(super::spend::most_for).sum::<f64>(),
         "usdPerMillionInputTokens": USD_PER_MILLION_INPUT,
         "concurrency": CONCURRENCY,
         "live": live(),
@@ -119,26 +121,97 @@ fn key(endpoint: &Endpoint) -> Result<String, String> {
         })
 }
 
-/// Why one request failed. `Overloaded` means Jev returned 429 or 503 after
-/// curl's own retries. `Other` is any other failure.
-pub enum Failure {
-    Overloaded(String),
-    Other(String),
+/// Why one request failed, after curl's own retries.
+enum Why {
+    /// Jev returned 429 or 503.
+    Overloaded,
+    /// No answer came at all.
+    Offline,
+    /// `OpenRouter` takes no request with this key, or has no credit left for it.
+    Refused,
+    Other,
+}
+
+struct Failure {
+    why: Why,
+    message: String,
+    /// Whether the request went out and nothing is known of it since, so it may have been billed.
+    unknown_cost: bool,
 }
 
 impl Failure {
-    fn message(self) -> String {
-        match self {
-            Failure::Overloaded(m) | Failure::Other(m) => m,
+    fn other(message: String) -> Failure {
+        Failure {
+            why: Why::Other,
+            message,
+            unknown_cost: false,
         }
+    }
+
+    fn into_answer(self) -> Value {
+        let mut answer = json!({ "error": self.message });
+        if self.unknown_cost {
+            answer["unknownCost"] = json!(true);
+        }
+        answer
     }
 }
 
+/// Where requests go, and the key they go with.
+pub struct Access {
+    url: String,
+    key: String,
+}
+
+/// Fails when nothing can be sent.
+pub fn access() -> Result<Access, String> {
+    if !live() {
+        return Err(
+            "Jev is off: the engine sends nothing until it runs with GAIA_JEV=live.".into(),
+        );
+    }
+    let endpoint = endpoint()?;
+    Ok(Access {
+        key: key(&endpoint)?,
+        url: endpoint.url().to_string(),
+    })
+}
+
+/// How long curl gives one try, and how often it tries again.
+struct Patience {
+    time: Duration,
+    retries: u32,
+}
+
+impl Patience {
+    const PATIENT: Patience = Patience {
+        time: Duration::from_secs(90),
+        retries: 2,
+    };
+
+    /// For a person who waits until a moment, or None when it is too late to
+    /// send anything. 99 of 100 answers come within a second. curl would also
+    /// send again what timed out, and both could be billed.
+    fn until(moment: Instant) -> Option<Patience> {
+        let left = moment.saturating_duration_since(Instant::now());
+        (left > Duration::from_secs(1)).then(|| Patience {
+            time: left.min(Duration::from_secs(20)),
+            retries: 0,
+        })
+    }
+}
+
+/// How long a person's request waits before it goes to an overloaded Jev again.
+const BREATH: Duration = Duration::from_secs(1);
+
 /// Posts one request with curl, passing credentials and body on stdin to
 /// avoid exposing them in arguments or exceeding command-line limits. curl
-/// retries a timeout, 429 or 5xx twice, and gives up on a request after 90
-/// seconds.
-fn send(url: &str, key: &str, request: &Value) -> Result<Value, Failure> {
+/// retries a timeout, 429 or 5xx.
+fn send(
+    Access { url, key }: &Access,
+    patience: &Patience,
+    request: &Value,
+) -> Result<Value, Failure> {
     let started = Instant::now();
     let mut child = Command::new("curl")
         .env_remove("OPENROUTER_API_KEY")
@@ -148,11 +221,11 @@ fn send(url: &str, key: &str, request: &Value) -> Result<Value, Failure> {
             "--connect-timeout",
             "10",
             "--max-time",
-            "90",
+            &format!("{:.3}", patience.time.as_secs_f64()),
             "--retry",
-            "2",
+            &patience.retries.to_string(),
             "--write-out",
-            "\n%{http_code}",
+            "\n%{size_upload} %{http_code}",
             "-X",
             "POST",
             url,
@@ -165,7 +238,7 @@ fn send(url: &str, key: &str, request: &Value) -> Result<Value, Failure> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| Failure::Other(format!("Could not start curl: {e}")))?;
+        .map_err(|e| Failure::other(format!("Could not start curl: {e}")))?;
     // Quote config values so curl preserves the JSON body's quotes and backslashes.
     let config = format!(
         "header = {}\ndata-binary = {}\n",
@@ -175,33 +248,39 @@ fn send(url: &str, key: &str, request: &Value) -> Result<Value, Failure> {
     child
         .stdin
         .take()
-        .ok_or(Failure::Other("curl has no stdin".into()))?
+        .ok_or_else(|| Failure::other("curl has no stdin".into()))?
         .write_all(config.as_bytes())
-        .map_err(|e| Failure::Other(format!("Could not hand curl the request: {e}")))?;
+        .map_err(|e| Failure::other(format!("Could not hand curl the request: {e}")))?;
     let out = child
         .wait_with_output()
-        .map_err(|e| Failure::Other(format!("curl failed: {e}")))?;
+        .map_err(|e| Failure::other(format!("curl failed: {e}")))?;
     let text = String::from_utf8_lossy(&out.stdout);
-    let (body_text, status) = text.rsplit_once('\n').unwrap_or((&text, ""));
-    let overloaded = matches!(status.trim(), "429" | "503");
+    let (body_text, end) = text.rsplit_once('\n').unwrap_or((&text, ""));
+    let (uploaded, status) = end.trim().rsplit_once(' ').unwrap_or(("0", end.trim()));
+    let is_error = matches!(status.as_bytes().first(), Some(b'4' | b'5'));
+    let failure = |message: String| Failure {
+        why: match status {
+            "429" | "503" => Why::Overloaded,
+            "401" | "402" | "403" => Why::Refused,
+            "" | "000" => Why::Offline,
+            _ => Why::Other,
+        },
+        // Only a server that reports an error is known to have done nothing for the request.
+        unknown_cost: !is_error && uploaded != "0",
+        // Whatever curl or a server says back, the key is not repeated.
+        message: message.replace(key, "(the key)"),
+    };
     let body: Value = serde_json::from_str(body_text).map_err(|_| {
-        let m = format!(
+        failure(format!(
             "Jev answered with no JSON: {}",
             String::from_utf8_lossy(&out.stderr)
-        );
-        if overloaded {
-            Failure::Overloaded(m)
-        } else {
-            Failure::Other(m)
-        }
+        ))
     })?;
     if !out.status.success() {
-        let m = format!("Jev refused the request: {body}");
-        return Err(if overloaded {
-            Failure::Overloaded(m)
-        } else {
-            Failure::Other(m)
-        });
+        return Err(failure(format!("Jev refused the request: {body}")));
+    }
+    if !body["answers"].is_object() {
+        return Err(failure(format!("Jev answered without answers: {body}")));
     }
     // The shape of `JevResponse` in packages/schema/src/jev.ts.
     Ok(json!({
@@ -213,62 +292,172 @@ fn send(url: &str, key: &str, request: &Value) -> Result<Value, Failure> {
     }))
 }
 
-/// Sends every request, `CONCURRENCY` at a time, and returns the answers in
-/// request order. Each answer is a `JevResponse`, or `{ "error": … }` for a
-/// request that failed on its own. The whole batch fails only when nothing can
-/// be sent.
-pub fn batch(requests: Vec<Value>) -> Result<Vec<Value>, String> {
-    send_all(requests, CONCURRENCY).map(|(answers, _)| answers)
+/// Why a lot ended before all of it was sent.
+#[derive(Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Stop {
+    /// More would have passed the limit on what the project may cost.
+    Cost,
+    /// More would have taken longer than the caller waits.
+    Time,
+    Offline,
+    Refused,
 }
 
-/// Sends every request, `concurrency` at a time, and returns the answers in
-/// request order with whether Jev reported overload for any of them.
-pub fn send_all(requests: Vec<Value>, concurrency: usize) -> Result<(Vec<Value>, bool), String> {
-    if !live() {
-        return Err(
-            "Jev is off: the engine sends nothing until it runs with GAIA_JEV=live.".into(),
-        );
+/// What became of a lot of requests.
+#[derive(Default)]
+pub struct Lot {
+    /// A `JevResponse` for each request, in their order, or `{ "error": … }` for
+    /// one that failed on its own, with `unsent` when it was never sent and
+    /// `unknownCost` when it went out and nothing came back.
+    pub answers: Vec<Value>,
+    /// Whether Jev reported overload for any of them.
+    pub overloaded: bool,
+    pub stopped: Option<Stop>,
+}
+
+/// The answer to a request that was not sent.
+pub fn unsent() -> Value {
+    json!({ "error": "Not sent.", "unsent": true })
+}
+
+/// What bounds a lot that a person waits for.
+pub struct Limits {
+    /// When it has to be over.
+    pub until: Instant,
+    /// The most that each request was expected to cost, in US dollars.
+    pub most: Vec<f64>,
+    /// How much more than all of that the lot may cost.
+    pub spare: f64,
+}
+
+/// What the workers of a lot share.
+struct Sending {
+    access: Access,
+    limits: Option<Limits>,
+    /// The requests still to send, the first one last.
+    jobs: Mutex<Vec<(usize, Value)>>,
+    answers: Mutex<Vec<Value>>,
+    tally: Mutex<Tally>,
+}
+
+#[derive(Default)]
+struct Tally {
+    answered: usize,
+    /// What the answers cost beyond what was expected of them, in US dollars.
+    excess: f64,
+    overloaded: bool,
+    /// Set by a failure that every other request will meet as well.
+    hopeless: Option<Stop>,
+    stopped: Option<Stop>,
+}
+
+impl Sending {
+    /// How long the next request may take, or why nothing more is sent.
+    fn patience(&self, limits: &Limits) -> Result<Patience, Stop> {
+        if let Ok(tally) = self.tally.lock() {
+            // One lost connection says little, so a lot goes on once anything was answered.
+            if let Some(why) = tally.hopeless.filter(|_| tally.answered == 0) {
+                return Err(why);
+            }
+            if tally.excess > limits.spare {
+                return Err(Stop::Cost);
+            }
+        }
+        Patience::until(limits.until).ok_or(Stop::Time)
     }
-    let endpoint = endpoint()?;
-    let key = Arc::new(key(&endpoint)?);
-    let url = Arc::new(endpoint.url().to_string());
-    let jobs = Arc::new(Mutex::new(
-        requests.into_iter().enumerate().collect::<Vec<_>>(),
-    ));
-    let results = Arc::new(Mutex::new(Vec::new()));
-    let overloaded = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let workers: Vec<_> = (0..concurrency.max(1))
-        .map(|_| {
-            let (url, key, jobs, results, overloaded) = (
-                Arc::clone(&url),
-                Arc::clone(&key),
-                Arc::clone(&jobs),
-                Arc::clone(&results),
-                Arc::clone(&overloaded),
-            );
-            std::thread::spawn(move || {
-                while let Some((i, request)) = jobs.lock().map(|mut j| j.pop()).ok().flatten() {
-                    let answer = send(&url, &key, &request).unwrap_or_else(|e| {
-                        if let Failure::Overloaded(_) = e {
-                            overloaded.store(true, std::sync::atomic::Ordering::Relaxed);
-                        }
-                        json!({ "error": e.message() })
-                    });
-                    if let Ok(mut r) = results.lock() {
-                        r.push((i, answer));
-                    }
+
+    /// The next request with how long it may take, unless there is none or it is time to stop.
+    fn next(&self) -> Option<(usize, Value, Patience)> {
+        let mut jobs = self.jobs.lock().ok()?;
+        let patience = match &self.limits {
+            Some(limits) if !jobs.is_empty() => match self.patience(limits) {
+                Ok(patience) => patience,
+                Err(why) => {
+                    self.tally.lock().ok()?.stopped = Some(why);
+                    return None;
                 }
-            })
-        })
-        .collect();
-    for w in workers {
-        w.join().map_err(|_| "A Jev worker panicked.".to_string())?;
+            },
+            _ => Patience::PATIENT,
+        };
+        let (i, request) = jobs.pop()?;
+        Some((i, request, patience))
     }
-    let mut results = Arc::try_unwrap(results)
-        .map_err(|_| "Jev workers still running.")?
-        .into_inner()
-        .map_err(|e| e.to_string())?;
-    results.sort_by_key(|(i, _)| *i);
-    let overloaded = overloaded.load(std::sync::atomic::Ordering::Relaxed);
-    Ok((results.into_iter().map(|(_, r)| r).collect(), overloaded))
+
+    /// Sends a request. When a person waits, curl doesn't try again, so an overloaded Jev is asked once more here.
+    fn ask(&self, request: &Value, patience: &Patience) -> Result<Value, Failure> {
+        let answer = send(&self.access, patience, request);
+        let is_overloaded = matches!(&answer, Err(f) if matches!(f.why, Why::Overloaded));
+        let Some(limits) = self.limits.as_ref().filter(|_| is_overloaded) else {
+            return answer;
+        };
+        std::thread::sleep(BREATH);
+        match Patience::until(limits.until) {
+            Some(patience) => send(&self.access, &patience, request),
+            None => answer,
+        }
+    }
+
+    fn work(&self) {
+        while let Some((i, request, patience)) = self.next() {
+            let answer = self.ask(&request, &patience);
+            if let Ok(mut tally) = self.tally.lock() {
+                match &answer {
+                    Ok(answer) => {
+                        tally.answered += 1;
+                        if let Some(limits) = &self.limits {
+                            let usd = answer["costUsd"].as_f64().unwrap_or(0.0);
+                            tally.excess += (usd - limits.most[i]).max(0.0);
+                        }
+                    }
+                    Err(failure) => match failure.why {
+                        Why::Overloaded => tally.overloaded = true,
+                        Why::Offline => tally.hopeless = Some(Stop::Offline),
+                        Why::Refused => tally.hopeless = Some(Stop::Refused),
+                        Why::Other => {}
+                    },
+                }
+            }
+            if let Ok(mut answers) = self.answers.lock() {
+                answers[i] = answer.unwrap_or_else(Failure::into_answer);
+            }
+        }
+    }
+}
+
+/// Sends every request, `CONCURRENCY` at a time, and returns their answers
+/// (`Lot::answers`). The whole batch fails only when nothing can be sent.
+pub fn batch(requests: Vec<Value>) -> Result<Vec<Value>, String> {
+    send_all(access()?, requests, CONCURRENCY, None).map(|lot| lot.answers)
+}
+
+/// Sends every request in their order, `concurrency` at a time. With limits, a
+/// person is waiting: it is over by the moment they name, and also stops when
+/// it costs more than expected or Jev can't be reached at all.
+pub fn send_all(
+    access: Access,
+    requests: Vec<Value>,
+    concurrency: usize,
+    limits: Option<Limits>,
+) -> Result<Lot, String> {
+    let sending = Sending {
+        access,
+        limits,
+        answers: Mutex::new(vec![unsent(); requests.len()]),
+        jobs: Mutex::new(requests.into_iter().enumerate().rev().collect()),
+        tally: Mutex::default(),
+    };
+    std::thread::scope(|threads| {
+        for _ in 0..concurrency.max(1) {
+            threads.spawn(|| sending.work());
+        }
+    });
+    let answers = sending.answers.into_inner().map_err(|e| e.to_string())?;
+    let tally = sending.tally.into_inner().map_err(|e| e.to_string())?;
+    let nobody = tally.hopeless.filter(|_| tally.answered == 0);
+    Ok(Lot {
+        answers,
+        overloaded: tally.overloaded,
+        stopped: tally.stopped.or(nobody),
+    })
 }
