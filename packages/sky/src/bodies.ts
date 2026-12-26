@@ -48,6 +48,8 @@ interface Taste {
 
 /** How a place's clouds move and follow one another. */
 interface Course {
+  /** How long a cloud lives there, in minutes. */
+  readonly minutes: number;
   /** Where in its life the first cloud is when the world opens. */
   readonly phase: number;
   /** A quarter of a wind-borne cloud's path, in minutes. */
@@ -61,7 +63,7 @@ interface Course {
  * elsewhere. It has a taste for the day and one for the evening and night, so the
  * sky turns from heaps to torn slabs one cloud at a time.
  */
-interface Slot extends Course {
+export interface Slot extends Course {
   readonly id: number;
   readonly role: Role;
   readonly azimuth: number;
@@ -77,6 +79,8 @@ type SlotOf = Omit<Slot, "id">;
 interface Standing {
   readonly azimuth: number;
   readonly elevation: number;
+  /** How much larger it looks because the wind has brought it nearer, 1 for not at all. */
+  readonly grown: number;
 }
 
 /** One body that clouds have, the same in every life. */
@@ -86,6 +90,11 @@ export interface Body {
   readonly seed: number;
   /** Its width in radians. */
   readonly wide: number;
+  /** Where the composition wants it. */
+  readonly azimuth: number;
+  readonly elevation: number;
+  /** How far along the sky it comes from there, in radians. */
+  readonly reach: number;
   readonly at: (life: number) => Standing;
 }
 
@@ -98,7 +107,8 @@ const taste = (el: Range, wide: Range, kinds: Shares): Taste => ({
 /** The course of a place whose clouds the wind carries. */
 function windborne(d: Draw): Course {
   const phase = d();
-  return { phase, path: between(d, 12, 25) };
+  const path = between(d, 12, 25);
+  return { phase, path, minutes: path * 2 };
 }
 
 /** The evening's small clouds over the horizon: smaller and closer together the farther off they are. */
@@ -265,8 +275,8 @@ function summer(seed: number, wind: Draw): SlotOf[] {
   );
   const stand = (s: Stand): void => {
     const phase = d();
-    // This number sets how long the clouds live, which no body depends on. Every later place depends on its being drawn.
-    d();
+    const minutes =
+      s.role === "great" ? between(d, 44, 60) : between(d, 24, 36);
     for (let k = 0; k < 2; k++) {
       slots.push({
         role: s.role,
@@ -276,6 +286,7 @@ function summer(seed: number, wind: Draw): SlotOf[] {
         late: null,
         path: windborne(wind).path,
         phase: phase + 0.5 * k,
+        minutes,
         pace: s.pace,
       });
     }
@@ -351,7 +362,8 @@ function summer(seed: number, wind: Draw): SlotOf[] {
   return slots;
 }
 
-function slotsOf(seed: number): Slot[] {
+/** Every place of a sky. */
+export function slotsOf(seed: number): Slot[] {
   const d = drawsOf(seed * 7 + 3);
   const start = d() * TURN;
   return [
@@ -364,7 +376,7 @@ function slotsOf(seed: number): Slot[] {
 }
 
 /** An angle brought between half a turn left and half a turn right. */
-const turned = (angle: number): number =>
+export const turned = (angle: number): number =>
   ((((angle + Math.PI) % TURN) + TURN) % TURN) - Math.PI;
 
 /** How fast the wind carries a cloud, in degrees a second: slower at the horizon, faster overhead. */
@@ -401,6 +413,9 @@ function bodyOf(seed: number, slot: Slot, of: Taste, key: string): Body {
     kind,
     seed: 1 + Math.floor(d() * 1e6),
     wide,
+    azimuth,
+    elevation,
+    reach: 0.35 * path,
     // The wind carries it along its path, and when the world opens it stands where the composition wants it.
     at: (life): Standing => {
       const blown = path * (opens - 0.5 + (life - opens) * slow);
@@ -414,23 +429,31 @@ function bodyOf(seed: number, slot: Slot, of: Taste, key: string): Body {
             (blown * Math.sin(off)) / Math.cos(Math.min(1.2, elevation)),
         ),
         elevation: elevation * grown,
+        grown: lerp(1, grown, 0.6),
       };
     },
   };
 }
 
-/** Every body that the clouds of a sky ever have. */
-export function bodiesOf(seed: number): Body[] {
-  return slotsOf(seed).flatMap((slot) => {
-    const { day, late, id } = slot;
-    const bodies: Body[] = [];
-    if (day !== null) bodies.push(bodyOf(seed, slot, day, `${id}d`));
-    if (late !== null && late !== day) {
-      bodies.push(bodyOf(seed, slot, late, `${id}e`));
-    }
-    return bodies;
-  });
+/** The bodies that a place's clouds have by day and late, the same one where its taste is the same, or null where it stays empty. */
+export interface Tenants {
+  readonly day: Body | null;
+  readonly late: Body | null;
 }
+
+export function tenantsOf(seed: number, slot: Slot): Tenants {
+  const { id } = slot;
+  const day = slot.day && bodyOf(seed, slot, slot.day, `${id}d`);
+  if (slot.late === slot.day) return { day, late: day };
+  return { day, late: slot.late && bodyOf(seed, slot, slot.late, `${id}e`) };
+}
+
+/** Every body that the clouds of a sky ever have. */
+export const bodiesOf = (seed: number): Body[] =>
+  slotsOf(seed).flatMap((slot) => {
+    const { day, late } = tenantsOf(seed, slot);
+    return [...new Set([day, late])].filter((body) => body !== null);
+  });
 
 /** The way toward the sun from a body at an age, when the sun stands where it does at `hour`. */
 export function wayAt(body: Body, life: number, hour: number): Way {

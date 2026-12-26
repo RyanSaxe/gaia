@@ -5,6 +5,7 @@
 
 import { type Body, wayAt } from "./bodies.ts";
 import { paintCloud } from "./cloud.ts";
+import { clamp } from "./numbers.ts";
 import type { Brushes } from "./marks.ts";
 import type { Frame } from "./shape.ts";
 import type { Way } from "./volume.ts";
@@ -213,6 +214,34 @@ function tableOf(
   return table;
 }
 
+/** Weights that a body has in a table. */
+const EACH = HOURS.length * LIVES.length * BASIS;
+
+const between = (a: number, b: number, t: number): number =>
+  a * (1 - t) + b * t;
+
+/** Writes the weights of a body's basis pictures at an hour and an age. The table holds one body after another. */
+export function weigh(
+  into: Float32Array,
+  table: ArrayLike<number>,
+  body: number,
+  { hour, life }: { readonly hour: number; readonly life: number },
+): void {
+  const [first = 0, second = 0] = HOURS;
+  const h = clamp((hour - first) / (second - first), 0, HOURS.length - 1.0001);
+  const l = clamp(life * (LIVES.length - 1), 0, LIVES.length - 1.0001);
+  const [i, j] = [Math.floor(h), Math.floor(l)];
+  const from = body * EACH + (i * LIVES.length + j) * BASIS;
+  const next = LIVES.length * BASIS;
+  for (let k = 0; k < BASIS; k++) {
+    const at = (off: number): number => table[from + off + k] as number;
+    into[k] = between(
+      between(at(0), at(BASIS), l - j),
+      between(at(next), at(next + BASIS), l - j),
+      h - i,
+    );
+  }
+}
 /** Paints a body `px` pixels wide, for every hour of the day. */
 export function paintBody(body: Body, px: number, brushes: Brushes): LitBody {
   const ways = HOURS.flatMap((hour) =>

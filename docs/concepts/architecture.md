@@ -203,6 +203,13 @@ It owns the textures that every shader reads: the ramps of the hour, the shade
 of the clouds, the lamps, and how dry the land is. A picture of another place or
 hour asks again, and nothing of it is left in the next one.
 
+[`Sky`](../../packages/draw/src/sky/sky.ts) draws behind everything that is
+there: the bare colors with sun, moon and stars, the painted clouds, and land's
+end. The chip paints land's end once, as form and not as color, so any hour can
+light it. Which clouds stand at a moment is decided in `sky`, apart for whoever
+walks and for a picture of its own. `Paper` brings the finished film to the
+screen or into another texture.
+
 The world, terrain, kinds, primitives, realize, numbers, palettes, plan, forms,
 land, pieces and sky packages stay pure: no DOM, clock, filesystem,
 `Math.random` or Three.js. Only `forms` borrows Three.js's vectors, matrices,
