@@ -219,7 +219,10 @@ are, and what is answered later waits for the next build.
 The page loads the finished files from `gaia-world://`, a scheme that main
 serves ([`world-scheme.ts`](../../app/main/world-scheme.ts)). An address can
 name only a file in a built world's folder, and always means the same bytes. If
-the page can't read one, it says that its world is broken and gets another.
+the page can't read one, it says that its world is broken, and the world is
+built anew, once. While a person walks in it that happens behind them. The same
+code gives the same files, so the page then reads again what it lacked
+([`given.ts`](../../app/renderer/painted/given.ts)).
 
 Threads of the page fetch and unpack them, and the page hands every record to
 whoever draws it ([`world.ts`](../../app/renderer/painted/world/world.ts)).

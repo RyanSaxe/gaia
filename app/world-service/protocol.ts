@@ -292,8 +292,12 @@ export type VitalityUpdate = Extract<
 export type FromRenderer =
   /** Opens the folder that main named for this page. */
   | { readonly type: "world.open" }
-  /** A file of the painted world that the page shows, by its address, is gone or can't be read. The world is built anew and comes with another `world.built`. If the page finds that one broken too, it gets `world.failed`. */
-  | { readonly type: "world.broken"; readonly file: string }
+  /** A file of a painted world, by its address, is gone or can't be read. The world is built anew, once, and comes with another `world.built`. The same code gives the same files, so if it has the name of the one that was broken, the page can go on with that and read again what it lacks. `isShown` says that a person walks in the world all the same. Then it is built in the background. If they don't, and the page finds the new one broken too, it gets `world.failed`. */
+  | {
+      readonly type: "world.broken";
+      readonly file: string;
+      readonly isShown: boolean;
+    }
   /** Asks for things of the painted world that is being built, by the ids of their code in the plan of `world.laid`. Each comes as `world.thing` when it is finished, or at once if it is. More may be asked for later. */
   | { readonly type: "world.watch"; readonly things: readonly string[] }
   /** The page shows the painted world with this name now, and reads no file of any other, so those can go. Only needed after another `world.built`. */

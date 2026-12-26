@@ -1,0 +1,93 @@
+import { expect, it } from "vitest";
+import type {
+  FromRenderer,
+  PaintedWorld,
+  ToRenderer,
+} from "../../world-service/protocol.ts";
+import { openGiven } from "./given.ts";
+import { BrokenWorld } from "./world/opening.ts";
+
+const nobody = (): void => {};
+/** Finds every world broken. */
+const cut = async (): Promise<never> => {
+  throw new BrokenWorld("a/land.0", "cut");
+};
+
+const built = (world: string): ToRenderer => ({
+  type: "world.built",
+  world: {
+    name: "code",
+    world,
+    files: { sky: "sky", land: [] },
+    pictures: {},
+  },
+});
+
+/** A service that answers each message with the next of these, and what it was told. */
+function serviceWith(...answers: readonly (ToRenderer | undefined)[]): {
+  readonly on: (listener: (message: ToRenderer) => void) => () => void;
+  readonly send: (message: FromRenderer) => void;
+  readonly told: FromRenderer[];
+} {
+  const told: FromRenderer[] = [];
+  let hear: (message: ToRenderer) => void = nobody;
+  return {
+    told,
+    on: (listener) => {
+      hear = listener;
+      return (): void => {};
+    },
+    send: (message): void => {
+      const answer = answers[told.push(message) - 1];
+      if (answer) hear(answer);
+    },
+  };
+}
+
+it("a world that can't be loaded is asked for anew", async () => {
+  const service = serviceWith(built("a"), built("a"));
+  let tries = 0;
+  const load = async ({ world }: PaintedWorld): Promise<string> => {
+    if (tries++ === 0) throw new BrokenWorld("a/land.0", "cut");
+    return world;
+  };
+  expect(await openGiven(service, { load, mended: nobody })).toBe("a");
+  expect(service.told).toEqual([
+    { type: "world.open" },
+    { type: "world.broken", file: "a/land.0", isShown: false },
+  ]);
+});
+
+it("the page gives up when the service does", async () => {
+  const failed = {
+    type: "world.failed",
+    root: "/code",
+    message: "No.",
+  } as const;
+  const service = serviceWith(built("a"), failed);
+  const opening = openGiven(service, { load: cut, mended: nobody });
+  await expect(opening).rejects.toThrow("No.");
+});
+
+it("a world that breaks while somebody walks stays, and is mended when its files are there again", async () => {
+  const mended: string[] = [];
+  const service = serviceWith(built("a"), built("a"), built("b"));
+  let report: (error: BrokenWorld) => void = nobody;
+  await openGiven(service, {
+    load: async ({ world }, broken) => {
+      report = broken;
+      return world;
+    },
+    mended: (world) => void mended.push(world),
+  });
+  report(new BrokenWorld("a/close.0", "cut"));
+  expect(service.told.at(-1)).toEqual({
+    type: "world.broken",
+    file: "a/close.0",
+    isShown: true,
+  });
+  expect(mended).toEqual(["a"]);
+  // A world of newer code has other files.
+  report(new BrokenWorld("a/close.0", "cut"));
+  expect(mended).toEqual(["a"]);
+});

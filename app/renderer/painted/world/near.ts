@@ -5,7 +5,7 @@
 //
 // Each item is away, coming, here in the page's memory, or held on the graphics chip,
 // and only this file moves it from one to the next. One that couldn't be read or held
-// is lost, and nobody asks for it again.
+// is lost, and nobody asks for it again until its world is mended.
 
 import type { Camera } from "@gaia/draw";
 import type { WorldRecord } from "../../../builder/records.ts";
@@ -106,6 +106,13 @@ export class Near {
   /** Bytes on the chip. */
   get bytes(): number {
     return this.#bytes;
+  }
+
+  /** Asks again for what was lost, as soon as it is needed. */
+  mend(): void {
+    for (const entry of this.#entries) {
+      if (entry.is === "lost") entry.is = "away";
+    }
   }
 
   /** Asks for what is needed round some places soon, and lets go of the rest, as far as `camera` doesn't see it. */

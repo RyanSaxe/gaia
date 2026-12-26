@@ -126,18 +126,34 @@ it("a page gets its world, and later the pictures it has made of it", async () =
   });
 });
 
-it("a broken world is built anew once, and then it has failed", async () => {
+it("a world that broke while somebody walks is mended behind them, once", async () => {
+  const { page, told, ordered, commit } = pageOf();
+  await page.open();
+  const file = builtIn(told)[0]?.files.land[0] ?? "";
+  const broken = { type: "world.broken", file, isShown: true } as const;
+  await Promise.all([page.hear(broken), page.hear(broken)]);
+  expect(ordered[1]).toMatchObject({ broken: "w1", inBackground: true });
+  expect(builtIn(told).map(({ world }) => world)).toEqual(["w1", "w1"]);
+  await page.hear(broken);
+  expect(ordered).toHaveLength(2);
+  expect(told.map(({ type }) => type)).not.toContain("world.failed");
+  // Commits are followed as before.
+  await commit("w2");
+  expect(builtIn(told).at(-1)?.world).toBe("w2");
+});
+
+it("a broken world that nobody can walk in is built anew once, and then it has failed", async () => {
   const { page, told, ordered } = pageOf();
   await page.open();
   const file = builtIn(told)[0]?.files.sky ?? "";
-  const reports = [1, 2].map(() => page.hear({ type: "world.broken", file }));
-  await Promise.all(reports);
+  const broken = { type: "world.broken", file, isShown: false } as const;
+  await Promise.all([page.hear(broken), page.hear(broken)]);
   expect(ordered[1]).toMatchObject({
     worlds: worldsOf(dataDir, "p1"),
     broken: "w1",
   });
   expect(builtIn(told)).toHaveLength(2);
-  await page.hear({ type: "world.broken", file });
+  await page.hear(broken);
   expect(ordered).toHaveLength(2);
   expect(told.at(-1)).toMatchObject({ type: "world.failed" });
 });
