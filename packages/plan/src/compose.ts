@@ -457,6 +457,7 @@ function laidOut(given: Given, wider: number): Composed {
     regions,
     ways,
     joined,
+    stands,
     foci,
     gathered,
     placed,

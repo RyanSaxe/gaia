@@ -149,15 +149,15 @@ function chosenIn(memory: Memory): Map<string, ChosenBefore> {
   const all = new Map<string, ChosenBefore>();
   for (const { id, at, gathering, holds } of places) {
     const look = byLook[at[3]] as (typeof byLook)[number];
-    all.set(id, look);
-    if (gathering !== undefined) {
-      const guessed = new Set(look.guessed);
-      if (at[4]?.guessed === true) guessed.add(GATHERS);
-      all.set(id, {
-        options: { ...look.options, [GATHERS]: gathering },
-        guessed,
-      });
-    }
+    const { plot, guessed = [] } = at[4] ?? {};
+    all.set(id, {
+      options: {
+        ...look.options,
+        ...(gathering === undefined ? {} : { [GATHERS]: gathering }),
+        ...(plot === undefined ? {} : { [ON_PLOT]: plot }),
+      },
+      guessed: new Set([...look.guessed, ...guessed]),
+    });
     for (const [name, , , , of] of holds) {
       all.set(defId(id, name), byLook[of] as (typeof byLook)[number]);
     }
@@ -178,6 +178,8 @@ function chosenIn(memory: Memory): Map<string, ChosenBefore> {
 
 /** The name of the question how a place gathers. */
 export const GATHERS = "place.gathering";
+/** The name of the question what stands on ground of its own. */
+export const ON_PLOT = "stands.plot";
 
 /** What a graph's code finds of itself in a memory. */
 export function rememberedBy(graph: CodeGraph, memory: Memory): Remembered {

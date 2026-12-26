@@ -35,8 +35,10 @@ export interface More {
   readonly scale?: number;
   /** The house whose garden it stands in, for a whole file that stands there. */
   readonly keeper?: string;
-  /** Whether it was only guessed how a place gathers. */
-  readonly guessed?: true;
+  /** The block it would be on ground of its own, for what stands in a garden or as a landmark. Whether a file is a home hangs on that. */
+  readonly plot?: string;
+  /** Which of its other choices were only guessed, by the names of the questions. */
+  readonly guessed?: Guessed;
 }
 
 /** Where something stands, which of the `looks` it has, and what else there is to say. */
