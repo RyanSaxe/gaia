@@ -40,12 +40,6 @@ async function foldersIn(folder: string): Promise<readonly string[]> {
   return all.filter((one) => one.isDirectory()).map(({ name }) => name);
 }
 
-/** The names of a project's worlds. */
-export const worldsIn = (
-  dataDir: string,
-  projectId: string,
-): Promise<readonly string[]> => foldersIn(worldsOf(dataDir, projectId));
-
 /** The folders of all built worlds, whatever their project. */
 export async function worldFolders(
   dataDir: string,

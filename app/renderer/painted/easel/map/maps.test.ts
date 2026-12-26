@@ -140,19 +140,24 @@ it("needs no painting for a world whose map was kept", async () => {
 it("keeps a smaller copy for the wall, also of a map that was kept without one", async () => {
   const first = benchWith();
   await first.maps.want("wide");
-  await vi.waitFor(() => expect(first.kept.has("wall")).toBe(true));
-  const [wide = 0, high = 0] = (first.kept.get("wall") ?? "")
+  await vi.waitFor(() => expect(first.kept.has("wallwide")).toBe(true));
+  const [wide = 0, high = 0] = (first.kept.get("wallwide") ?? "")
     .split(" x ")
     .map(Number);
   expect(wide / high).toBe(2);
   expect(wide).toBeLessThan(2000);
 
-  const { wall = "", ...others } = Object.fromEntries(
+  const { wallwide = "", ...others } = Object.fromEntries(
     [...first.kept].map(([name, text]) => [name, addressOf(text)]),
   );
-  const [without, having] = [benchWith(others), benchWith({ ...others, wall })];
+  const [without, having] = [
+    benchWith(others),
+    benchWith({ ...others, wallwide }),
+  ];
   await Promise.all([without.maps.want("wide"), having.maps.want("wide")]);
-  await vi.waitFor(() => expect([...without.kept.keys()]).toEqual(["wall"]));
+  await vi.waitFor(() =>
+    expect([...without.kept.keys()]).toEqual(["wallwide"]),
+  );
   expect([...having.kept.keys()]).toEqual([]);
 });
 

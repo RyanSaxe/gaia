@@ -28,7 +28,7 @@ import type {
   Standing,
   ToRenderer,
 } from "./protocol.ts";
-import { ON_WALL, hang, hanging } from "./wall.ts";
+import { hang, hanging, isForWall } from "./wall.ts";
 import { placeAt, worldUrl, worldsOf } from "./world-files.ts";
 
 export interface PaintedOptions {
@@ -223,8 +223,9 @@ export class PaintedPage {
   /** Keeps a picture that the page has made of a world. */
   async #keep({ world, name, bytes }: Picture): Promise<void> {
     const { dataDir } = this.#options;
+    const place = { projectId: this.#projectId, world };
     try {
-      if (name === ON_WALL) await hang(dataDir, this.#projectId, bytes);
+      if (isForWall(name)) await hang(dataDir, place, name, bytes);
       else await keepPicture(this.#folderOf(world), name, bytes);
     } catch (error) {
       // The world may be gone by now. The page has its picture either way.
@@ -381,7 +382,7 @@ export class PaintedPage {
           ...Object.fromEntries(
             pictures.map(([picture, file]) => [picture, urlOf(file)]),
           ),
-          ...(wall !== undefined && { [ON_WALL]: wall }),
+          ...(wall !== undefined && { [wall.name]: wall.url }),
         },
         ...(standing !== undefined && { standing }),
       },

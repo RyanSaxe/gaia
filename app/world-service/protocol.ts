@@ -52,9 +52,9 @@ export interface RecentWorld {
    * the person left before stopping anywhere.
    */
   readonly painting?: string;
-  /** The address of the painting that hangs on the wall for a painted world: its finished map, which the page made small and sent as the `world.picture` named `wall`. Its own size tells whether it is wide or tall. Absent when the person left before a map was finished. */
+  /** The address of the painting that hangs on the wall for a painted world: its finished map, which the page made small and sent as the `world.picture` named `wallwide` or `walltall`. Absent when the person left before a map was finished. */
   readonly picture?: string;
-  /** The address of that map in full size, for whoever goes up to the painting. Absent when no world of the project is left that has one. It is the newest there is, so its form can differ from the painting's. */
+  /** The address of that very map in full size, for whoever goes up to the painting. Absent when its world is gone. */
   readonly map?: string;
   /** The commit the world was built from when the person last opened it. Absent when the folder was read from disk. */
   readonly commit?: string;
@@ -333,7 +333,7 @@ export type FromRenderer =
   | { readonly type: "world.watch"; readonly things: readonly string[] }
   /** The page shows the painted world with this name now, and reads no file of any other, so those can go. Only needed after another `world.built`. */
   | { readonly type: "world.shown"; readonly world: string }
-  /** Keeps a picture that the page has made of a painted world, which comes back in `PaintedWorld.pictures` as long as that world is there. The one named `wall` belongs to the project: it is what `RecentWorld.picture` shows, and it stays until the next one comes, whatever world is there. A name has small letters and digits only. */
+  /** Keeps a picture that the page has made of a painted world, which comes back in `PaintedWorld.pictures` as long as that world is there. The one named `wallwide` or `walltall`, a small copy of the map of that form, belongs to the project: it is what `RecentWorld.picture` shows, and it stays until the next one comes, whatever world is there. A name has small letters and digits only. */
   | {
       readonly type: "world.picture";
       readonly world: string;
