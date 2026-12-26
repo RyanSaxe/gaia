@@ -131,6 +131,12 @@ const BY_CORNER = "corners";
 const bytesOf = ({ buffer, byteOffset, byteLength }: Numbers): Uint8Array =>
   new Uint8Array(buffer, byteOffset, byteLength);
 
+/** The names of all streams with their lengths, and the streams one after another. */
+export interface StreamsOf {
+  readonly table: readonly (readonly [name: string, length: number])[];
+  readonly bytes: readonly Uint8Array[];
+}
+
 /** Takes arrays apart into streams. */
 export class Planes {
   readonly #streams = new Map<string, Stream>();
@@ -189,11 +195,14 @@ export class Planes {
     return [index.byteLength, typeOf(index), 0, BY_CORNER];
   }
 
-  /** The names of all streams with their lengths, and the streams one after another. */
-  get streams(): {
-    readonly table: readonly (readonly [name: string, length: number])[];
-    readonly bytes: readonly Uint8Array[];
-  } {
+  /** Adds all that lies in the streams of another. */
+  join({ table, bytes }: StreamsOf): void {
+    for (const [i, [name, length]] of table.entries()) {
+      this.#room(name, length).set(bytes[i] as Uint8Array);
+    }
+  }
+
+  get streams(): StreamsOf {
     const all = [...this.#streams];
     return {
       table: all.map(([name, { length }]) => [name, length]),

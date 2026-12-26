@@ -213,7 +213,9 @@ and the land of its folder `v1`, all in the app's Electron, and prints a
 checksum of every piece
 ([`painted-checksum.ts`](../../tools/painted-checksum.ts)). When a change
 touches the plan, the land, the forms, their packing, the sky or the builder, CI
-runs it on Linux, Windows and macOS and fails unless all three agree.
+runs it on Linux, Windows and macOS and fails unless all three agree. With
+`--kept` it builds the land on top of the kept pieces of a smaller one, which
+has to give the same.
 
 Install the git hook with `prek install`. The pre-commit hook runs only fast
 formatting and lint checks, never tests. Run relevant tests during development

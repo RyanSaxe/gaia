@@ -20,6 +20,7 @@ import {
   makeSquare,
   makeWater,
 } from "./work/ground.ts";
+import { memoryOf } from "./work/memory.ts";
 import { Site } from "./work/site.ts";
 import {
   type PlanOrder,
@@ -30,7 +31,15 @@ import {
 import type { ThingOrder } from "./work/form.ts";
 import { makeThing } from "./work/thing.ts";
 import { type YardOrder, makeYard } from "./work/yard.ts";
+import { Keep, type KeepOptions } from "./keep.ts";
 import type { WorldData } from "./world.ts";
+
+/** What every thread is given when it starts. */
+export interface ThreadData {
+  readonly keep: KeepOptions;
+  /** The world whose pieces it makes. It isn't there before the land is measured. */
+  readonly world?: WorldData;
+}
 
 /** What a thread can be asked for. */
 type Order =
@@ -46,9 +55,14 @@ type Order =
   | WoodsOrder
   | YardOrder;
 
+const data = workerData as ThreadData;
+const keep = new Keep(data.keep);
 let site: Site | undefined;
 /** The world that all threads of a run share. */
-const here = (): Site => (site ??= new Site(workerData as WorldData));
+function here(): Site {
+  if (data.world === undefined) throw new Error("There is no world yet.");
+  return (site ??= new Site(data.world, keep));
+}
 
 /** A piece of the world that all threads share. */
 function pieceOf(
@@ -77,22 +91,15 @@ function pieceOf(
 }
 
 function make(order: Order): unknown {
-  if (order.type === "cloud") return makeCloud(order);
+  if (order.type === "cloud") return makeCloud(order, keep);
   if (order.type === "plan") return planned(order);
-  return order.type === "survey" ? survey(order) : pieceOf(order);
-}
-
-/** The memory of all arrays in a result, which is handed over and not copied. What threads share stays where it is. */
-function memoryOf(
-  value: unknown,
-  into = new Set<ArrayBuffer>(),
-): ArrayBuffer[] {
-  if (ArrayBuffer.isView(value)) {
-    if (value.buffer instanceof ArrayBuffer) into.add(value.buffer);
-  } else if (typeof value === "object" && value !== null) {
-    for (const one of Object.values(value)) memoryOf(one, into);
+  if (order.type === "survey") return survey(order);
+  const piece = pieceOf(order);
+  // They would come to light with the thread's next piece, whichever that is, and be numbered another way each time.
+  if (here().justUsed().length > 0) {
+    throw new Error("It uses shared parts and doesn't tell of them.");
   }
-  return [...into];
+  return piece;
 }
 
 setFlagsFromString("--expose-gc");

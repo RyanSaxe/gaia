@@ -31,11 +31,11 @@ import {
   CELL,
   type CellRecord,
   type ClumpsRecord,
-  type FineRecord,
   RANGES,
   type Range,
 } from "../records.ts";
-import { shared } from "./memory.ts";
+import { type LaidRecord, laid } from "../laid.ts";
+import { shared, sharedBytes } from "./memory.ts";
 import type { NewPart, Site } from "./site.ts";
 
 /** The clumps that one build has for each range. */
@@ -95,6 +95,9 @@ function cut(uses: readonly Use[], site: Site, sort: Sort): Clumps {
   return clumpsOf(seen, mark, sort);
 }
 
+/** The files of a cell that have clumps. The coarse ones are read before the page opens. */
+const FILES = { own: "trees", fine: "fine", coarse: undefined } as const;
+
 const forRange = (clumps: Clumps, range: Range): Clumps =>
   joined(clumps, (PIXELS * RANGES[range]) / METER, range === "fine");
 
@@ -105,7 +108,7 @@ export function ownClumps(
   site: Site,
   sort: Sort,
 ): {
-  readonly records: readonly ClumpsRecord[];
+  readonly records: readonly LaidRecord[];
   readonly own: Required<Pick<Afar, "roots" | "reach">>;
 } {
   const clumps = cut(uses, site, sort);
@@ -114,12 +117,17 @@ export function ownClumps(
   const recordOf = (
     range: ClumpsRecord["range"],
     own: Clumps,
-  ): ClumpsRecord => ({ type: "clumps", build, range, ...packSet(own) });
+    more?: Pick<ClumpsRecord, "uses">,
+  ): LaidRecord =>
+    laid(
+      { type: "clumps", build, range, ...packSet(own), ...more },
+      FILES[range],
+    );
   const alone = packUses([{ roots: rootsOf(clumps) }]);
   return {
     records: [
       ...(sort === "crown" && alone
-        ? [{ ...recordOf("own", clumps), uses: alone }]
+        ? [recordOf("own", clumps, { uses: alone })]
         : []),
       recordOf("fine", fine),
       recordOf("coarse", coarse),
@@ -131,9 +139,19 @@ export function ownClumps(
   };
 }
 
-export const sharedStrokes = ({ count, numbers }: Strokes): Strokes => ({
-  count,
-  numbers: shared(numbers),
+/** The same in memory that all threads share, since it is handed to every cell where the thing stands. */
+export const inShared = ({ strokes, wood, ...afar }: Afar): Afar => ({
+  ...afar,
+  strokes: strokes.map(([bag, { count, numbers }]) => [
+    bag,
+    { count, numbers: shared(numbers) },
+  ]),
+  ...(wood && {
+    wood: wood.map((skin) => ({
+      ...skin,
+      corners: sharedBytes(skin.corners),
+    })),
+  }),
 });
 
 /** One thing in a cell. */
@@ -247,14 +265,16 @@ function boxOf(cell: {
 const middle = (at: number): number => (at + 0.5) * CELL;
 
 export interface CellMade {
-  /** Nothing where nothing of the cell is seen from afar. */
-  readonly record?: CellRecord;
-  readonly fine?: FineRecord;
+  /** None where nothing of the cell is seen from afar. */
+  readonly records: readonly LaidRecord[];
 }
 
-export function makeCell(order: CellOrder, site: Site): CellMade {
-  const { i, j, things, ground, parts } = order;
-  if (things.length + ground.length === 0) return {};
+/** All of a cell but its colors, which are the ground's. */
+type Joined = Omit<CellRecord, "type" | "i" | "j" | "colors" | "fine"> & {
+  readonly fine?: CellClumps;
+};
+
+function joinedFor({ things, ground, parts }: CellOrder, site: Site): Joined {
   site.learn(parts);
   const here = new Move(HERE);
   const uses = [
@@ -291,24 +311,41 @@ export function makeCell(order: CellOrder, site: Site): CellMade {
     );
   };
   const [fine, coarse] = [listFor("fine"), listFor("coarse")];
-  const colors = cellColors(middle(i), middle(j), CELL, site.blendAt);
   return {
-    record: {
-      type: "cell",
-      i,
-      j,
-      colors,
-      low,
-      high,
-      bags: Object.fromEntries(
-        [...strokes].map(([bag, list]) => [
-          bag,
-          packMarks(together(list), { by: "reach" }),
-        ]),
-      ),
-      wood: shaped(joinedSkins(wood), { isStill: true }),
-      ...(coarse && { clumps: coarse }),
-    },
-    ...(fine && { fine: { type: "fine", i, j, clumps: fine } }),
+    low,
+    high,
+    bags: Object.fromEntries(
+      [...strokes].map(([bag, list]) => [
+        bag,
+        packMarks(together(list), { by: "reach" }),
+      ]),
+    ),
+    wood: shaped(joinedSkins(wood), { isStill: true }),
+    ...(coarse && { clumps: coarse }),
+    ...(fine && { fine }),
+  };
+}
+
+export function makeCell(order: CellOrder, site: Site): CellMade {
+  const { i, j, things, ground } = order;
+  if (things.length + ground.length === 0) return { records: [] };
+  const { fine: clumps, ...joinedHere } = site.keep.piece(
+    ["cell", things, ground],
+    () => joinedFor(order, site),
+  );
+  const colors = cellColors(middle(i), middle(j), CELL, site.blendAt);
+  const fine = clumps && laid({ type: "fine", i, j, clumps }, "fine");
+  return {
+    records: [
+      laid({
+        type: "cell",
+        i,
+        j,
+        colors,
+        ...joinedHere,
+        ...(fine && { fine: fine.bytes }),
+      }),
+      ...(fine ? [fine] : []),
+    ],
   };
 }

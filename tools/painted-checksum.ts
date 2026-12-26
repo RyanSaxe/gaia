@@ -5,7 +5,9 @@
 // It runs the builder's own code in the app's Electron, started as Node. The
 // two do not reckon alike: their versions of V8 differ in the last digit of
 // functions such as `Math.sin`.
-// Usage: pnpm painted-checksum [--out FILE]
+// With --kept it first builds a world with one file less, so that the one it
+// checks is put together from kept pieces where it can be. That has to give the same.
+// Usage: pnpm painted-checksum [--kept] [--out FILE]
 
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -16,7 +18,9 @@ import { parseArgs } from "node:util";
 import { build } from "esbuild";
 import { BUILDER_FLAGS } from "../app/builder/flags.ts";
 
-const { out } = parseArgs({ options: { out: { type: "string" } } }).values;
+const { out, kept } = parseArgs({
+  options: { out: { type: "string" }, kept: { type: "boolean" } },
+}).values;
 const repo = resolve(import.meta.dirname, "..");
 const appDir = resolve(repo, "app");
 const pnpm = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
@@ -44,7 +48,12 @@ try {
   ) as string;
   execFileSync(
     electron,
-    [...BUILDER_FLAGS, join(scratch, "run.mjs"), scratch],
+    [
+      ...BUILDER_FLAGS,
+      join(scratch, "run.mjs"),
+      scratch,
+      ...(kept === true ? ["kept"] : []),
+    ],
     {
       env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
       stdio: "inherit",

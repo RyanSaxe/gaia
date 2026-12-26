@@ -7,12 +7,14 @@ import {
   type Weight,
   hashOf,
 } from "@gaia/forms";
-import { type Footing, groundUnder } from "@gaia/land";
+import type { Footing } from "@gaia/land";
+import type { Ask } from "../keep.ts";
 import { streamOf } from "@gaia/numbers";
 import type { Look, Packing } from "@gaia/pieces";
-import { type Placed, buildOf } from "@gaia/plan";
-import type { ClumpsRecord, NearRecord, ThingRecord } from "../records.ts";
-import { type Afar, farUses, sharedStrokes } from "./afar.ts";
+import type { Build, Placed } from "@gaia/plan";
+import type { LaidRecord } from "../laid.ts";
+import type { ThingRecord } from "../records.ts";
+import { type Afar, farUses } from "./afar.ts";
 import type { FarStrokes } from "./looks.ts";
 import { made } from "./makers.ts";
 import type { NewPart, Site } from "./site.ts";
@@ -25,9 +27,7 @@ export interface ThingOrder {
 }
 
 export interface ThingMade {
-  readonly record: ThingRecord;
-  readonly near?: NearRecord;
-  readonly clumps: readonly ClumpsRecord[];
+  readonly records: readonly LaidRecord[];
   readonly afar: Afar;
   readonly parts: readonly NewPart[];
 }
@@ -39,12 +39,14 @@ export class Painted {
   readonly #form: Form;
   readonly packing: Omit<Packing, "body">;
 
-  constructor({ thing, footing }: ThingOrder, site: Site) {
-    const { kind, chosen, stature } = thing;
-    const { name, seed, weight, age } = buildOf(thing);
-    // A house stands only once, so it can know the ground it stands on.
-    const land =
-      stature === "walls" ? groundUnder(site.land, thing, footing) : undefined;
+  /** `height` is that of the ground under it, for whoever asks. */
+  constructor(
+    { kind, chosen }: Placed,
+    build: Build,
+    site: Site,
+    height?: Ask,
+  ) {
+    const { name, seed, weight, age } = build;
     this.name = name;
     this.#kind = kind;
     this.#form = made(
@@ -54,7 +56,7 @@ export class Painted {
         weight: weight as Weight,
         age: age as Age,
         rand: streamOf(seed),
-        ...(land && { land }),
+        ...(height && { land: { height } }),
       },
       site.parts,
     );
@@ -100,7 +102,7 @@ export class Painted {
   afar(strokes: FarStrokes): Afar {
     return {
       ...this.#stance,
-      strokes: strokes.map(([bag, marks]) => [bag, sharedStrokes(marks)]),
+      strokes,
     };
   }
 }

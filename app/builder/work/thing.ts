@@ -1,7 +1,11 @@
 // Makes one build of the plan: a stone, a home, a flower bed.
 
+import { groundUnder } from "@gaia/land";
 import { DOORSTEP, FAR, MIDDLE } from "@gaia/pieces";
-import { ownClumps } from "./afar.ts";
+import { type Build, type Placed, buildOf } from "@gaia/plan";
+import type { Ask } from "../keep.ts";
+import { laid } from "../laid.ts";
+import { inShared, ownClumps } from "./afar.ts";
 import { Painted, type ThingMade, type ThingOrder } from "./form.ts";
 import { lookOf } from "./looks.ts";
 import { DAYLIGHT, type Site } from "./site.ts";
@@ -9,9 +13,14 @@ import { makeTree } from "./tree.ts";
 
 const LEVELS = [DOORSTEP, MIDDLE, ...FAR];
 
-export function makeThing(order: ThingOrder, site: Site): ThingMade {
-  const { kind, stature } = order.thing;
-  const painted = new Painted(order, site);
+function grown(
+  thing: Placed,
+  build: Build,
+  site: Site,
+  height?: Ask,
+): ThingMade {
+  const { kind, stature } = thing;
+  const painted = new Painted(thing, build, site, height);
   if (kind === "tree") return makeTree(painted, site);
   const { look, strokes } = lookOf(painted.paints, {
     packing: {
@@ -25,12 +34,28 @@ export function makeThing(order: ThingOrder, site: Site): ThingMade {
   const bed =
     kind === "flowers" ? ownClumps(name, uses, site, "bed") : undefined;
   return {
-    record: painted.record(look),
-    clumps: bed?.records ?? [],
+    records: [laid(painted.record(look)), ...(bed?.records ?? [])],
     afar: {
       ...painted.afar(strokes),
       ...(bed ? bed.own : { uses }),
     },
-    parts: site.newParts(),
+    parts: site.justUsed(),
   };
+}
+
+/** A build that was made before is taken from the kept pieces. A house stands only once, so it can know the ground under it, and is kept only where that is the same. */
+export function makeThing(order: ThingOrder, site: Site): ThingMade {
+  const { thing, footing } = order;
+  const { kind, chosen, stature } = thing;
+  const build = buildOf(thing);
+  const from = ["thing", kind, chosen, stature, build];
+  const { afar, parts, ...made } =
+    stature === "walls"
+      ? site.keep.piece(
+          from,
+          (height) => grown(thing, build, site, height),
+          groundUnder(site.land, thing, footing).height,
+        )
+      : site.keep.piece(from, () => grown(thing, build, site));
+  return { ...made, afar: inShared(afar), parts: site.untold(parts) };
 }

@@ -15,12 +15,8 @@ import {
   tiled,
   usualRadius,
 } from "@gaia/pieces";
-import {
-  COVER,
-  type CoverRecord,
-  type TileRecord,
-  type WoodsRecord,
-} from "../records.ts";
+import { type LaidRecord, laid } from "../laid.ts";
+import { COVER, type CoverRecord } from "../records.ts";
 import { lookOf } from "./looks.ts";
 import { DAYLIGHT, type NewPart, type Site } from "./site.ts";
 
@@ -41,9 +37,8 @@ export interface CoverOrder {
 }
 
 export interface CoverMade {
-  /** Nothing where nothing has a surface. */
-  readonly tile?: TileRecord;
-  readonly cells: readonly CoverRecord[];
+  /** Without a tile where nothing has a surface. */
+  readonly records: readonly LaidRecord[];
   readonly parts: readonly NewPart[];
 }
 
@@ -61,6 +56,7 @@ const SHAPING: Shaping = {
 function coverOf({ i, j, x, z }: CoverCell, site: Site): CoverRecord {
   const paint = site.paints.cell({ x, z, size: COVER, detail: 1 });
   const { look } = lookOf([paint], {
+    keep: site.keep,
     packing: {
       body: "thing",
       seed: ((i * 83492791) ^ (j * 297121507)) >>> 0,
@@ -87,22 +83,25 @@ export function makeCover({ i, j, cells }: CoverOrder, site: Site): CoverMade {
     box.hold(...high);
   }
   return {
-    ...(surfaces.length > 0 && {
-      tile: {
-        type: "tile",
-        i,
-        j,
-        cells: cells.map((cell) => [cell.i, cell.j]),
-        low: box.low,
-        high: box.high,
-        surfaces,
-      },
-    }),
-    cells: covers.map((cover, k) => ({
-      ...cover,
-      look: { ...cover.look, ...rest[k] },
-    })),
-    parts: site.newParts(),
+    records: [
+      ...covers.map((cover, k) =>
+        laid({ ...cover, look: { ...cover.look, ...rest[k] } }),
+      ),
+      ...(surfaces.length > 0
+        ? [
+            laid({
+              type: "tile",
+              i,
+              j,
+              cells: cells.map((cell) => [cell.i, cell.j]),
+              low: box.low,
+              high: box.high,
+              surfaces,
+            }),
+          ]
+        : []),
+    ],
+    parts: site.untold(site.justUsed()),
   };
 }
 
@@ -138,7 +137,7 @@ function slicesOf({ bags }: Paint): PackedBag[] {
     });
 }
 
-export function makeWoods(_: WoodsOrder, site: Site): WoodsRecord {
+export function makeWoods(_: WoodsOrder, site: Site): LaidRecord {
   const paint = site.paints.farWoods();
   const packing: Packing = {
     body: "thing",
@@ -149,9 +148,14 @@ export function makeWoods(_: WoodsOrder, site: Site): WoodsRecord {
     tile: TILE,
   };
   const { look } = lookOf([paint], {
+    keep: site.keep,
     packing,
     shaping: { isStill: true },
   });
   const { far: _far, ...bags } = look.bags;
-  return { type: "woods", look: { ...look, bags }, canopy: slicesOf(paint) };
+  return laid({
+    type: "woods",
+    look: { ...look, bags },
+    canopy: slicesOf(paint),
+  });
 }

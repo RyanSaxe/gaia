@@ -125,14 +125,16 @@ async function letGo(worlds: readonly Kept[], bytes: number): Promise<void> {
   }
 }
 
-/** Frees so many bytes of the disk, if worlds other than the one in `needed` have them. */
+/** Frees so many bytes of the disk, if worlds other than the one in `needed` have them. Says whether they had. */
 export async function freeBytes(
   dataDir: string,
   needed: string,
   bytes: number,
-): Promise<void> {
+): Promise<boolean> {
   const worlds = await others(dataDir, needed);
-  if (bytesOf(worlds) >= bytes) await letGo(worlds, bytes);
+  const isEnough = bytesOf(worlds) >= bytes;
+  if (isEnough) await letGo(worlds, bytes);
+  return isEnough;
 }
 
 /** Lets other worlds go until they and the one in `needed` have at most so many bytes together. */

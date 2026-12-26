@@ -17,7 +17,7 @@ import { recordsIn } from "../app/builder/shelved.ts";
 import { worldFolder } from "../app/world-service/world-files.ts";
 import { snapshotGraphOf } from "../app/renderer/terrain/snapshot-facts.ts";
 
-const folder = process.argv[2];
+const [, , folder, kept] = process.argv;
 if (folder === undefined) throw new Error("No folder to build into.");
 
 const checksum = (bytes: Uint8Array | string): string =>
@@ -30,10 +30,8 @@ function pathOf(node: GraphNode): string {
   return within.replace(/^\w+:/, "").replace(/#.*$/, "");
 }
 
-/** The part of a graph that lies in one folder at the top. */
-function partOf(graph: CodeGraph, name: string): CodeGraph {
-  const isIn = (path: string): boolean =>
-    path === "" || path === name || path.startsWith(`${name}/`);
+/** The part of a graph that lies in some paths. */
+function partOf(graph: CodeGraph, isIn: (path: string) => boolean): CodeGraph {
   const nodes = graph.nodes.filter((node) => isIn(pathOf(node)));
   const ids = new Set(nodes.map(({ id }) => id));
   const edges = graph.edges.filter(
@@ -87,10 +85,13 @@ const planned = Object.entries(compose(graph, CATALOG)).map(
 const dataDir = join(folder, "data");
 const built = worldFolder(dataDir, "showcase");
 // Small, with water, homes, two landmarks and a lot that is badly kept.
-const part = partOf(graph, "v1");
-const build = (commit: string, progress: () => void): Promise<BuiltWorld> =>
+const part = partOf(
+  graph,
+  (path) => path === "" || path === "v1" || path.startsWith("v1/"),
+);
+const build = (own: CodeGraph, progress: () => void): Promise<BuiltWorld> =>
   buildWorld(
-    { sky: skySeedOf(graph.projectId), graph: { ...part, commit } },
+    { sky: skySeedOf(graph.projectId), graph: own },
     {
       folder: built,
       dataDir,
@@ -101,10 +102,16 @@ const build = (commit: string, progress: () => void): Promise<BuiltWorld> =>
       progress,
     },
   );
-const world = await build("first", () => {});
+if (kept !== undefined) {
+  await build(
+    partOf(part, (path) => path !== "v1/migrate.ts"),
+    () => {},
+  );
+}
+const world = await build(part, () => {});
 // The same graph, and one that comes to the same plan.
-for (const commit of ["first", "second"]) {
-  await build(commit, () => {
+for (const same of [part, { ...part, commit: "another" }]) {
+  await build(same, () => {
     throw new Error("A finished world was built again.");
   });
 }

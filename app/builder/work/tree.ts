@@ -3,10 +3,10 @@
 // that stand for them, and clumps for wherever it is seen from farther off.
 
 import { type Look, type Skin, coarsened, together } from "@gaia/pieces";
+import { laid } from "../laid.ts";
 import { ownClumps } from "./afar.ts";
 import type { Painted, ThingMade } from "./form.ts";
 import { lookOf } from "./looks.ts";
-import { sharedBytes } from "./memory.ts";
 import type { Site } from "./site.ts";
 
 /** Meters in which the corners of its wood are put together for afar, and how many corners it has to have. */
@@ -62,17 +62,16 @@ export function makeTree(painted: Painted, site: Site): ThingMade {
   const { near, rest } = parted(look.bags);
   const isSoft = near.stains !== undefined || near.beams !== undefined;
   const { records, own } = ownClumps(name, uses, site, "crown");
-  const wood = together(afar).map((skin): Skin => ({
-    ...skin,
-    corners: sharedBytes(skin.corners),
-  }));
+  const hasNear = Object.keys(near).length > 0;
   return {
-    record: painted.record({ ...look, bags: rest }, isSoft),
-    ...(Object.keys(near).length > 0 && {
-      near: { type: "near", build: name, bags: near },
-    }),
-    clumps: records,
-    afar: { ...painted.afar(strokes), ...own, wood },
-    parts: site.newParts(),
+    records: [
+      laid(painted.record({ ...look, bags: rest }, isSoft)),
+      ...(hasNear
+        ? [laid({ type: "near", build: name, bags: near }, "near")]
+        : []),
+      ...records,
+    ],
+    afar: { ...painted.afar(strokes), ...own, wood: together(afar) },
+    parts: site.justUsed(),
   };
 }

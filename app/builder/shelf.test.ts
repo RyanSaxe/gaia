@@ -6,6 +6,7 @@ import { Parts, shrub } from "@gaia/forms";
 import { streamOf } from "@gaia/numbers";
 import { type Library, type Look, factsOf, packLibrary } from "@gaia/pieces";
 import { afterEach, beforeEach, expect, it } from "vitest";
+import { laidOut } from "./laid.ts";
 import { Shelf } from "./shelf.ts";
 import { recordsIn } from "./shelved.ts";
 import { lookOf } from "./work/looks.ts";
@@ -51,8 +52,8 @@ it("gives back what a shrub and its parts are drawn from", async () => {
   const { look, library } = shrubOf();
   const { marks, heads } = library;
   const shelf = new Shelf(folder);
-  await shelf.put({ type: "thing", look });
-  await shelf.put({ type: "parts", marks, heads });
+  await shelf.put(laidOut({ type: "thing", look }));
+  await shelf.put(laidOut({ type: "parts", marks, heads }));
   const files = await shelf.done();
   expect(files).toHaveLength(1);
   const [first] = files as [string];
@@ -68,7 +69,7 @@ it("writes the same file on systems whose last digits differ", async () => {
   const seed = 2 ** 31 + 1;
   const written = async (radius: number): Promise<unknown> => {
     const shelf = new Shelf(folder);
-    await shelf.put({ type: "thing", ball: [0, 0, 0, radius], seed });
+    await shelf.put(laidOut({ type: "thing", ball: [0, 0, 0, radius], seed }));
     const [first] = (await shelf.done()) as [string];
     return recordsIn(gunzipSync(await readFile(join(folder, first))));
   };

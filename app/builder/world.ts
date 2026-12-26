@@ -11,26 +11,11 @@ import {
   type YardPlace,
   landOf,
 } from "@gaia/land";
-import {
-  Box,
-  Growing,
-  type Look,
-  type Stand,
-  type Use,
-  numbered,
-} from "@gaia/pieces";
+import { Box, Growing, type Stand, type Use, numbered } from "@gaia/pieces";
 import { type Placed, buildOf } from "@gaia/plan";
 import { type Job, job } from "./pool.ts";
-import {
-  type BuiltIn,
-  CELL,
-  type ClumpsRecord,
-  type HillsRecord,
-  type LandRecord,
-  type WaterRecord,
-  type WoodsRecord,
-  type WorldRecord,
-} from "./records.ts";
+import { type LaidRecord, type Near, laid, withPlacements } from "./laid.ts";
+import { type BuiltIn, CELL } from "./records.ts";
 import type { Afar, CellMade, CellOrder } from "./work/afar.ts";
 import type {
   CoverCell,
@@ -46,7 +31,6 @@ import type {
   WaterMade,
   WaterOrder,
 } from "./work/ground.ts";
-import { bytesIn } from "./work/memory.ts";
 import { regionPalette } from "./work/palettes.ts";
 import type { NewPart } from "./work/site.ts";
 import type { Surveyed } from "./work/survey.ts";
@@ -71,7 +55,7 @@ export interface Stood {
 /** Where the records go. */
 export interface Files {
   /** Puts a record into a file. `FIRST` and `land` hold what the page reads before it opens, and the others what it reads when a person comes near. */
-  readonly put: (record: WorldRecord, file?: string) => Promise<void>;
+  readonly put: (record: LaidRecord, file?: string) => Promise<void>;
   /** Says that nothing more goes into these. */
   readonly close: (files: readonly string[]) => Promise<void>;
 }
@@ -96,16 +80,15 @@ class Parts {
   }
 
   /** The same record, its parts named by the numbers they have in the world. */
-  numbered<Record extends { readonly look: Look }>(record: Record): Record {
-    const { placements } = record.look;
-    if (placements === undefined) return record;
-    const own = numbered(placements, this.#library);
-    return { ...record, look: { ...record.look, placements: own } };
+  numbered(record: LaidRecord): LaidRecord {
+    if (record.placements === undefined) return record;
+    const own = numbered(record.placements, this.#library);
+    return withPlacements(record, own);
   }
 
-  record(): WorldRecord {
+  record(): LaidRecord {
     const { marks, heads } = this.#library.library;
-    return { type: "parts", marks, heads };
+    return laid({ type: "parts", marks, heads });
   }
 }
 
@@ -147,18 +130,18 @@ class Build {
   }
 }
 
+/** What a build has in each file of its cell, as the land's record names it. */
+const FILED = { near: "near", trees: "own", fine: "fine" } as const;
+
 /** How much memory the parts of a build take that are read when a person comes near. */
-function sizes({
-  near,
-  clumps,
-}: ThingMade): Pick<BuiltIn, "near" | "own" | "fine"> {
-  const bytes: { near?: number; own?: number; fine?: number } = {};
-  if (near) bytes.near = bytesIn(near);
-  for (const { range, ...set } of clumps) {
-    if (range !== "coarse") bytes[range] = bytesIn(set);
-  }
-  return bytes;
-}
+const sizes = (
+  records: readonly LaidRecord[],
+): Pick<BuiltIn, "near" | "own" | "fine"> =>
+  Object.fromEntries(
+    records.flatMap(({ near, bytes }) =>
+      near === undefined ? [] : [[FILED[near], bytes]],
+    ),
+  );
 
 /** One cell of the land, with all that stands and lies in it. */
 class Cell {
@@ -180,25 +163,30 @@ class Cell {
   }
 
   /** The file of what is read when a person is so near. */
-  #file(sort: "near" | "trees" | "fine"): string {
-    return `${sort}_${this.i}_${this.j}`;
+  #file(near: Near): string {
+    return `${near}_${this.i}_${this.j}`;
+  }
+
+  async #put(records: readonly LaidRecord[]): Promise<void> {
+    for (const record of records) {
+      const file = record.near && this.#file(record.near);
+      await this.#files.put(this.#parts.numbered(record), file);
+    }
   }
 
   /** The build of a thing, which is made in this cell. */
   make(name: string, first: Stood): Build {
-    const files = this.#files;
-    const fileOf = ({ range }: ClumpsRecord): string | undefined => {
-      if (range === "coarse") return undefined;
-      return this.#file(range === "own" ? "trees" : "fine");
-    };
-    const build = new Build(name, first, async (made) => {
-      this.#parts.take(made.parts);
-      await files.put(this.#parts.numbered(made.record));
-      if (made.near) await files.put(made.near, this.#file("near"));
-      for (const own of made.clumps) await files.put(own, fileOf(own));
-      if (made.near || made.clumps.length > 0) {
-        this.filed.push({ build: name, i: this.i, j: this.j, ...sizes(made) });
+    const build = new Build(name, first, ({ parts, records }) => {
+      this.#parts.take(parts);
+      if (records.some(({ near }) => near)) {
+        this.filed.push({
+          build: name,
+          i: this.i,
+          j: this.j,
+          ...sizes(records),
+        });
       }
+      return this.#put(records);
     });
     this.#jobs.push(build.job);
     return build;
@@ -214,10 +202,10 @@ class Cell {
     this.#jobs.push(
       job<YardMade>({
         order: (): YardOrder => ({ type: "yard", place }),
-        take: async ({ record, parts, uses }) => {
+        take: ({ records, parts, uses }) => {
           this.#parts.take(parts);
           this.#ground.push(...uses);
-          if (record) await this.#files.put(this.#parts.numbered(record));
+          return this.#put(records);
         },
       }),
     );
@@ -227,10 +215,10 @@ class Cell {
     this.#jobs.push(
       job<SquareMade>({
         order: (): SquareOrder => ({ type: "square", i, j }),
-        take: ({ record, parts, uses }) => {
+        take: ({ records, parts, uses }) => {
           this.#parts.take(parts);
           this.#ground.push(...uses);
-          return this.#files.put(this.#parts.numbered(record));
+          return this.#put(records);
         },
       }),
     );
@@ -245,12 +233,9 @@ class Cell {
           j: this.j,
           cells,
         }),
-        take: async (made) => {
-          this.#parts.take(made.parts);
-          for (const cell of made.cells) {
-            await this.#files.put(this.#parts.numbered(cell));
-          }
-          if (made.tile) await this.#files.put(made.tile);
+        take: ({ parts, records }) => {
+          this.#parts.take(parts);
+          return this.#put(records);
         },
       }),
     );
@@ -279,14 +264,8 @@ class Cell {
     const own = job<CellMade>({
       after,
       order: () => this.#order(),
-      take: async ({ record, fine }) => {
-        if (record) {
-          await this.#files.put({
-            ...record,
-            ...(fine && { fine: bytesIn(fine) }),
-          });
-        }
-        if (fine) await this.#files.put(fine, this.#file("fine"));
+      take: async ({ records }) => {
+        await this.#put(records);
         const all = ["near", "trees", "fine"] as const;
         await this.#files.close(all.map((sort) => this.#file(sort)));
       },
@@ -358,22 +337,24 @@ function sow(cells: Cells, cover: readonly CoverCell[]): void {
 function waterJobs(
   count: number,
   land: Land,
-  put: (record: WaterRecord) => Promise<void>,
+  put: (record: LaidRecord) => Promise<void>,
 ): readonly Job[] {
   const made: WaterMade[] = [];
   const paint = async (): Promise<void> => {
     const box = new Box();
-    for (const { sheet } of made) {
-      box.hold(...sheet.low);
-      box.hold(...sheet.high);
+    for (const { low, high } of made) {
+      box.hold(...low);
+      box.hold(...high);
     }
     const { a } = land.regions(
       (box.low[0] + box.high[0]) / 2,
       (box.low[2] + box.high[2]) / 2,
     );
     const palette = regionPalette(land.plan, a);
-    for (const { sheet, ...water } of made) {
-      await put({ ...water, sheet: { ...sheet, palette } });
+    for (const { record } of made) {
+      const { sheet, ...water } = record.list as { readonly sheet: object };
+      const list = { ...water, sheet: { ...sheet, palette } };
+      await put({ ...record, list });
     }
   };
   return Array.from({ length: count }, (_, number) =>
@@ -403,13 +384,13 @@ export function worldJobs(
   }
   sow(cells, cover);
   furnish(cells, stood);
-  const take = (record: WorldRecord): Promise<void> => files.put(record);
+  const take = (record: LaidRecord): Promise<void> => files.put(record);
   const water = waterJobs(waters, landOf(plan, held), take);
-  const hills = job<HillsRecord>({
+  const hills = job<LaidRecord>({
     order: (): HillsOrder => ({ type: "hills" }),
     take,
   });
-  const woods = job<WoodsRecord>({
+  const woods = job<LaidRecord>({
     order: (): WoodsOrder => ({ type: "woods" }),
     take,
   });
@@ -429,7 +410,7 @@ export function worldJobs(
       const builds = cells.byRows.flatMap(({ filed }) => filed);
       const { rasters, palettes, calm, wild, floors, treads } = held;
       const tables = { rasters, palettes, calm, wild, floors, treads };
-      const land: LandRecord = {
+      const land = laid({
         type: "land",
         start,
         plan,
@@ -437,7 +418,7 @@ export function worldJobs(
         ...maps,
         things,
         builds,
-      };
+      });
       await files.put(land, FIRST);
       await files.put(parts.record(), FIRST);
     },
