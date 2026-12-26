@@ -52,6 +52,19 @@ interface Spanned {
   readonly taken?: Field | undefined;
 }
 
+/** An upright face across the wall that is laid in courses: where it lies along the wall, the way it looks, and its stones from foot to top. */
+interface Laid {
+  readonly x: number;
+  readonly out: Side;
+  readonly face: Face;
+  /** Where the wall is asked for its value. */
+  readonly t: number;
+  /** What sets the companies of its stones apart from those of other faces. */
+  readonly own: number;
+  readonly from: number;
+  readonly to: number;
+}
+
 const COURSE = 0.4;
 /** How far down the piers go. */
 const DEEP = -4;
@@ -117,6 +130,7 @@ class Span {
     for (const arch of this.#how.arches) {
       if (this.#stands(arch)) this.#arch(arch);
     }
+    for (const e of SIDES) this.#end(e);
     return this.#wall;
   }
 
@@ -159,8 +173,8 @@ class Span {
   }
 
   /** How many stones of an inner face show, which comes and goes in companies. */
-  #company(arch: Arch, x: number, y: number): number {
-    const n = fbm(x / 1.4 + this.#how.seed, y / 1.2 + arch.x, 2);
+  #company(own: number, x: number, y: number): number {
+    const n = fbm(x / 1.4 + this.#how.seed, y / 1.2 + own, 2);
     return smooth(0.46, 0.6, n);
   }
 
@@ -181,18 +195,44 @@ class Span {
         broken && ((_: number, y: number): number => broken(beside) - y);
       skirt(site, face, seed + e + Math.round(x * 9), { field });
     }
-    const draw = this.#draw;
-    for (let y = Math.max(0.1, v); y < h - w / 2; y += COURSE) {
+    const at = x + (e * w) / 2;
+    const t = x / wide + 0.5 + (e * w) / 2 / wide;
+    const [from, to] = [Math.max(0.1, v), h - w / 2];
+    const out = e > 0 ? -1 : 1;
+    this.#courses({ x: at, out, face, t, own: x, from, to }, this.#draw, laid);
+  }
+
+  /** The face at an end of the wall, as far up as it still stands. */
+  #end(e: Side): void {
+    const { wide, high, deep, seed, broken, top } = this.#how;
+    const x = (e * wide) / 2;
+    const face: Face = {
+      isClosed: false,
+      long: () => deep,
+      at: (t, y) => [x + e * 0.02, y, (t - 0.5) * deep],
+      normal: () => [e, 0, 0],
+    };
+    const t = e > 0 ? 1 : 0;
+    const stands = Math.min(high, (broken ?? top)?.(t) ?? high);
+    const laid = new Quarry();
+    const courses = { x, out: e, face, t, own: x, from: 0.1 };
+    const draw = drawsFrom(seed + 11 + e);
+    this.#courses({ ...courses, to: stands - COURSE }, draw, laid);
+    laid.lay(this.#site);
+  }
+
+  #courses(asked: Laid, draw: Draw, laid: Quarry): void {
+    const { x, out, face, t, own, from: foot, to: top } = asked;
+    const { deep } = this.#how;
+    for (let y = foot; y < top; y += COURSE) {
       for (let z = -deep / 2 + 0.1 - draw() * 0.5; z < deep / 2 - 0.15;) {
         const long = 0.4 + 0.5 * draw();
         const to = Math.min(deep / 2 - 0.06, z + long);
         const from = Math.max(-deep / 2 + 0.06, z);
         z += long;
         if (draw() < 0.3 || to - from < 0.12) continue;
-        const at = x / wide + 0.5 + (e * w) / 2 / wide;
-        const tone = this.#tone(at, y) + 0.02 + wobble(draw, 0.05);
-        const isShown =
-          to - from > 0.2 && draw() < this.#company(arch, from, y);
+        const tone = this.#tone(t, y) + 0.02 + wobble(draw, 0.05);
+        const isShown = to - from > 0.2 && draw() < this.#company(own, from, y);
         if (isShown) {
           laid.dress(face, draw, {
             from: from / deep + 0.5,
@@ -200,12 +240,12 @@ class Span {
             v: y + COURSE / 2,
             high: COURSE,
             out: 0,
-            row: site.hue.main,
+            row: this.#site.hue.main,
             tone,
           });
         }
-        const px = x + (e * w) / 2 - e * 0.03;
-        this.#joints([px, y + COURSE / 2], [from, to], e, tone);
+        const at = [x + out * 0.03, y + COURSE / 2] as const;
+        this.#joints(at, [from, to], out, tone, draw);
       }
     }
   }
@@ -214,13 +254,13 @@ class Span {
   #joints(
     [x, y]: readonly [number, number],
     [from, to]: readonly [number, number],
-    e: Side,
+    out: Side,
     tone: number,
+    draw: Draw,
   ): void {
     const { hue, paint } = this.#site;
-    const draw = this.#draw;
     const line = {
-      n: [-e, 0, 0],
+      n: [out, 0, 0],
       h: 0.013,
       mark: MARK.streak,
       row: hue.main,
@@ -275,7 +315,7 @@ class Span {
         const g = u / (w / 2);
         z += long;
         if (to - from < 0.2) continue;
-        if (draw() > 0.85 * this.#company(arch, from, u)) continue;
+        if (draw() > 0.85 * this.#company(arch.x, from, u)) continue;
         const t = x / wide + 0.5 - (Math.cos(g) * w) / 2 / wide;
         const tone = this.#tone(t, spring + (Math.sin(g) * w) / 2);
         laid.dress(vault, draw, {
