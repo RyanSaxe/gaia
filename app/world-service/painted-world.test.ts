@@ -40,6 +40,7 @@ function pageOf({
   isThere = false,
   isEmpty = false,
   hasLast = false,
+  project = undefined as string | undefined,
 } = {}): {
   readonly page: PaintedPage;
   readonly commit: (commit: string) => Promise<void>;
@@ -116,7 +117,7 @@ function pageOf({
     dataDir,
     opened: ({ commit: at }): void => void opened.push(at),
     standing: (): Promise<Standing> => Promise.resolve(STANDING),
-    project: undefined,
+    project,
     failed: (why): void => void failed.push(why),
     tell,
   });
@@ -188,6 +189,21 @@ it("the painting for the wall and the side of a map outlive their world, and the
     2,
   ]);
   expect(await readdir(dirname(path))).toHaveLength(2);
+});
+
+it("a page hears of the view of the last visit before its world is read", async () => {
+  const first = pageOf();
+  await first.page.open();
+  const name = "lastview";
+  const bytes = Uint8Array.of(7);
+  await first.page.hear({ type: "world.picture", world: "w1", name, bytes });
+  expect(first.told.map(({ type }) => type)).not.toContain("world.remembered");
+  const { page, told } = pageOf({ project: "p1" });
+  await page.open();
+  const [remembered] = told;
+  if (remembered?.type !== "world.remembered") throw new Error("Not told.");
+  const file = worldFileAt(dataDir, remembered.view) ?? "";
+  expect([...(await readFile(file))]).toEqual([7]);
 });
 
 it("a world that broke while somebody walks is mended behind them, once", async () => {

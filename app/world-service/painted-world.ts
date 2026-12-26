@@ -29,7 +29,7 @@ import type {
   Standing,
   ToRenderer,
 } from "./protocol.ts";
-import { isLasting, keepLasting } from "./lasting-pictures.ts";
+import { isLasting, keepLasting, lastingPictures } from "./lasting-pictures.ts";
 import { Unbuilt, type Why, whyOf } from "./unbuilt.ts";
 import { codeIn, keepCode } from "./world-code.ts";
 import { placeAt, worldsOf } from "./world-files.ts";
@@ -107,6 +107,7 @@ export class PaintedPage {
     // A commit that comes now would stop this build. It is found afterward.
     this.#stopFollowing();
     try {
+      if (broken === undefined) await this.#remember();
       const { world, graph } = await this.#built({
         ...(broken !== undefined && { broken }),
       });
@@ -118,6 +119,15 @@ export class PaintedPage {
     } catch (error) {
       await this.#goBack(error, broken);
     }
+  }
+
+  /** Tells the page what it kept of the last visit. Reading the code of a large project takes a while. */
+  async #remember(): Promise<void> {
+    if (this.#projectId === "") return;
+    const { dataDir, tell } = this.#options;
+    const { lastview } = await lastingPictures(dataDir, this.#projectId);
+    if (lastview === undefined || this.#isClosed) return;
+    tell({ type: "world.remembered", view: lastview });
   }
 
   /** No world came of the code. The page gets the project's last one instead, with the code that belongs to it. The next commit is tried again. */

@@ -1,7 +1,7 @@
 // Pictures that the page makes for a project and not for one of its worlds: the painting on
-// the wall of the start page, which is the finished map made small, and the side from
-// which each map looks at the land. They lie beside the worlds, so they stay when newer code
-// has another world, or none is left.
+// the wall of the start page, which is the finished map made small, the side from which
+// each map looks at the land, and the view that somebody had last. They lie beside the
+// worlds, so they stay when newer code has another world, or none is left.
 
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -29,6 +29,7 @@ const PLACES: Readonly<Record<string, string>> = {
   walltall: WALL,
   sidewide: "sidewide",
   sidetall: "sidetall",
+  lastview: "lastview",
 };
 /** Whether a picture with this name (`world.picture`) belongs to the project. */
 export const isLasting = (name: string): boolean => name in PLACES;
@@ -113,7 +114,7 @@ export async function paintingsOf(
   return { picture, map: worldUrl({ projectId, world }, map) };
 }
 
-/** Takes the painting off the wall. The sides of the maps stay for whoever opens the project again. */
+/** Takes the painting off the wall. The sides of the maps and the last view stay for whoever opens the project again. */
 export async function takeDown(
   dataDir: string,
   projectId: string,

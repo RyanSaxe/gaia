@@ -12,6 +12,7 @@ import {
 } from "@gaia/draw";
 import { Day } from "@gaia/palettes";
 import { Arrival } from "./arrival.ts";
+import type { Frame } from "./arrive/last/view.ts";
 import { Line } from "./beat/line.ts";
 import { rest } from "./beat/rest.ts";
 import { Screen, sizeOf } from "./beat/screen.ts";
@@ -221,6 +222,26 @@ export class Stroll {
     const spotted = { part, ...size };
     const glimpse = await this.#painter.glimpse(shot, spotted, dyes);
     return { glimpse, form: film.width / film.height };
+  }
+
+  /** The same at several hours, for the middle of the view that has such a frame. It is drawn aside, so somebody may walk meanwhile. */
+  glimpsesAt(
+    hours: readonly number[],
+    { eye, frame, spots }: { eye: Eye; frame: Frame; spots: number },
+    dyes: Dyes,
+  ): Promise<DyedGlimpse[]> {
+    const { upright, form } = frame;
+    const width = Math.round(Math.sqrt(spots * form));
+    const [x, , z] = eye.at;
+    const order = {
+      eye,
+      lens: { near: LENS.near, upright },
+      width,
+      height: Math.round(width / form),
+      fine: 2,
+      about: { x, z },
+    };
+    return this.#painter.surveyDay(order, hours, dyes);
   }
 
   /** Goes on with what comes near, and says whether the shadows are those of the hour. */

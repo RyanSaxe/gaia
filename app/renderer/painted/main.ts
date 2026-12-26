@@ -11,6 +11,7 @@ import { offerKey } from "./key.ts";
 import LoadWorker from "./load.ts?worker";
 import { coverOf } from "./arrive/cover.ts";
 import { Painter as Artist } from "./arrive/painter.ts";
+import { frameIn } from "./arrive/room/form.ts";
 import type { NameOf } from "./board/called.ts";
 import { CodeBoard } from "./board/code-board.ts";
 import { Library } from "./board/code/library.ts";
@@ -21,6 +22,7 @@ import { SearchBoard } from "./board/search-board.ts";
 import { rest } from "./beat/rest.ts";
 import { Before } from "./before.ts";
 import { Entrance } from "./entrance.ts";
+import { keepLastView } from "./last-view.ts";
 import { openGiven } from "./given.ts";
 import { HungMaps } from "./hung-maps.ts";
 import { Guide } from "./go/guide.ts";
@@ -30,7 +32,7 @@ import { OpenedLand } from "./opened-land.ts";
 import { Painter } from "./painter.ts";
 import { listen } from "./person/hands.ts";
 import { HeldKeys } from "./easel/held.ts";
-import { Owner } from "./easel/owner.ts";
+import { Owner, type Place as EaselPlace } from "./easel/owner.ts";
 import { WoodenEasel } from "./easel/wood/easel.ts";
 import type { Place } from "./person/person.ts";
 import { LENS, Stroll, hourOf } from "./stroll.ts";
@@ -97,7 +99,14 @@ interface Loaded {
 async function load(
   gl: WebGL2RenderingContext,
   built: PaintedWorld,
-  broken: (error: BrokenWorld) => void,
+  {
+    broken,
+    progress,
+  }: {
+    readonly broken: (error: BrokenWorld) => void;
+    /** Hears how much of it is loaded. */
+    readonly progress: (share: number) => void;
+  },
 ): Promise<Loaded> {
   const { files } = built;
   const reader = new Reader(
@@ -120,6 +129,7 @@ async function load(
     pace,
     progress: (share) => {
       loaded = share;
+      progress(share);
     },
     broken,
   });
@@ -192,7 +202,11 @@ async function entered(
   const broken = (error: BrokenWorld): void =>
     service.send({ type: "world.broken", file: error.file, isShown: true });
   const given = await openGiven(service, {
-    load: (world) => load(gl, world, broken),
+    load: (world) =>
+      load(gl, world, {
+        broken,
+        progress: (share) => entranceNow().loading(share),
+      }),
   });
   const { painter, heard, reader } = given.painted;
   const { world } = painter;
@@ -260,20 +274,44 @@ async function entered(
     artist,
   );
   const owner = new Owner({ land, easel, cover });
+  const entrance = entranceNow();
+  const last = entrance.beginning(given.world.standing);
   await Promise.all([
-    stroll.arrive(beginsAt(ground, world.land.start, given.world.standing)),
+    stroll.arrive(beginsAt(ground, world.land.start, last)),
     prepared(easel.programs),
   ]);
   // Nobody sees the land yet, and he needs the chip.
   stroll.leave();
-  const { at, yaw, pitch } = person.eye;
-  const start = { x: at[0], y: at[1], z: at[2], yaw, pitch };
-  const entrance = entranceNow();
-  const leaving = await entrance.open((opening) => land.look(start, opening));
+  const here = (): EaselPlace => {
+    const { at, yaw, pitch } = person.eye;
+    return { x: at[0], y: at[1], z: at[2], yaw, pitch };
+  };
+  const start = here();
+  const leaving = await entrance.open(start, (opening) =>
+    land.look(start, opening),
+  );
   stroll.begin();
   heard.enter();
   const held = await entrance.away(leaving);
   tellStanding(service, () => person.place);
+  keepLastView({
+    where: () =>
+      stroll.isWalking && !document.hidden ? person.place : undefined,
+    take: async () => {
+      const window = { width: innerWidth, height: innerHeight };
+      const frame = frameIn(window, LENS.upright);
+      return { frame, looks: await land.remember(here(), frame) };
+    },
+    keep: (bytes) => {
+      const { world: name } = given.world;
+      service.send({
+        type: "world.picture",
+        world: name,
+        name: "lastview",
+        bytes,
+      });
+    },
+  });
   stroll.open(owner);
   listen({ canvas, owner, person, keys });
   land.hold(false, held);

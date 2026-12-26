@@ -76,26 +76,32 @@ export class Arrival {
       bottom: (y + height) / clientHeight,
     };
   }
-  /** Begins to paint the first view. Resolves with the first strokes. */
+  /** Begins to paint a view on the bare canvas, for a world that somebody has seen before. Resolves with the first strokes. */
   async paint(seen: Seen): Promise<void> {
     const canvas = scaledUp(seen, FINE.view);
-    await this.#begin({ is: "place", seen, canvas });
+    await this.#begin({ is: "place", seen, canvas, onto: "linen" });
   }
   /** Primes the canvas, for a world that is built for the first time. `map` tells him what to paint. Resolves with the first strokes. */
   async prime(): Promise<void> {
+    await this.#begin({ ...this.#mapOrder, onto: "linen" });
+  }
+  get #mapOrder(): Pick<MapOrder, "is" | "canvas"> {
     const { width, height } = this.#room.hanging;
     const area = width / height > 1 ? MAP.wide : MAP.tall;
     const canvas = canvasOf({
       width: Math.round(Math.sqrt((area * width) / height)),
       height: Math.round(Math.sqrt((area * height) / width)),
     });
-    await this.#begin({ is: "map", canvas });
+    return { is: "map", canvas };
   }
-  /** Lets him paint the map of a world that is measured, but not built yet: `tell` says how far it is. `portraits` begins to look after pictures of what is large on it. */
+  /** Lets him paint the map of a world that is measured, but not built yet, also over a view that he was at: `tell` says how far it is. `portraits` begins to look after pictures of what is large on it. */
   async map(laid: Laid, portraits?: PortraitsFor): Promise<void> {
     const { width, height } = this.#room.hanging;
     const map = await mapOf({ laid, form: width / height });
     if (map === null) return;
+    if (!this.#isMap) {
+      await this.#begin({ ...this.#mapOrder, onto: "painting" });
+    }
     const { painter } = this.#order;
     const { eye, large } = map;
     const { width: wide, height: high } = map;
@@ -109,7 +115,7 @@ export class Arrival {
     const tint = this.#room.light;
     this.#hang();
     this.#isMap = order.is === "map";
-    this.#picture = painter.paint({ ...order, onto: "linen", tint, glow });
+    this.#picture = painter.paint({ ...order, tint, glow });
     painter.tell({ isEager: this.#isEager });
     await this.#picture.begun;
   }
@@ -121,9 +127,9 @@ export class Arrival {
   tell(share: number): void {
     this.#order.painter.tell({ share });
   }
-  /** The world can be drawn. Over a map he first paints the place where one will stand, like on every way from the map. Resolves once the canvas is on its way: from then on the world is drawn beneath. */
-  async leave(look: (opening: Opening) => Promise<Seen>): Promise<Leaving> {
-    if (this.#isMap) this.#paintOver(await look(this.opening));
+  /** The world can be drawn. `look` gives the view for a canvas that shows something else, like a map: he first paints it over that, as on every way from the map. Resolves once the canvas is on its way: from then on the world is drawn beneath. */
+  async leave(look?: (opening: Opening) => Promise<Seen>): Promise<Leaving> {
+    if (look !== undefined) this.#paintOver(await look(this.opening));
     this.#order.painter.tell({ isReady: true, isEager: this.#isEager });
     if (this.#picture !== undefined) {
       // A painter who can't go on lets one through all the same.
@@ -215,8 +221,8 @@ export class Arrival {
 }
 
 type Begun =
-  | Pick<PlaceOrder, "is" | "seen" | "canvas">
-  | Pick<MapOrder, "is" | "canvas">;
+  | Pick<PlaceOrder, "is" | "seen" | "canvas" | "onto">
+  | Pick<MapOrder, "is" | "canvas" | "onto">;
 
 function mapOf(order: ToMapper): Promise<FromMapper> {
   const worker = new MapWorker();
