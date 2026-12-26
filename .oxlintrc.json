@@ -73,6 +73,8 @@
         "packages/world/src/**",
         "packages/realize/src/**",
         "packages/sky/src/**",
+        "packages/numbers/src/**",
+        "packages/plan/src/**",
         "packages/terrain/src/**"
       ],
       "rules": {
@@ -293,6 +295,62 @@
               {
                 "group": ["@gaia/*", "!@gaia/schema"],
                 "message": "A sky depends on nothing but its project's seed."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/numbers/src/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [],
+            "patterns": [
+              {
+                "group": ["three", "three/*"],
+                "message": "Only @gaia/render and the app draw. Everything else stays plain data so workers and tests run without a GPU."
+              },
+              {
+                "group": ["node:*", "fs", "path", "os", "child_process"],
+                "message": "This code runs in workers and the renderer. Files and processes belong to the builder and the Rust engine."
+              },
+              {
+                "group": ["@gaia/*"],
+                "message": "Numbers know nothing of worlds."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/plan/src/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [],
+            "patterns": [
+              {
+                "group": ["three", "three/*"],
+                "message": "Only @gaia/render and the app draw. Everything else stays plain data so workers and tests run without a GPU."
+              },
+              {
+                "group": ["node:*", "fs", "path", "os", "child_process"],
+                "message": "This code runs in workers and the renderer. Files and processes belong to the builder and the Rust engine."
+              },
+              {
+                "group": [
+                  "@gaia/kinds",
+                  "@gaia/primitives",
+                  "@gaia/realize",
+                  "@gaia/render",
+                  "@gaia/sky"
+                ],
+                "message": "A plan says what stands where. How it looks is up to whoever paints it."
               }
             ]
           }

@@ -1,5 +1,4 @@
-// Builds the painted world of one fixed project and writes a checksum of every
-// piece. CI compares the files of macOS, Windows and Linux, because the same
+// Builds the showcase as a painted world and writes a checksum of every piece. CI compares the files of macOS, Windows and Linux, because the same
 // plan has to give the same world everywhere.
 //
 // It runs the builder's own code in the app's Electron, started as Node. The

@@ -11,6 +11,9 @@ importers:
       '@gaia/kinds':
         specifier: workspace:*
         version: link:packages/kinds
+      '@gaia/plan':
+        specifier: workspace:*
+        version: link:packages/plan
       '@gaia/primitives':
         specifier: workspace:*
         version: link:packages/primitives
@@ -102,6 +105,23 @@ importers:
       '@gaia/schema':
         specifier: workspace:*
         version: link:../schema
+
+  packages/numbers: {}
+
+  packages/plan:
+    dependencies:
+      '@gaia/numbers':
+        specifier: workspace:*
+        version: link:../numbers
+      '@gaia/schema':
+        specifier: workspace:*
+        version: link:../schema
+      '@gaia/terrain':
+        specifier: workspace:*
+        version: link:../terrain
+      '@gaia/world':
+        specifier: workspace:*
+        version: link:../world
 
   packages/primitives:
     dependencies:

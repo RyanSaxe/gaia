@@ -1,0 +1,120 @@
+// Rasters over the land read as smooth sheets, so nothing made of them shows the
+// cells they are kept in.
+
+import { clamp } from "@gaia/numbers";
+
+export interface Cells {
+  readonly step: number;
+  readonly n: number;
+  readonly min: number;
+}
+
+/** The share of each of the four cells in a row about a point, `t` of the way from the second to the third. */
+function sharesOf(t: number): readonly number[] {
+  const u = 1 - t;
+  return [
+    (u * u * u) / 6,
+    (3 * t * t * t - 6 * t * t + 4) / 6,
+    (3 * u * u * u - 6 * u * u + 4) / 6,
+    (t * t * t) / 6,
+  ];
+}
+
+/** Reads rasters at one point after another, each time from the sixteen cells about it. */
+export class Sheet {
+  readonly #cells: Cells;
+  readonly #at = new Int32Array(16);
+  readonly #shares = new Float64Array(16);
+
+  constructor(cells: Cells) {
+    this.#cells = cells;
+  }
+
+  /** Several rasters are read at each point, so the cells and their shares are found once. */
+  aim(x: number, z: number): void {
+    const { n, step, min } = this.#cells;
+    const u = (x - min) / step - 0.5;
+    const v = (z - min) / step - 0.5;
+    const i = Math.floor(u);
+    const j = Math.floor(v);
+    const across = sharesOf(u - i);
+    const down = sharesOf(v - j);
+    for (let q = 0; q < 4; q++) {
+      const row = clamp(j - 1 + q, 0, n - 1) * n;
+      for (let p = 0; p < 4; p++) {
+        this.#at[q * 4 + p] = row + clamp(i - 1 + p, 0, n - 1);
+        this.#shares[q * 4 + p] = (down[q] as number) * (across[p] as number);
+      }
+    }
+  }
+
+  read(raster: Float64Array): number {
+    let sum = 0;
+    for (let k = 0; k < 16; k++) {
+      sum +=
+        (this.#shares[k] as number) * (raster[this.#at[k] as number] as number);
+    }
+    return sum;
+  }
+}
+
+/** 1 in the cells for which `is` holds and 0 in the others, passing over within some `reach` meters. */
+export function softly(
+  { n, step }: Cells,
+  is: (q: number) => boolean,
+  reach: number,
+): Float64Array {
+  const k = Math.max(1, Math.round(reach / step));
+  const near = (i: number): number => clamp(i, 0, n - 1);
+  const spread = (
+    from: Float64Array,
+    along: number,
+    across: number,
+  ): Float64Array => {
+    const out = new Float64Array(n * n);
+    for (let l = 0; l < n; l++) {
+      const at = (i: number): number =>
+        from[l * across + near(i) * along] as number;
+      let sum = 0;
+      for (let i = -k; i <= k; i++) sum += at(i);
+      for (let i = 0; i < n; i++) {
+        out[l * across + i * along] = sum / (2 * k + 1);
+        sum += at(i + k + 1) - at(i - k);
+      }
+    }
+    return out;
+  };
+  let of: Float64Array = Float64Array.from({ length: n * n }, (_, q) =>
+    is(q) ? 1 : 0,
+  );
+  for (let t = 0; t < 2; t++) of = spread(spread(of, 1, n), n, 1);
+  return of;
+}
+
+/** Carries a raster past the land's edge, each cell from the nearest one that has a region. */
+export function carriedOut(
+  n: number,
+  region: Int16Array,
+  base: Float64Array,
+): void {
+  const beside = (q: number): number[] => [
+    q % n > 0 ? q - 1 : -1,
+    q % n < n - 1 ? q + 1 : -1,
+    q - n,
+    q + n,
+  ];
+  let front = [...region.keys()].filter((q) => (region[q] as number) >= 0);
+  while (front.length > 0) {
+    const next: number[] = [];
+    for (const q of front) {
+      for (const p of beside(q)) {
+        // Cells past the raster hold nothing.
+        if ((region[p] ?? 0) >= 0) continue;
+        region[p] = region[q] as number;
+        base[p] = base[q] as number;
+        next.push(p);
+      }
+    }
+    front = next;
+  }
+}

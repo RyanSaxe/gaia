@@ -1,7 +1,7 @@
 # Pull requests run prek hooks on Ubuntu, plus the type checker, linter, tests,
 # Rust tests and clippy on Linux, Windows and macOS. The GPU-backed Electron
-# probe runs on macOS. A change to the painted world's builder also builds its
-# sky on all three, which have to agree.
+# probe runs on macOS. A change to the painted world also builds it on all
+# three, which have to agree.
 name: check
 
 on:
@@ -65,8 +65,8 @@ jobs:
       - run: pnpm check
       - run: cargo test --locked --quiet
       - run: cargo clippy --all-targets --quiet -- -D warnings
-      # The builder makes the painted world of one fixed project in the Electron the
-      # app ships with, whose arithmetic is not Node's.
+      # The showcase is planned as a painted world, and the builder makes its files,
+      # in the Electron the app ships with, whose arithmetic is not Node's.
       - if: needs.painted-changes.outputs.changed == 'true'
         run: pnpm painted-checksum --out painted-${{ runner.os }}.txt
       - if: needs.painted-changes.outputs.changed == 'true'
@@ -94,7 +94,9 @@ jobs:
       - id: compare
         run: |
           if git diff --quiet HEAD^1 HEAD -- \
-            packages/sky packages/schema/src/rand.ts app/builder \
+            packages/numbers packages/plan packages/sky \
+            packages/schema/src packages/terrain/src packages/world/src/land.ts \
+            app/builder app/renderer/terrain/fixtures/showcase-graph.json \
             "tools/painted-checksum*" pnpm-lock.yaml .github/workflows/check.yml
           then echo "changed=false" >> "$GITHUB_OUTPUT"
           else echo "changed=true" >> "$GITHUB_OUTPUT"

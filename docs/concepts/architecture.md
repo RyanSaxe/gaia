@@ -107,7 +107,8 @@ Maglev compiler, which has been seen to mix up numbers.
 
 ## Packages
 
-The diagram lists each package's role and direct imports, except those of `sky`.
+The diagram lists each package's role and direct imports, except those of
+`numbers`, `plan` and `sky`.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../images/architecture-packages-dark.svg">
@@ -122,13 +123,19 @@ and their typed settings. `world` plans and composes blueprints. `terrain`
 shapes the land, places things on it and moves the person across it. `realize`
 turns blueprints into parts, and `render` draws them.
 
-`sky` composes and paints the clouds of the painted world. It imports only
-`schema`.
+`plan` lays out the painted world from the engine's code graph: the regions with
+their water and heights, where each piece of code stands and as what, and the
+ways between them. Whoever judges chooses among closed options, and until Jev
+does, a stand-in guesses. It divides the land with functions of `world` and
+`terrain`. The app does not call it yet. `sky` composes and paints the clouds
+and imports only `schema`. `numbers` holds the noise and random streams that
+`plan` draws from, and imports nothing.
 
-The world, terrain, kinds, primitives, realize and sky packages stay pure: no
-DOM, clock, filesystem, `Math.random` or Three.js. Keeping those layers pure
-ensures world composition and geometry remain deterministic and independent of
-the runtime. The app connects them to Electron, workers and the renderer.
+The world, terrain, kinds, primitives, realize, numbers, plan and sky packages
+stay pure: no DOM, clock, filesystem, `Math.random` or Three.js. Keeping those
+layers pure ensures world composition and geometry remain deterministic and
+independent of the runtime. The app connects them to Electron, workers and the
+renderer.
 
 ## Composing a component
 
