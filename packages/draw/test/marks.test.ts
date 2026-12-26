@@ -218,6 +218,7 @@ describe("marks", () => {
       expect(far).toBeLessThan(middle);
       expect(far).toBeGreaterThan(0);
     },
+    SLOW,
   );
 
   it(

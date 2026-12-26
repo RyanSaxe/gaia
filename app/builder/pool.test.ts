@@ -93,7 +93,8 @@ describe("jobs shared out among threads", () => {
       isApart: true,
       order: () => 1,
       take: async (twice) => {
-        await sleep(20);
+        // It lasts until all others are taken, and forever if they wait for it.
+        while (taken.length < jobs.length) await sleep(1);
         taken.push(twice);
       },
     });
