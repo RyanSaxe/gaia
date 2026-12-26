@@ -33,6 +33,16 @@ fn main() -> ExitCode {
     }
 }
 
+/// A response as one line for every reader. JSON may hold the separators
+/// U+2028 and U+2029 as they are, but the app reads lines with Node's
+/// `readline`, which ends a line at each of them.
+fn on_one_line(response: &serde_json::Value) -> String {
+    response
+        .to_string()
+        .replace('\u{2028}', "\\u2028")
+        .replace('\u{2029}', "\\u2029")
+}
+
 /// Reads one JSON-RPC request per input line and writes one response per
 /// output line.
 fn serve(input: impl BufRead, mut output: impl Write) -> io::Result<()> {
@@ -42,7 +52,7 @@ fn serve(input: impl BufRead, mut output: impl Write) -> io::Result<()> {
             continue;
         }
         let response = rpc::handle(&line);
-        writeln!(output, "{response}")?;
+        writeln!(output, "{}", on_one_line(&response))?;
         output.flush()?;
     }
     Ok(())
