@@ -1,6 +1,11 @@
 # Builds packaged desktop installers for macOS, Windows, and Linux and publishes
 # them as a GitHub Release on `v*` tags. Manual `workflow_dispatch` runs perform
 # a dry-run build and upload artifacts without creating a release.
+#
+# The app's bundles and the world of its example are built once, and all three
+# installers take the same ones. The world belongs to the very bundles it was built
+# with, and packaging stops when it is missing or belongs to others
+# (`app/build/check-example.ts`).
 name: release
 
 on:
@@ -13,7 +18,32 @@ permissions:
   contents: write
 
 jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build the app
+        run: pnpm --filter @gaia/app build
+      - name: Build the example's world
+        run: pnpm example
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app
+          path: |
+            app/out
+            app/dist-example
+          if-no-files-found: error
+          retention-days: 1
+
   build:
+    needs: app
     strategy:
       fail-fast: false
       matrix:
@@ -41,10 +71,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Build release gaia-engine
         run: cargo build --release --locked --bin gaia-engine
-      - name: Build and package Electron app
-        run: |
-          pnpm --filter @gaia/app build
-          pnpm --filter @gaia/app exec electron-builder --${{ matrix.platform }} --publish never
+      - uses: actions/download-artifact@v4
+        with:
+          name: app
+          path: app
+      - name: Package Electron app
+        run: pnpm --filter @gaia/app exec electron-builder --${{ matrix.platform }} --publish never
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
         with:
@@ -61,6 +93,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: release-assets
+          pattern: gaia-*
           merge-multiple: true
       - name: Publish GitHub Release
         env:

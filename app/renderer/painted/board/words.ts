@@ -2,7 +2,7 @@
 // screen.
 
 import { letter } from "../easel/letterer.ts";
-import { add, channelsOf, contextOf, density, place } from "./sheet.ts";
+import { channelsOf, contextOf, density, place } from "./sheet.ts";
 
 export const INK = "#efe7d4";
 
@@ -29,19 +29,39 @@ function inkFilter(color: string): string {
   return `url(#${id})`;
 }
 
+/** A word on nothing, in pixels of the picture. Its line begins at `x`, `y`. */
+export interface Inked {
+  readonly canvas: HTMLCanvasElement;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  /** The height of an x. */
+  readonly size: number;
+}
+/** `size` is the height of an x in real pixels. */
+export function inked(
+  text: string,
+  { size, color, seed }: Pick<Writing, "size" | "color" | "seed">,
+): Inked {
+  const written = letter(text, size, seed);
+  const canvas = document.createElement("canvas");
+  canvas.width = written.canvas.width;
+  canvas.height = written.canvas.height;
+  const g = contextOf(canvas);
+  g.filter = inkFilter(color);
+  g.drawImage(written.canvas, 0, 0);
+  return { ...written, canvas, size };
+}
+
 export function write(
   parent: Element,
   text: string,
   { size, x, y, color, seed }: Writing,
 ): { readonly element: HTMLCanvasElement; readonly width: number } {
   const dense = density();
-  const written = letter(text, size * dense, seed);
-  const element = add(parent, "canvas");
-  element.width = written.canvas.width;
-  element.height = written.canvas.height;
-  const g = contextOf(element);
-  g.filter = inkFilter(color);
-  g.drawImage(written.canvas, 0, 0);
+  const written = inked(text, { size: size * dense, color, seed });
+  const element = written.canvas;
+  parent.append(element);
   place(element, {
     left: x - written.x / dense,
     top: y - written.y / dense,

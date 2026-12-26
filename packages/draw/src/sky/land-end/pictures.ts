@@ -5,7 +5,8 @@ import { sunAt } from "@gaia/sky";
 import { Program, drawn, prepared } from "../../gl/program.ts";
 import { textureOf } from "../../light/texture.ts";
 import { VERSION } from "../../light/text/index.ts";
-import { formText } from "./form.ts";
+import { FORM, formOf } from "./form.ts";
+import { listsOnChip } from "./lists.ts";
 import { SPAN } from "./shown.ts";
 
 type Gl = WebGL2RenderingContext;
@@ -49,32 +50,55 @@ function targetOf(gl: Gl, pictures: LandPictures): WebGLFramebuffer {
   return target;
 }
 
-export async function paintedLandEnd(
-  gl: Gl,
-  { seed, open }: LandEndOf,
-): Promise<LandPictures> {
-  const form = new Program(gl, {
-    label: "the form of land's end",
-    vertex: VERTEX,
-    fragment: formText(seed, open),
-  });
-  await prepared([form]);
-  const round = (): WebGLTexture =>
-    textureOf(gl, { wide: WIDE, high: HIGH, format: gl.RGBA8, isRound: true });
-  const pictures = { uLean: round(), uWhat: round(), uFar: round() };
-  const target = targetOf(gl, pictures);
-  const wide = WIDE / STRIPS;
-  for (let i = 0; i < STRIPS; i++) {
-    gl.bindFramebuffer(gl.FRAMEBUFFER, target);
-    gl.viewport(i * wide, 0, wide, HIGH);
-    gl.disable(gl.DEPTH_TEST);
-    form.use({ uSun: sunAt(NOON), uStrip: [i / STRIPS, 1 / STRIPS, ...SPAN] });
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.enable(gl.DEPTH_TEST);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    await drawn(gl);
+/** Paints it. A page has one as soon as it has a chip, since some compilers take long for the shader, and it is then done before the world is. */
+export class LandEndPainter {
+  readonly #gl: Gl;
+  readonly #form: Program;
+
+  constructor(gl: Gl) {
+    this.#gl = gl;
+    this.#form = new Program(gl, {
+      label: "the form of land's end",
+      vertex: VERTEX,
+      fragment: FORM,
+    });
+    this.#form.start();
   }
-  gl.deleteFramebuffer(target);
-  form.drop();
-  return pictures;
+
+  async paint({ seed, open }: LandEndOf): Promise<LandPictures> {
+    const gl = this.#gl;
+    const form = this.#form;
+    await prepared([form]);
+    const { values, lists } = formOf(seed, open);
+    const listed = listsOnChip(gl, lists);
+    const round = (): WebGLTexture =>
+      textureOf(gl, {
+        wide: WIDE,
+        high: HIGH,
+        format: gl.RGBA8,
+        isRound: true,
+      });
+    const pictures = { uLean: round(), uWhat: round(), uFar: round() };
+    const target = targetOf(gl, pictures);
+    const wide = WIDE / STRIPS;
+    for (let i = 0; i < STRIPS; i++) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+      gl.viewport(i * wide, 0, wide, HIGH);
+      gl.disable(gl.DEPTH_TEST);
+      const uStrip = [i / STRIPS, 1 / STRIPS, ...SPAN];
+      form.use({ ...values, uSun: sunAt(NOON), uStrip });
+      form.bind("uLists", gl.TEXTURE_2D, listed);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.enable(gl.DEPTH_TEST);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      await drawn(gl);
+    }
+    gl.deleteFramebuffer(target);
+    gl.deleteTexture(listed);
+    return pictures;
+  }
+
+  drop(): void {
+    this.#form.drop();
+  }
 }

@@ -3,57 +3,39 @@
 // At these distances a walk of a kilometer moves nothing.
 
 import type { Stream } from "@gaia/numbers";
-import { listOf2, listOf4, vec2 } from "./glsl.ts";
+import type { Values } from "../../gl/program.ts";
+import { type Lists, rounded } from "./lists.ts";
 import { mountainsOf } from "./mountains.ts";
 
-/** A place on the noise that is this land's own. */
-const placeOf = (stream: Stream): string =>
-  vec2(stream.range(0, 60), stream.range(0, 60));
-
-/** `open` is the way, in radians from +x toward +z, in which the land opens and only the farthest ridge closes the view. */
-export function groundText(stream: Stream, open: number): string {
-  const mountains = mountainsOf(stream.fork("mountains"), open);
-  const crests = mountains.flatMap((m) => m.crests);
-  const each = crests.length / mountains.length;
-  return /* glsl */ `
-${listOf4(
-  "mount",
-  mountains.map(({ x, z, reach }) => [x, z, reach, 0]),
-)}
-${listOf4(
-  "crestA",
-  crests.map(([a, b]) => [a[0], a[1], b[0] - a[0], b[1] - a[1]]),
-)}
-${listOf2(
-  "crestH",
-  crests.map(([a, b]) => [a[2], b[2]]),
-)}
-const vec2 lay = ${placeOf(stream)};
-const vec2 openWay = ${vec2(Math.cos(open), Math.sin(open))};
+export const GROUND = /* glsl */ `
+// The place on the noise that is this land's own, and the way in which it lies open.
+uniform vec2 uLay, uOpenWay;
+// How many mountains there are, and how many crests each has.
+uniform int uMountains, uCrests;
 
 // The alps: the highest of all falls from all crests. Two falls that meet make a sharp crest above and a clean gully below.
 float alps(vec2 p, int n) {
-  vec2 w = vec2(vn2(p*.7 + lay), vn2(p*.7 + lay + 17.)) - .5;
-  vec2 w2 = vec2(vn2(p*2.3 + lay + 5.), vn2(p*2.3 + lay + 29.)) - .5;
+  vec2 w = vec2(vn2(p*.7 + uLay), vn2(p*.7 + uLay + 17.)) - .5;
+  vec2 w2 = vec2(vn2(p*2.3 + uLay + 5.), vn2(p*2.3 + uLay + 29.)) - .5;
   vec2 o = p + w*.62 + w2*.17;
   float m = -1.;
-  for (int i = 0; i < ${mountains.length}; i++) {
-    vec4 k = mount[i];
+  for (int i = 0; i < uMountains; i++) {
+    vec4 k = mount(i);
     vec2 v = o - k.xy;
     if (dot(v, v) > k.z*k.z) continue;
-    for (int j = i*${each}; j < i*${each} + ${each}; j++) {
-      vec4 s = crestA[j];
+    for (int j = i*uCrests; j < (i + 1)*uCrests; j++) {
+      vec4 s = crestA(j);
       vec2 r = o - s.xy;
       float u = sat(dot(r, s.zw)/dot(s.zw, s.zw));
       r -= s.zw*u;
       float d = sqrt(dot(r, r) + .004) - .045;
-      m = max(m, mix(crestH[j].x, crestH[j].y, u) - d*(1.02 - .10*min(d, 3.)));
+      m = max(m, mix(crestH(j).x, crestH(j).y, u) - d*(1.02 - .10*min(d, 3.)));
     }
   }
   if (m <= -.4) return 0.;
   // Crests are broken by notches and teeth, more the higher they stand.
   float a = .5, s = 0.;
-  vec2 q2 = o*2.7 + lay + 3.;
+  vec2 q2 = o*2.7 + uLay + 3.;
   for (int i = 0; i < n; i++) {
     s += a*(1. - abs(2.*vn2(q2) - 1.) - .55);
     a *= .5;
@@ -67,19 +49,19 @@ float alps(vec2 p, int n) {
 float hills(vec2 p, float t, int n) {
   if (t < 1.7 || t > 8.6) return 0.;
   vec2 way = p/t;
-  float a = dot(way, openWay), wide = 1. - .72*smoothstep(.45, .95, a), h = 0.;
+  float a = dot(way, uOpenWay), wide = 1. - .72*smoothstep(.45, .95, a), h = 0.;
   for (int k = 0; k < 3; k++) {
     float f = float(k);
-    vec2 c = way*(2.1 + f*.45) + lay + f*11.;
+    vec2 c = way*(2.1 + f*.45) + uLay + f*11.;
     float r = (k == 0 ? 2.9 : k == 1 ? 4.5 : 6.4)*(1. + .22*(vn2(c*.9 + 31.) - .5));
     float up = (k == 0 ? .19 : k == 1 ? .40 : .66)
       *(.12 + .95*smoothstep(.0, .95, vn2(c)*.72 + vn2(c*2.3 + 5.)*.28));
     float b = (t - r)/(k == 0 ? .85 : k == 1 ? 1.05 : 1.5);
     h = max(h, up*exp(-b*b*1.6));
   }
-  h *= wide*mix(.25, 1., smoothstep(.20, .68, vn2(way*1.4 + lay + 90.)));
+  h *= wide*mix(.25, 1., smoothstep(.20, .68, vn2(way*1.4 + uLay + 90.)));
   float s = 0., g = .5;
-  vec2 q2 = p*1.15 + lay + 40.;
+  vec2 q2 = p*1.15 + uLay + 40.;
   for (int i = 0; i < n; i++) {
     s += g*(vn2(q2) - .5);
     g *= .45;
@@ -90,7 +72,7 @@ float hills(vec2 p, float t, int n) {
 
 float landAt(vec2 p, int n) {
   float t = length(p);
-  return .018*vn2(p*1.1 + lay) + max(hills(p, t, n), alps(p, n));
+  return .018*vn2(p*1.1 + uLay) + max(hills(p, t, n), alps(p, n));
 }
 
 vec2 slopeAt(vec2 p, float e, int n) {
@@ -133,8 +115,33 @@ vec2 crowns(vec2 q, float per) {
 
 // Where the woods of the foothills stand. Meadows are few, broad and clear.
 float woodAt(vec2 p) {
-  return vn2(mat2(.80, .60, -.60, .80)*p*1.05 + lay + 31.)*.62
-    + vn2(p*2.9 + lay)*.26 + vn2(p*7. + lay)*.12;
+  return vn2(mat2(.80, .60, -.60, .80)*p*1.05 + uLay + 31.)*.62
+    + vn2(p*2.9 + uLay)*.26 + vn2(p*7. + uLay)*.12;
 }
 `;
+
+/** What the text needs to know of one land. `open` is the way, in radians from +x toward +z, in which the land opens and only the farthest ridge closes the view. */
+export function groundOf(
+  stream: Stream,
+  open: number,
+): {
+  readonly values: Values;
+  readonly lists: Lists<"mount" | "crestA" | "crestH">;
+} {
+  const mountains = mountainsOf(stream.fork("mountains"), open);
+  const crests = mountains.flatMap((m) => m.crests);
+  const lists = {
+    mount: mountains.map(({ x, z, reach }) => [x, z, reach] as const),
+    crestA: crests.map(
+      ([a, b]) => [a[0], a[1], b[0] - a[0], b[1] - a[1]] as const,
+    ),
+    crestH: crests.map(([a, b]) => [a[2], b[2]] as const),
+  };
+  const values = {
+    uLay: [stream.range(0, 60), stream.range(0, 60)].map(rounded),
+    uOpenWay: [Math.cos(open), Math.sin(open)].map(rounded),
+    uMountains: mountains.length,
+    uCrests: crests.length / mountains.length,
+  };
+  return { values, lists };
 }

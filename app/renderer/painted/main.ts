@@ -2,7 +2,7 @@
 // service for the world, loads it once the builder has made it, and lets a person walk
 // through it.
 
-import { contextOf, prepared } from "@gaia/draw";
+import { LandEndPainter, NoChip, contextOf, prepared } from "@gaia/draw";
 import type { LandRecord } from "../../builder/records.ts";
 import type { PaintedWorld } from "../../world-service/protocol.ts";
 import { type WorldService, worldService } from "../service.ts";
@@ -18,6 +18,7 @@ import { Library } from "./board/code/library.ts";
 import CodeWorker from "./board/code/worker.ts?worker";
 import { bringBoards } from "./board/layer.ts";
 import { Change, type Readied } from "./change.ts";
+import { CHIP_SAYS, Chip } from "./chip.ts";
 import { SearchBoard } from "./board/search-board.ts";
 import { rest } from "./beat/rest.ts";
 import { Before } from "./before.ts";
@@ -40,7 +41,7 @@ import { Obstacles, Underfoot } from "./walk/underfoot.ts";
 import { BrokenWorld, type Pace, pausing } from "./world/opening.ts";
 import type { Next } from "./world/next.ts";
 import { beginsAt, tellStanding } from "./standing.ts";
-import { PlainStart } from "./start/plain.ts";
+import { StartRoom } from "./start/start-room.ts";
 import { Reader } from "./world/reader.ts";
 import { type Heard, heardIn, placesIn } from "./heard.ts";
 
@@ -94,9 +95,11 @@ async function load(
   gl: WebGL2RenderingContext,
   built: PaintedWorld,
   {
+    landEnd,
     broken,
     progress,
   }: {
+    readonly landEnd: LandEndPainter;
     readonly broken: (error: BrokenWorld) => void;
     /** Hears how much of it is loaded. */
     readonly progress: (share: number) => void;
@@ -114,6 +117,7 @@ async function load(
   });
   const painter = await Painter.open(gl, {
     sky,
+    landEnd,
     files: files.land,
     read: (address, stretches) => reader.records(address, stretches),
     met: (record) => {
@@ -178,7 +182,13 @@ async function opened(canvas: HTMLCanvasElement): Promise<Opened> {
     service,
     // Whoever chooses another world on the start page waits anew.
     waitingRoom: (): Entrance => (entrance = comeIn()),
-    startRoom: (asks): PlainStart => new PlainStart(document.body, asks),
+    startRoom: (asks): StartRoom =>
+      new StartRoom({
+        into: document.body,
+        asks,
+        hour: hourOf(new Date()),
+        isCalm,
+      }),
   });
   try {
     return await entered(canvas, service, () => entrance ?? comeIn());
@@ -195,13 +205,19 @@ async function entered(
   const gl = contextOf(canvas);
   const broken = (error: BrokenWorld): void =>
     service.send({ type: "world.broken", file: error.file, isShown: true });
+  const shown = (world: string): void =>
+    service.send({ type: "world.shown", world });
+  // Its shader is compiled while the world is built.
+  const landEnd = new LandEndPainter(gl);
   const given = await openGiven(service, {
     load: (world) =>
       load(gl, world, {
+        landEnd,
         broken,
         progress: (share) => entranceNow().loading(share),
       }),
   });
+  landEnd.drop();
   const { painter, heard, reader } = given.painted;
   const { world } = painter;
   const { ground, targets } = knownOf(given.painted);
@@ -255,7 +271,7 @@ async function entered(
     broken,
     here: (): Place => person.place,
     isHidden: (): boolean => document.hidden,
-    shown: (name): void => service.send({ type: "world.shown", world: name }),
+    shown,
     clock: pace.clock,
     rest,
   });
@@ -291,10 +307,10 @@ async function entered(
   keepLastView({
     where: () =>
       stroll.isWalking && !document.hidden ? person.place : undefined,
-    take: async () => {
+    take: (isStill) => {
       const window = { width: innerWidth, height: innerHeight };
       const frame = frameIn(window, LENS.upright);
-      return { frame, looks: await land.remember(here(), frame) };
+      return land.remember(here(), frame, isStill);
     },
     keep: (bytes) => {
       const { world: name } = given.world;
@@ -307,6 +323,8 @@ async function entered(
     },
   });
   stroll.open(owner);
+  // From now on nobody waits, and the service may read the code.
+  shown(given.world.world);
   listen({ canvas, owner, person, keys });
   land.hold(false, held);
   const maps = new HungMaps(
@@ -320,8 +338,6 @@ async function entered(
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) change.unseen();
   });
-  // The world takes a second or two to load again. Nothing else can bring back what the chip has lost.
-  canvas.addEventListener("webglcontextlost", () => window.location.reload());
   return { gl, painter, stroll, owner, ground };
 }
 
@@ -330,8 +346,27 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const isCalm = (): boolean => calm.matches;
 /** The one painter, for every way into a world and for all jumps. */
 const artist = new Artist();
-const world = opened(canvas);
-world.catch((error: Error) => canvas.replaceWith(error.message));
+const chip = new Chip({
+  kept: sessionStorage,
+  now: (): number => Date.now(),
+  reload: (): void => window.location.reload(),
+});
+canvas.addEventListener("webglcontextlost", () => chip.lost());
+const world = chip.hasGivenUp
+  ? Promise.reject<Opened>(new Error(CHIP_SAYS.stops))
+  : opened(canvas);
+/** What somebody reads who can't see a world. The error itself is for the log. */
+function sentenceFor(error: Error): string {
+  if (chip.hasGivenUp) return CHIP_SAYS.stops;
+  if (error instanceof NoChip) return CHIP_SAYS.none;
+  return "This world can't be opened. Closing Gaia and opening it again may help.";
+}
+world.catch((error: Error) => {
+  // Without the chip anything may fail. The page is about to load again.
+  if (canvas.getContext("webgl2")?.isContextLost() === true) return;
+  console.error(`gaia: the world can't be opened: ${error.message}`);
+  canvas.replaceWith(sentenceFor(error));
+});
 
 declare global {
   interface Window {

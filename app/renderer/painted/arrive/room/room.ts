@@ -10,6 +10,16 @@ import wideRoom from "./assets/room-wide.webp";
 import type { Foyer } from "../../before.ts";
 import { type Form, type Glow, ROOMS, formFor, hangingIn } from "./form.ts";
 import { type Light, lightAt } from "./hours.ts";
+import { type Lamplight, MEASURES, inRoom, lamplightIn } from "./lamplight.ts";
+import {
+  type Lantern,
+  bringLantern,
+  lightLantern,
+  standLantern,
+} from "./lantern.ts";
+import { inTime } from "./in-time.ts";
+import { PAINTED, darkAt } from "./light.ts";
+import { drawOver } from "./over.ts";
 import { wordsOn } from "./words.ts";
 
 const PICTURES: Readonly<Record<Form, string>> = {
@@ -27,6 +37,8 @@ const GLOWS: Readonly<Record<Form, string>> = {
 const WALL: Light = [168, 169, 144];
 /** Real pixels for one of the page's, at most. The pictures are no sharper. */
 const SHARPEST = 2;
+/** Milliseconds that a room waits for its lantern. The painter waits as long, so after that it stands without one. */
+const PATIENCE = 500;
 
 const lit = ([r, g, b]: Light, [x, y, z]: Light): Light => [
   r * x,
@@ -54,9 +66,24 @@ export interface Hanging {
   readonly density: number;
 }
 
+/** The lantern and its light in a room, as it is drawn over the picture. */
+interface Lit extends Lamplight {
+  readonly lantern: Lantern;
+  readonly picture: HTMLCanvasElement;
+}
+
 export class Room implements Foyer {
   readonly layer = document.createElement("canvas");
-  readonly light: Light;
+  readonly #hour: number;
+  /** The light of the hour. */
+  readonly #day: Light;
+  /** Comes after dark only. */
+  #lantern: Lantern | undefined;
+  /** Whether a room is drawn with what there is. After dark it waits for the lantern, or its light would jump. */
+  #isLit = true;
+  readonly #lights = new Map<Form, Lit>();
+  /** Done once the light of the room is the one it keeps. */
+  readonly #settled: Promise<void> | undefined;
   readonly #sized: ResizeObserver;
   readonly #line = document.createElement("p");
   /** The pictures that were asked for. A window that changes its form may need more than one. */
@@ -67,10 +94,12 @@ export class Room implements Foyer {
   #isOpen = false;
 
   constructor({ into, hour }: RoomOrder) {
-    this.light = lightAt(hour);
+    this.#hour = hour;
+    this.#day = lightAt(hour);
+    if (darkAt(hour) > 0) this.#settled = this.#light();
     const { style } = this.layer;
     style.cssText = "position:absolute;inset:0;width:100%;height:100%";
-    const wall = wallIn(this.light);
+    const wall = wallIn(this.#day);
     style.background = cssOf(wall);
     this.#line.style.cssText =
       "position:absolute;inset:auto 0 6%;margin:0;text-align:center";
@@ -82,6 +111,33 @@ export class Room implements Foyer {
 
   say(line = ""): void {
     this.#line.textContent = line;
+  }
+
+  async #light(): Promise<void> {
+    this.#isLit = false;
+    this.#lantern = await inTime(bringLantern(), PATIENCE);
+    this.#isLit = true;
+    this.#furnish();
+  }
+  get #lit(): Lit | undefined {
+    const { form } = this;
+    const lantern = this.#lantern;
+    if (lantern === undefined) return undefined;
+    const known = this.#lights.get(form);
+    if (known !== undefined) return known;
+    const light = lamplightIn(form, lantern.light, this.#hour);
+    const { width, height, data } = light;
+    const picture = document.createElement("canvas");
+    [picture.width, picture.height] = [width, height];
+    const shine = new ImageData(data, width, height);
+    picture.getContext("2d")?.putImageData(shine, 0, 0);
+    const made = { ...light, lantern, picture };
+    this.#lights.set(form, made);
+    return made;
+  }
+  /** The light on the canvas. After `glow()` it stays as it is. */
+  get light(): Light {
+    return this.#lit?.onCanvas ?? this.#day;
   }
 
   /** The form of the canvas that hangs here now. */
@@ -109,6 +165,7 @@ export class Room implements Foyer {
     this.#furnish();
   }
   async glow(): Promise<Glow> {
+    await this.#settled;
     const { form } = this;
     const picture = new Image();
     picture.src = GLOWS[form];
@@ -132,7 +189,7 @@ export class Room implements Foyer {
     this.#hung?.({ ...canvas, density });
     const picture = this.#pictureOf(form);
     // Until another picture has come the old one stays, stretched.
-    if (!picture.complete || picture.naturalWidth === 0) return;
+    if (!picture.complete || picture.naturalWidth === 0 || !this.#isLit) return;
     this.layer.width = Math.round(width * density);
     this.layer.height = Math.round(height * density);
     const g = this.layer.getContext("2d");
@@ -159,35 +216,26 @@ export class Room implements Foyer {
     room: Omit<Hanging, "density">,
     { width, height }: { width: number; height: number },
   ): void {
-    const across = stretched(picture.naturalWidth, room.x, room.width, width);
-    const down = stretched(picture.naturalHeight, room.y, room.height, height);
-    for (const [sx, wide, x, w] of across) {
-      for (const [sy, high, y, h] of down) {
-        g.drawImage(picture, sx, sy, wide, high, x, y, w, h);
-      }
-    }
+    const window = { width, height };
+    const { naturalWidth, naturalHeight } = picture;
+    const own = { picture, width: naturalWidth, height: naturalHeight };
+    drawOver(g, own, room, window);
+    const light = this.#lit;
+    const { form } = this;
+    const wall = inRoom(form, room);
+    const lantern = { x: MEASURES[form].lantern, share: darkAt(this.#hour) };
+    if (light) standLantern(g, light.lantern, wall, lantern);
     g.globalCompositeOperation = "multiply";
-    g.fillStyle = cssOf(lit(this.light, [255, 255, 255]));
-    g.fillRect(0, 0, width, height);
+    if (light) {
+      const [x, y] = wall.at(PAINTED.x, PAINTED.y + PAINTED.height);
+      const [wide, high] = [PAINTED.width, PAINTED.height];
+      const all = { x, y, width: wide * wall.scale, height: high * wall.scale };
+      drawOver(g, light, all, window);
+    } else {
+      g.fillStyle = cssOf(lit(this.#day, [255, 255, 255]));
+      g.fillRect(0, 0, width, height);
+    }
     g.globalCompositeOperation = "source-over";
+    if (light) lightLantern(g, wall, lantern);
   }
-}
-
-type Strip = readonly [from: number, length: number, to: number, long: number];
-/** Along one side: the picture, and if it doesn't fill the window, its first and last pixel as long as they have to be. */
-function stretched(
-  pixels: number,
-  start: number,
-  length: number,
-  window: number,
-): Strip[] {
-  const end = window - start - length;
-  const whole: Strip = [0, pixels, start, length];
-  if (start <= 0) return [whole];
-  // One pixel of the page over the edge, so that no seam shows.
-  return [
-    [0, 1, 0, start + 1],
-    [pixels - 1, 1, window - end - 1, end + 1],
-    whole,
-  ];
 }

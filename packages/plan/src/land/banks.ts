@@ -97,16 +97,16 @@ function byStill(
 const brimmed = (h: number, brim: number, d: number): number =>
   lerp(h, Math.max(h, brim), smooth(18, 7, d));
 
+/** How far a place is out on still water, 0 on land and 1 from the shore on. A brook has no banks there, or the one round its end would dam it off. */
+const outOn = ({ water, d }: Shore): number =>
+  water === undefined ? 0 : smooth(1.5, 0, d);
+
 /** Beside water its banks stand over it, or its sheet would lie out over the grass. A way keeps its height at a ford. */
-function heldIn(
-  run: Run,
-  { water, d }: Shore,
-  ground: number,
-  ford: number,
-): number {
+function heldIn(run: Run, shore: Shore, ground: number, ford: number): number {
+  const { water, d } = shore;
   let h = ground;
   if (run.d > 0 && run.d < 18) {
-    h = lerp(brimmed(h, run.brim, run.d), h, ford);
+    h = lerp(brimmed(h, run.brim, run.d), h, Math.max(ford, outOn(shore)));
   }
   if (water !== undefined && d > 0 && d < 18 && run.d > 1) {
     h = brimmed(h, brimOf(water.level, d), d);

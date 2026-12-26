@@ -3,10 +3,12 @@
 // is lit for any hour without being painted again.
 
 import { streamOf } from "@gaia/numbers";
+import type { Values } from "../../gl/program.ts";
 import { VERSION } from "../../light/text/index.ts";
 import { BRUSH } from "./brush.ts";
-import { groundText } from "./ground.ts";
-import { lowCloudText } from "./low-cloud.ts";
+import { GROUND, groundOf } from "./ground.ts";
+import { LISTS, type Lists } from "./lists.ts";
+import { LOW_CLOUD, lowCloudOf } from "./low-cloud.ts";
 import { wreathsOf } from "./wreaths.ts";
 
 const LOOK = /* glsl */ `
@@ -54,17 +56,17 @@ void look(vec2 q, out vec4 lean, out vec4 what, out vec4 air) {
   vec2 g = slopeAt(p, e, 3);
   if (isHill < .5) g = mix(slopeAt(p, e*2., 0), g, .38);
   vec2 down = g/max(length(g), .02);
-  vec3 r1 = ribs(p + lay, down, mix(1.25, .95, isHill));
+  vec3 r1 = ribs(p + uLay, down, mix(1.25, .95, isHill));
   vec2 g1 = g + r1.yz*mix(.085, .055, isHill)*min(length(g)*1.6, 1.);
   vec2 down2 = g1/max(length(g1), .02);
-  vec3 r2 = ribs(p + lay + 7., down2, 3.4), r3 = ribs(p + lay + 3., down2, 9.5);
+  vec3 r2 = ribs(p + uLay + 7., down2, 3.4), r3 = ribs(p + uLay + 3., down2, 9.5);
   vec2 g2 = g1 + (r2.yz*.027 + r3.yz*.0045*smoothstep(16., 11., t))*rocky;
   vec3 plane = normalize(vec3(-g1.x, 1., -g1.y)), fine = normalize(vec3(-g2.x, 1., -g2.y));
   vec2 n = (plane.xz + fine.xz)*.5;
   float hand = rings(q + vec2(0., 4.), 900.) - .5, grain = ring(q + vec2(0., 8.), 3400.) - .5;
   float near = smoothstep(16., 11., t);
   // Snow is the ground color of the heights. Rock breaks through on the ribs, near the snow line most of all, and hardly at the summit.
-  float line = SNOW + (vn2(p*.8 + lay) - .5)*.3, above = (high - line)/1.25;
+  float line = SNOW + (vn2(p*.8 + uLay) - .5)*.3, above = (high - line)/1.25;
   float bare = r2.x*.34 + r3.x*.13*near + r1.x*.30 + (length(g1) - .9)*.5 + hand*.12;
   float lies = smoothstep(-.09, .09, mix(-.42, 1.05, above) - bare - .05);
   // Below the snow, gentle ground is pasture and scree gives way to it in tongues.
@@ -74,7 +76,7 @@ void look(vec2 q, out vec4 lean, out vec4 what, out vec4 air) {
   float edge = (crown.y - .5)*.05 + (crown.x - .5)*.03;
   float mask = woodAt(p) - r1.x*.05, front = woodAt(p - way*.10) - r1.x*.05;
   float wood = mix(
-    smoothstep(-.02, .02, .40 - r1.x*.17 - r2.x*.05 - .30*vn2(p*.9 + lay) + edge + line*.18 - high),
+    smoothstep(-.02, .02, .40 - r1.x*.17 - r2.x*.05 - .30*vn2(p*.9 + uLay) + edge + line*.18 - high),
     smoothstep(-.012, .012, mask - .475 + edge), isHill);
   // The shaded face that a wood turns to the meadow in front of it.
   float foot = isHill*smoothstep(.02, -.03, front - .475);
@@ -87,7 +89,7 @@ void look(vec2 q, out vec4 lean, out vec4 what, out vec4 air) {
   float stroke = mix(mix(rocks, hand*.05, alp), grass, isHill);
   stroke = mix(stroke, trees, wood);
   // A river wanders down the valley floor.
-  float bed = abs(vn2(p*.42 + lay + 51.)*.8 + vn2(p*1.3 + lay)*.2 - .5);
+  float bed = abs(vn2(p*.42 + uLay + 51.)*.8 + vn2(p*1.3 + uLay)*.2 - .5);
   float river = .85*smoothstep(.013, .008, bed)*smoothstep(.055, .035, high)*smoothstep(1.4, 2.4, t);
   // Summits stand in blue air, or a far one would melt into the cloud behind it.
   float blue = (.62 + .23*smoothstep(12., 18., t))*smoothstep(9.8, 12., t)*smoothstep(.15, .75, high);
@@ -126,18 +128,15 @@ void main() {
 `;
 
 /**
- * The shader that paints it, always the same for a seed. It gives three pictures:
+ * The shader that paints it, the same for every world. It gives three pictures:
  *
  *   which way it leans (x, z), the painter's own strokes on it, how much of the sky it covers
  *   snow (on a foothill, how much sun the drifting shade leaves it), meadow, wood, blue air (on a foothill, river)
  *   how thick the air before it is, how far it lies in kilometers / 26, the low cloud at its feet, the light of that
  */
-export function formText(seed: number, open: number): string {
-  const stream = streamOf(`${seed}/sky`);
-  const wreaths = wreathsOf(stream.fork("wreaths"));
-  return [
-    VERSION,
-    /* glsl */ `
+export const FORM = [
+  VERSION,
+  /* glsl */ `
 in vec2 u;
 // The part of the way round that is painted, where it begins and how wide it is, and the lowest and the highest row.
 uniform vec4 uStrip;
@@ -146,9 +145,24 @@ layout(location = 0) out vec4 oLean;
 layout(location = 1) out vec4 oWhat;
 layout(location = 2) out vec4 oFar;
 `,
-    BRUSH,
-    groundText(stream.fork("ranges"), open),
-    lowCloudText(wreaths, stream.fork("wreath billows")),
-    LOOK,
-  ].join("");
+  LISTS,
+  BRUSH,
+  GROUND,
+  LOW_CLOUD,
+  LOOK,
+].join("");
+
+/** What it needs to know of one land, always the same for a seed. */
+export function formOf(
+  seed: number,
+  open: number,
+): { readonly values: Values; readonly lists: Lists } {
+  const stream = streamOf(`${seed}/sky`);
+  const wreaths = wreathsOf(stream.fork("wreaths"));
+  const ground = groundOf(stream.fork("ranges"), open);
+  const clouds = lowCloudOf(wreaths, stream.fork("wreath billows"));
+  return {
+    values: { ...ground.values, uWreaths: wreaths.length },
+    lists: { ...ground.lists, ...clouds },
+  };
 }

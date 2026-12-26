@@ -16,7 +16,7 @@ import {
 } from "./ask-jev.ts";
 import type { BuildOrder, BuilderClient } from "./builder-client.ts";
 import { followCommits } from "./commits.ts";
-import { setLimit } from "./jev-terms.ts";
+import { limitOf, setLimit } from "./jev-terms.ts";
 import { rememberedLand } from "./land-memory.ts";
 import { pageWorld } from "./page-world.ts";
 import { keepPicture } from "./pictures.ts";
@@ -30,6 +30,7 @@ import type {
   ToRenderer,
 } from "./protocol.ts";
 import { isLasting, keepLasting, lastingPictures } from "./lasting-pictures.ts";
+import { keepStanding, standingIn } from "./standing.ts";
 import { Unbuilt, type Why, whyOf } from "./unbuilt.ts";
 import { codeIn, keepCode } from "./world-code.ts";
 import { placeAt, worldsOf } from "./world-files.ts";
@@ -48,8 +49,8 @@ export interface PaintedOptions {
   readonly project: string | undefined;
   /** Called with the code whose world is there now: when the page gets one, and when its world has followed a commit. */
   readonly opened: (code: OpenedCode) => void;
-  /** Where the person stood last in a world of this folder. */
-  readonly standing: () => Promise<Standing | undefined>;
+  /** Where somebody begins who has never been in a world of this project, if that isn't where everybody does. */
+  readonly start?: Standing;
   /** Called when there is no world to show, neither of the code as it is nor an older one. */
   readonly failed: (why: Why) => void;
   /** Sends a message to the page. */
@@ -64,34 +65,54 @@ type Broken = Extract<FromRenderer, { type: "world.broken" }>;
 type Shown = Extract<FromRenderer, { type: "world.shown" }>;
 type Watch = Extract<FromRenderer, { type: "world.watch" }>;
 type Limit = Extract<FromRenderer, { type: "world.limit" }>;
+type Stands = Extract<FromRenderer, { type: "world.standing" }>;
 /** What a page says of the painted world it shows. */
-export type FromPainted = Picture | Broken | Shown | Watch | Limit;
+export type FromPainted = Picture | Broken | Shown | Watch | Limit | Stands;
 const FROM_PAINTED: ReadonlySet<string> = new Set([
   "world.picture",
   "world.broken",
   "world.shown",
   "world.watch",
   "world.limit",
+  "world.standing",
 ]);
 export const isFromPainted = (message: FromRenderer): message is FromPainted =>
   FROM_PAINTED.has(message.type);
+
+/** A world that the page got, and the project it belongs to. By now another one may lie in the folder. */
+interface Given {
+  readonly world: string;
+  readonly projectId: string;
+}
+
+/** The world that a project had last, with the code that belongs to it. */
+interface Last {
+  readonly world: PaintedWorld;
+  readonly commit: string | undefined;
+  readonly code: Uint8Array;
+}
 
 type How = Pick<BuildOrder, "broken" | "inBackground">;
 type Judging = Pick<Parameters<typeof judgedByJev>[0], "memory" | "check">;
 
 export class PaintedPage {
   readonly #options: PaintedOptions;
+  /** The project whose code was read last, or that of the last visit. */
   #projectId: string;
   #isClosed = false;
   /** The last world that the page found broken, and whether it was given a new one since. */
   #mended: { readonly world: string | undefined; isDone: boolean } | undefined;
-  /** The last world the page was given, and whether it shows it by now. */
-  #given = { world: "", isShown: false };
-  /** Whether that is an older one, because none could be built. */
+  /** The last world the page was given. */
+  #given: Given;
+  /** The world that somebody walks in. The page gets the next one long before it shows it. */
+  #walked: Given | undefined;
+  /** Whether the page was given an older world, because none could be built. */
   #isOlder = false;
+  /** The packed code that the page has. */
+  #code: Uint8Array | undefined;
   /** The commit that was read last. */
   #commit: string | undefined;
-  /** Whether a commit came while the page had a world it didn't show yet. */
+  /** Whether the code has to be read once the page shows its world: a commit came before that, or the world is the one of the last visit. */
   #isBehind = false;
   /** The last build that was ordered. One that comes later stops it. */
   #builds = 0;
@@ -99,15 +120,21 @@ export class PaintedPage {
 
   constructor(options: PaintedOptions) {
     this.#options = options;
-    this.#projectId = options.project ?? "";
+    const projectId = options.project ?? "";
+    this.#projectId = projectId;
+    this.#given = { world: "", projectId };
   }
 
-  /** Opens the world, which is built if it isn't there or is the `broken` one. */
+  /** Opens the project's last world, or else that of the code as it is now, which is built if it isn't there or is the `broken` one. */
   async open(broken?: string): Promise<void> {
     // A commit that comes now would stop this build. It is found afterward.
     this.#stopFollowing();
+    this.#isBehind = false;
     try {
-      if (broken === undefined) await this.#remember();
+      if (broken === undefined) {
+        await this.#remember();
+        if (await this.#reopen()) return;
+      }
       const { world, graph } = await this.#built({
         ...(broken !== undefined && { broken }),
       });
@@ -130,41 +157,65 @@ export class PaintedPage {
     tell({ type: "world.remembered", view: lastview });
   }
 
+  /**
+   * Gives the page the project's last world at once, and says whether there is one. Reading the code of a large project
+   * takes many times as long as opening its world, so the code is read once somebody is there (`#showing`). Where there
+   * is no commit only the reading can tell whether there still is any code.
+   */
+  async #reopen(): Promise<boolean> {
+    if (this.#projectId === "") return false;
+    const { engine, root } = this.#options;
+    const { commit } = await engine.call("project.commit", { root });
+    if (commit === null) return false;
+    const limitUsd = await limitOf(engine, this.#projectId);
+    const last = await this.#lastIfAny();
+    if (last === undefined || this.#isClosed) return this.#isClosed;
+    this.#isBehind = true;
+    this.#giveLast(last, false);
+    this.#follow(commit);
+    this.#tellJev({ project: this.#projectId, says: null, limitUsd });
+    return true;
+  }
+
   /** No world came of the code. The page gets the project's last one instead, with the code that belongs to it. The next commit is tried again. */
   async #goBack(error: unknown, broken?: string): Promise<void> {
     if (this.#isClosed) return;
-    const { root, opened, failed, tell } = this.#options;
+    const { root, failed } = this.#options;
     const { message } = error as Error;
     console.error(`gaia: could not build ${root}: ${message}`);
-    const last = await this.#last(broken).catch((reason: Error) =>
-      console.error(`gaia: there is no older world: ${reason.message}`),
-    );
+    const last = await this.#lastIfAny(broken);
     if (this.#isClosed) return;
     if (!last) {
       failed(whyOf(error));
       return;
     }
     this.#isOlder = true;
-    const { world, commit, code } = last;
-    opened({
+    this.#giveLast(last, true);
+    this.#follow(this.#commit ?? last.commit);
+  }
+
+  #giveLast({ world, commit, code }: Last, isShown: boolean): void {
+    this.#options.opened({
       projectId: this.#projectId,
       name: world.name,
       ...(commit !== undefined && { commit }),
     });
-    this.#give(world, true);
-    tell({ type: "world.code", code });
-    this.#follow(this.#commit ?? commit);
+    this.#give(world, isShown);
+    this.#bring(code);
+  }
+
+  async #lastIfAny(broken?: string): Promise<Last | undefined> {
+    try {
+      return await this.#last(broken);
+    } catch (error) {
+      const { message } = error as Error;
+      console.error(`gaia: there is no older world: ${message}`);
+      return undefined;
+    }
   }
 
   /** The project's world that was opened last, with its code, unless that is the `broken` one. */
-  async #last(broken?: string): Promise<
-    | {
-        readonly world: PaintedWorld;
-        readonly commit: string | undefined;
-        readonly code: Uint8Array;
-      }
-    | undefined
-  > {
+  async #last(broken?: string): Promise<Last | undefined> {
     if (this.#projectId === "") return undefined;
     const built = await this.#options.builder.last(this.#worlds, broken);
     if (built === null) return undefined;
@@ -186,6 +237,12 @@ export class PaintedPage {
         return this.#showing(message.world);
       case "world.limit":
         return this.#limit(message.usd);
+      case "world.standing":
+        return keepStanding(
+          this.#options.dataDir,
+          this.#projectHere,
+          message.standing,
+        );
       default:
         return message satisfies never;
     }
@@ -193,21 +250,26 @@ export class PaintedPage {
 
   #give(world: PaintedWorld, isShown: boolean): void {
     if (this.#mended?.world === world.world) this.#mended.isDone = true;
-    this.#given = { world: world.world, isShown };
+    const projectId = this.#projectId;
+    this.#given = { world: world.world, projectId };
+    if (isShown) this.#walked = this.#given;
     this.#options.tell({ type: "world.built", world });
   }
 
   /** Gives the page a world that was built behind it, unless it has that one and can read it. */
   #offer(world: PaintedWorld): void {
-    const { world: name, isShown } = this.#given;
-    const isSame = world.world === name;
+    const isSame = world.world === this.#given.world;
     if (isSame && this.#mended?.isDone !== false) return;
-    this.#give(world, isSame && isShown);
+    this.#give(world, false);
   }
 
   #showing(world: string): void {
-    this.#options.builder.shown(this.#worlds, world);
-    if (world === this.#given.world) this.#given.isShown = true;
+    const { builder, dataDir } = this.#options;
+    const projectId = this.#projectOf(world);
+    this.#walked = { world, projectId };
+    // The builder keeps only the world that is shown, and the page may have got the next one meanwhile.
+    if (!this.#isShown) return;
+    builder.shown(worldsOf(dataDir, projectId), world);
     if (this.#isBehind) void this.#catchUp();
   }
 
@@ -217,7 +279,7 @@ export class PaintedPage {
     const { engine, root } = this.#options;
     this.#stopFollowing = followCommits(engine, root, commit, () => {
       // Another commit may come long before this is done.
-      if (this.#given.isShown) void this.#catchUp();
+      if (this.#isShown) void this.#catchUp();
       else this.#isBehind = true;
     });
   }
@@ -247,11 +309,19 @@ export class PaintedPage {
 
   /** Sends the page the code of a graph, as it is in the commit the graph was built from. */
   async #tellCode(graph: CodeGraph): Promise<Uint8Array> {
-    const { engine, root, tell } = this.#options;
+    const { engine, root } = this.#options;
     const texts = await textsOf(engine, root, graph);
     const code = packCode(projectCode(graph, texts));
-    if (!this.#isClosed) tell({ type: "world.code", code });
+    this.#bring(code);
     return code;
+  }
+
+  /** Gives the page some code, unless it has the very same. It takes a while to unpack. */
+  #bring(code: Uint8Array): void {
+    const has = this.#code;
+    if (this.#isClosed || (has && Buffer.compare(has, code) === 0)) return;
+    this.#code = code;
+    this.#options.tell({ type: "world.code", code });
   }
 
   /** Keeps the code beside its world, for a time when no newer one can be built. */
@@ -300,10 +370,12 @@ export class PaintedPage {
   /** Keeps a picture that the page has made of a world. */
   async #keep({ world, name, bytes }: Picture): Promise<void> {
     const { dataDir } = this.#options;
-    const place = { projectId: this.#projectId, world };
+    const projectId = this.#projectOf(world);
+    const folder = join(worldsOf(dataDir, projectId), world);
+    const place = { projectId, world };
     try {
       if (isLasting(name)) await keepLasting(dataDir, place, name, bytes);
-      else await keepPicture(this.#folderOf(world), name, bytes);
+      else await keepPicture(folder, name, bytes);
     } catch (error) {
       // The world may be gone by now. The page has its picture either way.
       console.error(`gaia: could not keep the picture ${name}:`, error);
@@ -311,9 +383,9 @@ export class PaintedPage {
   }
 
   async #limit(usd: number): Promise<void> {
-    if (this.#projectId === "") return;
+    if (this.#projectHere === "") return;
     try {
-      await setLimit(this.#options.engine, this.#projectId, usd);
+      await setLimit(this.#options.engine, this.#projectHere, usd);
     } catch (error) {
       console.error(
         `gaia: could not keep the limit: ${(error as Error).message}`,
@@ -326,6 +398,20 @@ export class PaintedPage {
     this.#isClosed = true;
     this.#stopFollowing();
     this.#options.builder.cancel();
+  }
+
+  /** Whether the page shows the last world it was given. */
+  get #isShown(): boolean {
+    return this.#walked?.world === this.#given.world;
+  }
+  /** The project of a world that the page speaks of. */
+  #projectOf(world: string): string {
+    const walked = this.#walked;
+    return (walked?.world === world ? walked : this.#given).projectId;
+  }
+  /** The project of the world that somebody walks in, or else of the one that is being built. */
+  get #projectHere(): string {
+    return this.#walked?.projectId ?? this.#projectId;
   }
 
   get #worlds(): string {
@@ -460,8 +546,9 @@ export class PaintedPage {
   }
 
   async #pageWorld(name: string, built: BuiltWorld): Promise<PaintedWorld> {
-    const { dataDir, standing } = this.#options;
-    const place = { dataDir, projectId: this.#projectId, name };
-    return pageWorld(place, built, await standing());
+    const { dataDir, start } = this.#options;
+    const projectId = this.#projectId;
+    const standing = (await standingIn(dataDir, projectId)) ?? start;
+    return pageWorld({ dataDir, projectId, name }, built, standing);
   }
 }

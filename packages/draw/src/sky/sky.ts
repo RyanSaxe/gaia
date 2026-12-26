@@ -11,8 +11,8 @@ import { DOME, domeValues } from "./dome.ts";
 import { hourValues } from "./hour.ts";
 import {
   type LandEndOf,
+  type LandEndPainter,
   type LandPictures,
-  paintedLandEnd,
 } from "./land-end/pictures.ts";
 import { CORNERS, SHOWN, shownValues } from "./land-end/shown.ts";
 
@@ -44,10 +44,10 @@ export class Sky {
   static async of(
     gl: WebGL2RenderingContext,
     painted: PaintedSky,
-    landEnd: LandEndOf,
+    landEnd: LandEndOf & { readonly painter: LandEndPainter },
   ): Promise<Sky> {
     const clouds = await cloudPictures(gl, painted);
-    const land = await paintedLandEnd(gl, landEnd);
+    const land = await landEnd.painter.paint(landEnd);
     return new Sky(gl, painted, clouds, land);
   }
 

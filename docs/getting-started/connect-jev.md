@@ -68,8 +68,8 @@ The painted world (`GAIA_WORLD=painted`) doesn't use this limit and never stops
 to ask. It spends at most $1 on one project in a calendar month, and builds the
 world with what is answered by then. What the project cost before the painted
 world doesn't count. Choose **File > OpenRouter Key…** while a project is open
-to read what Jev judged of it and what that cost, and to set another limit for
-it. A new limit holds from the next time you open the project.
+to read what it has cost this month, and to set another limit for it. A new
+limit holds from the next time you open the project.
 
 The engine's understanding requests include source code and neighboring
 signatures. World design requests use derived facts and descriptions. See

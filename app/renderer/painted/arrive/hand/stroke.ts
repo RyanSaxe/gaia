@@ -39,13 +39,14 @@ export interface Stroke extends Paint {
   readonly on: SpotKind;
 }
 
-/** `sketched`: the pencil lies down. `washed`: nothing of an old picture shows any more. `covered`: everything has its color. `closed`: a second coat lies on sky and land. `painted`: the picture has all it needs. After `ended` there is nothing left to do. */
+/** `sketched`: the pencil lies down. `washed`: nothing of an old picture shows any more. `covered`: everything has its color. `closed`: a second coat lies on sky and land. `painted`: the picture has all it needs. `refined`: it has what is small, too. After `ended` there is nothing left to do. */
 export const STAGES = [
   "sketched",
   "washed",
   "covered",
   "closed",
   "painted",
+  "refined",
   "ended",
 ] as const;
 export type Stage = (typeof STAGES)[number];

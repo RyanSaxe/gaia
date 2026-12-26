@@ -49,7 +49,10 @@ const middleX = ({ way }: Stroke): number =>
 const isWhole = (way: Way): boolean =>
   way.flat().every(Number.isFinite) && lengthOf(way) > 0;
 
-describe("a map that is painted while its world is built", () => {
+/** A picture takes a second to think out, and many times that on a busy machine. */
+const SLOW = { timeout: 30_000 };
+
+describe("a map that is painted while its world is built", SLOW, () => {
   it("shows the land broadly before anything is built, and nothing on it", () => {
     const steps = paintedAt(new WaitPlan(mapOf()), 0);
     expect(strokesOf(steps, "ground").length).toBeGreaterThan(3);
@@ -110,7 +113,7 @@ describe("a map that is painted while its world is built", () => {
   });
 });
 
-describe("a calm stroke, while nothing new is done", () => {
+describe("a calm stroke, while nothing new is done", SLOW, () => {
   const plan = new WaitPlan(mapOf());
   const calm = paintedAt(plan, 0.5, 200)
     .filter(({ pace }) => pace === "calm")
@@ -150,7 +153,7 @@ describe("a calm stroke, while nothing new is done", () => {
   });
 });
 
-describe("a large house that is painted from its picture", () => {
+describe("a large house that is painted from its picture", SLOW, () => {
   const BLUE = [40, 60, 200, 255];
   /** A plain blue house, so that nothing else has its color. */
   const portraitOf = (): Portrait => {

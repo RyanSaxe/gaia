@@ -15,26 +15,23 @@ const AIR = 18;
 
 interface Say {
   readonly name: string;
-  readonly how: string;
+  readonly score: number;
   readonly color: string;
 }
-/** What there is to say of a part. Only what was judged is told. */
-function saysOf({ quality, importance, low }: Part): Say[] {
+/** What there is to say of a part: every score under its real name. Only what was judged is told. */
+export function saysOf({ quality, importance, low }: Part): Say[] {
   const says: Say[] = [];
   if (quality !== null) {
     const color = quality < POOR ? AMBER : INK;
-    says.push({ name: "quality", how: `${of100(quality)}`, color });
+    says.push({ name: "quality", score: of100(quality), color });
   }
   if (importance !== null) {
-    says.push({ name: "importance", how: `${of100(importance)}`, color: INK });
+    says.push({ name: "importance", score: of100(importance), color: INK });
   }
-  if (says.length === 0) {
-    says.push({ name: "not judged", how: "", color: INK });
-  }
-  // Coupling is the one quality of which one wants little.
-  const lacks = low.map((name) => ({
-    name,
-    how: name === "coupling" ? "high" : "low",
+  const lacks = low.map(({ name, score }) => ({
+    // Its score is high where little is coupled.
+    name: name === "coupling" ? "loose coupling" : name,
+    score: of100(score),
     color: AMBER,
   }));
   return [...says, ...lacks];
@@ -86,7 +83,7 @@ export class Remark {
     this.#gap = this.#size * 2.3;
     this.#element = add(roll, "div", "said");
     const says = saysOf(part);
-    const label = says.map(({ name, how }) => `${name} ${how}`.trim());
+    const label = says.map(({ name, score }) => `${name} ${score}`);
     this.#element.setAttribute("aria-label", label.join(", "));
     const scores = says.length - part.low.length;
     // Each is written once out of sight, so that one knows how much room it takes.
@@ -105,7 +102,7 @@ export class Remark {
     going.addEventListener("finish", () => this.#element.remove());
   }
 
-  #phrase({ name, how, color }: Say, i: number): Phrase {
+  #phrase({ name, score, color }: Say, i: number): Phrase {
     const element = add(this.#element, "div", "said");
     const size = this.#size;
     const at = { size, y: 0 };
@@ -115,9 +112,8 @@ export class Remark {
       color: NAME,
       seed: 3 + i,
     });
-    if (how === "") return { element, width: first.width };
     const x = first.width + size * 0.95;
-    const second = write(element, how, { ...at, x, color, seed: 8 + i });
+    const second = write(element, `${score}`, { ...at, x, color, seed: 8 + i });
     return { element, width: x + second.width };
   }
 

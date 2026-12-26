@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { showcaseFiles } from "../../../terrain/showcase-code.ts";
+import { showcaseFiles } from "../../../../example/files.ts";
 import { grammarOf } from "./grammar.ts";
 import { type Kind, lexLine, openingsOf } from "./lex.ts";
 
@@ -23,7 +23,7 @@ function wordsOf(
 describe("the pieces of a line", () => {
   it("cover every letter of every file once", () => {
     const bundle = readFileSync(
-      new URL("../../../terrain/fixtures/showcase-code.txt", import.meta.url),
+      new URL("../../../../example/code.txt", import.meta.url),
       "utf8",
     );
     for (const [path, text] of showcaseFiles(bundle)) {

@@ -18,6 +18,7 @@ export type Care =
   | "around"
   | "meadow"
   | "accent"
+  | "small"
   | "foot"
   | PartName;
 
@@ -42,6 +43,7 @@ const CARES = {
   planes: perKind(0, 0, 1.3, 0, 0, 0, 0),
   around: perKind(0.9, 1, 0.12, 1, 0.35, 0.35, 1.25),
   meadow: perKind(0, 0, 0, 0, 1, 0.6, 0.2),
+  small: perKind(0.4, 0.8, 1.2, 0.9, 1.2, 0.9, 1),
   accent: perKind(0.12, 0.3, 1.6, 0.6, 0.3, 0.12, 0.8),
 } as const;
 /** The direction of a brush where nothing else says one, as an angle: down the wall, along the land, and round the crown. */
@@ -51,6 +53,7 @@ const LEAVES: ReadonlySet<SpotKind> = new Set(["tree", "beds", "afar"]);
 const LAND: ReadonlySet<SpotKind> = new Set(["ground", "way", "beds"]);
 /** Parts that are painted from the picture itself, since flat shapes no longer have them. */
 const FINE: ReadonlySet<Care> = new Set([
+  "small",
   "beam",
   "frame",
   "post",
@@ -164,6 +167,7 @@ export class Eyes {
   }
   /** The way of a brush over every spot. */
   along(width: number, care: Care): Float32Array {
+    if (care === "small") return this.#blades();
     const shape = this.#shapeFor(width, care);
     const known = this.#along.get(shape);
     if (known !== undefined) return known;
@@ -178,6 +182,10 @@ export class Eyes {
     this.#along.set(shape, along);
     return along;
   }
+  /** Blades and twigs stand as they grow, whichever way the slope goes. */
+  readonly #blades = later(
+    () => flow(greyOf(this.seen.colors), this.seen, 1.2).along,
+  );
   readonly #edges = later(() =>
     straightIn(greyOf(this.seen.colors), this.seen, 7),
   );

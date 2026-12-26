@@ -24,7 +24,7 @@ import {
   tellJudged,
 } from "./ask-jev.ts";
 import type { LineClient } from "./engine-client.ts";
-import { sentenceOf } from "./judging.ts";
+import { dialogSays } from "./judging.ts";
 import { setLimit } from "./jev-terms.ts";
 import { landFile, rememberedLand } from "./land-memory.ts";
 import type { PlannedCode } from "./plan-thread.ts";
@@ -122,7 +122,7 @@ describe("judging a codebase for the painted world", () => {
         },
         first.graph,
       );
-      expect(says).toEqual([sentenceOf(first.judging)]);
+      expect(says).toEqual([dialogSays(first.judging)]);
     },
     SLOW,
   );
@@ -168,9 +168,7 @@ describe("judging a codebase for the painted world", () => {
       expect(judging.spentUsd).toBeLessThanOrEqual(usd);
       expect([judging.why, isComplete]).toEqual(["cost", false]);
       expect(judging.files < judging.of || judging.isGuessed).toBe(true);
-      expect(sentenceOf(judging)).toContain(
-        "has reached its limit for this month",
-      );
+      expect(dialogSays(judging)).toBe("The limit for this month is reached.");
       expect(graph.nodes.length).toBeGreaterThan(0);
     },
     SLOW,
@@ -184,6 +182,7 @@ describe("judging a codebase for the painted world", () => {
       const without = await judged(engines.start(data), root);
       expect(without.says).toEqual({});
       expect(without.judging).toMatchObject({ files: 0, why: "key" });
+      expect(dialogSays(without.judging)).toBeNull();
 
       // A closed port on this computer.
       const nowhere = "http://127.0.0.1:9/api/alpha/decisions";
@@ -194,8 +193,8 @@ describe("judging a codebase for the painted world", () => {
         why: "offline",
         spentUsd: 0,
       });
-      expect(sentenceOf(offline.judging)).toBe(
-        "Jev judged 0 of 9 files of this project, for $0 of at most $1 this month. The other 9 are not judged, and what stands for the code is guessed where he has not chosen it, because OpenRouter could not be reached.",
+      expect(dialogSays(offline.judging)).toBe(
+        "OpenRouter could not be reached.",
       );
       expect(standIn.received.length).toBe(sent);
     },

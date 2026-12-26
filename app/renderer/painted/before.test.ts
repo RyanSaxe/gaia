@@ -4,7 +4,13 @@ import type {
   StartOffer,
   ToRenderer,
 } from "../../world-service/protocol.ts";
-import { Before, type StartAsks, type StartFoyer } from "./before.ts";
+import {
+  Before,
+  type Lying,
+  type StartAsks,
+  type Foyer,
+  type StartFoyer,
+} from "./before.ts";
 
 /** What stands on the page, and what is said there. */
 let stands: string[] = [];
@@ -12,6 +18,8 @@ let line: string | undefined;
 let offers: StartOffer[] = [];
 let asks: StartAsks | undefined;
 let sent: FromRenderer[] = [];
+/** The painting that each room to wait in was given. */
+let lying: (Lying | undefined)[] = [];
 let hear: (message: ToRenderer) => void = () => {};
 
 const room = (
@@ -35,7 +43,10 @@ const page = (): Before =>
         return (): void => void (hear = (): void => {});
       },
     },
-    waitingRoom: () => room("painter's room"),
+    waitingRoom: (picture): Foyer => {
+      lying.push(picture);
+      return room("painter's room");
+    },
     startRoom: (own): StartFoyer => {
       asks = own;
       return {
@@ -58,6 +69,7 @@ const engine = (state: "connected" | "restarting"): void =>
 beforeEach(() => {
   vi.useFakeTimers();
   [stands, offers, sent, line, asks] = [[], [], [], undefined, undefined];
+  lying = [];
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -101,7 +113,7 @@ it("the start room stays while its offer changes", () => {
   expect(offers).toHaveLength(2);
 });
 
-it("whoever waits is told when the engine stays away, but not of a short break", () => {
+it("whoever waits is told what to do when the engine stays away, and nothing before that", () => {
   page();
   engine("restarting");
   vi.advanceTimersByTime(500);
@@ -109,15 +121,14 @@ it("whoever waits is told when the engine stays away, but not of a short break",
   vi.advanceTimersByTime(30_000);
   expect(line).toBeUndefined();
   engine("restarting");
-  vi.advanceTimersByTime(1500);
+  vi.advanceTimersByTime(15_000);
   engine("restarting");
-  vi.advanceTimersByTime(600);
-  expect(line).toMatch(/still starting/);
+  expect(line).toBeUndefined();
+  vi.advanceTimersByTime(5000);
+  expect(line).toMatch(/opening it again/);
   line = undefined;
   start();
-  expect(line).toMatch(/still starting/);
-  vi.advanceTimersByTime(18_000);
-  expect(line).toMatch(/longer/);
+  expect(line).toMatch(/opening it again/);
   engine("connected");
   expect(line).toBeUndefined();
 });
@@ -130,4 +141,12 @@ it("nothing is said to somebody who walks", () => {
   expect(line).toBeUndefined();
   start();
   expect(stands).toEqual([]);
+});
+
+it("whoever goes up to a painting finds it where they wait", () => {
+  page();
+  start();
+  const picture: Lying = { first: {} as ImageBitmap };
+  asks?.choose({ folder: "/code/harbor" }, picture);
+  expect(lying).toEqual([undefined, picture]);
 });

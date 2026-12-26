@@ -109,6 +109,7 @@ function aroundStill(land: Land, index: number, into: Gathering): void {
         wildness,
         foul,
         fieldAt: (x, z) => fbm(x / 13 + index * 7.7, z / 13, 2),
+        brookAt: land.brook,
       },
       draw,
       into,
@@ -128,7 +129,12 @@ interface Shoreline {
   readonly wildness: number;
   readonly foul: number;
   readonly fieldAt: (x: number, z: number) => number;
+  /** Meters to the nearest brook. */
+  readonly brookAt: (x: number, z: number) => number;
 }
+
+/** Meters between what stands or floats in still water and the mouth of a brook, so that the way out stays open. */
+const CLEAR = 1;
 
 function alongShore(
   {
@@ -141,6 +147,7 @@ function alongShore(
     wildness,
     foul,
     fieldAt,
+    brookAt,
   }: Shoreline,
   draw: Draw,
   into: Gathering,
@@ -153,7 +160,9 @@ function alongShore(
       x + ((cx - x) / l) * d + (nx - x) * t,
       z + ((cz - z) / l) * d + (nz - z) * t,
     ];
-    into.add(kind, at, seedBy(draw), [level, wide, bloom]);
+    const seed = seedBy(draw);
+    if (brookAt(...at) < wide + CLEAR) return;
+    into.add(kind, at, seed, [level, wide, bloom]);
   };
   const k = fieldAt(x, z);
   const thick = smooth(share, share + 0.1, k);
