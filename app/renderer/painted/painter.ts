@@ -26,7 +26,6 @@ import {
   type Spots,
   SunViewer,
   Surfaces,
-  type Taken,
   Viewer,
   cameraOf,
   crossroadsIn,
@@ -56,7 +55,7 @@ import type {
 import {
   FAR,
   type PictureOrder,
-  type Pictures,
+  type PictureStrip,
   STILL,
   partsOf,
   withAir,
@@ -350,15 +349,22 @@ export class Painter {
    * A finished picture from anywhere, however large. It is drawn in parts over several
    * frames, and whoever walks is not disturbed. The same order always gives the same
    * picture, so it shows nothing that is only there near somebody: it is meant for views
-   * from afar. Several orders wait for each other.
+   * from afar. `take` is given strip by strip and keeps none of them, since the page
+   * would falter over the memory of a whole picture. Several orders wait for each other.
    */
-  picture(order: PictureOrder): Promise<Pictures> {
-    const taken = this.#pictures.then(() => this.#take(order));
+  picture(
+    order: PictureOrder,
+    take: (strip: PictureStrip) => void,
+  ): Promise<void> {
+    const taken = this.#pictures.then(() => this.#take(order, take));
     this.#pictures = taken.catch(() => {});
     return taken;
   }
 
-  async #take(order: PictureOrder): Promise<Pictures> {
+  async #take(
+    order: PictureOrder,
+    take: (strip: PictureStrip) => void,
+  ): Promise<void> {
     const gl = this.#gl;
     const tools = {
       by: this.#onlooker(),
@@ -367,13 +373,17 @@ export class Painter {
     };
     try {
       await prepared([...tools.by.shadows.programs, tools.smaller]);
-      return await this.#makeWith(tools, order);
+      await this.#makeWith(tools, order, take);
     } finally {
       for (const tool of Object.values(tools)) tool.drop();
     }
   }
 
-  async #makeWith(tools: Tools, order: PictureOrder): Promise<Pictures> {
+  async #makeWith(
+    tools: Tools,
+    order: PictureOrder,
+    take: (strip: PictureStrip) => void,
+  ): Promise<void> {
     const { by } = tools;
     const { x, z } = order.about;
     const at: Vec3 = [x, this.floor(x, z), z];
@@ -387,9 +397,9 @@ export class Painter {
       const lit = withAir(this.#lighting(at, moment, true), order.air);
       return { by, lit, shading: by.shadows.step(at, lit, 0), clouds };
     };
-    const full = await this.#puzzle(tools, order, surrounding);
-    if (order.isBareToo !== true) return { full };
-    return { full, bare: await this.#puzzle(tools, order, surrounding, true) };
+    for (const isBare of order.isBareToo ? [false, true] : [false]) {
+      await this.#puzzle(tools, order, { surrounding, isBare, take });
+    }
   }
 
   /** Waits until the chip is done, so that whoever walks never waits for more than one part. */
@@ -402,9 +412,16 @@ export class Painter {
   async #puzzle(
     { film, smaller }: Tools,
     { eye, lens, hour, width, height, fine }: PictureOrder,
-    surrounding: () => Scenery,
-    isBare = false,
-  ): Promise<Taken> {
+    {
+      surrounding,
+      isBare,
+      take,
+    }: {
+      readonly surrounding: () => Scenery;
+      readonly isBare: boolean;
+      readonly take: (strip: PictureStrip) => void;
+    },
+  ): Promise<void> {
     const size = { width: width * fine, height: height * fine };
     // Its marks are as wide as on a screen of that size, and become finer with it.
     const whole = { ...lens, ...size, far: FAR, fine: 1 };
@@ -425,7 +442,10 @@ export class Painter {
         mosaic.lay(film, part);
         await this.#pause();
       }
-      return await mosaic.take(this.#paper);
+      await mosaic.take(this.#paper, {
+        take: (strip) => take({ ...strip, isBare }),
+        pause: () => this.#pause(),
+      });
     } finally {
       mosaic.drop();
     }
