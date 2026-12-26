@@ -21,6 +21,7 @@ import type { CloudOrder } from "./work/cloud.ts";
 import type { Overview } from "./work/overview.ts";
 import type { PlanOrder, SurveyOrder, Surveyed } from "./work/survey.ts";
 import type { ThreadData } from "./thread.ts";
+import { keptWater, waterAfter } from "./water.ts";
 import type { Watched } from "./watched.ts";
 import { type WorldJobs, worldJobs } from "./world.ts";
 import { CELL } from "./records.ts";
@@ -147,19 +148,26 @@ function builtBy(
 interface Planned {
   readonly sky: number;
   readonly plan: Plan;
+  /** The palette that the waters keep. */
+  readonly water?: string;
+}
+
+/** The files of a world, and the palette of its waters if it has any. */
+interface Filled extends Omit<BuiltWorld, "name"> {
+  readonly water: string | undefined;
 }
 
 async function buildInto(
   folder: string,
-  { sky: seed, plan }: Planned,
+  { sky: seed, plan, water: had }: Planned,
   { progress, laid, watched, ...offered }: Threads & Telling,
-): Promise<Omit<BuiltWorld, "name">> {
+): Promise<Filled> {
   const sky = skyJobs(seed);
   const land = await answered<Surveyed>({ type: "survey", plan }, offered);
   const { size } = plan;
   const crowd = (): Crowd => new Crowd({ offered: offered.threads });
   const shelf = new Shelf(folder);
-  const world = worldJobs(land, shelf, watched);
+  const world = worldJobs(land, shelf, watched, had);
   const first = effortOf(world.jobs);
   const total = first + effortOf(sky.jobs);
   const data = { ...offered.data, world: { plan: land.plan, held: land.held } };
@@ -175,6 +183,7 @@ async function buildInto(
   laid({ ...land.view, built: builtBy(world, size, total) });
   progress(0, total);
   let files: readonly string[];
+  let water: string | undefined;
   try {
     await runJobs(world.jobs, {
       ...offered,
@@ -182,7 +191,7 @@ async function buildInto(
       crowd: crowd(),
       progress: (done) => progress(done, total),
     });
-    await world.finish();
+    water = await world.finish();
     files = await shelf.done();
   } finally {
     // A folder that somebody still writes to can't be removed.
@@ -196,7 +205,7 @@ async function buildInto(
   });
   const file = await zipped(writeSky(skyFrom(seed, sky.bodies)));
   await writeFile(join(folder, SKY_FILE), file);
-  return { sky: SKY_FILE, land: files };
+  return { sky: SKY_FILE, land: files, water };
 }
 
 const codeName = (
@@ -266,13 +275,15 @@ export async function buildWorld(
     { type: "plan", graph, says, memory },
     pool,
   );
-  const planned: Planned = { sky, plan: next.plan };
+  const plain: Planned = { sky, plan: next.plan };
+  const first = nameOf([version, plain]);
+  const planned = { ...plain, ...keptWater(memory?.water, first) };
   const name = nameOf([version, planned]);
   const folder = join(worlds, name);
   // Much of a graph, such as its commit, changes nothing in the world.
   const same = await finishedIn(folder);
   if (same !== undefined) {
-    await remember(worlds, next.memory);
+    await remember(worlds, { ...next.memory, ...waterAfter(memory?.water) });
     return reopen(folder, same, names);
   }
   /** A piece only saves time, so all of them go before any world. */
@@ -280,11 +291,13 @@ export async function buildWorld(
     const gone = await freePieces(pieces, bytes);
     if (gone < bytes) await freeBytes(dataDir, worlds, bytes - gone);
   };
+  let painted: string | undefined;
   const make = async (fresh: string): Promise<BuiltWorld> => {
     await needRoom(fresh, planned.plan.size, letGo);
-    const files = await trimming(dataDir, () =>
+    const { water, ...files } = await trimming(dataDir, () =>
       buildInto(fresh, planned, { ...pool, progress, laid, watched }),
     );
+    painted = water;
     offered.signal.throwIfAborted();
     const world = { name, ...files };
     await noteFinished(fresh, names, world);
@@ -293,7 +306,8 @@ export async function buildWorld(
   const isThere = async (): Promise<boolean> =>
     (await finishedIn(folder)) !== undefined;
   const world = await whole(folder, dataDir, make, isThere);
-  await remember(worlds, next.memory);
+  const water = waterAfter(memory?.water, painted, first);
+  await remember(worlds, { ...next.memory, ...water });
   return world;
 }
 
