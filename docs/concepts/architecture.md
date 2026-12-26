@@ -409,7 +409,9 @@ brings its own, also where it doesn't change how the world looks
 written into the world's files. The page hands them to a worker
 ([`desk.ts`](../../app/renderer/painted/board/code/desk.ts)), which follows
 names to where they are defined, colors lines and looks for what somebody types,
-so even a large codebase never holds up a frame.
+so even a large codebase never holds up a frame. Folders are found by the names
+on their signs, and the page asks the world for those
+([`folders.ts`](../../app/renderer/painted/board/folders.ts)).
 
 A chalkboard on an easel shows the code and the search
 ([`board`](../../app/renderer/painted/board)). The easel draws its slate, and

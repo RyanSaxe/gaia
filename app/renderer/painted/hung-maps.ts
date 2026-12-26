@@ -5,6 +5,7 @@ import type { LandRecord } from "../../builder/records.ts";
 import type { PaintedWorld } from "../../world-service/protocol.ts";
 import { worldService } from "../service.ts";
 import { type NameOf, namesIn } from "./board/called.ts";
+import { type Folder, foldersIn } from "./board/folders.ts";
 import { MATERIAL_DYES } from "./arrive/materials.ts";
 import { MAPS, type MapForm, mapFor, roomFor } from "./easel/furniture.ts";
 import { ComingMap } from "./easel/map/coming.ts";
@@ -63,12 +64,15 @@ export class HungMaps {
   readonly #sides: Sides;
   #maps: Maps;
   #names: NameOf;
+  #folders: readonly Folder[];
   /** What hangs there now, or leans. */
   #hung: { readonly of: Maps; readonly form: number } | undefined;
 
   constructor(hanging: Hanging, shown: Shown) {
     this.#hanging = hanging;
-    this.#names = namesIn(hanging.painter.world.land.plan);
+    const { plan } = hanging.painter.world.land;
+    this.#names = namesIn(plan);
+    this.#folders = foldersIn(plan.placed, this.#names);
     this.#coming = new ComingMap({
       ...hanging,
       form: (): number => MAPS[formNow()],
@@ -85,9 +89,14 @@ export class HungMaps {
   /** What a thing of the world is called that is shown now. */
   readonly nameOf: NameOf = (id) => this.#names(id);
 
+  /** The folders of the world that is shown now. */
+  readonly folders = (): readonly Folder[] => this.#folders;
+
   /** The painter shows a newer world now. The old map stays until the new one is done and nobody looks. */
   follow(shown: Shown): void {
-    this.#names = namesIn(this.#hanging.painter.world.land.plan);
+    const { plan } = this.#hanging.painter.world.land;
+    this.#names = namesIn(plan);
+    this.#folders = foldersIn(plan.placed, this.#names);
     this.#maps = this.#mapsOf(shown);
     this.#want();
   }

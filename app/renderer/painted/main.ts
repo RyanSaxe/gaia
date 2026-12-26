@@ -12,7 +12,6 @@ import LoadWorker from "./load.ts?worker";
 import { coverOf } from "./arrive/cover.ts";
 import { Painter as Artist } from "./arrive/painter.ts";
 import { frameIn } from "./arrive/room/form.ts";
-import type { NameOf } from "./board/called.ts";
 import { CodeBoard } from "./board/code-board.ts";
 import { Library } from "./board/code/library.ts";
 import CodeWorker from "./board/code/worker.ts?worker";
@@ -76,10 +75,11 @@ const pace: Pace = {
   rest,
 };
 
-async function hangBoards(owner: Owner, nameOf: NameOf): Promise<void> {
+async function hangBoards(owner: Owner, maps: HungMaps): Promise<void> {
+  const { nameOf, folders } = maps;
   const boards = await bringBoards();
   owner.plug("code", new CodeBoard(code, nameOf, boards));
-  owner.plug("search", new SearchBoard(code, nameOf, boards));
+  owner.plug("search", new SearchBoard(code, nameOf, boards, folders));
 }
 
 /** A world that is on the chip, and what of it the page itself has to know. */
@@ -324,7 +324,7 @@ async function entered(
     { painter, easel, owner, person, cover, land },
     { built: given.world, targets },
   );
-  hangBoards(owner, maps.nameOf).catch((error: Error) => {
+  hangBoards(owner, maps).catch((error: Error) => {
     console.error(`gaia: there are no boards: ${error.message}`);
   });
   given.follow((next) => change.offer(next));

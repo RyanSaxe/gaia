@@ -17,6 +17,7 @@ import type { Library } from "./code/library.ts";
 import type { Goal } from "./code/links.ts";
 import { Field } from "./field.ts";
 import { type Answer, NO_ANSWER } from "./find/answer.ts";
+import { type Folder, foldersCalled } from "./folders.ts";
 import { isCommand, isFind, letterOf } from "./keys.ts";
 import { type Boards, Layer, type Place, emptySearch } from "./layer.ts";
 import { List } from "./list.ts";
@@ -107,6 +108,8 @@ export class SearchBoard implements SearchPiece {
   readonly #library: Library;
   readonly #nameOf: (path: string) => string;
   readonly #boards: Boards;
+  /** All folders of the world that one walks in now. */
+  readonly #folders: () => readonly Folder[];
   #layer: Layer | undefined;
   #hand: Hand | undefined;
   #opened: Opened | undefined;
@@ -118,7 +121,13 @@ export class SearchBoard implements SearchPiece {
     | { readonly form: number; readonly picture: HTMLCanvasElement }
     | undefined;
 
-  constructor(library: Library, nameOf: NameOf, boards: Boards) {
+  constructor(
+    library: Library,
+    nameOf: NameOf,
+    boards: Boards,
+    folders: () => readonly Folder[],
+  ) {
+    this.#folders = folders;
     this.#library = library;
     this.#nameOf = (path): string => nameOf(idAt(path));
     this.#boards = boards;
@@ -359,7 +368,18 @@ export class SearchBoard implements SearchPiece {
     );
   }
 
-  #receive(opened: Opened, answer: Answer): void {
+  /** Folders that are called so stand before all else. Who uses something is asked of files alone. */
+  #withFolders(answer: Answer, { uses }: Opened): Answer {
+    if (uses !== undefined) return answer;
+    const folders = foldersCalled(this.#word, this.#folders());
+    return {
+      ...answer,
+      groups: [...folders, ...answer.groups],
+      matches: answer.matches + folders.length,
+    };
+  }
+  #receive(opened: Opened, heard: Answer): void {
+    const answer = this.#withFolders(heard, opened);
     opened.sign?.remove();
     opened.sign = undefined;
     const before = opened.rows;
@@ -426,7 +446,13 @@ export class SearchBoard implements SearchPiece {
     this.#tell(opened);
     this.#preview(opened);
   }
+  /** A folder is shown where it lies, as a post where ways part does. */
   #open({ path, line, match }: Pick<ListRow, "path" | "line" | "match">): void {
+    if (path.endsWith("/")) {
+      const lights = [{ id: idAt(path), strength: 1 }];
+      this.#hand?.show("map", { lights });
+      return;
+    }
     this.#hand?.show("code", {
       path,
       line,
