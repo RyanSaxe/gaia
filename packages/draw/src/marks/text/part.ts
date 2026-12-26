@@ -318,8 +318,7 @@ void main() {${cornersOf(touch)}
     isCast
       ? ""
       : `
-  float mRad = max(wW, hW)*sc;
-  if (plSize*scInst > mRad*1.5 && occHidden(p0, mRad + flex*1.6)) ${GONE}${COUNTRY}`
+  if (plSize*scInst > max(wW, hW)*sc*1.5 && occHidden(p0, length(vec2(wW, hW))*sc + flex*1.6)) ${GONE}${COUNTRY}`
   }
   if (flex > 0.) {
     vec2 w = wind(p);

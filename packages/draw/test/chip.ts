@@ -60,6 +60,8 @@ export class PaperChip {
   readonly held = new Map<object, number>();
   /** The picture that lies in each texture unit. */
   readonly pictures = new Map<string, object | null>();
+  /** How wide and high the part of the target is that is drawn on now. */
+  size: readonly [width: number, height: number] = [0, 0];
   #unit = "";
   #program: Program | undefined;
   readonly #bound = new Map<string, object | null>();
@@ -99,6 +101,8 @@ export class PaperChip {
       deleteBuffer: drop,
       deleteVertexArray: drop,
       deleteTexture: drop,
+      viewport: (_x: number, _y: number, width: number, height: number) =>
+        void (this.size = [width, height]),
       activeTexture: (unit: string) => void (this.#unit = unit),
       bindTexture: (_target: string, picture: object | null) =>
         void this.pictures.set(this.#unit, picture),
