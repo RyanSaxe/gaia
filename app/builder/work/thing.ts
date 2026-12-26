@@ -22,14 +22,14 @@ export function makeThing(order: ThingOrder, site: Site): ThingMade {
   });
   const { name, uses } = painted;
   // A bed is read by its stems, so it has clumps of its own. All else in a cell is cut into clumps together.
-  const own =
+  const bed =
     kind === "flowers" ? ownClumps(name, uses, site, "bed") : undefined;
   return {
     record: painted.record(look),
-    clumps: own?.records ?? [],
+    clumps: bed?.records ?? [],
     afar: {
       ...painted.afar(strokes),
-      ...(own ? { roots: own.roots } : { uses }),
+      ...(bed ? bed.own : { uses }),
     },
     parts: site.newParts(),
   };

@@ -60,18 +60,19 @@ export function makeTree(painted: Painted, site: Site): ThingMade {
     },
   });
   const { near, rest } = parted(look.bags);
-  const { records, roots } = ownClumps(name, uses, site, "crown");
+  const isSoft = near.stains !== undefined || near.beams !== undefined;
+  const { records, own } = ownClumps(name, uses, site, "crown");
   const wood = together(afar).map((skin): Skin => ({
     ...skin,
     corners: sharedBytes(skin.corners),
   }));
   return {
-    record: painted.record({ ...look, bags: rest }),
+    record: painted.record({ ...look, bags: rest }, isSoft),
     ...(Object.keys(near).length > 0 && {
       near: { type: "near", build: name, bags: near },
     }),
     clumps: records,
-    afar: { ...painted.afar(strokes), roots, wood },
+    afar: { ...painted.afar(strokes), ...own, wood },
     parts: site.newParts(),
   };
 }

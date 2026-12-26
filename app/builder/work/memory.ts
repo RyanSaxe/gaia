@@ -10,3 +10,13 @@ export function sharedBytes(bytes: Uint8Array): Uint8Array {
   all.set(bytes);
   return all;
 }
+
+/** The bytes of all arrays in a record, however deep. */
+export function bytesIn(value: unknown): number {
+  if (typeof value !== "object" || value === null) return 0;
+  if (ArrayBuffer.isView(value)) return value.byteLength;
+  return Object.values(value).reduce(
+    (sum: number, own) => sum + bytesIn(own),
+    0,
+  );
+}

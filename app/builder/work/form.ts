@@ -78,7 +78,7 @@ export class Painted {
     };
   }
 
-  record(look: Look): ThingRecord {
+  record(look: Look, isSoftNear = false): ThingRecord {
     const { low, high } = look;
     const { solids, lamps = [] } = this.#form;
     const reach = (a: 0 | 2): number =>
@@ -91,6 +91,7 @@ export class Painted {
       height: Math.max(1, high[1] - Math.min(0, low[1])),
       ...this.#stance,
       look,
+      isSoftNear,
       solids,
       lamps,
     };

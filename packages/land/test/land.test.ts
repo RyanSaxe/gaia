@@ -3,7 +3,9 @@ import {
   type Paints,
   type Signs,
   type Square,
+  landMaps,
   landOf,
+  landWith,
   measured,
   paintsOf,
 } from "@gaia/land";
@@ -279,6 +281,51 @@ describe("the land of a painted world", () => {
         return up < 0.7 && land.cliff(x, z) === 0 && !isWet;
       });
       expect(steep).toEqual([]);
+    },
+    SLOW,
+  );
+
+  it(
+    "is the same for a page that has only its tables",
+    () => {
+      const { rasters, palettes, calm, wild, floors, treads } = held;
+      const shown = landWith(land.plan, {
+        rasters,
+        palettes,
+        calm,
+        wild,
+        floors,
+        treads,
+      });
+      for (const [x, z] of places.filter((_, k) => k % 40 === 0)) {
+        expect(shown.height(x, z)).toBe(land.height(x, z));
+        expect(shown.water(x, z)).toEqual(land.water(x, z));
+      }
+    },
+    SLOW,
+  );
+
+  it(
+    "says in its maps which palettes a place shows, and that open land is green",
+    () => {
+      const names = [...new Set(plan.regions.map((r) => r.palette))];
+      const { dry, countries } = landMaps(land, names);
+      const { n, span, shares } = countries;
+      for (const point of [0, n * 40 + 9, (n * n + n) / 2]) {
+        const at = (i: number): number => ((i + 0.5) / n - 0.5) * span;
+        const here = land.paletteSharesAt(
+          at(point % n),
+          at(Math.floor(point / n)),
+        );
+        for (const [name, share] of here) {
+          const k = names.indexOf(name);
+          const byte =
+            shares[(Math.floor(k / 4) * n * n + point) * 4 + (k % 4)];
+          expect((byte ?? 0) / 255).toBeCloseTo(share, 2);
+        }
+      }
+      expect(dry.data[0]).toBe(0);
+      expect(dry.data.some((dryness) => dryness > 0)).toBe(true);
     },
     SLOW,
   );

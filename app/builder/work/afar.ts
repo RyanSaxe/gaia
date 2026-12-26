@@ -1,7 +1,9 @@
 // What stands in a cell of the land, joined for afar.
 
 import { type Bag, PER_MARK } from "@gaia/forms";
+import type { Vec3 } from "@gaia/numbers";
 import {
+  Box,
   type CellClumps,
   type Clumps,
   type Grove,
@@ -39,6 +41,22 @@ import type { NewPart, Site } from "./site.ts";
 /** The clumps that one build has for each range. */
 type Roots = Readonly<Record<Range, readonly Root[]>>;
 
+/** The least box round some places. */
+type Reach = Pick<Box, "low" | "high">;
+
+function reachOf(uses: readonly Use[]): Reach {
+  const box = new Box();
+  for (const { p } of uses) box.hold(...p);
+  return { low: box.low, high: box.high };
+}
+
+const cornersOf = ({ low, high }: Reach): readonly Vec3[] =>
+  Array.from({ length: 8 }, (_, k): Vec3 => [
+    (k % 2 === 0 ? low : high)[0],
+    (k % 4 < 2 ? low : high)[1],
+    (k < 4 ? low : high)[2],
+  ]);
+
 /** What the cells need of a thing that stands in them. */
 export interface Afar {
   /** Which way its front looks. It is painted so and stands so that the front looks where the plan turns it. */
@@ -51,6 +69,8 @@ export interface Afar {
   readonly wood?: readonly Skin[];
   /** Its clumps, if it is a tree or a bed, which have clumps of their own. */
   readonly roots?: Roots;
+  /** What the parts of such a one lie in. */
+  readonly reach?: Reach;
   /** The parts it uses, if it is anything else. */
   readonly uses?: readonly Use[];
 }
@@ -86,7 +106,7 @@ export function ownClumps(
   sort: Sort,
 ): {
   readonly records: readonly ClumpsRecord[];
-  readonly roots: Roots;
+  readonly own: Required<Pick<Afar, "roots" | "reach">>;
 } {
   const clumps = cut(uses, site, sort);
   const fine = forRange(clumps, "fine");
@@ -104,7 +124,10 @@ export function ownClumps(
       recordOf("fine", fine),
       recordOf("coarse", coarse),
     ],
-    roots: { fine: rootsOf(fine), coarse: rootsOf(coarse) },
+    own: {
+      roots: { fine: rootsOf(fine), coarse: rootsOf(coarse) },
+      reach: reachOf(uses),
+    },
   };
 }
 
@@ -156,7 +179,10 @@ function together(list: readonly Strokes[]): Strokes {
   return { count, numbers };
 }
 
-function bagsOf(things: readonly Standing[]): CellRecord["bags"] {
+/** The marks of a cell that belong to no part. */
+function strokesOf(
+  things: readonly Standing[],
+): ReadonlyMap<Bag, readonly Strokes[]> {
   const bags = new Map<Bag, Strokes[]>();
   for (const thing of things) {
     const move = moveOf(thing);
@@ -166,22 +192,15 @@ function bagsOf(things: readonly Standing[]): CellRecord["bags"] {
       own.push(move.strokes(strokes));
     }
   }
-  return Object.fromEntries(
-    [...bags].map(([bag, list]) => [
-      bag,
-      packMarks(together(list), { by: "reach" }),
-    ]),
-  );
+  return bags;
 }
 
-/** The wood of all trees in a cell as one surface. */
-function woodOf(things: readonly Standing[]): CellRecord["wood"] {
-  const skins = things.flatMap((thing) => {
+/** The wood of all trees in a cell. */
+const woodOf = (things: readonly Standing[]): readonly Skin[] =>
+  things.flatMap((thing) => {
     const move = moveOf(thing);
     return (thing.afar.wood ?? []).map((skin) => move.skin(skin));
   });
-  return shaped(joinedSkins(skins), { isStill: true });
-}
 
 /** The trees and beds of a cell, each build with all places it stands at. */
 function grovesOf(
@@ -196,6 +215,33 @@ function grovesOf(
     else had[1].push(turned);
   }
   return groves;
+}
+
+/** The box of all that is in a cell. The parts of a tree or a bed lie in theirs, which is turned with it. */
+function boxOf(cell: {
+  readonly things: readonly Standing[];
+  readonly uses: readonly Use[];
+  readonly strokes: Iterable<Strokes>;
+  readonly wood: readonly Skin[];
+}): Box {
+  const box = new Box();
+  for (const { p } of cell.uses) box.hold(...p);
+  for (const { numbers } of cell.strokes) {
+    for (let o = 0; o < numbers.length; o += PER_MARK) {
+      box.holdAll(numbers.subarray(o, o + 3));
+    }
+  }
+  for (const { low, high } of cell.wood) {
+    box.hold(...low);
+    box.hold(...high);
+  }
+  for (const thing of cell.things) {
+    const { reach } = thing.afar;
+    if (reach === undefined) continue;
+    const move = moveOf(thing);
+    for (const corner of cornersOf(reach)) box.hold(...move.place(corner));
+  }
+  return box;
 }
 
 const middle = (at: number): number => (at + 0.5) * CELL;
@@ -218,6 +264,14 @@ export function makeCell(order: CellOrder, site: Site): CellMade {
     }),
     ...ground.map((use) => here.use(use)),
   ];
+  const strokes = strokesOf(things);
+  const wood = woodOf(things);
+  const { low, high } = boxOf({
+    things,
+    uses,
+    strokes: [...strokes.values()].flat(),
+    wood,
+  });
   const groves = grovesOf(things);
   const rest = uses.length > 0 ? cut(uses, site, "rest") : undefined;
   const listFor = (range: Range): CellClumps | undefined => {
@@ -244,8 +298,15 @@ export function makeCell(order: CellOrder, site: Site): CellMade {
       i,
       j,
       colors,
-      bags: bagsOf(things),
-      wood: woodOf(things),
+      low,
+      high,
+      bags: Object.fromEntries(
+        [...strokes].map(([bag, list]) => [
+          bag,
+          packMarks(together(list), { by: "reach" }),
+        ]),
+      ),
+      wood: shaped(joinedSkins(wood), { isStill: true }),
       ...(coarse && { clumps: coarse }),
     },
     ...(fine && { fine: { type: "fine", i, j, clumps: fine } }),

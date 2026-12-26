@@ -129,7 +129,9 @@ has room for its world ([`limits.ts`](../../app/builder/limits.ts)). A thing
 that stands in many places is stored once, and so are its clumps, the few large
 marks that stand for it from afar. A cell only names them. `land.*` holds what
 the page reads before it opens, and each cell has files of its own for what is
-read when a person comes near.
+read when a person comes near. The record of the land says in which of them a
+build lies, and holds the plan with all that was measured, so the page has the
+same land the builder painted.
 
 The page loads the finished files from `gaia-world://`, a scheme that main
 serves ([`world-scheme.ts`](../../app/main/world-scheme.ts)). An address can
