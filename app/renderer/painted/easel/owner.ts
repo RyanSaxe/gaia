@@ -17,6 +17,7 @@ import type {
   Light,
   MapPiece,
   Opening,
+  Picture,
   Piece,
   PieceName,
   SearchPiece,
@@ -78,7 +79,7 @@ export interface OwnEasel extends Easel {
   /** Draws what it kept, itself and what hangs on it. `quiet` says from 0 to 1 how far the land has stepped back. */
   stand(light: HourLight, quiet: number): void;
   /** Leans a small picture in the grass, or takes it away. */
-  beside(picture?: HTMLCanvasElement): void;
+  beside(picture?: Picture): void;
   /** Where that is on the screen. */
   besideOpening(): Opening | undefined;
   /** How far it has come up toward a pointer, from 0 to 1. */
