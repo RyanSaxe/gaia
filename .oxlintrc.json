@@ -467,7 +467,13 @@
             "paths": [],
             "patterns": [
               {
-                "group": ["@gaia/*", "three", "three/**", "node:*"],
+                "group": [
+                  "@gaia/*",
+                  "!@gaia/numbers",
+                  "three",
+                  "three/**",
+                  "node:*"
+                ],
                 "message": "Palettes are plain colors that everything else may read."
               }
             ]

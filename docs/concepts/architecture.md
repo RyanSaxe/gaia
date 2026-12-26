@@ -180,10 +180,13 @@ that ground piece by piece: earth, cliffs, shores and water, what grows on it,
 the ways through it, the yard of every home with its fence, beds and name board,
 and the hills and woods around. `pieces` packs all that paint into the compact
 words the graphics chip reads, with coarser shapes and fewer, larger marks for
-afar. `app/builder` calls them all. `sky` composes and paints the clouds and
-imports only `schema`. `numbers` holds the noise, random streams and vectors
-that `plan`, `forms` and `land` reckon with, and `palettes` the ramps of color
-that every mark is painted from.
+afar. `app/builder` calls them all. `sky` composes and paints the clouds, says
+where the sun and the moon stand, and imports only `schema`. `numbers` holds the
+noise, random streams and vectors that `plan`, `forms` and `land` reckon with.
+`palettes` holds the ramps of color that every mark is painted from, green, in a
+dry summer and where land has failed, and says how they and the air look at any
+time of day. Settled looks stand at fixed hours, and the light passes between
+them without a step.
 
 `draw` brings the painted world to the graphics chip with plain WebGL 2. Whoever
 draws a part of it offers the same few calls (`Drawn` in

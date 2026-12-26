@@ -1,20 +1,23 @@
 /** Six colors from shade to light, each as 0xrrggbb. */
 export type Colors = readonly number[];
 
-const partsOf = (color: number): readonly [r: number, g: number, b: number] => [
+export const partsOf = (
+  color: number,
+): readonly [r: number, g: number, b: number] => [
   (color >> 16) & 255,
   (color >> 8) & 255,
   color & 255,
 ];
 
-const joined = (parts: readonly number[]): number =>
+/** One color of three parts, each held between 0 and 255. */
+export const joined = (parts: readonly number[]): number =>
   parts.reduce(
     (color, v) => (color << 8) | Math.max(0, Math.min(255, Math.round(v))),
     0,
   );
 
 /** How bright three parts of a color look. */
-const brightness = ([r, g, b]: readonly number[]): number =>
+export const brightness = ([r, g, b]: readonly number[]): number =>
   (r as number) * 0.3 + (g as number) * 0.59 + (b as number) * 0.11;
 
 export const mixed = (from: number, to: number, share: number): number => {
@@ -51,19 +54,3 @@ export function leaned(
     return joined(turned.map((v) => v * fix));
   });
 }
-
-/** The colors under a light that tints shades by `cool` and lights by `warm`. */
-export const tinted = (
-  colors: Colors,
-  cool: readonly number[],
-  warm: readonly number[],
-): Colors =>
-  colors.map((color, i) => {
-    const share = Math.min(1, i / 4);
-    return joined(
-      partsOf(color).map((v, k) => {
-        const [from, to] = [cool[k] as number, warm[k] as number];
-        return v * (from + (to - from) * share);
-      }),
-    );
-  });
