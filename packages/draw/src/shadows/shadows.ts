@@ -94,6 +94,12 @@ export class Shadows {
     this.programs = this.#maps.programs;
   }
 
+  /** Other things throw them from now on, so all are made anew. */
+  forget(): void {
+    this.#front = undefined;
+    this.#back = IDLE;
+  }
+
   /** Once for each picture of a walk, `seconds` after the last. It may draw a slice of a map, so it comes before the film. */
   step(eye: Vec3, lighting: Lighting, seconds: number): Shading {
     const { from: sun, cast } = lighting.fall;

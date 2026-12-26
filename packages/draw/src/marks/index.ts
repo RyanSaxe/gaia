@@ -297,6 +297,14 @@ export class Marks implements Drawn {
     );
   }
 
+  /** Draws the pieces in this order from now on, as if they had come in it. Those that aren't named come last. */
+  arrange(names: readonly string[]): void {
+    const all = new Set([...names, ...this.#pieces]);
+    const there = [...all].filter((name) => this.#pieces.has(name));
+    this.#pieces.clear();
+    for (const name of there) this.#pieces.add(name);
+  }
+
   /** Gives back what lies on the chip under a name. */
   release(name: string): void {
     this.#held.get(name)?.();
