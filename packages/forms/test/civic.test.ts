@@ -289,11 +289,19 @@ describe("civic structure builders", () => {
     );
   });
 
-  it("gazebo grows climbing ivy and drops roof shingles at age 4", () => {
+  it("gazebo grows climbing ivy, blocks all 7 railing bays, and leaves +Z entry open", () => {
     const parts = new Parts();
     const gaz0 = gazebo({ weight: 2, age: 0, rand: streamOf("gz|2") }, parts);
     const gaz4 = gazebo({ weight: 2, age: 4, rand: streamOf("gz|2") }, parts);
     expect(bagCount(gaz4, "leaves")).toBeGreaterThan(bagCount(gaz0, "leaves"));
+    const posts = gaz0.solids.filter((s) => "radius" in s);
+    const rails = gaz0.solids.filter((s) => "half" in s);
+    expect(posts.length).toBe(8);
+    expect(rails.length).toBe(7);
+    // Bay 7 faces +Z (centered around x ~ 0, z > 0): no rail solid should block it.
+    expect(rails.some((r) => Math.abs(r.at[0]) < 0.2 && r.at[2] > 0)).toBe(
+      false,
+    );
   });
 
   it("fountain flows with aqua water at age 0 and dries out with weeds at age 4", () => {

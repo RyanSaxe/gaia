@@ -326,7 +326,7 @@ function buildRuinedWares(spec: StallSpec, cw: number, cz: number): void {
   ])[] = [
     [-cw * 0.36, 0.2, depth * 0.58, 0.62, Math.PI * 0.48],
     [cw * 0.14, 0.19, depth * 0.72, -1.15, Math.PI * 0.52],
-    [cw * 0.46, 0.22, depth * 0.42, 2.25, Math.PI * 0.44],
+    [cw * 0.46, 0.22, depth * 0.56, 2.25, Math.PI * 0.44],
     [-cw * 0.12, 0.19, -depth * 0.12, 1.55, Math.PI * 0.5],
   ];
   const count = Math.min(slots.length, 2 + Math.min(2, weight));

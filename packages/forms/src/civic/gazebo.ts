@@ -189,7 +189,7 @@ function buildBenchBay(spec: GazeboSpec, postR: number, bay: number): void {
 
 /** Waist-height lattice railings on 7 sides (leaving the +Z front entrance open) + back benches. */
 function buildRailings(spec: GazeboSpec): void {
-  const { paint, draw, deckR, deckY, decay, age } = spec;
+  const { paint, draw, deckR, deckY, decay, age, solids } = spec;
   const postR = deckR * 0.92;
   const railH = 0.88;
   for (let i = 0; i < SIDES - 1; i++) {
@@ -238,6 +238,13 @@ function buildRailings(spec: GazeboSpec): void {
         );
       }
     }
+    // Thin rotated railing collision solid for each enclosed bay (bay 7 at +Z remains open).
+    const bayLen = Math.hypot(x1 - x0, z1 - z0);
+    solids.push({
+      at: [(x0 + x1) * 0.5, deckY + railH * 0.5, (z0 + z1) * 0.5],
+      half: [0.08, railH * 0.5, bayLen * 0.5],
+      turn: Math.atan2(x1 - x0, z1 - z0),
+    });
     if (i >= 2 && i <= 4) buildBenchBay(spec, postR, i);
   }
 }

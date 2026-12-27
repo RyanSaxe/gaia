@@ -100,7 +100,7 @@ export function civicMoss(marks: Marks, draw: Draw): void {
 
 const IVY_SIZES = [0.24, 0.19, 0.14] as const;
 
-/** Shared layered Ghibli ivy spray (32 marks <= 64): deep under-leaves + sunlit tips, never balls. */
+/** Shared painterly layered ivy spray (32 marks <= 64): deep under-leaves + sunlit tips, never balls. */
 export function civicIvy(marks: Marks, draw: Draw): void {
   for (let i = 0; i < 32; i++) {
     let layer: 0 | 1 | 2 = 2;
@@ -180,6 +180,54 @@ export function civicFlowers(marks: Marks, draw: Draw): void {
       face: isBloom ? 0.85 : 0.55,
       lift: isBloom ? 0.03 : 0.01,
       flex: 0.01,
+      seed: draw(),
+    });
+  }
+}
+
+const WALL_ROSE_LEAF = {
+  marks: [MARK.leaves, MARK.birch, MARK.ragged] as const,
+  z: [0.01, 0.08] as const,
+  w: [0.11, 0.19] as const,
+  h: [0.09, 0.16] as const,
+  row: R.ivy,
+  tone: -0.07,
+  ao: 0.84,
+  face: 0.44,
+  lift: 0.012,
+};
+
+const WALL_ROSE_BLOOM = {
+  marks: [MARK.petal, MARK.dots, MARK.clump] as const,
+  z: [0.06, 0.16] as const,
+  w: [0.075, 0.13] as const,
+  h: [0.065, 0.115] as const,
+  row: TINT,
+  tone: 0.05,
+  ao: 0.96,
+  face: 0.62,
+  lift: 0.025,
+};
+
+/** Shared wall-flush climbing rose spray (24 marks <= 64) oriented in the vertical X-Y wall plane. */
+export function civicWallRoses(marks: Marks, draw: Draw): void {
+  for (let i = 0; i < 24; i++) {
+    const style = i >= 10 ? WALL_ROSE_BLOOM : WALL_ROSE_LEAF;
+    const x = wobble(draw, 0.82);
+    const y = lerp(-0.58, 0.58, draw());
+    marks.add({
+      p: [x * 0.45, y * 0.65, lerp(style.z[0], style.z[1], draw())],
+      n: normalized([x * 0.35, 0.25, 0.9]),
+      dir: [wobble(draw, 0.7), -0.8, wobble(draw, 0.2)],
+      w: lerp(style.w[0], style.w[1], draw()),
+      h: lerp(style.h[0], style.h[1], draw()),
+      mark: oneOf(style.marks, draw),
+      row: style.row,
+      tone: style.tone + wobble(draw, 0.09),
+      ao: style.ao,
+      face: style.face,
+      lift: style.lift,
+      flex: 0.008,
       seed: draw(),
     });
   }

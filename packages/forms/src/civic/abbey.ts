@@ -19,10 +19,10 @@ import {
   CIVIC_SINK,
   type CivicBaseAsked,
   byWeight,
-  civicFlowers,
   civicIvy,
   civicMoss,
   civicStream,
+  civicWallRoses,
   civicWeeds,
   dressedBlock,
   finalizeCivic,
@@ -445,24 +445,24 @@ function buildShrine(spec: AbbeySpec): void {
     0.1,
   );
   solids.push({ at: [0, 0.5, sz], half: [0.55, 0.55, 0.4], turn: 0 });
-  // Iron sanctuary bracket & glowing shrine lantern (cold and dark at age 4).
+  // Iron sanctuary bracket & glowing shrine lantern built in the same altarPose tilt frame.
   paint.wood.bar(
-    [0.28, 1.05, sz - 0.1],
-    [0.28, 1.88, sz - 0.1],
+    [0.28, 0.44, -0.1],
+    [0.28, 1.24, -0.1],
     [0.04, 0.04],
     R.dark,
     0.08,
-    new Matrix4().makeRotationZ(tilt * 0.5),
+    altarPose,
   );
   paint.wood.bar(
-    [0.28, 1.86, sz - 0.1],
-    [0, 1.86, sz],
+    [0.28, 1.22, -0.1],
+    [0, 1.22, 0],
     [0.035, 0.035],
     R.dark,
     0.08,
-    new Matrix4().makeRotationZ(tilt * 0.5),
+    altarPose,
   );
-  hangingLantern(paint, draw, [0, 1.84, sz], 0.34, age, 7.2, lamps);
+  hangingLantern(paint, draw, [0, 1.2, 0], 0.34, age, 7.2, lamps, altarPose);
 }
 
 const ROSE_CLUSTERS = [18, 12, 6, 0, 0] as const;
@@ -549,21 +549,21 @@ function buildAbbeyRubble(spec: AbbeySpec, zBack: number): void {
 
 /** Painterly layered ivy, wild roses (age 0..2), and collapsed mossy rubble (age 3..4). */
 function buildFoliageAndRubble(spec: AbbeySpec): void {
-  const { paint, draw, width, depth, wallH, roseRow, age } = spec;
+  const { paint, draw, width, archSpan, depth, wallH, roseRow, age } = spec;
   const zBack = -depth * 0.34;
   buildAbbeyIvy(spec, zBack);
   const roseClusters = ROSE_CLUSTERS[age];
   for (let i = 0; i < roseClusters; i++) {
     const side = i % 2 === 0 ? -1 : 1;
-    paint.part("civic/flowers", i % 6, civicFlowers, {
+    paint.part("civic/wall-roses", i % 6, civicWallRoses, {
       bag: "bloom",
       p: [
-        side * lerp(width * 0.32, width * 0.53, draw()),
-        lerp(0.5, wallH * 0.72, draw()),
-        zBack + 0.44,
+        side * lerp(archSpan * 0.5 + 0.16, width * 0.46, draw()),
+        lerp(0.55, wallH * 0.7, draw()),
+        zBack + 0.36,
       ],
-      turn: draw() * TAU,
-      size: lerp(0.42, 0.64, draw()),
+      turn: wobble(draw, 0.22),
+      size: lerp(0.42, 0.62, draw()),
       row: draw() < 0.75 ? roseRow : R.daisy,
       tone: 0.06,
     });

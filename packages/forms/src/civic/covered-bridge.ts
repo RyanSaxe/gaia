@@ -443,7 +443,7 @@ function buildRoofSlope(
   paintSlopeTiles(spec, side, ptAt, holeAt, holeCut, age);
 }
 
-/** Paints crisp clay tile courses across intact portions of a covered bridge roof slope. */
+/** Paints cohesive overlapping horizontal clay tile courses across a covered bridge roof slope. */
 function paintSlopeTiles(
   spec: BridgeSpec,
   side: number,
@@ -453,28 +453,45 @@ function paintSlopeTiles(
   age: Age,
 ): void {
   const { paint, draw, roofRow, decay } = spec;
-  const cols = Math.max(14, Math.round(spec.span * 3.1));
-  for (let r = 0; r < 8; r++) {
-    const v = (r + 0.45) / 8;
+  const cols = Math.max(18, Math.round(spec.span * 3.4));
+  const ageDim = age >= 4 ? 0.05 : 0;
+  for (let r = 0; r < 9; r++) {
+    const v = (r + 0.45) / 9;
+    const baseTone = lerp(-0.05, 0.045, v) - ageDim;
     for (let c = 0; c < cols; c++) {
-      const u = (c + (r % 2) * 0.4 + 0.3) / cols;
+      const u = (c + (r % 2) * 0.5 + 0.25) / cols;
       if (u <= 0.02 || u >= 0.98) continue;
       if (decay >= 0.35 && holeAt(u, v) >= holeCut - 0.03) continue;
       const p = ptAt(u, v);
+      const n: Vec3 = [0, 0.72, side * 0.69];
       paint.bags.solids.add({
-        p: [p[0], p[1] + 0.022, p[2] + side * 0.022],
-        n: [0, 0.72, side * 0.69],
+        p: [p[0], p[1] + 0.018, p[2] + side * 0.018],
+        n,
         dir: [1, 0, 0],
-        w: lerp(0.11, 0.145, draw()),
-        h: lerp(0.08, 0.105, draw()),
-        mark: MARK.dab,
+        w: lerp(0.18, 0.24, draw()),
+        h: lerp(0.072, 0.092, draw()),
+        mark: MARK.flat,
         row: roofRow,
-        tone:
-          lerp(-0.06, 0.05, v) + wobble(draw, 0.055) - (age >= 4 ? 0.05 : 0),
+        tone: baseTone + wobble(draw, 0.045),
         face: 0,
-        lift: 0.014,
+        lift: 0.012,
         seed: draw(),
       });
+      if (draw() < 0.62) {
+        paint.bags.solids.add({
+          p: [p[0], p[1] - 0.045, p[2] + side * 0.055],
+          n,
+          dir: [1, 0, 0],
+          w: lerp(0.22, 0.34, draw()),
+          h: 0.014,
+          mark: MARK.streak,
+          row: roofRow,
+          tone: baseTone - 0.085 - 0.03 * draw(),
+          face: 0,
+          lift: 0.02,
+          seed: draw(),
+        });
+      }
     }
   }
 }

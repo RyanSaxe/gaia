@@ -350,7 +350,6 @@ function buildChannel(spec: AqueductSpec): void {
 /** Fallen stones tumbled below the breached arch and masonry joint streaks at age 3..4. */
 function buildFallenStones(spec: AqueductSpec): void {
   const { paint, draw, depth, palette, age } = spec;
-  const len = totalLength(spec);
   const fallenCount = age >= 4 ? 14 : 5;
   const bx = bayCenterX(spec, spec.breachBay);
   for (let i = 0; i < fallenCount; i++) {
@@ -378,12 +377,10 @@ function buildFallenStones(spec: AqueductSpec): void {
     );
   }
   for (let i = 0; i < 12; i++) {
+    const pier = i % (spec.arches + 1);
+    const px = pierCenterX(spec, pier) + wobble(draw, spec.pierW * 0.7);
     paint.bags.solids.add({
-      p: [
-        wobble(draw, len * 0.8),
-        lerp(0.4, spec.springY, draw()),
-        depth * 0.52,
-      ],
+      p: [px, lerp(0.4, spec.springY, draw()), depth * 0.52],
       n: [0, 0, 1],
       dir: UP,
       w: 0.18,
