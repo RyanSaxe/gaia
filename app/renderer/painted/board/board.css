@@ -50,6 +50,22 @@
   --hour-r: 1;
   --hour-g: 1;
   --hour-b: 1;
+  --night: 0;
+}
+
+/* Warm radial lantern light pooling softly down over the top-center of the slate after dark. */
+.board-lantern-pool {
+  position: absolute;
+  pointer-events: none;
+  z-index: 2;
+  opacity: calc(var(--night, 0) * 0.78);
+  background: radial-gradient(
+    ellipse 64% 58% at 50% -4%,
+    rgb(255 212 134 / 17%) 0%,
+    rgb(245 196 112 / 8%) 42%,
+    rgb(230 175 94 / 0%) 78%
+  );
+  mix-blend-mode: screen;
 }
 
 .board-light {
@@ -62,34 +78,21 @@
   flood-color: --lit(#fff);
 }
 
-.board-light feFlood.hour {
-  --light-r: var(--hour-r, 1);
-  --light-g: var(--hour-g, 1);
-  --light-b: var(--hour-b, 1);
-
-  flood-color: --lit(#fff);
-}
-
 .board-layer canvas,
 .board-layer img,
 .board-layer .hair {
   filter: url("#board-light");
 }
 
-/* A small real linen study pinned onto the left side of the chalkboard. */
+/* A small real linen study pinned onto the left side of the chalkboard.
+   It stays physically anchored on its brass tack: zero lift on hover, only warm lantern/sunlight catch. */
 .board-portrait {
   position: absolute;
   pointer-events: auto;
   cursor: pointer;
   user-select: none;
   touch-action: none;
-  transform-origin: 50% 6%;
-  transition: transform 180ms ease-out;
-  animation: portrait-hang 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.board-portrait:hover {
-  transform: translateY(-1.5px);
+  animation: portrait-hang 240ms ease-out both;
 }
 
 .board-portrait canvas {
@@ -97,23 +100,28 @@
   left: 0;
   top: 0;
   pointer-events: none;
-  filter: url("#board-hour");
+  filter: url("#board-light");
+  transition: filter 190ms ease-out;
+}
+
+.board-portrait:hover canvas {
+  filter: url("#board-light") brightness(1.07)
+    drop-shadow(0 0 11px rgb(246 208 130 / 48%));
 }
 
 @keyframes portrait-hang {
   from {
     opacity: 0;
-    transform: rotate(-1.6deg) translateY(2px);
   }
 
   to {
     opacity: 1;
-    transform: rotate(0deg) translateY(0);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .board-portrait {
+  .board-portrait,
+  .board-portrait canvas {
     animation: none;
     transition: none;
   }
@@ -188,8 +196,8 @@
   width: calc(var(--num) - 1.6ch);
   text-align: right;
   font-size: 0.78em;
-  color: --lit(#7fa09c);
-  opacity: 0.62;
+  color: --lit(#8ca9a3);
+  opacity: 0.66;
 }
 
 .board-page .row > .code {
@@ -207,8 +215,8 @@
   background: linear-gradient(
     90deg,
     --lit(#efe7d400) calc(var(--num) - 1.4ch),
-    --lit(#efe7d41a) var(--num),
-    --lit(#efe7d412) 85%,
+    --lit(#efe7d414) var(--num),
+    --lit(#efe7d40c) 84%,
     --lit(#efe7d400)
   );
 }
@@ -230,7 +238,8 @@
   color: --lit(#f2a98a);
 }
 
-/* A name that leads somewhere, and one that is defined here. */
+/* A name that leads somewhere, and one that is defined here: delicate hand-chalked underlines
+   at rest, warming softly with chalk-dust glow under the pointer. */
 
 .board-page .lead,
 .board-page .own,
@@ -241,35 +250,46 @@
 .board-page .lead,
 .board-page .own {
   cursor: pointer;
+  transition:
+    background-color 150ms ease-out,
+    box-shadow 150ms ease-out,
+    color 150ms ease-out,
+    text-decoration-color 150ms ease-out;
 }
 
 .board-page .lead {
-  background: --lit(#2f6a78d9);
-  box-shadow: 0 0 1.5px 1.5px --lit(#2f6a78d9);
+  text-decoration: underline;
+  text-decoration-color: --lit(#8eb5ac80);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+  background: transparent;
+  box-shadow: none;
 }
 
 .board-page .lead:hover {
-  background: --lit(#3d8394);
-  box-shadow: 0 0 1.5px 1.5px --lit(#3d8394);
+  color: --lit(#fbf4e2);
+  text-decoration-color: --lit(#eccb7a);
+  background: --lit(#efe1ba24);
+  box-shadow: 0 0 2px 1.5px --lit(#efe1ba1c);
 }
 
 .board-page .own:hover,
 .board-page .asked .own {
-  background: --lit(#e4d3ad4d);
-  box-shadow: 0 0 1.5px 1.5px --lit(#e4d3ad4d);
+  background: --lit(#ebd6a533);
+  box-shadow: 0 0 2px 1.5px --lit(#ebd6a528);
 }
 
 .board-page .hit {
   position: absolute;
   top: 1px;
   bottom: 1px;
-  background: --lit(#8c6d2ca6);
-  border-radius: 3px;
+  background: --lit(#99762e8c);
+  border-radius: 0.35em 0.45em 0.4em 0.3em / 0.4em 0.35em 0.45em 0.35em;
 }
 
 .board-page .hit.now {
-  background: --lit(#8c6d2c);
-  box-shadow: 0 0 0 1.5px --lit(#ebc873);
+  background: --lit(#a88132b8);
+  box-shadow: 0 0 3px 1px --lit(#ebc87399);
 }
 
 /* What is found shows where a name leads as well. */
@@ -298,21 +318,29 @@
 .board-page .folder {
   position: absolute;
   white-space: pre;
-  font-size: 0.86em;
-  color: --lit(#7fa09c);
+  font-size: 0.89em;
+  letter-spacing: 0.012em;
+  color: --lit(#9cb9b3);
 }
 
 .board-page .facts .score {
-  color: --lit(#d9d2bd);
+  color: --lit(#f2ead6);
 }
 
 .board-page .facts .low {
-  color: --lit(#d6a65a);
+  color: --lit(#ebb55e);
 }
 
 .board-page .facts .users {
   cursor: pointer;
   position: relative;
+  text-decoration: underline;
+  text-decoration-color: --lit(#9cb9b366);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+  transition:
+    color 150ms ease-out,
+    text-decoration-color 150ms ease-out;
 }
 
 .board-page .facts .users::after {
@@ -322,7 +350,8 @@
 }
 
 .board-page .facts .users:hover {
-  color: --lit(#efe7d4);
+  color: --lit(#faf3e1);
+  text-decoration-color: --lit(#eccb7a);
 }
 
 .board-page .rail {
@@ -370,35 +399,39 @@
   inset: 0;
   background:
     linear-gradient(
-      --lit(#d9b981),
-      --lit(#b98f5b) 9%,
-      --lit(#a57d4e) 24%,
+      --lit(#b68b56),
+      --lit(#896037) 9%,
+      --lit(#6f4b29) 24%,
       --lit(#0000) 25%
     ),
     linear-gradient(
       90deg,
-      --lit(#c9a56d),
-      --lit(#a57d4e) var(--frame),
+      --lit(#a27846),
+      --lit(#7a542f) var(--frame),
       --lit(#0000) 0,
       --lit(#0000) calc(100% - var(--frame)),
-      --lit(#b48b58) 0,
-      --lit(#8f6a42)
+      --lit(#8a6137) 0,
+      --lit(#604022)
     ),
-    linear-gradient(--lit(#17292d), --lit(#1b3438) 45%, --lit(#152a2e));
+    linear-gradient(--lit(#112023), --lit(#182c2f) 48%, --lit(#122225));
   border-radius: 2px 3px 0 0;
-  box-shadow: 0 1px 3px --lit(#0f211d66);
+  box-shadow: 0 1px 3px --lit(#0b171575);
+  transition: box-shadow 170ms ease-out;
 }
 
 .board-behind:hover .strip {
-  filter: brightness(1.1);
+  box-shadow:
+    inset 0 1.5px 0 --lit(#f4d89a8c),
+    inset 0 0 14px --lit(#f0cf8824),
+    0 1px 4px --lit(#0b171588);
 }
 
 .board-behind .edge {
   position: absolute;
   background: linear-gradient(
-    --lit(#cfae78),
-    --lit(#a07a4c) 70%,
-    --lit(#6e5336)
+    --lit(#a87e4b),
+    --lit(#7c5631) 70%,
+    --lit(#4e341c)
   );
   border-radius: 2px 2px 0 0;
 }

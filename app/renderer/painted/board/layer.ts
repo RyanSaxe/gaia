@@ -5,7 +5,7 @@ import "./board.css";
 import type { Easel } from "../easel/piece.ts";
 import { drawGlass } from "./glass.ts";
 import { type Box, bringHairs } from "./page/view.ts";
-import { type Context, add, contextOf } from "./sheet.ts";
+import { type Context, add, contextOf, place } from "./sheet.ts";
 import { type PaintSlate, bringSlate } from "./slate.ts";
 
 /** A board narrower than this holds one thing below the other. */
@@ -45,11 +45,11 @@ export interface Place {
   readonly frame: number;
 }
 
-/** The letters take chalk light and hung wood/linen takes the real hour light of the easel. */
+/** Everything on the sheet takes the chalk light of the easel. */
 function addLight(sheet: HTMLElement): void {
   sheet.insertAdjacentHTML(
     "afterbegin",
-    `<svg class="board-light"><filter id="board-light" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feFlood class="chalk"/><feComposite in="SourceGraphic" operator="arithmetic" k1="1"/></filter><filter id="board-hour" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feFlood class="hour"/><feComposite in="SourceGraphic" operator="arithmetic" k1="1"/></filter></svg>`,
+    `<svg class="board-light"><filter id="board-light" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feFlood class="chalk"/><feComposite in="SourceGraphic" operator="arithmetic" k1="1"/></filter></svg>`,
   );
 }
 
@@ -85,10 +85,13 @@ export class Layer {
     this.#hangs = `${width} ${height}`;
     const sheet = add(document.body, "div", "board-layer");
     addLight(sheet);
+    const box = boxOf(easel);
+    const pool = add(sheet, "div", "board-lantern-pool");
+    place(pool, box);
     const { left, right } = easel.opening();
     this.place = {
       sheet,
-      box: boxOf(easel),
+      box,
       isNarrow: (right - left) * innerWidth < NARROW,
       frame: Math.round(frame),
     };

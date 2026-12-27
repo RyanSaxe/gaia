@@ -93,7 +93,7 @@ bool isWithin(vec2 t) {
   return all(greaterThan(t, vec2(0))) && all(lessThan(t, vec2(1)));
 }
 
-vec3 pictureAt(vec2 t, vec2 p, vec2 d) {
+vec3 pictureAt(vec2 t, vec2 p) {
   vec3 paint = texture(painting, t).rgb;
   float pale = paleness(paint);
   vec2 f = (t - figureAt.xy) / figureAt.zw;
@@ -115,10 +115,14 @@ vec3 pictureAt(vec2 t, vec2 p, vec2 d) {
   paint *= 1. - .26 * lit;
   vec3 glows = min(vec3(1.), texture(glow, t).rgb * vec3(2., 1.5, .9));
   paint = lightOver(paint, glows * (.80 + .20 * pale));
-  // The weave of the canvas, and the shadow of the frame on it.
+  // The weave of the canvas, and a recessed four-sided timber rabbet shadow around it.
   paint *= .985 + .03 * noise(p * .55);
-  float over = 1. - .16 * exp(-d.y / (size.y * .010)) * step(0., d.y);
-  return paint * (over - .12 * exp(-(hole.w - p.y) / (size.y * .012)));
+  float topShadow = .24 * exp(-max(0., hole.w - p.y) / (size.y * .018));
+  float leftShadow = .18 * exp(-max(0., p.x - hole.x) / (size.y * .014));
+  float rightShadow = .11 * exp(-max(0., hole.z - p.x) / (size.y * .010));
+  float bottomShadow = .16 * exp(-max(0., p.y - hole.y) / (size.y * .012));
+  float rabbet = clamp(1. - topShadow - leftShadow - rightShadow - bottomShadow, .62, 1.);
+  return paint * rabbet;
 }
 
 void main() {
@@ -126,15 +130,15 @@ void main() {
   vec2 d = min(p - hole.xy, hole.zw - p);
   vec2 q = (p - hole.xy) / (hole.zw - hole.xy);
   vec3 land = shaded(landAt(p / size), p);
-  vec3 paint = pictureAt(vec2(q.x, 1. - q.y), p, d);
+  vec3 paint = pictureAt(vec2(q.x, 1. - q.y), p);
   vec3 color = mix(land, paint, clamp(min(d.x, d.y) + .5, 0., 1.));
   float near = length(p - lampAt.xy) / lampAt.z;
-  color += lamp * (.30 * exp(-near * near * 5.) + .16 * exp(-near * 2.4));
+  color += lamp * (.34 * exp(-near * near * 4.5) + .18 * exp(-near * 2.2));
   o = vec4(color, 1.);
 }`,
 };
 
-/** Wood with its grain. A grain of more than 31 is no wood but the lit glass of the lantern. */
+/** Hand-finished studio timber with organic grain. High grain codes draw the hanging lantern glass (32..44), chalk stick (46..51), and felt blackboard eraser (52+). */
 export const WOODEN: ProgramText = {
   label: "the easel's wood",
   vertex: `#version 300 es
@@ -151,23 +155,41 @@ void main() {
 in vec4 v;
 flat in float grain;
 uniform vec3 light;
+uniform float warm;
 out vec4 o;
 ${NOISE}
 void main() {
   float along = v.x, across = v.y, wide = v.z, inGrass = v.w;
   float edge = clamp((1. - abs(across)) * wide + .5, 0., 1.);
   vec2 g = vec2(along * 2.1 + grain * 7.3, across * 2.6 + grain * 3.1);
-  float veins = noise(vec2(g.x * .8, g.y * 3.4)) * .55 + noise(vec2(g.x * 2.3, g.y * 9.)) * .45;
-  float fine = noise(vec2(g.x * 7., g.y * 26.));
-  float t = .56 + (veins - .5) * .42 + (fine - .5) * .13 + .13 * across;
-  t -= .10 * smoothstep(.55, 1., -across);
-  t += .12 * smoothstep(.72, 1., across);
-  t -= .34 * step(8., mod(grain, 16.));
-  vec3 dark = vec3(.43, .29, .17), middle = vec3(.76, .59, .36), pale = vec3(.94, .82, .60);
+  float veins = noise(vec2(g.x * .75, g.y * 3.2)) * .54 + noise(vec2(g.x * 2.4, g.y * 9.5)) * .34 + noise(vec2(g.x * 5.2, g.y * 18.)) * .12;
+  float fine = noise(vec2(g.x * 8., g.y * 28.));
+  float t = .52 + (veins - .5) * .46 + (fine - .5) * .12 + .16 * across;
+  t -= .14 * smoothstep(.48, 1., -across);
+  t += .15 * smoothstep(.66, 1., across);
+  // Subtle hand-oiled inner rabbet darkening for recessed trim strips.
+  t -= .36 * step(8., mod(grain, 16.));
+  // Rich hand-rubbed walnut and aged studio oak harmonizing with the painted world.
+  vec3 dark = vec3(.24, .15, .085), middle = vec3(.52, .35, .20), pale = vec3(.75, .56, .35);
   vec3 c = t < .5 ? mix(dark, middle, clamp(t * 2., 0., 1.)) : mix(middle, pale, clamp(t * 2. - 1., 0., 1.));
-  c *= light * (1. - .45 * smoothstep(-.10, 0., along - inGrass) * step(.001, inGrass));
-  if (grain > 31.) {
+  c *= light * (1. - .48 * smoothstep(-.10, 0., along - inGrass) * step(.001, inGrass));
+  if (grain > 31. && grain < 45.) {
     c = mix(vec3(1., .74, .34), vec3(1., .96, .78), smoothstep(.9, .1, abs(across))) * (.93 + .07 * fine);
+  } else if (grain >= 45. && grain < 52.) {
+    // Resting stick of warm natural chalk on the easel ledge.
+    float roundness = smoothstep(1., .08, abs(across));
+    vec3 chalk = mix(vec3(.74, .70, .61), vec3(.95, .91, .82), .45 + .55 * roundness + .18 * across);
+    c = chalk * (.94 + .06 * fine) * light;
+  } else if (grain >= 52.) {
+    // Hand-worn walnut and wool-felt blackboard eraser resting on the ledge.
+    vec3 handle = mix(vec3(.24, .15, .09), vec3(.44, .29, .17), smoothstep(-.2, .9, across));
+    vec3 felt = mix(vec3(.18, .21, .21), vec3(.32, .35, .33), fine * .7);
+    c = mix(felt, handle, smoothstep(-.35, -.05, across)) * light;
+  } else if (warm > .001) {
+    // Grounded warm sunlight / lantern rim catching the bevel of the leaning wooden frame on hover.
+    float rim = smoothstep(.05, .92, across);
+    float innerRim = smoothstep(.52, .98, abs(across));
+    c = mix(c, c * vec3(1.22, 1.13, .97) + vec3(.22, .15, .055) * (rim * .80 + innerRim * .45), warm);
   }
   o = vec4(c * edge, edge);
 }`,
@@ -213,7 +235,7 @@ void main() {
   t = b.xy;
 }`;
 
-/** The small picture that leans in the grass. */
+/** The small picture that leans in the grass. Hovering warms it with grounded sunlit/lantern light instead of lifting it off the ground. */
 export const LEANING: ProgramText = {
   label: "the small picture at the easel",
   vertex: FLAT,
@@ -221,13 +243,24 @@ export const LEANING: ProgramText = {
 in vec2 t;
 uniform sampler2D painting, glow;
 uniform vec3 light;
+uniform float warm;
 out vec4 o;
 ${SCREEN}
 void main() {
   vec3 c = texture(painting, t).rgb;
   float pale = paleness(c);
   c = lightOver(c * light, texture(glow, t).rgb * (.72 + .28 * pale));
-  o = vec4(c * (1. - .14 * smoothstep(.94, 1., t.y) - .16 * smoothstep(.05, 0., t.y)), 1.);
+  // Recessed inner rabbet shadow around the leaning wooden frame.
+  float shade = 1. - .16 * smoothstep(.93, 1., t.y) - .18 * smoothstep(.06, 0., t.y)
+    - .10 * smoothstep(.045, 0., t.x) - .08 * smoothstep(.955, 1., t.x);
+  c *= shade;
+  if (warm > .001) {
+    float edge = smoothstep(.105, 0., min(min(t.x, 1. - t.x), min(t.y, 1. - t.y)));
+    float topGlow = smoothstep(.28, 0., t.y);
+    vec3 rimTint = vec3(.98, .88, .64) * (.28 * edge + .11 * topGlow);
+    c = lightOver(c * mix(vec3(1.), vec3(1.10, 1.06, .97), warm), rimTint * warm);
+  }
+  o = vec4(c, 1.);
 }`,
 };
 
