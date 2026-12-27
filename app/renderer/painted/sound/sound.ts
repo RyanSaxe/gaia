@@ -18,7 +18,20 @@ export interface SoundOf {
 
 /** Where a person's choice is kept for the next visit. */
 const KEPT = "gaia.painted.silence";
-const wasSilent = (): boolean => localStorage.getItem(KEPT) === "true";
+/** Where an earlier page kept how loud its music and its world were, each from 0 to 1. */
+const LEVELS_BEFORE = "gaia.sound";
+function wasSilent(): boolean {
+  const kept = localStorage.getItem(KEPT);
+  if (kept !== null) return kept === "true";
+  try {
+    const before = JSON.parse(
+      localStorage.getItem(LEVELS_BEFORE) ?? "null",
+    ) as { music?: unknown; world?: unknown } | null;
+    return before?.music === 0 && before.world === 0;
+  } catch {
+    return false;
+  }
+}
 const keep = (isSilent: boolean): void =>
   localStorage.setItem(KEPT, String(isSilent));
 

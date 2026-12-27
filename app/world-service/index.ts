@@ -57,7 +57,7 @@ const wire = createEngineClient((line) =>
 );
 /** Whom everything here asks. For painted worlds it asks again when the engine ends (`patient.ts`). */
 let engine: EngineClient = wire;
-/** The builder of painted worlds. Null unless `GAIA_WORLD=painted`. */
+/** The builder of worlds. Main names it before any page. */
 let builder: BuilderClient | null = null;
 /** The painted world of the page that is open, if it shows one. */
 let painted: PaintedPage | null = null;

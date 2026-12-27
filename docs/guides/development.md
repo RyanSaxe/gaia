@@ -9,21 +9,14 @@ cargo through `tools/cargo-env.ts`.
 ## Run the app
 
 `pnpm dev` builds the engine and starts Electron. Set `GAIA_JEV=live` and
-`OPENROUTER_API_KEY` in your environment to judge a new codebase. Without live
-access, Gaia can open bundled worlds or reuse a complete set of saved answers.
+`OPENROUTER_API_KEY` in your environment to have a codebase judged. Without live
+access, Gaia guesses what Jev has not judged yet.
 
-Set `GAIA_PROJECT` to a local project path to skip the start page, or to
-`proving`, `showcase` or `showcase-fixed` for a bundled test world. Set
-`GAIA_ENGINE` to use an engine binary at a different path.
-
-Set `GAIA_WORLD=painted` to open a folder as the
-[painted world](../concepts/architecture.md#the-painted-world), which is still
-being made: one can walk through it, click to go somewhere, and read and search
-the code, and it has no map yet. Name the folder in `GAIA_PROJECT` or choose it
-with File > Open Folder. `GAIA_PROJECT=example` opens
+Set `GAIA_PROJECT` to a local project path to skip the start page.
+`GAIA_PROJECT=example` opens
 [the example](../reference/showcase.md#the-example-of-the-painted-world), whose
-world is built on the first visit. Without live access Gaia guesses what Jev has
-not judged yet.
+world is built on the first visit when Gaia runs from source. Set `GAIA_ENGINE`
+to use an engine binary at a different path.
 
 To test requests without spending money or sending code to OpenRouter, use the
 local stand-in described in
@@ -198,27 +191,24 @@ pnpm exec tsx tools/cargo.ts clippy --all-targets -- -D warnings
 `prek run --all-files` runs formatting, Markdown (`rumdl`), project `ast-grep`
 rules, Python (`ruff`, `ty`, `uv.lock`), Web (`oxfmt`, `oxlint`) and Rust
 (`rustfmt`, `clippy`, `Cargo.lock`) checks. CI runs `prek` on Linux and the
-TypeScript and Rust checks on Linux, Windows and macOS. On macOS it also opens
-the showcase in the app with `pnpm app-opens`, and runs the probe's draw and
-walk tests in the showcase and the proving ground
+TypeScript and Rust checks on Linux, Windows and macOS. On macOS it also runs
+the probe's draw and walk tests in the showcase and the proving ground
 ([`check.yml`](../../.github/workflows/check.yml)).
 
-`pnpm app-opens` opens the showcase in the real app, as a person starts Gaia:
-Electron's main process, the world service and the engine binary, with Jev off.
-It fails unless the world opens, the engine connects, and nothing reports an
-error ([`app-opens.ts`](../../tools/app-opens.ts)). With `--painted` it opens
-the folder `v1` of the showcase's code as the painted world instead, and fails
-unless the app builds the world's files and the page opens them. Then it walks
-through that world ([`walk.ts`](../../tools/painted-walk/walk.ts)): it fails
-when a picture is empty or black, when something vanishes or jumps from one
-small step to the next, and when keys, a click, the search, the code or the map
-do nothing. It compares the pictures of a run only with each other, because
-every graphics chip paints a little otherwise. With `--keep FOLDER` a run leaves
-its log there, and pictures of what is wrong. CI does that on macOS when a
-change touches the painted world, and keeps the folder with the run. On Linux
-and Windows, whose runners have no graphics chip, it runs with `--software`: a
-program draws in the chip's place, and instead of a walk the window is looked at
-once.
+`pnpm app-opens` opens the folder `v1` of the showcase's code in the real app,
+as a person starts Gaia: Electron's main process, the world service, the builder
+and the engine binary, with Jev off. It fails unless the app builds the world's
+files, the page opens them, and nothing reports an error
+([`app-opens.ts`](../../tools/app-opens.ts)). Then it walks through that world
+([`walk.ts`](../../tools/painted-walk/walk.ts)): it fails when a picture is
+empty or black, when something vanishes or jumps from one small step to the
+next, and when keys, a click, the search, the code or the map do nothing. It
+compares the pictures of a run only with each other, because every graphics chip
+paints a little otherwise. With `--keep FOLDER` a run leaves its log there, and
+pictures of what is wrong. CI does that on macOS when a change touches the app
+or the painted world, and keeps the folder with the run. On Linux and Windows,
+whose runners have no graphics chip, it runs with `--software`: a program draws
+in the chip's place, and instead of a walk the window is looked at once.
 
 `pnpm painted-checksum` plans the showcase as a painted world, builds its sky
 and the land of its folder `v1`, all in the app's Electron, and prints a

@@ -1,8 +1,8 @@
 # Connecting Jev
 
-Jev judges code and chooses the world's components through OpenRouter. A new
-world needs your OpenRouter key. The showcase uses bundled answers and opens
-without one.
+Jev judges code through OpenRouter, which needs your OpenRouter key. Without one
+nobody judges your code, and Gaia guesses what stands for it. The example comes
+with Jev's answers and needs no key.
 
 ## Configure the key
 
@@ -43,33 +43,19 @@ crosses the engine's JSON-RPC protocol and never appears in request logs or
 command-line arguments. Clearing the variable removes it from that shell's
 environment.
 
-## Cost and consent
+## Cost and limit
 
-The [README](../../README.md#get-started) gives rough costs for first openings
-and updates. Gaia estimates request cost before sending, prints usage in the
-terminal and reuses saved answers when requests are unchanged. Composing the
-world's things depends on Jev's first answers, so the estimate prices it at
-about two requests for each thing in the world. Estimates are approximate. The
-connector's rate and token estimate are defined in
+Gaia prints usage in the terminal and reuses saved answers when requests are
+unchanged. The connector's rate and token estimate are defined in
 [`engine/src/jev/client.rs`](../../engine/src/jev/client.rs).
 
-There is no default spend limit. To set one, close Gaia and set the
-`settings.jev-spend-limit` entry in `<userData>/projects/app/store.json`:
-
-```json
-{"settings":{"jev-spend-limit":{"usd":0.25}}}
-```
-
-Preserve other entries when editing an existing store. If a world's estimate
-exceeds the limit, the waiting screen asks **Go ahead** or **Not now**.
-**Not now** leaves the world unopened, and opening it again asks again.
-
-The painted world (`GAIA_WORLD=painted`) doesn't use this limit and never stops
-to ask. The first visit costs about 20 cents for a project of 100 files and
-about a dollar for one of 500. Choose **File > OpenRouter Key…** while a project
-is open to read what it has cost and to set a limit for it. With a limit, Gaia
-spends no more than that on the project in a calendar month and builds the world
-with what is answered by then. A new limit holds at once.
+Gaia never stops to ask. The first visit costs about 20 cents for a project of
+100 files and about a dollar for one of 500. Choose **File > OpenRouter Key…**
+while a project is open to read what it has cost and to set a limit for it. With
+a limit, Gaia spends no more than that on the project in a calendar month and
+builds the world with what is answered by then. A new limit holds at once. If
+you once set `settings.jev-spend-limit` in the store of the `app` project, that
+limit holds for each project until you set one for it.
 
 When your OpenRouter credit runs out, Gaia stops asking and keeps every answer.
 The same dialog tells you so. Add credit at
@@ -105,8 +91,8 @@ On Linux, the engine's command-line fallback directory can differ from
 Electron's, so set `GAIA_DATA_DIR` when tools and the app share a store.
 
 To forget a project's answers, remove only that project's directory. The `app`
-project holds application settings and recent worlds. Bundled fixture answers
-are separate from these stores.
+project holds application settings and recent worlds. The example's answers come
+with the app and are in none of these stores.
 
 Without live access or a key, Gaia can open a world if all its answers are
 already saved. If an answer is missing, failed or invalid, the world stays

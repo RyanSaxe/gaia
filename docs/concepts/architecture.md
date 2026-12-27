@@ -88,9 +88,11 @@ Audio graph renders a recorded walk offline.
 
 ### The painted world
 
-Gaia is getting a new world, painted in brush strokes, whose files the app makes
-itself. `GAIA_WORLD=painted` switches it on. The app builds the whole of it, and
-the page lets a person walk through it. It has no journal yet.
+This is the world that the app opens. It is painted in brush strokes, and the
+app makes its files itself. All that this page says of the `WorldDocument` and
+of the packages that turn it into geometry is about the world before it, which
+only the [standalone lab](../guides/development.md#the-standalone-lab) and the
+probes still open.
 
 Main forks one more utility process than the diagram above shows, the builder
 (`app/builder`), and hands it and the world service a `MessagePort` to each

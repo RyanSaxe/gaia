@@ -1,6 +1,7 @@
 // The person in the world: where they stand, where they look, and how both go on with
 // the keys they hold and the way they drag the view.
 
+import { KEYS } from "../../../keys.ts";
 import type { Eye } from "@gaia/draw";
 import { clamp } from "@gaia/numbers";
 import type { Traveller, Trip } from "../go/trip.ts";
@@ -27,15 +28,7 @@ const NODS = 0.9;
 /** Meters a second from which on somebody walks. */
 const WALKS = 0.5;
 
-const RUN = "shift";
-const [LEFT, RIGHT] = [
-  ["q", "arrowleft"],
-  ["e", "arrowright"],
-];
-const [UP, DOWN] = [
-  ["r", "pageup"],
-  ["f", "pagedown"],
-];
+const { ahead: AHEAD, back: BACK, lookUp: UP, lookDown: DOWN } = KEYS;
 
 /** A ground whose rock is worked out on the way. */
 export type PersonGround = Ground & Pick<Underfoot, "prepare" | "ready">;
@@ -212,17 +205,12 @@ export class Person implements Traveller {
 
   #wish(): Wish {
     const isLook = this.#keys.has("alt");
-    const [ahead, back] = isLook
-      ? [["w"], ["s"]]
-      : [
-          ["w", "arrowup"],
-          ["s", "arrowdown"],
-        ];
+    const [ahead, back] = isLook ? [[AHEAD[0]], [BACK[0]]] : [AHEAD, BACK];
     return {
       yaw: this.#yaw,
       ahead: this.#side(ahead, back),
-      aside: this.#side(["d"], ["a"]),
-      run: this.#keys.has(RUN),
+      aside: this.#side(KEYS.right, KEYS.left),
+      run: this.#keys.has(...KEYS.run),
     };
   }
 
@@ -236,17 +224,17 @@ export class Person implements Traveller {
       wish: this.#side(more, less),
       struck: this.#tapped(more, less),
     });
-    const top = this.#keys.has(RUN) ? TURN.run : TURN.walk;
-    const wide = ask(LEFT, RIGHT);
+    const top = this.#keys.has(...KEYS.run) ? TURN.run : TURN.walk;
+    const wide = ask(KEYS.turnLeft, KEYS.turnRight);
     const aside = turn(this.#aside, wide, top, dt, isSoft);
     this.#aside = aside.now;
     this.#yaw += aside.by;
     const isLook = this.#keys.has("alt");
     const own = isLook
-      ? ask([...UP, "arrowup"], [...DOWN, "arrowdown"])
+      ? ask([...UP, AHEAD[1]], [...DOWN, BACK[1]])
       : ask(UP, DOWN);
     // An arrow that was struck for a step must not count as a look once Alt goes down.
-    this.#tapped(["arrowup"], ["arrowdown"]);
+    this.#tapped([AHEAD[1]], [BACK[1]]);
     const upward = turn(this.#upward, own, TURN.look, dt, isSoft);
     this.#upward = upward.now;
     if (upward.by !== 0) {

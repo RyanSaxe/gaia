@@ -1,25 +1,22 @@
 // Opens a world in the real app, as a person starts it: Electron's main
-// process (`app/main`), the world service it forks and the engine binary it
-// supervises, with the renderer built by `pnpm --filter @gaia/app build`. It
-// opens the showcase from its kept answers with Jev off, and fails unless the
-// world opens, the engine connects through the world service, and nothing
-// reports an error: no error on the page's console, no WebGL error, no error
+// process (`app/main`), the world service and the builder that it forks, and the
+// engine binary it supervises, with the renderer built by
+// `pnpm --filter @gaia/app build`. The world is one folder of the showcase's code,
+// `v1`: the engine reads the code, the builder makes the world's files, and the page
+// loads its sky and opens the code. Jev is off. Then it walks through that world
+// (`painted-walk/walk.ts`), which finds empty and black pictures, things that vanish
+// or jump, and keys and clicks that do nothing. It fails unless all of that works and
+// nothing reports an error: no error on the page's console, no WebGL error, no error
 // from main, the world service or the engine, and no process that dies.
 //
 // A small main of its own (`opens.mjs`) runs before the app's: it gives the run
 // its own profile and store, keeps the window hidden and muted, and reads the
-// page through its hooks (`window.__lab`).
-//
-// With --painted it opens one folder of the showcase's code, `v1`, as the painted
-// world (`GAIA_WORLD=painted`), which the app builds itself: the engine reads the
-// code, the builder makes the world's files, and the page loads its sky and opens
-// the code. Then it walks through that world (`painted-walk/walk.ts`), which finds
-// empty and black pictures, things that vanish or jump, and keys and clicks that do
-// nothing. With --keep, a run leaves its log in a folder, with pictures of what is wrong.
+// page through its hooks (`window.__painted`). With --keep, a run leaves its log in
+// a folder, with pictures of what is wrong.
 //
 // --software is for machines without a graphics chip, where a program draws in its place.
 // It is slow, so the window is small, and nobody walks: the window is looked at once.
-// Usage: pnpm app-opens [--painted [--software mesa|warp] [--keep FOLDER]]
+// Usage: pnpm app-opens [--software mesa|warp] [--keep FOLDER]
 
 import { execFileSync, spawn } from "node:child_process";
 import {
@@ -65,20 +62,7 @@ const WALK_MS = 480_000;
 /** What the page has to do, step by step: what the run waits for, and the script that ends when it is there. The last one tells what opened. */
 type Steps = readonly (readonly [waiting: string, script: string])[];
 
-const LAB: Steps = [
-  [
-    "for the page",
-    "new Promise((r) => { const t = () => (window.__lab ? r() : setTimeout(t, 50)); t(); })",
-  ],
-  ["for the world to open", "window.__lab.open()"],
-  // The engine answers the world service's ping once it is up.
-  [
-    "for the engine to connect",
-    "new Promise((r) => { const t = () => (/connected/.test(window.__lab.status()) ? r() : setTimeout(t, 100)); t(); })",
-  ],
-  ["for frames", "window.__lab.frames(30).then(() => window.__lab.status())"],
-];
-const PAINTED: Steps = [
+const STEPS: Steps = [
   [
     "for the page",
     "new Promise((r) => { const t = () => (window.__painted ? r() : setTimeout(t, 50)); t(); })",
@@ -97,9 +81,8 @@ const PAINTED: Steps = [
   ],
 ];
 
-const { painted, software, keep } = parseArgs({
+const { software, keep } = parseArgs({
   options: {
-    painted: { type: "boolean", default: false },
     software: { type: "string" },
     keep: { type: "string" },
   },
@@ -132,16 +115,14 @@ const opens = join(scratch, "opens.mjs");
 /** What went on, line by line, for whoever waits. A file, since Electron's output doesn't come through on every system. */
 const went = join(scratch, "went.txt");
 const walk = join(scratch, "walk.mjs");
-if (painted) {
-  await build({
-    entryPoints: [resolve(repo, "tools/painted-walk/walk.ts")],
-    bundle: true,
-    platform: "node",
-    format: "esm",
-    external: ["electron"],
-    outfile: walk,
-  });
-}
+await build({
+  entryPoints: [resolve(repo, "tools/painted-walk/walk.ts")],
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  external: ["electron"],
+  outfile: walk,
+});
 writeFileSync(
   opens,
   `import { app } from "electron";
@@ -243,7 +224,7 @@ app.on("browser-window-created", (_, win) => {
       }
     };
     note("the page is there");
-    if (walk) void follow();
+    void follow();
     let late;
     try {
       let status = "";
@@ -254,19 +235,17 @@ app.on("browser-window-created", (_, win) => {
         clearTimeout(late);
         note("no more waiting " + forWhat);
       }
-      if (walk) {
-        waiting = "for the walk to end";
-        late = lateAfter(walkMs);
-        const { lookOnce, walkThrough } = await import(pathToFileURL(walk).href);
-        const opened = Date.now();
-        const { log, problems: wrong, pictures } = await (isSlow ? lookOnce : walkThrough)(win);
-        clearTimeout(late);
-        const [toOpen, toWalk] = [opened - began, Date.now() - opened].map((ms) => Math.round(ms / 1000));
-        log.push("the world was open after " + toOpen + " s, and the walk took " + toWalk + " s");
-        problems.push(...wrong.map((what) => "the walk: " + what));
-        walked = { log };
-        for (const { name, png } of pictures) writeFileSync(join(scratch, name + ".png"), png);
-      }
+      waiting = "for the walk to end";
+      late = lateAfter(walkMs);
+      const { lookOnce, walkThrough } = await import(pathToFileURL(walk).href);
+      const opened = Date.now();
+      const { log, problems: wrong, pictures } = await (isSlow ? lookOnce : walkThrough)(win);
+      clearTimeout(late);
+      const [toOpen, toWalk] = [opened - began, Date.now() - opened].map((ms) => Math.round(ms / 1000));
+      log.push("the world was open after " + toOpen + " s, and the walk took " + toWalk + " s");
+      problems.push(...wrong.map((what) => "the walk: " + what));
+      walked = { log };
+      for (const { name, png } of pictures) writeFileSync(join(scratch, name + ".png"), png);
       done({ status, title: win.getTitle() });
     } catch (error) {
       clearTimeout(late);
@@ -282,7 +261,7 @@ await import(appMain);
 const electron = createRequire(resolve(appDir, "package.json"))(
   "electron",
 ) as string;
-/** A folder with the part of the showcase's code that is opened as the painted world. The other world opens from fixtures in the page instead. */
+/** A folder with the part of the showcase's code that is opened. */
 function showcaseFolder(): string {
   const folder = join(scratch, "showcase");
   const bundle = resolve(appDir, "example/code.txt");
@@ -329,16 +308,14 @@ const env: NodeJS.ProcessEnv = {
     isSlow,
     went,
     scratch,
-    ...(painted && { walk }),
-    steps: painted ? PAINTED : LAB,
+    walk,
+    steps: STEPS,
   }),
-  GAIA_PROJECT: painted ? showcaseFolder() : "showcase",
+  GAIA_PROJECT: showcaseFolder(),
   GAIA_DATA_DIR: join(scratch, "data"),
 };
 // Mesa takes no chip then, even where one is.
 if (software === "mesa") env.LIBGL_ALWAYS_SOFTWARE = "1";
-if (painted) env.GAIA_WORLD = "painted";
-else delete env.GAIA_WORLD;
 delete env.ELECTRON_RUN_AS_NODE;
 delete env.ELECTRON_RENDERER_URL;
 // Jev is off unless asked for, so the showcase opens from its kept answers alone.
