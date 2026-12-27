@@ -148,7 +148,7 @@ const BLOCKS: readonly Block[] = [
       long: 0.9,
       keeps: 0.2,
     },
-    copies: 2,
+    copies: 0,
     garden: [1, 2, 3, 4, 5],
     body: {
       stature: "walls",
