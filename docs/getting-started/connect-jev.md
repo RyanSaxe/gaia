@@ -53,7 +53,9 @@ Gaia never stops to ask. The first visit costs about 20 cents for a project of
 100 files and about a dollar for one of 500. Choose **File > OpenRouter Key…**
 while a project is open to read what it has cost and to set a limit for it. With
 a limit, Gaia spends no more than that on the project in a calendar month and
-builds the world with what is answered by then. A new limit holds at once.
+builds the world with what is answered by then. A new limit holds at once. If
+you once set `settings.jev-spend-limit` in the store of the `app` project, that
+limit holds for each project until you set one for it.
 
 When your OpenRouter credit runs out, Gaia stops asking and keeps every answer.
 The same dialog tells you so. Add credit at
