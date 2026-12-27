@@ -7,7 +7,6 @@ import {
   MARK,
   R,
   blades,
-  DRY,
   WORN,
   layOn,
   normalized,
@@ -211,8 +210,8 @@ class Dressing {
           wide,
           size,
           ao: 1,
-          tone: (tone[k] as number) + 0.07,
-          full: 0.6,
+          tone: (tone[k] as number) + 0.035,
+          full: 0.45,
           row: R.stone,
         },
         { rand: this.#rand, way, stray: 0.05 },
@@ -233,114 +232,65 @@ class Dressing {
     }
   }
 
-  /** Strokes lie on the stone itself, or their ends would stand out like splinters. */
+  /** Quiet, cohesive gouache brushwork: calm unbroken rock faces with draped moss caps on shelves and zero splinter dashes. */
   #strokes(patch: Patch): void {
-    const { fine } = this.#site;
-    if (fine < 2 && patch.e.mass > 0.3) this.#dry(patch);
     this.#planes(patch);
-    if (fine < 2) this.#dragged(patch);
     this.#moss(patch);
   }
 
-  /** Companies of broad dry strokes along the bed, in the plane's own value, as on every stone of this world. Only a broad ledge carries them, or some would hang over its edge. */
-  #dry({ k, flat, bed, spot, many }: Patch): void {
+  /** Broad value-close gouache limestone strata strokes laid cleanly along horizontal beds. */
+  #planes({ k, bed, spot, many }: Patch): void {
     const { fine, canvas } = this.#site;
     const { tone, ao } = this.#rock;
     const draw = this.#draw;
-    for (let q = many(fine === 0 ? 0.42 : 0.2); q > 0; q--) {
-      const { p } = spot();
-      layOn(
-        canvas,
-        DRY,
-        {
-          p: along(p, flat, 0.015),
-          n: flat,
-          wide: 0.5 + 0.4 * draw(),
-          size: (fine === 0 ? 0.2 : 0.3) * (0.7 + 0.7 * draw()),
-          ao: ao[k] as number,
-          tone: (tone[k] as number) - 0.045 + 0.04 * (draw() - 0.5),
-          full: 0.3 + 0.45 * draw(),
-          row: R.stone,
-        },
-        { rand: this.#rand, way: bed, stray: 0.25 },
-      );
-    }
-  }
-
-  /** Broad planes of a second value, laid the way the bed runs. */
-  #planes({ k, e, flat, bed, spot, many }: Patch): void {
-    const { fine, canvas } = this.#site;
-    const { tone, ao } = this.#rock;
-    const draw = this.#draw;
-    for (let q = many([0.6, 0.35, 0.15][fine] as number); q > 0; q--) {
-      const { p } = spot();
-      const s = 0.2 + 0.4 * draw();
+    for (let q = many([0.28, 0.16, 0.06][fine] as number); q > 0; q--) {
+      const { p, n } = spot();
+      const s = 0.28 + 0.36 * draw();
+      const isLitShelf = n[1] > 0.45 && draw() < 0.55;
       canvas.paint.bags.stains.add({
         p,
-        n: flat,
-        dir: draw() < 0.7 ? bed : [0.3 * e.oz, -1, -0.3 * e.ox],
-        w: s,
-        h: s * (0.28 + 0.25 * draw()),
-        mark: oneOf([MARK.flat, MARK.dab, MARK.ragged], draw),
-        row: draw() < 0.45 * e.ledge ? R.soil : R.stone,
-        tone: (tone[k] as number) + 0.09 * (draw() - 0.55),
+        n,
+        dir: bed,
+        w: s * 1.45,
+        h: s * (0.22 + 0.16 * draw()),
+        mark: oneOf([MARK.dab, MARK.blot3], draw),
+        row: isLitShelf ? R.bone : R.stone,
+        tone:
+          (tone[k] as number) + (isLitShelf ? 0.035 : 0.025 * (draw() - 0.5)),
         ao: ao[k] as number,
         face: 0,
-        lift: 0.015,
+        lift: 0.008,
         seed: draw(),
       });
     }
   }
 
-  /** The brush is dry, and drags along the bed in companies with quiet stone between them. */
-  #dragged({ k, flat, bed, spot, many }: Patch): void {
-    const { fine, canvas } = this.#site;
-    const { tone, ao } = this.#rock;
-    const draw = this.#draw;
-    for (let q = many(fine === 0 ? 1.4 : 0.5); q > 0; q--) {
-      const { p } = spot();
-      if (noise(p[0] / 0.9 + 3, p[1] / 0.35 + p[2] / 0.9) < 0.54) continue;
-      const s = 0.1 + 0.26 * draw();
-      canvas.paint.bags.solids.add({
-        p,
-        n: flat,
-        dir: [bed[0], bed[1] + 0.25 * (draw() - 0.5), bed[2]],
-        w: s,
-        h: s * (0.1 + 0.14 * draw()),
-        mark: oneOf([MARK.streak, MARK.flat, MARK.ragged], draw),
-        row: R.stone,
-        tone: (tone[k] as number) - 0.05 + 0.04 * (draw() - 0.5),
-        ao: ao[k] as number,
-        face: 0,
-        lift: 0.012,
-        seed: draw(),
-      });
-    }
-  }
-
-  /** Moss lies in broad worn dabs that run down from the ledges. */
-  #moss({ k, e, flat, spot, many }: Patch): void {
+  /** Cohesive draped moss cushions strictly on true sky-facing horizontal stone shelf tops (n.y >= 0.56) and upper crest lips — zero mid-face blotches. */
+  #moss({ k, e, spot, many }: Patch): void {
     const { fine, canvas } = this.#site;
     const { tone, ao, moss } = this.#rock;
     const draw = this.#draw;
     const mossy = moss[k] as number;
-    if (mossy <= 0.25) return;
-    const per = ([3.4, 1.5, 0.4][fine] as number) * mossy;
+    if (mossy <= 0.45) return;
+    const per = ([2.4, 1.2, 0.35][fine] as number) * mossy;
     for (let q = many(per); q > 0; q--) {
-      const { p } = spot();
-      const s = 0.18 + 0.26 * draw();
+      const { p, n } = spot();
+      const isShelf = n[1] >= 0.56;
+      const isCrest = e.down <= 0.85 && n[1] >= 0.32;
+      if (!isShelf && !isCrest) continue;
+      const s = 0.28 + 0.32 * draw();
       canvas.paint.bags.stains.add({
         p,
-        n: flat,
-        dir: [0.5 * e.oz * (draw() - 0.5), -1, -0.5 * e.ox * (draw() - 0.5)],
-        w: s,
-        h: s * 0.6,
-        mark: oneOf([MARK.ragged, MARK.clump, MARK.flat], draw),
-        row: draw() < 0.7 ? R.moss : R.lichen,
-        tone: (tone[k] as number) - 0.02 + 0.07 * (draw() - 0.5),
+        n,
+        dir: [e.oz, 0.05, -e.ox],
+        w: s * 1.15,
+        h: s * 0.72,
+        mark: oneOf([MARK.clump, MARK.blot], draw),
+        row: R.moss,
+        tone: (tone[k] as number) - 0.015 + 0.04 * (draw() - 0.48),
         ao: ao[k] as number,
         face: 0,
-        lift: 0.018,
+        lift: 0.012,
         seed: draw(),
       });
     }
@@ -355,7 +305,7 @@ class Dressing {
       Math.min(1, this.#rock.turf[k] as number);
     for (let q = many(per); q > 0; q--) {
       const { p, n } = spot();
-      if (n[1] <= 0.45) continue;
+      if (n[1] <= 0.55) continue;
       blades(canvas, draw, p, {
         sprigs: 3 + draw(),
         wide: 0.2 * (1 + 0.5 * fine),
@@ -442,7 +392,7 @@ export function skirt(site: Standing, draw: Draw, rock: Rock): void {
   }
 }
 
-/** What grows on that line at one place. */
+/** What grows on the rock-earth seam at one place: lush feathered grass collars and mossy cushions. */
 function grownAt(
   site: Standing,
   draw: Draw,
@@ -451,16 +401,17 @@ function grownAt(
   z: number,
 ): void {
   const { canvas, land, fine } = site;
-  const u = 0.5 * draw() * draw();
-  const v = (draw() - 0.5) * 0.5;
-  const bx = x + ox * u + oz * v;
-  const bz = z + oz * u - ox * v;
-  if (draw() < 0.8) {
+  const collarCount = fine === 0 ? 4 : 2;
+  for (let c = 0; c < collarCount; c++) {
+    const u = 0.72 * draw() * draw();
+    const v = (draw() - 0.5) * 0.85;
+    const bx = x + ox * u + oz * v;
+    const bz = z + oz * u - ox * v;
     blades(canvas, draw, [bx, land.height(bx, bz), bz], {
-      sprigs: 2 + 2 * draw(),
-      wide: 0.22,
-      tall: (0.18 + 0.4 * draw()) * (0.4 + 1.1 * noise(x / 1.3, z / 1.3)),
-      dry: 0.12,
+      sprigs: 3 + 2 * draw(),
+      wide: 0.28,
+      tall: (0.22 + 0.44 * draw()) * (0.5 + 1.0 * noise(x / 1.3, z / 1.3)),
+      dry: 0.06,
     });
   }
   if (up > 1.5 && land.wild.gap(x, z) < 0.1) return;

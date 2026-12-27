@@ -17,7 +17,7 @@ float nearShade(vec3 p, float pl) {
 float underfoot(float v, vec3 p, vec3 n, float pl) {
   float d = ${toEye};
   if (d >= 30. && (gTurf <= 0. || d >= 160.)) return v;
-  float turf = gTurf*smoothstep(.7, .92, n.y);
+  float turf = gTurf*smoothstep(.38, .76, n.y);
   if (d < 30.)
     v += (.016 + .048*gMark + .08*sat(.45 - dot(n, uSun)))*(.35 + .65*(uBeam.g > 0. ? uBeam.g : 1.))
       *smoothstep(30., 8., d)*smoothstep(.60, .36, pl)*(1. - gWall);
@@ -35,9 +35,9 @@ float value(vec3 p, vec3 n, float ao, float pl) {
     p, n, pl);
 }
 
-// The ground drifts slowly between lighter and darker. In shade its dark side would reach the end of the ramp, so it drifts less far down than up, and shade on grass stays a deep cool green.
+// Protect walkable hillsides as well as flat meadows so shaded slopes stay cool emerald green instead of collapsing into dark mud.
 float level(vec3 n) {
-  return smoothstep(.7, .92, n.y);
+  return smoothstep(.38, .76, n.y);
 }
 
 float above(float v, float low) {

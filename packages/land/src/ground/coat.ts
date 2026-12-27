@@ -239,8 +239,8 @@ function washOf(
       points.flatMap((i) => (dress.coats[i] as Coat).share),
     ),
     tone: Float32Array.from(points, (i) => dress.tone[i] as number),
-    patch: 5,
-    rough: 0.012,
+    patch: 3.2,
+    rough: 0.032,
     cast: false,
     order: 4,
   };

@@ -87,7 +87,7 @@ function isWhole(
   return (
     Math.max(...tones) - Math.min(...tones) < 0.05 &&
     mostOf(open)[1] > 0.7 * lawn &&
-    bendAt(plot, x, z, NAP * 0.4) < 0.02
+    bendAt(plot, x, z, NAP * 0.4) < 0.075
   );
 }
 

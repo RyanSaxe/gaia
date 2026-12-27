@@ -29,7 +29,7 @@ function touchesOn({ paint, ways, q }: Site): void {
   scattered(q, field.ground.seed, 0.3, 85, (x, z, draw) => {
     const on = ways.on(x, z);
     if (on === undefined || ways.wear(x, z) < 0.8) return;
-    if (ways.steep(on.walk, on.s) > 0.3 || ways.village(x, z) > 0.5) return;
+    if (ways.steep(on.walk, on.s) > 0.75 || ways.village(x, z) > 0.5) return;
     const c = on.walk.at(on.s);
     const w = 0.16 + 0.26 * draw();
     const middle = smooth(0.7, 0.1, Math.abs(on.off) / on.walk.half);

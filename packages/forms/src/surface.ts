@@ -24,6 +24,116 @@ const changed = (
   return out;
 };
 
+const weldKey = (positions: Float32Array, vi: number): string =>
+  `${Math.round((positions[vi * 3] as number) * 2000)},${Math.round((positions[vi * 3 + 1] as number) * 2000)},${Math.round((positions[vi * 3 + 2] as number) * 2000)}`;
+
+function centroidOf(
+  positions: Float32Array,
+): readonly [number, number, number] {
+  const count = positions.length / 3;
+  let cx = 0;
+  let cy = 0;
+  let cz = 0;
+  for (let i = 0; i < count; i++) {
+    cx += positions[i * 3] as number;
+    cy += positions[i * 3 + 1] as number;
+    cz += positions[i * 3 + 2] as number;
+  }
+  const inv = 1 / Math.max(1, count);
+  return [cx * inv, cy * inv, cz * inv];
+}
+
+function faceBuckets(
+  positions: Float32Array,
+  index: readonly number[],
+): {
+  readonly faceN: Float32Array;
+  readonly buckets: ReadonlyMap<string, readonly number[]>;
+} {
+  const fCount = index.length / 3;
+  const faceN = new Float32Array(fCount * 3);
+  const buckets = new Map<string, number[]>();
+  const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
+  for (let t = 0; t < fCount; t++) {
+    const i0 = index[t * 3] as number;
+    const i1 = index[t * 3 + 1] as number;
+    const i2 = index[t * 3 + 2] as number;
+    read(positions, i0, a);
+    read(positions, i1, b);
+    read(positions, i2, c);
+    c.sub(b);
+    a.sub(b);
+    c.cross(a);
+    faceN[t * 3] = c.x;
+    faceN[t * 3 + 1] = c.y;
+    faceN[t * 3 + 2] = c.z;
+    for (const vi of [i0, i1, i2]) {
+      const k = weldKey(positions, vi);
+      const list = buckets.get(k);
+      if (list === undefined) buckets.set(k, [t]);
+      else list.push(t);
+    }
+  }
+  return { faceN, buckets };
+}
+
+function smoothNormalsOf(
+  positions: Float32Array,
+  index: readonly number[],
+  creaseCos: number,
+  radial: number,
+): Float32Array {
+  const [cx, cy, cz] = centroidOf(positions);
+  const { faceN, buckets } = faceBuckets(positions, index);
+  const out = new Float32Array(positions.length);
+  const unitOf = (t: number): readonly [number, number, number] => {
+    const nx = faceN[t * 3] as number;
+    const ny = faceN[t * 3 + 1] as number;
+    const nz = faceN[t * 3 + 2] as number;
+    const l = Math.hypot(nx, ny, nz) || 1;
+    return [nx / l, ny / l, nz / l];
+  };
+  const blendOne = (vi: number, fx: number, fy: number, fz: number): void => {
+    let sx = 0;
+    let sy = 0;
+    let sz = 0;
+    for (const ot of buckets.get(weldKey(positions, vi)) ?? []) {
+      const [ox, oy, oz] = unitOf(ot);
+      if (fx * ox + fy * oy + fz * oz < creaseCos) continue;
+      sx += faceN[ot * 3] as number;
+      sy += faceN[ot * 3 + 1] as number;
+      sz += faceN[ot * 3 + 2] as number;
+    }
+    const sl = Math.hypot(sx, sy, sz) || 1;
+    sx /= sl;
+    sy /= sl;
+    sz /= sl;
+    if (radial > 0) {
+      const rx = (positions[vi * 3] as number) - cx;
+      const ry = (positions[vi * 3 + 1] as number) - cy;
+      const rz = (positions[vi * 3 + 2] as number) - cz;
+      const rl = Math.hypot(rx, ry, rz) || 1;
+      sx = sx * (1 - radial) + (rx / rl) * radial;
+      sy = sy * (1 - radial) + (ry / rl) * radial;
+      sz = sz * (1 - radial) + (rz / rl) * radial;
+      const nl = Math.hypot(sx, sy, sz) || 1;
+      sx /= nl;
+      sy /= nl;
+      sz /= nl;
+    }
+    out[vi * 3] = sx;
+    out[vi * 3 + 1] = sy;
+    out[vi * 3 + 2] = sz;
+  };
+  for (let t = 0; t < index.length / 3; t++) {
+    const [fx, fy, fz] = unitOf(t);
+    for (let c = 0; c < 3; c++) {
+      blendOne(index[t * 3 + c] as number, fx, fy, fz);
+    }
+  }
+  return out;
+}
+
 /** The normals that follow from the triangles. Where several meet they are evened out by their areas. */
 function normalsOf(
   positions: Float32Array,
@@ -158,6 +268,16 @@ export class Surface {
     return new Surface(
       this.positions,
       normalsOf(this.positions, this.index),
+      this.index,
+      this.tone,
+    );
+  }
+
+  /** Recomputes smooth normals by welding coincident vertices, averaging adjacent faces within `creaseCos`, and blending `radial` toward an outward pillow vector. */
+  smoothRelit(creaseCos = 0.35, radial = 0.2): Surface {
+    return new Surface(
+      this.positions,
+      smoothNormalsOf(this.positions, this.index, creaseCos, radial),
       this.index,
       this.tone,
     );

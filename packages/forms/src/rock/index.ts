@@ -96,11 +96,11 @@ const SIZES = [
 
 /** How far moss has come at each age, how much of that is up to the damp, how high its skirt climbs, the share of blades gone to seed, and how many flowers there are. */
 const AGES = [
-  { reach: -0.47, damp: 0.6, foot: 0.1, wild: 0, posies: 3.6 },
-  { reach: -0.38, damp: 0.55, foot: 0.1, wild: 0, posies: 1.6 },
-  { reach: -0.2, damp: 0.45, foot: 0.12, wild: 0.35, posies: 0.8 },
-  { reach: -0.02, damp: 0.3, foot: 0.14, wild: 0.45, posies: 0.7 },
-  { reach: 0.08, damp: 0.18, foot: 0.17, wild: 0.3, posies: 0.9 },
+  { reach: -0.22, damp: 0.6, foot: 0.16, wild: 0, posies: 3.6 },
+  { reach: -0.14, damp: 0.55, foot: 0.16, wild: 0, posies: 1.6 },
+  { reach: -0.02, damp: 0.45, foot: 0.18, wild: 0.35, posies: 0.8 },
+  { reach: 0.1, damp: 0.3, foot: 0.2, wild: 0.45, posies: 0.7 },
+  { reach: 0.18, damp: 0.2, foot: 0.22, wild: 0.3, posies: 0.9 },
 ] as const;
 
 const BLOOMS: readonly Bloom[] = [
@@ -240,8 +240,8 @@ class Rock {
         share,
         rows: [...rows, R.moss, R.lawn],
         row: rows[0],
-        patch: 0.8,
-        rough: 0.03,
+        patch: 1.0,
+        rough: 0.05,
       });
     }
   }
@@ -418,9 +418,9 @@ class Rock {
     turf(canvas, feet, {
       rand: f.fork("turf"),
       most: Math.floor(
-        Math.min(budget * ((w > 0 ? 0.17 : 0.3) + 0.012 * age), left * 0.7),
+        Math.min(budget * ((w > 0 ? 0.24 : 0.36) + 0.015 * age), left * 0.75),
       ),
-      tall: 0.17 + 0.045 * w + 0.018 * age,
+      tall: 0.19 + 0.05 * w + 0.018 * age,
       wild: AGES[age].wild,
     });
     const beds = new Beds(feet, f);

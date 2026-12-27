@@ -16,26 +16,38 @@ import { CRAG, MARGIN, WIDE, type Wall, between, wallOf } from "./wall.ts";
 
 /** The rock of each landform. */
 const STONE: Readonly<Record<Landform, StoneKind>> = {
-  "rolling-downs": { tone: -0.1, bed: 0.75, size: 0.9, sharp: 0.7, green: 0.7 },
-  "sunk-dell": { tone: -0.12, bed: 0.8, size: 0.9, sharp: 0.9, green: 1 },
-  "stepped-terraces": {
-    tone: -0.12,
-    bed: 0.7,
-    size: 0.9,
-    sharp: 0.9,
-    green: 0.85,
+  "rolling-downs": {
+    tone: -0.07,
+    bed: 0.8,
+    size: 0.95,
+    sharp: 0.44,
+    green: 0.8,
   },
-  "long-ridge": { tone: -0.12, bed: 1.1, size: 1.2, sharp: 1, green: 0.7 },
-  "stone-tor": { tone: -0.12, bed: 1.25, size: 1.15, sharp: 1.15, green: 0.6 },
-  "river-flats": { tone: -0.12, bed: 0.7, size: 0.8, sharp: 0.8, green: 0.8 },
+  "sunk-dell": { tone: -0.09, bed: 0.85, size: 0.95, sharp: 0.52, green: 1 },
+  "stepped-terraces": {
+    tone: -0.09,
+    bed: 0.75,
+    size: 0.95,
+    sharp: 0.56,
+    green: 0.9,
+  },
+  "long-ridge": { tone: -0.09, bed: 1.1, size: 1.2, sharp: 0.65, green: 0.8 },
+  "stone-tor": {
+    tone: -0.09,
+    bed: 1.25,
+    size: 1.15,
+    sharp: 0.72,
+    green: 0.75,
+  },
+  "river-flats": { tone: -0.09, bed: 0.75, size: 0.85, sharp: 0.5, green: 0.9 },
 };
 /** That of the coast, which goes so many meters inland. */
 const COAST: StoneKind = {
-  tone: -0.15,
+  tone: -0.11,
   bed: 1.5,
-  size: 1.6,
-  sharp: 1.2,
-  green: 0.6,
+  size: 1.5,
+  sharp: 0.78,
+  green: 0.7,
 };
 const COAST_TO = 75;
 
@@ -110,7 +122,7 @@ export function steepOn(site: Site, i: number, j: number): void {
   const isRock = rockOn(site, {
     scale: CELL,
     isLand: true,
-    long: [1.6, 2, 3, 3][fine] as number,
+    long: [0.95, 1.5, 2.4, 3][fine] as number,
     seed: (i * 73856093) ^ (j * 19349663),
     // Across a valley every other point of the mesh is enough.
     triangles: trianglesOf(wall, fine > 1 ? 2 : 1),
