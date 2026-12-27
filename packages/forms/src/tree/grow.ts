@@ -161,8 +161,9 @@ export function lobesOf(
   draw: Draw,
   { c, r, full, tint, turn }: Mass,
   count: number,
-  tight = 0.62,
+  tight = 0.56,
 ): Lobe[] {
+  const bounded = Math.min(tight, 0.58);
   const big: Vec3 = [r[0], r[1], r[0]];
   const first = draw() * TAU;
   const all = {
@@ -170,21 +171,21 @@ export function lobesOf(
     ...(tint === undefined ? {} : { tint }),
     ...(turn === undefined ? {} : { turn }),
   };
-  const out: Lobe[] = [{ ...all, c, r: scale(big, 0.8), full }];
+  const out: Lobe[] = [{ ...all, c, r: scale(big, 0.82), full }];
   for (let i = 1; i < count; i++) {
     const y =
-      lerp(0.62, -0.25, (i - 1) / Math.max(1, count - 2)) +
-      (draw() - 0.5) * 0.2;
-    const a = first + i * 2.4 + (draw() - 0.5) * 0.5;
+      lerp(0.5, -0.25, (i - 1) / Math.max(1, count - 2)) +
+      (draw() - 0.5) * 0.16;
+    const a = first + i * 2.4 + (draw() - 0.5) * 0.45;
     const e = Math.sqrt(1 - y * y);
-    const k = 0.42 + 0.2 * draw();
+    const k = 0.45 + 0.18 * draw();
     const way: Vec3 = [Math.cos(a) * e, y, Math.sin(a) * e];
-    const off = scale(times(way, big), tight * (0.9 + 0.25 * draw()));
+    const off = scale(times(way, big), bounded * (0.88 + 0.2 * draw()));
     out.push({
       ...all,
       c: add(off, c),
       r: scale(big, k),
-      full: clamp(full * (0.75 + 0.5 * draw())),
+      full: clamp(full * (0.78 + 0.44 * draw())),
     });
   }
   return out;

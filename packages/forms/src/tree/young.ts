@@ -304,10 +304,15 @@ function twigsOf(
       });
       continue;
     }
-    const limb = limbOf(twig, (u) => w * (0.25 + 0.75 * (1 - u)), {
-      sides: 5,
-      joins,
-    });
+    const limb = limbOf(
+      twig,
+      (u) => Math.max(0.005, w * (0.32 + 0.68 * (1 - u))),
+      {
+        sides: 5,
+        free: true,
+        joins,
+      },
+    );
     timber(ask, limb, row, tone - 0.06);
     const isLong = reach > 0.13 * tall;
     sprayed(ask, whip, asked, stem, { line: twig, t, f, a, isLong }, into);

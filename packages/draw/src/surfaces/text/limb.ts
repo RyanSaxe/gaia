@@ -243,10 +243,12 @@ bool sweep(vec3 eye, float sc, float cy, float sy, float slopeX, float slopeZ, o
     }
   }
   // Nothing is drawn thinner than a pixel. What is thinner keeps that width and grows paler, so a twig neither breaks into dots nor leaves before what it holds.
+  // Retained support limbs (free == 1) stay above the 4x MSAA coverage floor until their own fade-out begins.
   float thin = max(c.girth, 1e-4)/half_;
   if (thin < 1.) {
     c.p = c.mid + (c.p - c.mid)/thin;
-    vCover *= thin;
+    float floorCover = (bits(w3, 62, 1) == 1u && (!last || vCover > 0.99)) ? 0.42 : 0.0;
+    vCover *= max(thin, floorCover);
   }
   N = normalize(c.n);
   if (bits(w1, 29, 1) == 1u) {

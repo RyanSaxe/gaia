@@ -79,11 +79,16 @@ function parted(plan: Plan, draw: Draw, H: number): Plan {
       ...(tint === undefined ? {} : { tint }),
     };
   });
+  const maxStemTop = Math.max(...stems.map((line) => (line.at(-1) as Vec3)[1]));
+  const maxY = maxStemTop + 0.85 * high;
+  const clamped = plan.masses.map((mass): Mass =>
+    mass.c[1] > maxY ? { ...mass, c: atHeight(mass.c, maxY) } : mass,
+  );
   return {
     ...plan,
     girth: plan.girth * (plan.stout === undefined ? 0.74 : 0.64),
     roots: plan.roots * 0.6,
-    masses: [...plan.masses, ...heads],
+    masses: [...clamped, ...heads],
     stems,
   };
 }

@@ -121,11 +121,11 @@ function parted(
   const much = shape.isWhole === true ? 0.45 : 1;
   const from = draw() * TAU;
   const drop = Array.from({ length: heads }, (_, i) => {
-    const low = i > 0 ? -(0.07 + 0.15 * draw()) * (i > 1 ? 0.55 : 1) : 0.03;
+    const low = i > 0 ? -(0.045 + 0.065 * draw()) * (i > 1 ? 0.6 : 1) : 0.015;
     return low * much * H;
   });
   const push = drop.map(
-    (_, i) => (i > 0 ? 0.1 + 0.14 * draw() : 0.12) * much * W,
+    (_, i) => (i > 0 ? 0.06 + 0.08 * draw() : 0.07) * much * W,
   );
   if (heads === 1) return { masses: [...masses], from };
   const moved = masses.map((mass, j): Mass => {
@@ -137,9 +137,22 @@ function parted(
         ? 0
         : drop.reduce((best, _, k) => (near(k) > near(best) ? k : best), 0);
     const out = add(c, polar(from + (i * TAU) / heads, push[i] as number));
-    const y = c[1] + (drop[i] as number) * lerp(0.55, 1.1, c[1] / H);
+    const y = c[1] + (drop[i] as number) * lerp(0.55, 1.0, c[1] / H);
     return { ...mass, c: atHeight(out, Math.max(y, r[1] * 0.9 + 0.06 * H)) };
   });
+  // Keep the apex mass anchored within the vertical reach of its upper neighbors so no lone crown puff floats over open sky.
+  const apexIndex = moved.length - 1;
+  if (apexIndex > 0) {
+    const apex = moved[apexIndex] as Mass;
+    const rest = moved.slice(0, apexIndex);
+    const support = rest.reduce((best, cur) =>
+      cur.c[1] > best.c[1] ? cur : best,
+    );
+    const maxY = support.c[1] + 0.72 * (apex.r[1] + support.r[1]);
+    if (apex.c[1] > maxY) {
+      moved[apexIndex] = { ...apex, c: atHeight(apex.c, maxY) };
+    }
+  }
   return { masses: moved, from };
 }
 

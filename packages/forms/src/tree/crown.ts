@@ -141,22 +141,54 @@ class Foliage {
     }
   }
 
-  /** Broad quiet dabs inside a lobe, so a mass is whole before any leaf is drawn on it. */
+  /** Broad quiet overlapping leaf dabs inside a lobe, so a mass reads as a soft painterly volume before individual leaves do. */
   #under(lobe: Lobe, left: number, share: number): void {
     const { c, full } = lobe;
-    const { body: much = 0.12, low } = this.#leaf;
-    const nearness = 1 - 0.4 * close(c[1]);
+    const { body: much = 0.24, low } = this.#leaf;
+    const nearness = 1 - 0.35 * close(c[1]);
     const base = Math.max(3, Math.round(left * much * share * nearness));
     const many = Math.max(3, Math.round(base / 9));
     const wide = Math.min(0.32, 1.1 / Math.sqrt(many));
     const draw = this.#draw;
     for (let i = 0; i < many; i++) {
-      const y = lerp(0.9, Math.max(low, -0.28), (i + draw()) / many);
+      const y = lerp(0.82, Math.max(low, -0.32), (i + draw()) / many);
       const d = wayAt(y, i * 2.39996 + draw());
-      const p = add(scale(times(d, lobe.r), 0.4 + 0.1 * draw()), c);
-      if (full < 0.8 && this.#clouds(p, 0.9, 1) < 0.62 - 0.4 * full) continue;
+      const raw = add(scale(times(d, lobe.r), 0.34 + 0.1 * draw()), c);
+      const p = this.#anchored(raw, lobe.full);
+      if (p === undefined) continue;
+      if (full < 0.6 && this.#clouds(p, 0.9, 1) < 0.56 - 0.4 * full) continue;
       this.#dabs({ lobe, p, d }, wide, base / many);
     }
+  }
+
+  /** Pulls an interior dab softly toward the nearest wood node, or rejects it if no wood is near. */
+  #anchored(p: Vec3, full: number): Vec3 | undefined {
+    const twigs = this.#twigs;
+    if (twigs === undefined) return p;
+    const near = this.#nearestWood(p);
+    if (near === undefined) return undefined;
+    const reach = (0.52 + 0.72 * this.#spray) * (full < 0.8 ? 1.05 : 1.55);
+    if (near.distSq > reach * reach) return undefined;
+    return near.distSq > 0.25 ? mix(p, near.node, 0.3) : p;
+  }
+
+  #nearestWood(
+    p: Vec3,
+  ): { readonly node: Vec3; readonly distSq: number } | undefined {
+    const twigs = this.#twigs;
+    if (twigs === undefined) return undefined;
+    let distSq = Infinity;
+    let node: Vec3 | undefined;
+    for (const candidate of twigs.nodes) {
+      const dx = candidate[0] - p[0];
+      const dy = candidate[1] - p[1];
+      const dz = candidate[2] - p[2];
+      const by = dx * dx + dy * dy + dz * dz;
+      if (by >= distSq) continue;
+      distSq = by;
+      node = candidate;
+    }
+    return node === undefined ? undefined : { node, distSq };
   }
 
   /** How thick the leaves are about a place: soft clouds as wide as `k` says. */
@@ -179,14 +211,14 @@ class Foliage {
       this.#dab * (isThin ? 3.7 : 3),
       r[0] * (isThin ? 0.38 : 0.34),
     );
-    const value = form * lerp(-0.2, 0.13, sun);
+    const value = form * lerp(-0.18, 0.145, sun);
     const one = {
       p,
       light,
       wide: wide * Math.sqrt(r[0] * Math.min(r[0], 1.6 * r[1])),
       dab: isLow ? Math.min(0.74 * s, 0.11) : s,
       count,
-      row: sun > 0.45 ? tint.row : tint.under,
+      row: sun > 0.42 ? tint.row : tint.under,
       tone: tint.tone + Math.max(value, isLow ? DEEP : -1) - 0.008,
     };
     for (let k = isLow ? 2 : 1; k > 0; k--) {
@@ -210,7 +242,7 @@ class Foliage {
         d[0] * 1.8 + seed * 1.7 + c[0],
         d[2] * 1.8 + d[1] * 2.1 + c[2],
       );
-      const p = add(scale(times(d, r), 0.8 + 0.24 * b), c);
+      const p = add(scale(times(d, r), 0.7 + 0.22 * b), c);
       const depth = depthIn(this.#lobes, lobe, p);
       if (depth < 0.62 && draw() < 0.85) continue;
       const isOpen = this.#clouds(p, 0.75, 0.9) < air;
@@ -221,12 +253,12 @@ class Foliage {
     }
   }
 
-  /** The way leaves face there: by their place on the lobe, in the mass and in the crown. */
+  /** 3-level spherical normal transfer: lobe, bough mass, and whole crown with an upward sky-dome bias for billowing sunlit-cap vs cool-belly shading. */
   #facing({ lobe, p, d }: Spot): Vec3 {
     const mass = normalized(sub(p, lobe.m));
     const crown = normalized(sub(p, this.#middle));
-    const n = along(along(scale(d, 0.3), mass, 0.5), crown, 0.32);
-    return normalized([n[0], n[1] + 0.05, n[2]]);
+    const n = along(along(scale(d, 0.18), mass, 0.48), crown, 0.34);
+    return normalized([n[0], n[1] + 0.15, n[2]]);
   }
 
   /** How deep a place lies in the shade of the other lobes, 0 to 1. */
@@ -252,35 +284,29 @@ class Foliage {
     return noise(x * 1.1 + this.#seed, z * 1.1 + y * 1.3) * 0.35;
   }
 
-  /** The color of a leaf there. A turning crown changes leaf by leaf, in drifts that thin out into the green, never in whole masses. */
+  /** The color of a leaf there. A turning crown changes in coherent painterly drifts rather than scattered confetti. */
   #tintAt({ tint, turn }: Lobe, p: Vec3): Tint {
     const hasTurned =
-      turn !== undefined && this.#drift(p) + this.#draw() * 0.65 < turn.share;
+      turn !== undefined &&
+      this.#drift(p) * 1.35 + this.#draw() * 0.32 < turn.share;
     return hasTurned ? turn.to : (tint ?? this.#leaf);
   }
 
-  /** Ties a spray to the nearest drawn wood by a twig. Says no where that is too far away. */
+  /** Ties every spray to the nearest drawn wood by a twig, rejecting any spray too far from supported wood. */
   #isTied({ lobe, p, d }: Spot): boolean {
     const twigs = this.#twigs;
     if (twigs === undefined) return true;
-    let near = Infinity;
-    let from: Vec3 | undefined;
-    for (const node of twigs.nodes) {
-      const dx = node[0] - p[0];
-      const dy = node[1] - p[1];
-      const dz = node[2] - p[2];
-      const by = dx * dx + dy * dy + dz * dz;
-      if (by >= near) continue;
-      near = by;
-      from = node;
-    }
+    const hit = this.#nearestWood(p);
     const isThin = lobe.full < 0.8;
-    const reach = (0.55 + 0.75 * this.#spray) * (isThin ? 1 : 2.4);
-    if (from === undefined || near > reach ** 2) return false;
-    if (!isThin && near <= 0.12) return true;
+    const reach = (0.42 + 0.62 * this.#spray) * (isThin ? 0.9 : 1.35);
+    if (hit === undefined || hit.distSq > reach * reach) return false;
+    if (!isThin && hit.distSq <= 0.05) return true;
+    const from = hit.node;
     const middle = mix(from, p, 0.55);
-    const end = along(p, d, 0.45 * this.#spray);
-    twigs.draw(curve([from, raised(middle, 0.12 * Math.sqrt(near)), end], 3));
+    const end = along(p, d, 0.42 * this.#spray);
+    twigs.draw(
+      curve([from, raised(middle, 0.1 * Math.sqrt(hit.distSq)), end], 3),
+    );
     return true;
   }
 
@@ -288,25 +314,25 @@ class Foliage {
     const { p, lobe } = spot;
     const n = this.#facing(spot);
     const sun =
-      smooth(-0.55, 0.9, dot(n, SUNUP) + (b - 0.5) * 0.25) *
-      (1 - 0.66 * this.#shade(p, lobe));
+      smooth(-0.52, 0.88, dot(n, SUNUP) + (b - 0.5) * 0.2) *
+      (1 - 0.64 * this.#shade(p, lobe));
     const flecks = noise(
       (p[0] - (SUN[0] / SUN[1]) * p[1]) * 0.8 + this.#seed,
       (p[2] - (SUN[2] / SUN[1]) * p[1]) * 0.8,
     );
-    const fleck = smooth(0.68, 0.8, flecks) * (1 - sun);
-    return { n, sun, fleck, isCrisp: sun > 0.66 && this.#draw() < 0.32 };
+    const fleck = smooth(0.66, 0.8, flecks) * (1 - sun);
+    return { n, sun, fleck, isCrisp: sun > 0.58 && this.#draw() < 0.36 };
   }
 
   #value({ sun, fleck, isCrisp }: Lit, { b, inner }: Asked): number {
-    const crisp = isCrisp ? 0.04 : 0;
+    const crisp = isCrisp ? 0.055 : 0;
     const form =
-      lerp(-0.2, 0.15, sun) +
-      0.1 * fleck +
+      lerp(-0.18, 0.165, sun) +
+      0.11 * fleck +
       crisp +
-      0.09 * (b - 0.5) -
-      0.075 * inner;
-    return this.#leaf.form * form + (this.#draw() - 0.5) * 0.016;
+      0.065 * (b - 0.5) -
+      0.065 * inner;
+    return this.#leaf.form * form + (this.#draw() - 0.5) * 0.014;
   }
 
   #spraying(planned: Spot, asked: Asked): void {
@@ -315,18 +341,18 @@ class Foliage {
     const draw = this.#draw;
     const lit = this.#light(planned, asked.b);
     const value = this.#value(lit, asked);
-    const wide = this.#spray * (0.75 + 0.5 * draw()) * (lit.isCrisp ? 0.8 : 1);
-    const isBright = lit.sun + lit.fleck + (draw() - 0.5) * 0.3 > 0.4;
+    const wide =
+      this.#spray * (0.75 + 0.48 * draw()) * (lit.isCrisp ? 0.78 : 1);
+    const isBright = lit.sun + lit.fleck + (draw() - 0.5) * 0.08 > 0.36;
     const share = isStray ? 0.5 : 1;
-    const count = Math.round(this.#leaf.per * share * (0.7 + 0.6 * draw()));
+    const count = Math.round(this.#leaf.per * share * (0.72 + 0.56 * draw()));
     const all = { lit, value, wide, isBright, count };
     if (isStray) {
-      const p = along(planned.p, d, this.#spray * (0.2 + 0.3 * draw()));
+      const p = along(planned.p, d, this.#spray * (0.14 + 0.22 * draw()));
       if (this.#isTied({ lobe, p, d })) this.#put({ lobe, p, d }, all, "stray");
       return;
     }
-    const isSeen = lobe.full < 0.8 || d[1] < -0.3;
-    if (!isSeen || this.#isTied(planned)) this.#put(planned, all, "plain");
+    if (this.#isTied(planned)) this.#put(planned, all, "plain");
   }
 
   /** What hangs out below, or alone, is what a person meets. Deeper in, dabs hold the mass together from afar. */

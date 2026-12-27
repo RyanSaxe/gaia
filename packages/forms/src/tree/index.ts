@@ -75,8 +75,8 @@ function treeOf(asked: TreeAsked, parts: Parts): Tree {
   const grew = size();
   const H = high * own.tall * (0.74 + 0.5 * grew);
   const W = wide * own.wide * (1.06 - 0.12 * grew) * (0.92 + 0.16 * size());
-  // In a full crown the painted twigs go before the sprays that hide them. In a thin one a twig is all that holds a spray against the sky, and stays.
-  const stem = asked.age < 2 ? 0.024 * Math.sqrt(H / 9) : 0;
+  // Supporting twigs stay anchored until their carried foliage leaves; never cull them independently ahead of their sprays.
+  const stem = 0;
   const ask: Ask = {
     planter: new Planter(new Paint(parts)),
     parts,
@@ -94,8 +94,11 @@ function treeOf(asked: TreeAsked, parts: Parts): Tree {
   return { ...asked, species, ask, budget, draw: drawOf("foot") };
 }
 
-const isThinned = ({ bag }: Placed): boolean =>
-  bag === "canopy" || bag === "leaves";
+/** Structural twigs ("strand" and "twig ...") are never randomly thinned out from under their leaves. */
+const isThinned = ({ id, bag }: Placed): boolean =>
+  (bag === "canopy" || bag === "leaves") &&
+  !id.startsWith("strand|") &&
+  !id.startsWith("twig ");
 
 /** Thins the crown, and what climbs, evenly toward the budget of the tree. Parts that were not full to begin with are counted as fewer marks than they show, so a tree may end up half as large again as its budget, and a small one more. */
 function thinned({ ask, budget }: Tree): Paint {

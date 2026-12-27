@@ -50,17 +50,17 @@ export interface Leafing extends Tint {
 
 export const BROADLEAF: Leafing = {
   row: R.oak,
-  under: R.oak,
+  under: R.deep,
   tone: 0,
   size: 0.056,
   spray: 0.34,
   per: 48,
   marks: [MARK.birch, MARK.birch, MARK.ragged, MARK.birch, MARK.leaves],
-  form: 1,
-  air: 0.2,
+  form: 1.06,
+  air: 0.17,
   droop: 0.15,
   long: 1.15,
   needle: false,
-  loose: 0.05,
+  loose: 0.02,
   low: -0.75,
 };
