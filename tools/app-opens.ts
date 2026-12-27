@@ -196,6 +196,7 @@ app.on("browser-window-created", (_, win) => {
     let waiting = "";
     // The window as it stands, since nobody can look at a CI machine. A page that is busy may give none.
     const pictured = async (name) => {
+      if (win.isDestroyed()) return;
       const image = await Promise.race([win.webContents.capturePage().catch(() => {}), wait(20_000)]);
       if (image) writeFileSync(join(scratch, name + ".png"), image.toPNG());
       else note("the window gives no picture");
@@ -209,10 +210,12 @@ app.on("browser-window-created", (_, win) => {
       let last = {};
       for (let minutes = 5; result === null; ) {
         await wait(3000);
+        if (result !== null || win.isDestroyed()) return;
         const is = await Promise.race([
           run("window.__painted && { built: Math.floor(window.__painted.made() * 20) * 5, loaded: Math.floor(window.__painted.loaded() * 4) * 25 }").catch(() => {}),
           wait(10_000).then(() => ({ isBusy: true })),
         ]);
+        if (result !== null || win.isDestroyed()) return;
         for (const [what, share] of Object.entries(is ?? {})) {
           if (last[what] === share) continue;
           note(what === "isBusy" ? "the page is busy" : share + " % of the world " + what);
@@ -318,7 +321,7 @@ const env: NodeJS.ProcessEnv = {
 if (software === "mesa") env.LIBGL_ALWAYS_SOFTWARE = "1";
 delete env.ELECTRON_RUN_AS_NODE;
 delete env.ELECTRON_RENDERER_URL;
-// Jev is off unless asked for, so the showcase opens from its kept answers alone.
+// Jev is off unless asked for, so nothing is sent.
 delete env.GAIA_JEV;
 /** Every step may take its time, and then the walk. An app that hangs while it closes may hear no softer signal. */
 const MOST_MS = 2 * openMs + walkMs + 60_000;

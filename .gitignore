@@ -2,12 +2,10 @@ node_modules/
 out/
 dist/
 dist-example/
-shots/
 target/
 *.local
 .DS_Store
-.lab/
-# The proving ground, generated from tools/proving.ts's plan whenever the lab, the app or the tests build (tools/proving-ground.ts).
+# The proving ground, generated from tools/proving.ts's plan whenever the tests run (tools/proving-ground.ts).
 app/renderer/terrain/fixtures/proving*
 
 # >>> Managed by BYOR. Manual edits may be overwritten. >>>

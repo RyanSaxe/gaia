@@ -1,7 +1,7 @@
 // What Jev may cost for the painted world, and how long one call to him may take.
 
 import type { EngineClient, JevTerms } from "@gaia/schema";
-import { APP_STORE, LIMIT_KEY } from "./open-world.ts";
+import { APP_STORE } from "./recent.ts";
 
 /** One call to the engine is over after so long. That is far longer than its few hundred requests take, so none is cut off that is still paid for. */
 export const CALL_MS = 120_000;
@@ -12,7 +12,7 @@ const LIMIT = { table: "settings", key: "jev-limit" } as const;
 const LIMIT_BEFORE = {
   project: APP_STORE,
   table: "settings",
-  key: LIMIT_KEY,
+  key: "jev-spend-limit",
 } as const;
 
 const isLimit = (usd: unknown): usd is number =>

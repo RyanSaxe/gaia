@@ -94,10 +94,8 @@ To forget a project's answers, remove only that project's directory. The `app`
 project holds application settings and recent worlds. The example's answers come
 with the app and are in none of these stores.
 
-Without live access or a key, Gaia can open a world if all its answers are
-already saved. If an answer is missing, failed or invalid, the world stays
-unopened, and Gaia explains why and offers a retry. Gaia never substitutes
-invented judgments.
+Gaia opens a world without a key too. What nobody has judged stays unjudged, and
+a guess chooses what stands for it.
 
 ## Local development
 

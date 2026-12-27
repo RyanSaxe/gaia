@@ -15,14 +15,12 @@ guides, and test-world references.
   renderer, Jev's two question paths, process and package boundaries, land
   division, and live commit refreshes.
 - [World design](concepts/design-system.md): shared visual rules, palettes,
-  vitality decline, terrain and travel, sound mix, journal and field sheet, and
-  distance detail.
+  vitality decline, terrain and travel, field sheet, and distance detail.
 
 ## Guides
 
-- [Development](guides/development.md): running the Electron app and standalone
-  lab, visual verification (`pnpm shots`, `pnpm probe`), adding primitives,
-  rebuilding [sound assets](../tools/sound/README.md), and running CI checks.
+- [Development](guides/development.md): running the Electron app, visual
+  verification, adding primitives, and running CI checks.
 
 ## Reference
 

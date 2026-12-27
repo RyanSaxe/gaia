@@ -581,45 +581,13 @@ fn an_answer_is_one_line_whatever_line_ends_a_file_holds() {
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
-    let ask = serde_json::json!({ "id": 1, "method": "project.source", "params": { "root": root.to_str().unwrap(), "path": "a.txt" } });
+    let ask = serde_json::json!({ "id": 1, "method": "project.texts", "params": { "root": root.to_str().unwrap() } });
     writeln!(child.stdin.take().unwrap(), "{ask}").unwrap();
     let out = child.wait_with_output().unwrap();
     let said = String::from_utf8(out.stdout).unwrap();
     assert!(!said.contains(['\u{2028}', '\u{2029}']));
     let answer: serde_json::Value = serde_json::from_str(&said).unwrap();
-    assert_eq!(answer["result"]["lines"], serde_json::json!([text]));
-    std::fs::remove_dir_all(&root).unwrap();
-}
-
-#[test]
-fn the_journal_reads_a_file_as_the_world_s_commit_holds_it() {
-    let (root, git) = repository("source");
-    std::fs::write(root.join("a.ts"), "one\ntwo\n").unwrap();
-    git(&["add", "."]);
-    git(&["commit", "-q", "-m", "one"]);
-    let built = git(&["rev-parse", "HEAD"]);
-    // A commit after the world was built, and an edit not yet committed.
-    std::fs::write(root.join("a.ts"), "three\n").unwrap();
-    git(&["commit", "-q", "-am", "two"]);
-    std::fs::write(root.join("a.ts"), "four\n").unwrap();
-    let r = root.to_str().unwrap();
-    let answers = rpc(
-        &[],
-        &[
-            serde_json::json!({ "id": 1, "method": "project.source", "params": { "root": r, "path": "a.ts", "commit": built } }),
-            serde_json::json!({ "id": 2, "method": "project.source", "params": { "root": r, "path": "a.ts" } }),
-            serde_json::json!({ "id": 3, "method": "project.source", "params": { "root": r, "path": "../a.ts" } }),
-        ],
-    );
-    assert_eq!(
-        answers[0]["result"]["lines"],
-        serde_json::json!(["one", "two", ""])
-    );
-    assert_eq!(
-        answers[1]["result"]["lines"],
-        serde_json::json!(["three", ""])
-    );
-    assert_eq!(answers[2]["result"]["lines"], serde_json::json!(null));
+    assert_eq!(answer["result"]["texts"]["a.txt"], text);
     std::fs::remove_dir_all(&root).unwrap();
 }
 

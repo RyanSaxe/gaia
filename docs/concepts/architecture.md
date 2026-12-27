@@ -79,20 +79,12 @@ engine calls over newline-delimited JSON-RPC. The service sends the renderer its
 document and progress over a `MessagePort`. These boundaries are declared in
 `app/world-service/protocol.ts` and `packages/schema/src/engine.ts`.
 
-Sound runs only in the renderer, in `app/renderer/sound/`. Each frame,
-`WorldHandle.earshot()` reports what the person can hear where they stand, and
-the sound module turns that into Web Audio levels. The pure packages have no
-sound code. The module decodes a recording only while it may be heard, and
-decodes the music one 4-bar chunk at a time just before it plays. The same Web
-Audio graph renders a recorded walk offline.
-
 ### The painted world
 
 This is the world that the app opens. It is painted in brush strokes, and the
 app makes its files itself. All that this page says of the `WorldDocument` and
 of the packages that turn it into geometry is about the world before it, which
-only the [standalone lab](../guides/development.md#the-standalone-lab) and the
-probes still open.
+nothing opens any more.
 
 Main forks one more utility process than the diagram above shows, the builder
 (`app/builder`), and hands it and the world service a `MessagePort` to each
@@ -668,15 +660,14 @@ foliage or ruin without rebuilding geometry. The
    committed tree, Gaia reads the disk and skips ignored files.
 2. The engine asks code-understanding questions for importance, quality and code
    links. The world service derives facts from the graph and asks its separate
-   design questions. The final design uses the judged graph.
-3. The world service composes typed answers into a `WorldDocument` and lays out
-   its regions, things and paths.
-4. Pure packages turn the document into terrain and geometry. The renderer
-   builds and draws the result.
+   design questions. The plan uses the judged graph.
+3. The world service hands the builder the judged graph and the answers. The
+   builder plans the land and makes the world's files
+   ([the painted world](#the-painted-world)).
+4. The page reads the files and draws them.
 
 Gaia stores Jev's answers per project by request hash, so the next opening
-reuses the answer to an unchanged request. Gaia stores the answers, not the
-complete `WorldDocument`.
+reuses the answer to an unchanged request.
 
 ## Laying out the land
 
@@ -707,22 +698,6 @@ a landform of its own when its lines reach the rung nearest 3% of all lines
 (`LAYOUT.regionShare` in
 [`code-world.ts`](../../packages/world/src/code-world.ts)).
 
-## Changes to an open world
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../images/architecture-updates-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="../images/architecture-updates-light.svg">
-  <img alt="How an open world responds when a commit changes the code graph" src="../images/architecture-updates-light.svg">
-</picture>
-
-A commit can leave the land as it was, because its lines shift and its files
-grow without crossing a rung. Then the open world moves to the new commit and
-updates its code judgments, its vitality and each definition's line span, which
-the journal shows. A commit can instead move the land, or add or remove a file
-or definition. Then Gaia keeps the current layout and forms, updates vitality
-for things that still match by ID, and shows the new layout and forms on the
-next open. `refreshWorld` in `app/world-service/open-world.ts` implements this.
-
 ## Where to look next
 
 - [Development](../guides/development.md): commands, fixtures and verification.
@@ -731,7 +706,7 @@ next open. `refreshWorld` in `app/world-service/open-world.ts` implements this.
 - [Design system](design-system.md): how components and vitality look.
 - [`packages/schema`](../../packages/schema/src): engine, world and Jev
   contracts.
-- [`app/world-service/open-world.ts`](../../app/world-service/open-world.ts):
-  opening and updating a world.
+- [`app/world-service/painted-world.ts`](../../app/world-service/painted-world.ts):
+  opening a world and following its commits.
 - [`engine/src/jev`](../../engine/src/jev): code understanding and the
   OpenRouter client.

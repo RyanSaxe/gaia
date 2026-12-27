@@ -1,5 +1,5 @@
-// Counts WebGL errors among a page's console messages, which fail `pnpm shots`
-// and `pnpm probe`. WebGL draws nothing and throws nothing for a draw call it
+// Counts WebGL errors among a page's console messages, which fail
+// `pnpm app-opens`. WebGL draws nothing and throws nothing for a draw call it
 // rejects. Chromium only logs a console warning, and stops after 256 errors per
 // context.
 

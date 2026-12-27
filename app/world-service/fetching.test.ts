@@ -13,6 +13,7 @@ import type { Opening } from "./protocol.ts";
 const ADDRESS = "github.com/a/b";
 const COPY: Copy = { owner: "a", repo: "b", root: "/clones/a/b" };
 const OFFLINE: Located = { found: false, why: "offline", copy: COPY };
+const NOWHERE: Located = { found: false, why: "offline" };
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
@@ -47,7 +48,6 @@ function engineOf(answers: { located: Located; cloned?: Cloned }): {
 
 const fetchWith = async (
   answers: Parameters<typeof engineOf>[0],
-  takesCopy = true,
 ): Promise<{ readonly end: Fetched; readonly told: Opening[] }> => {
   const { engine } = engineOf(answers);
   const notes = engine;
@@ -57,7 +57,6 @@ const fetchWith = async (
     engine,
     notes,
     address: ADDRESS,
-    takesCopy,
     progress,
   });
   return { end, told };
@@ -88,7 +87,7 @@ it("takes the copy that is here when GitHub can't be reached, before or during t
 });
 
 it("says why it has none", async () => {
-  expect((await fetchWith({ located: OFFLINE }, false)).end).toEqual({
+  expect((await fetchWith({ located: NOWHERE })).end).toEqual({
     why: "offline",
   });
   const { end } = await fetchWith({

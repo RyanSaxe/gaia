@@ -23,7 +23,8 @@ about the code appear on paper the person chooses to open.
 - Keep detail stable while walking. Streaming, culling, shadow updates and
   transitions to distant forms must not cause visible changes of shape.
 - Preserve immersion. World objects do not gain hover outlines, click rings,
-  floating labels or status text. The journal, map and compass provide the UI.
+  floating labels or status text. Boards, the map and the search on the easel
+  provide the UI.
 
 ## Words
 
@@ -207,69 +208,15 @@ Movement constants live in `GAIT`, `STEER` and `TRAVEL` in
 [`travel.ts`](../../packages/terrain/src/travel.ts). Keep their values in code
 so changes do not leave a second specification behind.
 
-## Sound
-
-Field recordings of wind in the grass, the brook, waterwheels, birds, crickets,
-footsteps and the journal's paper play under music derived from the announcement
-film's storybook score. Nothing is synthesized. Sound follows the same rule as
-visual effects. It stays subtle and never draws attention to itself.
-
-- Levels follow the film's Hush mix, with the music at −21 LUFS and the world
-  about 10 dB under it. No looping world recording rises more than 6 dB over its
-  level, however near or strong.
-- What the person hears depends on where they stand. It follows the gust there,
-  the nearest stream and waterwheel by distance and side, the hour's dark, the
-  crowns overhead and how far the land around has failed. Birds sing by day over
-  healthy land and fall silent where it fails. Failing land makes the wind and
-  the footsteps sound drier, and a stopped waterwheel makes no sound.
-- The music never stops. Strings and harp play under everything. The theme plays
-  the first time round and then two times in three. A night layer joins at dusk,
-  and the harmony turns minor over failing land.
-- The help slip sets the music and world levels separately, each from silent up
-  to the Hush mix, and the game saves both. A hidden window makes no sound.
-
-| Source | Owns |
-| --- | --- |
-| [`sound/hearing.ts`](../../app/renderer/sound/hearing.ts) | What is heard where, as levels, sides and tone |
-| [`sound/music.ts`](../../app/renderer/sound/music.ts) | How the score plays |
-| [`sound/levels.ts`](../../app/renderer/sound/levels.ts) | The slip's music and world levels |
-| [`sound/assets/CREDITS.md`](../../app/renderer/sound/assets/CREDITS.md) | Each recording's source and licence |
-
-## Journal and interaction
-
-Clicking or tapping land walks there. Selecting a code object opens its journal
-page without moving the person. The journal opens only when requested. The
-closed journal sits at the lower left with the minimap on its cover. The compass
-at the upper right opens the help slip, which also holds the sound levels.
-
-The journal shows a code item's name, quality, importance, code and a painting
-of it from the world. Scores are percentages. A folder's or file's page leads
-with its most important code, and the appendix shows key and weak block marks.
-Paths, references and folds link to the corresponding pages or source.
-
-Pages turn like paper, and the book riffles through to a distant page. A
-destination page appears only when its text and painting are ready. Tabs and the
-ribbon stay attached to the book through turns and opening animations. Paintings
-keep their colors under the pointer.
-
-`M` opens the journal map and `/` opens its finder. A map click marks a place,
-and a second click on that mark starts travel. The map stays open during the
-trip and follows the traveller. A painting can also send the person to its
-subject.
-
-| Source | Owns |
-| --- | --- |
-| [`immersive/view.ts`](../../app/renderer/immersive/view.ts) | World selection, journal integration and help |
-| [`journal/book.ts`](../../app/renderer/journal/book.ts) | Opening, page turns, tabs and ribbon |
-| [`journal/pages.ts`](../../app/renderer/journal/pages.ts) | Page structure and navigation |
-| [`journal/painter.ts`](../../app/renderer/journal/painter.ts) | Brushwork from world captures |
-
 ## The field sheet
 
-The map, minimap, journal and waiting screen share warm paper, brown ink and
-watercolor. Survey capitals label places, and handwritten notes label the
-traveller's marks. Vermilion marks the traveller and the travel route. Paper
-warms and dims under lantern light at night.
+This chapter and those after it are about the world before the
+[painted one](architecture.md#the-painted-world), which the app no longer opens.
+
+Its map and waiting screen share warm paper, brown ink and watercolor. Survey
+capitals label places, and handwritten notes label the traveller's marks.
+Vermilion marks the traveller and the travel route. Paper warms and dims under
+lantern light at night.
 
 The maps use real terrain heights and river courses. Building, landmark, tree,
 bush, stone and flower symbols are drawn from their composed blueprints, with
@@ -279,15 +226,14 @@ bushes and flowers draw at their size on the land, so they appear as the map
 zooms in. Color shows health. Outside the code's land, unwashed paper and survey
 ink show the wild, which has no code health.
 
-The minimap turns with the person, and larger maps face north. One layout places
-all names clear of other names and symbols. The waiting screen uses that layout
-and painter to show completed analysis and design work. It never paints invented
-progress, and never shows provisional judgments as final health. It shows no
-bar, percentage or caption. Each stroke is drawn once the work it shows has
-finished: a building's mark when its build is made, the relief and water when
-the land is baked, and each kind of tree when it is ready to show in the world.
-The pen keeps a steady pace on any device and speeds up to finish one kind of
-drawing when the next begins (`pace.ts`).
+One layout places all names clear of other names and symbols. The waiting screen
+uses that layout and painter to show completed analysis and design work. It
+never paints invented progress, and never shows provisional judgments as final
+health. It shows no bar, percentage or caption. Each stroke is drawn once the
+work it shows has finished: a building's mark when its build is made, the relief
+and water when the land is baked, and each kind of tree when it is ready to show
+in the world. The pen keeps a steady pace on any device and speeds up to finish
+one kind of drawing when the next begins (`pace.ts`).
 
 [`map-styles.ts`](../../app/renderer/immersive/map-styles.ts) defines shared
 paper and map styles. [`marks.ts`](../../app/renderer/immersive/marks.ts) draws
@@ -316,10 +262,8 @@ the wall ([`arrive/room`](../../app/renderer/painted/arrive/room/lantern.ts)),
 so nothing jumps when one goes over into the other.
 
 Gaia's mark combines a G cut through a green page with the lowercase name, its
-"ai" in green. The journal uses the same title face without turning arbitrary
-letters in project names green.
-[`brand/paint.ts`](../../app/renderer/brand/paint.ts) and
-[`brand/logo.ts`](../../app/renderer/brand/logo.ts) build the mark.
+"ai" in green. [`brand/logo.ts`](../../app/renderer/brand/logo.ts) exports the
+mark's images.
 
 ## Detail at a distance
 
@@ -361,6 +305,5 @@ stable in world space. Far forms have a fixed memory budget. A build without a
 far-form slot draws its full form, never a coarser card. A build that gains or
 loses a slot moves its swap size over many frames rather than changing a tree at
 once. Each slot holds a form's views at every mip level a card reads before the
-tree is too small to see, and its droop field (`farSlotBytes`). Use the
-[walking and swap probes](../guides/development.md#visual-verification) to check
-that a performance change preserves the view.
+tree is too small to see, and its droop field (`farSlotBytes`). Compare pictures
+of a walk before and after a performance change.

@@ -56,7 +56,7 @@ import {
   type WashSheet,
 } from "../immersive/wash.ts";
 import { layGround } from "../immersive/wild-ink.ts";
-import { angleOf, createCurl } from "../journal/curl.ts";
+import { angleOf, createCurl } from "./curl.ts";
 import { type Pace, type Pacer, flushWindow, pacer } from "./pace.ts";
 import {
   type CellBox,
@@ -640,7 +640,7 @@ export function createMapWait(veil: HTMLElement, aspect: number): WaitView {
     chosen = el;
   }
   /**
-   * Flips the chosen card in place, with `front` on one side and the sheet's bare paper on the other, using the journal's
+   * Flips the chosen card in place, with `front` on one side and the sheet's bare paper on the other, using the
    * page curl (`curl.ts`). The sheet stays hidden under it until the flip ends.
    */
   function turnOver(front: HTMLCanvasElement): Promise<void> {

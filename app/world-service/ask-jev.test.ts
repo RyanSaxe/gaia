@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CATALOG, compose, judgeBy, judgedSoFar, nextRound } from "@gaia/plan";
+import type { JevRequest } from "@gaia/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   type StandIn,
@@ -61,6 +62,19 @@ function codebase(
         `"""How to ${what}."""\n\n\ndef ${what}(x):\n    return x + ${i}\n\n\nLIMIT = ${i}\n`,
       );
     }
+  }
+  return { root, data: join(scratch, `${name}-data`) };
+}
+
+/** A folder with some files, and an empty folder for its store. */
+function folderOf(
+  name: string,
+  files: Readonly<Record<string, string>>,
+): { root: string; data: string } {
+  const root = join(scratch, name);
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(join(root, path, ".."), { recursive: true });
+    writeFileSync(join(root, path), text);
   }
   return { root, data: join(scratch, `${name}-data`) };
 }
@@ -149,7 +163,55 @@ async function openedAgain(
 
 const answers = ({ says }: JudgedGraph): number => Object.keys(says).length;
 
+it("delivers a request larger than Windows' command-line limit with its text intact", async () => {
+  const request: JevRequest = {
+    model: "typesafe/jev-1.13",
+    state: { source: '"quoted"\\path\\café\r\n\t'.repeat(4096) },
+    questions: { ok: { type: "noul", instructions: "Is this text present?" } },
+  };
+  expect(Buffer.byteLength(JSON.stringify(request))).toBeGreaterThan(32_768);
+  const before = standIn.received.length;
+  const engine = engines.start(join(scratch, "large-data"), standIn.endpoint);
+  const { responses } = await engine.call("jev.batch", { requests: [request] });
+  expect(responses[0]).toHaveProperty("answers.ok");
+  expect(standIn.received.slice(before)).toEqual([
+    { authorization: "Bearer local-stand-in", body: request },
+  ]);
+});
+
+/** A module with one function. */
+const helper = (does: string): string =>
+  `"""How to ${does}."""\n\n\ndef ${does}(item):\n    return [item]\n`;
+
+const importsOf = ({ graph }: JudgedGraph): number =>
+  graph.edges.filter(({ kind }) => kind === "imports").length;
+
 describe("judging a codebase for the painted world", () => {
+  it(
+    "sends source only to have the code judged, and facts alone to choose what stands for it",
+    async () => {
+      const { root, data } = codebase("private");
+      const before = standIn.received.length;
+      await judged(engines.start(data, standIn.endpoint), root);
+      const sent = standIn.received.slice(before);
+      for (const { authorization, body } of sent) {
+        expect(authorization).toBe("Bearer local-stand-in");
+        const parts = Object.keys(body).toSorted();
+        expect(parts).toEqual(["model", "questions", "state"]);
+      }
+      const hasSource = ({ body }: (typeof sent)[number]): boolean =>
+        JSON.stringify(body).includes("return x +");
+      // A request that has code judged names its file or folder.
+      const judges = ({ body }: (typeof sent)[number]): boolean =>
+        typeof (body.state as { path?: unknown }).path === "string";
+      expect(sent.filter(judges).some(hasSource)).toBe(true);
+      const choices = sent.filter((one) => !judges(one));
+      expect(choices.length).toBeGreaterThan(0);
+      expect(choices.filter(hasSource)).toEqual([]);
+    },
+    SLOW,
+  );
+
   it(
     "has every file judged and everything chosen, and never asks the same again",
     async () => {
@@ -168,6 +230,29 @@ describe("judging a codebase for the painted world", () => {
       const cost = expect.closeTo(spentUsd ?? 0, 9) as number;
       expect(again.judging).toEqual({ ...first.judging, spentUsd: cost });
       expect(first.isComplete).toBe(true);
+    },
+    SLOW,
+  );
+
+  it(
+    "never asks again where his answers have changed what the code imports",
+    async () => {
+      // Two modules have the same name, so only Jev can tell which one is meant.
+      const { root, data } = folderOf("linked", {
+        "src/lend/helpers.py": helper("lend"),
+        "src/keep/helpers.py": helper("keep"),
+        "src/app/main.py": `"""Lends things out."""\nimport helpers\nfrom helpers import lend\n\n\ndef run(item):\n    return lend(item) + helpers.lend(item)\n`,
+      });
+      const unasked = await readGraph(engines.start(data), root);
+      const first = await judged(engines.start(data, standIn.endpoint), root);
+      expect(importsOf(first)).toBeGreaterThan(
+        importsOf({ ...first, graph: unasked }),
+      );
+      const sent = standIn.received.length;
+      const again = await judged(engines.start(data, standIn.endpoint), root);
+      expect(standIn.received.length).toBe(sent);
+      expect(again.graph.edges).toEqual(first.graph.edges);
+      expect(again.says).toEqual(first.says);
     },
     SLOW,
   );
@@ -363,3 +448,35 @@ describe("judging a codebase for the painted world", () => {
     SLOW,
   );
 });
+
+it.each([
+  ["one file", { "main.py": "def main():\n    return 1\n" }],
+  [
+    "loose files",
+    {
+      "src/a.ts": "export function a(): number {\n  return 1;\n}\n",
+      "src/b/c.ts": 'import { a } from "../a.ts";\nexport const c = a();\n',
+      "README.md": "# Loose files\n",
+    },
+  ],
+  [
+    "words alone",
+    {
+      "README.md": "# Notes\n\nJust words.\n",
+      "docs/guide.md": "# Guide\n",
+      "data/config.json": '{ "a": 1 }\n',
+    },
+  ],
+])(
+  "a folder with %s gets a land where each of its files stands",
+  async (what, files) => {
+    const { root, data } = folderOf(what.replace(" ", "-"), files);
+    const graph = await readGraph(engines.start(data), root);
+    const { plan } = compose(graph, CATALOG);
+    const stands = new Set(plan.placed.map(({ entity }) => entity.id));
+    for (const path of Object.keys(files)) {
+      expect(stands).toContain(`file:${path}`);
+    }
+  },
+  SLOW,
+);

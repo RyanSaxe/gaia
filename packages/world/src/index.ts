@@ -11,6 +11,5 @@ export {
   rung,
 } from "@gaia/plan/ground";
 export * from "./definitions.ts";
-export * from "./journal.ts";
 export * from "./judging.ts";
 export * from "./sweep.ts";

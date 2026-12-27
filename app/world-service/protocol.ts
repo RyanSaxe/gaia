@@ -48,12 +48,7 @@ export interface RecentWorld {
   readonly github?: string;
   /** When it was last opened, ms since the epoch. */
   readonly at: number;
-  /**
-   * A painting of the view where the person last stopped in this world, made the way the journal paints and sent with
-   * `world.painting`. It is a WebP data URL 1,040 pixels wide, with a height set by the land's aspect. The start page
-   * shows it on the table as the world's card. It is absent for records stored before paintings existed and for worlds
-   * the person left before stopping anywhere.
-   */
+  /** A painting that earlier versions kept. No offer has one any more. */
   readonly painting?: string;
   /** The address of the painting that hangs on the wall for a painted world: its finished map, which the page made small and sent as the `world.picture` named `wallwide` or `walltall`. Absent when the person left before a map was finished. */
   readonly picture?: string;
@@ -61,12 +56,6 @@ export interface RecentWorld {
   readonly map?: string;
   /** The commit the world was built from when the person last opened it. Absent when the folder was read from disk. */
   readonly commit?: string;
-  /**
-   * Where the person was when they last left this world, from `world.stood`. The next open starts them there. It is
-   * stored with the app settings, not in the project's store, because each write rewrites a whole store and a
-   * project's store holds all of Jev's answers.
-   */
-  readonly stood?: LastSpot;
   /**
    * Set only in the start page's offer, when the folder's code has moved on from `commit`. It counts the commits that
    * touched the folder since then, or is null when `commit` is no longer in its history, such as after a rebase.
@@ -109,14 +98,14 @@ export interface JudgedThing {
 export interface WorldDocument {
   /** The world's folder. */
   readonly root: string;
-  /** The commit the world was built from, whose files the journal reads. Absent when the folder was read from disk. */
+  /** The commit the world was built from. Absent when the folder was read from disk. */
   readonly commit?: string;
   readonly facts: CodeFacts;
   readonly world: CodeWorld;
   /** A judging summary for the status line, such as "248 things judged by Jev". */
   readonly summary: string;
   /**
-   * The understanding pass's judgments, keyed as the journal names things: by path for folders and files, such as
+   * The understanding pass's judgments, keyed by path for folders and files, such as
    * "app/world-service", and by path and qualified name for definitions, such as
    * "app/world-service/open-world.ts#openWorld.ask".
    */
@@ -250,11 +239,10 @@ export interface PaintedWorld {
 export type ToRenderer =
   | { readonly type: "engine.status"; readonly status: EngineStatus }
   | { readonly type: "world.progress"; readonly opening: Opening }
-  /** Asks the person whether to send `plan` to Jev, only when its cost exceeds the spend limit. The renderer answers with `world.consent`. */
+  /** Nothing sends this, `world.document` or `world.vitality` any more. They go with the old renderer. */
   | { readonly type: "world.consent"; readonly plan: ConsentPlan }
   /** No folder is named, so the page shows the start page and answers with `world.choose`. Sent again with `refused` when a typed address fails, with `gone` when the folder of a chosen painted world is gone, and with `failed` when no painted world comes of a place. */
   | { readonly type: "world.start"; readonly offer: StartOffer }
-  /** The laid-out world, and where the person was when they last left it, if they opened it before (`RecentWorld.stood`). */
   | {
       readonly type: "world.document";
       readonly document: WorldDocument;
@@ -295,25 +283,6 @@ export type ToRenderer =
       readonly root: string;
       readonly message: string;
     }
-  /** The answer to `world.source`: the file's lines, or null when it cannot be read or is outside the folder. */
-  | {
-      readonly type: "world.source";
-      readonly path: string;
-      readonly lines: readonly string[] | null;
-    }
-  /**
-   * The shown world's folder has a new commit, and `refreshWorld` judged the world again from it. `vitality` gives the
-   * new vitality of each thing in the shown world whose vitality changed, by id: a file's path, a definition's
-   * `<file>#<name>` or an entity's root path. Only vitality changes live. Nothing moves or changes shape, and Jev's
-   * forms stay until the next open.
-   *
-   * When the new code divides the land as before, three more fields are set. `judged` holds the understanding pass's
-   * changed judgments, keyed as in `WorldDocument.judged`. `symbols` holds each definition whose code moved to other
-   * lines, by id (`withLines`). `commit` is the commit the journal now reads files from (`world.source`). Most commits
-   * keep the land, because a file's or folder's area changes it only when it crosses a rung. When a file is added,
-   * removed or renamed, a definition is added or removed, or an area crosses a rung, all three fields are absent.
-   * Things that keep their id take their new vitality, and the rest waits for the next open.
-   */
   | {
       readonly type: "world.vitality";
       readonly vitality: Readonly<Record<string, number>>;
@@ -322,7 +291,6 @@ export type ToRenderer =
       readonly commit?: string;
     };
 
-/** The `world.vitality` message that `refreshWorld` returns for a new commit. */
 export type VitalityUpdate = Extract<
   ToRenderer,
   { readonly type: "world.vitality" }
@@ -349,7 +317,6 @@ export type FromRenderer =
       readonly name: string;
       readonly bytes: Uint8Array;
     }
-  /** The person's answer to `world.consent`. */
   | { readonly type: "world.consent"; readonly approve: boolean }
   /** The most that Jev may cost the page's project in a month, in US dollars. It holds at once. Null is no limit. */
   | { readonly type: "world.limit"; readonly usd: number | null }
@@ -358,25 +325,4 @@ export type FromRenderer =
   /** Where the person stands in the painted world, sent from time to time as they walk, and when the page goes away. It comes back in `PaintedWorld.standing`. */
   | { readonly type: "world.standing"; readonly standing: Standing }
   /** Takes a recent world off the start page, with its `picture`. Its worlds and its code stay. No answer comes. */
-  | { readonly type: "world.forget"; readonly root: string }
-  /** A painting of the view where the person stopped in this page's world. The world service stores it as `RecentWorld.painting`. */
-  | { readonly type: "world.painting"; readonly painting: string }
-  /** Asks for a file's text by project-relative path, for the journal's code pages. The service reads it at the world's commit, or the commit it refreshed onto (`world.vitality`). */
-  | { readonly type: "world.source"; readonly path: string }
-  /** Where the person is in this page's world, sent periodically as they walk and when the page unloads. The world service stores it as `RecentWorld.stood`. */
-  | { readonly type: "world.stood"; readonly stood: LastSpot };
-
-/** Returns the status bar text for an engine state. */
-export function statusText(status: EngineStatus | "standalone"): string {
-  if (status === "standalone") return "No engine (standalone)";
-  switch (status.state) {
-    case "starting":
-      return "Engine starting";
-    case "connected":
-      return `Engine ${status.version} connected`;
-    case "restarting":
-      return "Engine restarting";
-    default:
-      return status satisfies never;
-  }
-}
+  | { readonly type: "world.forget"; readonly root: string };

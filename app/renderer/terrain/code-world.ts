@@ -380,7 +380,7 @@ export function carriedSource(): ReadonlyMap<string, string> | null {
  * Previews the start screen on a page with no engine (`?start`). The
  * showcase appears as the one recent world, with a painting of where it
  * opens, made the way the app paints the person's view
- * (`start/showcase-painting.webp`, from `__lab.immersive.look()`). Any choice
+ * (`start/showcase-painting.webp`). Any choice
  * opens it, except an address, which a page with no engine cannot follow.
  */
 async function previewStart(veil: Veil): Promise<void> {

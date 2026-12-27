@@ -55,8 +55,8 @@ pub fn handle(line: &str, note: &mut dyn FnMut(&Value)) -> Value {
 fn dispatch(method: &str, p: &Value, note: &mut dyn FnMut(&Value)) -> Result<Value, (i64, String)> {
     match method {
         "engine.ping" => Ok(json!({ "version": crate::VERSION })),
-        "project.graph" | "project.source" | "project.texts" | "project.commit"
-        | "project.commits" | "project.locate" => dispatch_project(method, p),
+        "project.graph" | "project.texts" | "project.commit" | "project.commits"
+        | "project.locate" => dispatch_project(method, p),
         "project.clone" => clone(p, note),
         "understanding.plan" | "understanding.next" => dispatch_understanding(method, p),
         "jev.status" | "jev.estimate" | "jev.batch" => dispatch_jev(method, p),
@@ -88,20 +88,6 @@ fn dispatch_project(method: &str, p: &Value) -> Result<Value, (i64, String)> {
             }
             .map_err(|e| (FAILED, e))?;
             serde_json::to_value(graph).map_err(|e| (FAILED, e.to_string()))
-        }
-        "project.source" => {
-            let (Some(root), Some(path)) = (p["root"].as_str(), p["path"].as_str()) else {
-                return Err((
-                    INVALID_PARAMS,
-                    "project.source needs a root and a path.".into(),
-                ));
-            };
-            let lines = snapshot_in(root, p).and_then(|s| s.text(path)).map(|text| {
-                text.split('\n')
-                    .map(|l| l.strip_suffix('\r').unwrap_or(l).to_string())
-                    .collect::<Vec<_>>()
-            });
-            Ok(json!({ "lines": lines }))
         }
         "project.texts" => {
             let root = req_str(p, "root", "project.texts needs a root.")?;

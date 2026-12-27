@@ -31,31 +31,6 @@ repos:
         language: system
         pass_filenames: false
 
-  # Python: tools/sound/ is a uv project with its own pyproject.toml and uv.lock.
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.6
-    hooks:
-      - id: ruff-check
-        args: [--fix]
-        files: ^tools/sound/.*\.py$
-      - id: ruff-format
-        files: ^tools/sound/.*\.py$
-
-  - repo: local
-    hooks:
-      - id: ty
-        name: ty
-        entry: uv run --directory tools/sound --frozen ty check .
-        language: system
-        files: ^tools/sound/(.*\.py|pyproject\.toml|uv\.lock)$
-        pass_filenames: false
-      - id: uv-lock-check
-        name: uv-lock-check
-        entry: uv lock --check --directory tools/sound
-        language: system
-        files: ^tools/sound/(pyproject\.toml|uv\.lock)$
-        pass_filenames: false
-
   # Web: oxfmt and oxlint run from node_modules at the versions in pnpm-lock.yaml.
   - repo: local
     hooks:

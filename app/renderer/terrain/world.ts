@@ -1,8 +1,8 @@
 // Creates the world a person walks at eye height. Worker threads bake the
 // regions Jev chose into one heightfield and place the buildings, landmarks,
 // trails, trees and understory, so the page keeps drawing while a world bakes.
-// Tapping a thing that represents code opens its journal page. Scripted checks
-// read the world through `WorldInside` and the hooks in `hooks.ts`.
+// Tapping a thing that represents code opens its journal page. Tests
+// read the world through `WorldInside`.
 
 import * as THREE from "three";
 import {
@@ -395,7 +395,7 @@ export interface WorldHandle {
     readonly yaw: number;
     readonly walking: boolean;
   };
-  /** What the world sounds like at the person's position now (`app/renderer/sound/`). */
+  /** What the world sounds like at the person's position now. */
   earshot(): Earshot;
   /** The area and file patch at a point. */
   placeAt(x: number, z: number): Place;
@@ -677,15 +677,15 @@ export interface World {
   setActive(on: boolean): void;
   /** Draws one frame. `dt` is seconds since the last, and `hour` is the local hour the world shows. */
   frame(dt: number, now: number, hour: number): void;
-  /** The internals that the hooks in `hooks.ts` read and drive. */
+  /** The internals, for tests. */
   readonly inside: WorldInside;
 }
 
 /**
- * The world's internals for the hooks in `hooks.ts`: its parts, what is
+ * The world's internals: its parts, what is
  * placed now, the person, the last frame, the controls a measure uses to hold
- * the world still, and the world's own operations. Hooks read these when
- * called. No user action goes through here.
+ * the world still, and the world's own operations. No user
+ * action goes through here.
  */
 export interface WorldInside {
   // Its parts.

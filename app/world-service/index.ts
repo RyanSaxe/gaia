@@ -1,8 +1,7 @@
-// The world service, a utility process between the renderer and the engine.
-// It opens the world for each page's folder, or offers the start page when main
-// names none, and sends progress and the finished `WorldDocument` over the
-// page's MessagePort. While a world is open, it polls the folder for new commits
-// and sends each thing's new vitality from `refreshWorld`.
+// The world service, a utility process between the renderer, the engine and the
+// builder. It opens the painted world of each page's folder, or offers the start
+// page when main names none, and sends progress and the finished world over the
+// page's MessagePort.
 
 import { existsSync } from "node:fs";
 import type { EngineClient } from "@gaia/schema";
@@ -10,11 +9,9 @@ import type { MessagePortMain } from "electron";
 import type { FromBuilder } from "../builder/protocol.ts";
 import { EXAMPLE_NAME, EXAMPLE_ROOT } from "../example/named.ts";
 import { openExample } from "../example/open.ts";
-import { type BuilderClient, createBuilderClient } from "./builder-client.ts";
-import { followCommits } from "./commits.ts";
+import { createBuilderClient } from "./builder-client.ts";
 import { createEngineClient } from "./engine-client.ts";
 import { catchUpLater, fetchFrom } from "./fetching.ts";
-import { refreshWorld, openWorld } from "./open-world.ts";
 import {
   type FromPainted,
   type OpenedCode,
@@ -31,15 +28,11 @@ import type {
   StartOffer,
   ToMain,
   ToRenderer,
-  WorldDocument,
 } from "./protocol.ts";
 import {
   forgetRecent,
-  keepPainting,
   keepRecent,
-  keepLastSpot,
   offeredWorlds,
-  lastSpotIn,
   recentWorlds,
 } from "./recent.ts";
 import { paintingsOf, takeDown } from "./lasting-pictures.ts";
@@ -55,10 +48,8 @@ const toMain = (message: ToMain): void =>
 const wire = createEngineClient((line) =>
   toMain({ type: "engine.send", line }),
 );
-/** Whom everything here asks. For painted worlds it asks again when the engine ends (`patient.ts`). */
-let engine: EngineClient = wire;
-/** The builder of worlds. Main names it before any page. */
-let builder: BuilderClient | null = null;
+/** The builder of worlds, which waits for main to bring its process. */
+const builder = createBuilderClient();
 /** The painted world of the page that is open, if it shows one. */
 let painted: PaintedPage | null = null;
 let status: EngineStatus = { state: "starting" };
@@ -86,12 +77,12 @@ function settleable(): {
   return s;
 }
 
-/** The folder each page opened and the commit its world was built from or refreshed onto. The page's paintings and positions are stored with that folder, and `sendSource` reads files at that commit. */
-const openedOn = new WeakMap<
-  MessagePortMain,
-  { readonly folder: string; readonly commit?: string }
->();
-/** Runs writes to the recent worlds one at a time, so a painting's write cannot overlap the write of the visit it belongs to. */
+/** Resolves when the engine can be asked, however long that takes. */
+const ready = (): Promise<void> => connected.promise;
+/** Whom everything here asks. It asks again when the engine ends (`patient.ts`). */
+const engine: EngineClient = patient(wire, ready);
+
+/** Runs writes to the recent worlds one at a time, so that none is lost to another. */
 let keeping: Promise<void> = Promise.resolve();
 function keep(write: () => Promise<void>): Promise<void> {
   keeping = keeping
@@ -122,12 +113,6 @@ function exampleFolder(): string {
   return folder;
 }
 
-/** Settles the pending consent question, if any. A new page load rejects it. */
-let consenting: {
-  resolve: (approve: boolean) => void;
-  reject: (e: Error) => void;
-} | null = null;
-
 function send(port: MessagePortMain | null, message: ToRenderer): void {
   port?.postMessage(message);
 }
@@ -148,109 +133,23 @@ async function connect(): Promise<void> {
   }
 }
 
-/** Waits for an engine, for at most 20 seconds. The page of a painted world says itself what helps, and goes on whenever the engine is there. */
-async function engineUp(): Promise<void> {
-  if (builder !== null) return connected.promise;
-  const up = await Promise.race([
-    connected.promise.then(() => true),
-    new Promise<false>((r) => setTimeout(() => r(false), 20_000)),
-  ]);
-  if (!up) {
-    throw new Error("The engine did not start. Build it with pnpm engine.");
-  }
-}
-
 /** Sends one page the start page's offer: the worlds opened before, and why the last choice could not be opened, if it couldn't. */
 async function offerStart(
   port: MessagePortMain,
   failed: Omit<StartOffer, "recent"> = {},
 ): Promise<void> {
-  try {
-    await engineUp();
-    const recent = await offeredWorlds(engine, (project) =>
-      paintingsOf(appData(), project),
-    ).catch((error: Error) => {
-      if (builder === null) throw error;
-      // A painted world can be chosen all the same.
-      console.error(`gaia: there are no recent worlds: ${error.message}`);
-      return [];
-    });
-    // The other world can't open the example.
-    const own = recent.filter(({ example }) => !example || builder !== null);
-    send(port, { type: "world.start", offer: { recent: own, ...failed } });
-  } catch (error) {
-    send(port, {
-      type: "world.failed",
-      root: "",
-      message: (error as Error).message,
-    });
-  }
+  const recent = await offeredWorlds(engine, (project) =>
+    paintingsOf(appData(), project),
+  ).catch((error: Error) => {
+    // A world can be chosen all the same.
+    console.error(`gaia: there are no recent worlds: ${error.message}`);
+    return [];
+  });
+  send(port, { type: "world.start", offer: { recent, ...failed } });
 }
-
-/**
- * Sends the lines of a file in the world `port` opened, which the engine reads at that world's commit. Sends null
- * when the file cannot be read or is outside the folder.
- */
-async function sendSource(port: MessagePortMain, path: string): Promise<void> {
-  const opened = openedOn.get(port);
-  let lines: readonly string[] | null = null;
-  if (opened !== undefined) {
-    try {
-      lines = (
-        await engine.call("project.source", {
-          root: opened.folder,
-          path,
-          ...(opened.commit === undefined ? {} : { commit: opened.commit }),
-        })
-      ).lines;
-    } catch {
-      lines = null;
-    }
-  }
-  send(port, { type: "world.source", path, lines });
-}
-
-/** The page whose folder is polled for new commits, and what stops that. */
-let watching: {
-  readonly port: MessagePortMain;
-  readonly stop: () => void;
-} | null = null;
 
 /** Stops fetching the page's repository, which could not be reached as it opened. */
 let stopCatchingUp = noop;
-
-function stopWatching(): void {
-  watching?.stop();
-  watching = null;
-}
-
-/**
- * Polls the folder of the world `port` shows. On each new commit, `refreshWorld` judges the world again and the page
- * gets each thing's new vitality. One refresh runs at a time, and after a failed refresh the next commit tries again. A
- * world read from disk has no commit, so it is not polled.
- */
-function watchCommits(port: MessagePortMain, document: WorldDocument): void {
-  stopWatching();
-  if (document.commit === undefined) return;
-  let shown = document;
-  const refresh = async (now: string): Promise<void> => {
-    const started = Date.now();
-    const refreshed = await refreshWorld(engine, shown);
-    if (watching?.port !== port) return;
-    shown = refreshed.shown;
-    openedOn.set(port, {
-      folder: shown.root,
-      ...(shown.commit === undefined ? {} : { commit: shown.commit }),
-    });
-    if (refreshed.update !== null) send(port, refreshed.update);
-    const changed = Object.keys(refreshed.update?.vitality ?? {}).length;
-    console.log(
-      `gaia: refreshed ${shown.root} at ${now.slice(0, 8)} in ${Date.now() - started} ms: ${changed} things' vitality changed${shown.commit === now ? "" : "; the land changed, so its new layout appears at the next open"}`,
-    );
-  };
-  const stop = followCommits(engine, shown.root, document.commit, refresh);
-  watching = { port, stop };
-}
 
 function placeOf(folder: string, github: string | undefined): StartChoice {
   if (folder === EXAMPLE_ROOT) return { example: true };
@@ -270,10 +169,9 @@ function offerFailed(
   return offerStart(port, { failed: { place, why } });
 }
 
-/** Opens the painted world for one page. `cloned` is the "owner/repo" of a clone. */
+/** Opens the painted world for one page and sends every message to that page's port only. `cloned` is the "owner/repo" of a clone. */
 async function paint(
   port: MessagePortMain,
-  painter: BuilderClient,
   folder: string,
   cloned?: string,
 ): Promise<void> {
@@ -284,7 +182,7 @@ async function paint(
   const isExample = folder === EXAMPLE_ROOT;
   const usual = {
     engine,
-    builder: painter,
+    builder,
     tell: (message: ToRenderer): void => send(port, message),
   };
   const source = isExample ? await openExample(exampleFolder(), usual) : usual;
@@ -310,7 +208,7 @@ async function paint(
     ...source,
     planner: (code): Planner =>
       startPlanner(new URL("./plan-thread.js", import.meta.url), code),
-    ready: engineUp,
+    ready,
     root: folder,
     dataDir: appData(),
     project: last?.project,
@@ -318,65 +216,29 @@ async function paint(
     failed: (why): void => void offerFailed(port, folder, why, github),
   });
   painted = page;
-  openedOn.set(port, { folder });
   await page.open();
 }
 
-/** Opens the world for one page and sends every message to that page's port only. `github` is the "owner/repo" of a clone. */
+/** Opens the world for one page, or says on the start page why none came. */
 async function open(
   port: MessagePortMain,
   folder: string,
   github?: string,
 ): Promise<void> {
   try {
-    await engineUp();
-    if (builder !== null) return await paint(port, builder, folder, github);
-    const document = await openWorld({
-      engine,
-      root: folder,
-      progress: (opening) => send(port, { type: "world.progress", opening }),
-      consent: (plan) =>
-        new Promise<boolean>((resolve, reject) => {
-          consenting = { resolve, reject };
-          send(port, { type: "world.consent", plan });
-        }),
-    });
-    console.log(`gaia: opened ${folder}: ${document.summary}`);
-    const stood = await lastSpotIn(engine, folder);
-    send(port, {
-      type: "world.document",
-      document,
-      ...(stood === undefined ? {} : { stood }),
-    });
-    const name = github ?? document.facts.repository.name;
-    toMain({ type: "world.opened", root: folder, name });
-    openedOn.set(port, {
-      folder,
-      ...(document.commit === undefined ? {} : { commit: document.commit }),
-    });
-    watchCommits(port, document);
-    await keep(() =>
-      keepRecent(engine, {
-        root: folder,
-        name,
-        ...(github === undefined ? {} : { github }),
-        at: Date.now(),
-        ...(document.commit === undefined ? {} : { commit: document.commit }),
-      }),
-    );
+    await paint(port, folder, github);
   } catch (error) {
-    const message = (error as Error).message;
-    console.error(`gaia: could not open ${folder}: ${message}`);
-    if (builder !== null) return offerFailed(port, folder, "build", github);
-    send(port, { type: "world.failed", root: folder, message });
+    console.error(
+      `gaia: could not open ${folder}: ${(error as Error).message}`,
+    );
+    await offerFailed(port, folder, "build", github);
   }
 }
 
 /**
  * Opens a GitHub repository. The engine checks its address with GitHub while the
  * start page still shows, so a bad address is reported there. The wait then shows
- * the clone, or the fetch into an earlier clone, as the reading stage, and the
- * painted world's page as the fetching stage.
+ * the clone, or the fetch into an earlier clone, as its first stage.
  */
 async function openAddress(
   port: MessagePortMain,
@@ -384,12 +246,10 @@ async function openAddress(
 ): Promise<void> {
   const started = Date.now();
   try {
-    await engineUp();
     const fetched = await fetchFrom({
       engine,
       notes: wire,
       address,
-      takesCopy: builder !== null,
       progress: (opening) => send(port, { type: "world.progress", opening }),
     });
     if ("why" in fetched) {
@@ -400,7 +260,7 @@ async function openAddress(
       `gaia: ${isBehind ? "opens its copy of" : "fetched"} ${github} after ${Date.now() - started} ms`,
     );
     await open(port, folder, github);
-    if (isBehind && builder !== null && port === renderer) {
+    if (isBehind && port === renderer) {
       stopCatchingUp = catchUpLater(engine, address);
     }
   } catch (error) {
@@ -416,72 +276,29 @@ function choose(port: MessagePortMain, place: StartChoice): Promise<void> {
   if ("example" in place) return open(port, EXAMPLE_ROOT);
   if ("address" in place) return openAddress(port, place.address);
   const { folder } = place;
-  return builder !== null && !existsSync(folder)
-    ? offerStart(port, { gone: folder })
-    : open(port, folder);
+  return existsSync(folder)
+    ? open(port, folder)
+    : offerStart(port, { gone: folder });
 }
 
-function keepForPort(
-  port: MessagePortMain,
-  write: (folder: string) => Promise<void>,
-): void {
-  const opened = openedOn.get(port);
-  if (opened !== undefined) void keep(() => write(opened.folder));
-}
-
-type ForRecent = Extract<
-  FromRenderer,
-  {
-    type: "world.painting" | "world.stood" | "world.forget";
-  }
->;
-
-const FOR_RECENT: ReadonlySet<string> = new Set<ForRecent["type"]>([
-  "world.painting",
-  "world.stood",
-  "world.forget",
-]);
-const isForRecent = (message: FromRenderer): message is ForRecent =>
-  FOR_RECENT.has(message.type);
-
-/** Keeps or drops what the recent worlds hold. */
-function changeRecent(port: MessagePortMain, m: ForRecent): void {
-  switch (m.type) {
-    case "world.painting":
-      keepForPort(port, (folder) => keepPainting(engine, folder, m.painting));
-      break;
-    case "world.stood":
-      keepForPort(port, (folder) => keepLastSpot(engine, folder, m.stood));
-      break;
-    case "world.forget":
-      void keep(async () => {
-        const gone = await forgetRecent(engine, m.root);
-        if (gone !== undefined) await takeDown(appData(), gone);
-      });
-      break;
-    default:
-      m satisfies never;
-  }
+/** Takes a world out of the recent ones, with all that hangs of it. */
+function forget(folder: string): void {
+  void keep(async () => {
+    const gone = await forgetRecent(engine, folder);
+    if (gone !== undefined) await takeDown(appData(), gone);
+  });
 }
 
 function handleRendererMessage(
   port: MessagePortMain,
-  m: Exclude<FromRenderer, FromPainted | ForRecent>,
+  m: Exclude<FromRenderer, FromPainted>,
 ): void {
-  switch (m.type) {
-    case "world.open":
-      void (root === null ? offerStart(port) : open(port, root));
-      break;
-    case "world.choose":
-      void choose(port, m.place);
-      break;
-    case "world.source":
-      void sendSource(port, m.path);
-      break;
-    case "world.consent":
-      consenting?.resolve(m.approve);
-      consenting = null;
-      break;
+  if (m.type === "world.open") {
+    void (root === null ? offerStart(port) : open(port, root));
+  } else if (m.type === "world.choose") {
+    void choose(port, m.place);
+  } else if (m.type === "world.forget") {
+    forget(m.root);
   }
 }
 
@@ -490,13 +307,9 @@ function attachRendererPort(
   port: MessagePortMain | null,
 ): void {
   renderer?.close();
-  stopWatching();
   stopCatchingUp();
   painted?.close();
   painted = null;
-  // The old page can no longer answer the consent question. The next page's opening asks again.
-  consenting?.reject(new Error("The page that was asked went away."));
-  consenting = null;
   root = nextRoot;
   renderer = port;
   rendererGone = new Promise((resolve) => {
@@ -506,7 +319,6 @@ function attachRendererPort(
   port?.on("message", (e) => {
     const message = e.data as FromRenderer;
     if (isFromPainted(message)) void painted?.hear(message);
-    else if (isForRecent(message)) changeRecent(port, message);
     else handleRendererMessage(port, message);
   });
   port?.start();
@@ -523,12 +335,9 @@ async function settle(): Promise<void> {
 
 function attachBuilder(port: MessagePortMain | undefined): void {
   if (port === undefined) throw new Error("The builder came without a port.");
-  const client = builder ?? createBuilderClient();
-  port.on("message", (event) => client.receive(event.data as FromBuilder));
+  port.on("message", (event) => builder.receive(event.data as FromBuilder));
   port.start();
-  client.connect((message) => port.postMessage(message));
-  builder = client;
-  engine = patient(wire, engineUp);
+  builder.connect((message) => port.postMessage(message));
 }
 
 type OfEngine = Extract<
@@ -565,7 +374,7 @@ function hearMain(
       attachBuilder(ports[0]);
       break;
     case "builder.down":
-      builder?.disconnect(`The builder ${message.reason}.`);
+      builder.disconnect(`The builder ${message.reason}.`);
       break;
     case "app.closing":
       void settle();
