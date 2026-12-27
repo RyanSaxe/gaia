@@ -5,6 +5,7 @@ import {
   type Signs,
   type Square,
   type Water,
+  careFrom,
   decksOf,
   footfallOn,
   gatesOf,
@@ -17,6 +18,7 @@ import {
   paintsOf,
 } from "@gaia/land";
 import { type Vec3, dot, sub } from "@gaia/numbers";
+import { NO_NOTES } from "@gaia/plan";
 import { type OutputFile, build } from "esbuild";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
@@ -573,6 +575,36 @@ describe("the land of a painted world", () => {
       }
       expect(dry.data[0]).toBe(0);
       expect(dry.data.some((dryness) => dryness > 0)).toBe(true);
+    },
+    SLOW,
+  );
+
+  it(
+    "shows a weathered dead pocket around poor code without drying healthy neighborhoods",
+    () => {
+      const target = homes[0] as NonNullable<(typeof homes)[number]>;
+      const healthy = homes.find(
+        (h) => Math.hypot(h.x - target.x, h.z - target.z) > 60,
+      ) as NonNullable<(typeof homes)[number]>;
+      const marked = {
+        ...plan,
+        regions: plan.regions.map((r) => ({ ...r, quality: 0.8 })),
+        placed: plan.placed.map((p) => {
+          const isWeak =
+            Math.hypot(p.x - target.x, p.z - target.z) < 18 &&
+            p.region === target.region;
+          return {
+            ...p,
+            entity: { ...p.entity, quality: isWeak ? 0.47 : 0.82 },
+          };
+        }),
+      };
+      const care = careFrom(marked, measured(marked).care, NO_NOTES);
+      const weakDry = care.dryness(target.x, target.z);
+      const healthyDry = care.dryness(healthy.x, healthy.z);
+      // Dryness past 0.5 enters bare dead earth; healthy code stays well below 0.1.
+      expect(weakDry).toBeGreaterThan(0.62);
+      expect(healthyDry).toBeLessThan(0.1);
     },
     SLOW,
   );

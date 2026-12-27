@@ -54,9 +54,9 @@ export const sizeOf = (
   reach: byImportance(block.body.reach, e) * scale,
 });
 
-/** How whole a thing of this quality looks, 0 ruined to 1. */
+/** How whole a thing of this quality looks, 0 ruined to 1. Sound code stays bright and whole; weak pockets below 0.60 drop cleanly toward weathered and ruined ground. */
 export const wholeness = (quality: number): number =>
-  1 - Math.min(1, Math.max(0, (0.85 - quality) / 0.4)) ** 1.5;
+  1 - Math.min(1, Math.max(0, (0.85 - quality) / 0.37)) ** 1.75;
 
 /** The state a thing is in, cut from how whole it looks, so it always agrees with the land it stands on. A judge was told of its quality by other limits (`qualityOf`), which are part of its seed. */
 const stateOf = (e: Pick<Entity, "quality">): Quality =>

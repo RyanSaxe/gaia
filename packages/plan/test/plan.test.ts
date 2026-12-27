@@ -1,5 +1,6 @@
 import {
   CATALOG,
+  NO_NOTES,
   type Landform,
   type OutskirtsChosen,
   type Placed,
@@ -67,7 +68,7 @@ function wildFor(outskirts: OutskirtsChosen): Wild {
     plan.ground.grid,
     plan.regions.map((r) => r.chosen.landform as Landform),
   );
-  return bareLandOf(planned, rasters).wild;
+  return bareLandOf(planned, rasters, NO_NOTES).wild;
 }
 
 function biasedRegionJudge({

@@ -25,10 +25,11 @@ export const keptStep = (quality: number): number =>
 /** How far a thing speaks, and how far the land of one region runs into that of the next, in meters. */
 const REACH = 17;
 const BORDER = 11;
-/** How far the dead ground round a ruined thing reaches beyond its foot, in meters. */
-const RUIN = 7;
+/** How far the weathered ground round a weak or ruined thing reaches beyond its foot, in meters. */
+const RUIN = 14;
+const HOME_RUIN = 18;
 /** How far beyond its walls a house is weathered as one thing with its yard, in meters. */
-const HOME = 2.5;
+const HOME = 3.2;
 /** The score of land outside every region. No code speaks for it, so it is green. */
 const OPEN = 0.86;
 /** Meters between the points where care is worked out, at the most. */
@@ -46,11 +47,11 @@ export interface CareMap {
   readonly houses: Files;
 }
 
-/** How loudly a thing speaks for its land. A home or landmark speaks ten times as loudly as a tree or a rock does, and what is important speaks louder. What is poor speaks up to six times as loudly as what is sound: a mean over a whole neighborhood hides its worst part, and a bad corner of a good project should be a dead corner. */
+/** How loudly a thing speaks for its land. A home or landmark speaks ten times as loudly as a tree or a rock does, and what is important speaks louder. What is poor speaks up to eleven times as loudly as what is sound: a mean over a whole neighborhood hides its worst part, and a bad corner of a good project should be a dead corner. */
 const voiceOf = ({ stature, entity }: Placed): number =>
   (stature === "walls" ? 10 : 1) *
-  entity.importance *
-  (1 + 5 * smooth(0.62, 0.36, entity.quality));
+  Math.max(0.2, entity.importance) *
+  (1 + 10 * smooth(0.66, 0.44, entity.quality));
 
 /** Spreads what lies on a grid of n by n over `s` cells. What would leave the grid stays at its rim. */
 function spread(from: Float64Array, n: number, s: number): Float64Array {
@@ -135,21 +136,22 @@ export function careOf(
   const near = placed
     .map((t) => much[at(t)] as number)
     .toSorted((a, b) => a - b);
-  const voice = settled(Math.max(1e-9, near[near.length >> 1] ?? 1));
+  const voice = settled(Math.max(1e-9, 0.55 * (near[near.length >> 1] ?? 1)));
   const quality = land.map(
     (q, i) => ((good[i] as number) + q * voice) / ((much[i] as number) + voice),
   );
-  // A ruin is too small a part of its neighborhood to be heard there, so it has the last word on the few steps round itself.
-  for (const { x, z, foot, entity } of placed) {
-    const bad = smooth(0.4, 0.33, entity.quality);
+  // Weak and ruined things are too small a share of a healthy neighborhood to be heard through its mean, so they stamp the ground round themselves clearly.
+  for (const { x, z, foot, stature, entity } of placed) {
+    const bad = smooth(0.58, 0.44, entity.quality);
     if (bad <= 0) continue;
-    const far = foot + RUIN;
+    const reach = stature === "walls" ? HOME_RUIN : RUIN;
+    const far = foot + reach * (0.45 + 0.55 * bad);
     for (let j = cell(z - far); j <= cell(z + far); j++) {
       for (let i = cell(x - far); i <= cell(x + far); i++) {
         const off = Math.hypot(middle(i) - x, middle(j) - z);
         const k = j * n + i;
         const own = quality[k] as number;
-        const by = smooth(far, foot + 0.3 * RUIN, off);
+        const by = smooth(far, foot + 0.25 * reach, off);
         quality[k] = Math.min(own, own + (entity.quality - own) * bad * by);
       }
     }
@@ -178,7 +180,7 @@ function drynessOf(quality: number, broad = 0.5, fine = 0.5): number {
     ((broad - 0.5) * 0.4 + (fine - 0.5) * 0.32) *
       smooth(0, 0.12, own) *
       smooth(1, 0.85, own);
-  return 0.5 * clamp(1 - whole) + 0.5 * smooth(0.17, 0, whole);
+  return 0.5 * clamp(1 - whole) + 0.5 * smooth(0.32, 0.04, whole);
 }
 
 /** The two parts of dryness: how much of the green is straw, and how far the land has failed. */
