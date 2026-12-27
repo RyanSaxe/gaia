@@ -309,6 +309,7 @@ async function entered(
   const held = await entrance.away(leaving);
   tellStanding(service, () => person.place);
   keepLastView({
+    hasKept: entrance.hasRemembered,
     where: () =>
       stroll.isWalking && !document.hidden ? person.place : undefined,
     take: (isStill) => {

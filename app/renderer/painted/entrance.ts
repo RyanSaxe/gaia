@@ -125,6 +125,11 @@ export class Entrance implements Foyer {
     await this.#arrival.map(laid, sittersOf(this.#service, laid, signal));
   }
 
+  /** Whether a remembered view was already loaded for this visit. */
+  get hasRemembered(): boolean {
+    return this.#view !== undefined;
+  }
+
   /** Where somebody begins who was at `last` when they left. If they had just walked on from the place that he paints, it is there. */
   beginning(last: Standpoint | undefined): Standpoint | undefined {
     return this.#view ?? last;
