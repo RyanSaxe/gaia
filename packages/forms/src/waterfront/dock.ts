@@ -5,23 +5,23 @@
 
 import { TAU, type Vec3, drawsFrom, lerp } from "@gaia/numbers";
 import { type Draw, wobble } from "../beds/chance.ts";
-import { boxOf, cylinderOf } from "../bodies.ts";
+import { boxOf, cylinderOf, turnedOf } from "../bodies.ts";
 import type { Age, Block, Form, Lamp, Post, Weight } from "../form.ts";
 import { R } from "../paint/light.ts";
 import { Paint, type Parts } from "../paint/paint.ts";
 import { mountPart } from "../parts/budget.ts";
-import { lanternPost } from "../parts/lantern-post.ts";
 import { pier } from "../parts/pier.ts";
-import { gridOf } from "../surface.ts";
+import { Surface, gridOf } from "../surface.ts";
 import { Matrix4, Vector3 } from "../three.ts";
 import { tubeOf } from "../tube.ts";
 import {
   DECAY_BY_AGE,
   type HullProfile,
+  WATER_SINK,
   addCatenaryRope,
   addDeckRopeCoil,
+  addHangingLantern,
   addWaterlineRipples,
-  addWeatheredPiling,
   buildHullShell,
   byWeight,
   finishWaterfront,
@@ -194,10 +194,10 @@ function buildRowboatDecay(spec: RowboatSpec): void {
     });
   }
   if (age < 4) return;
-  // Dark stagnant water filling the half-sunk bilge.
+  // Dark stagnant water filling the half-sunk bilge (1 - v so normals face upward +Y).
   const bilge = gridOf(
     (u, v) => {
-      const st = hullStation(profile, lerp(0.1, 0.88, v));
+      const st = hullStation(profile, lerp(0.1, 0.88, 1 - v));
       const x = lerp(-st.halfBeam * 0.72, st.halfBeam * 0.72, u);
       return [x, profile.keelY + profile.depth * 0.62, st.z];
     },
@@ -375,6 +375,126 @@ function buildDockFittings(
   );
 }
 
+/** Dockside timber gallows lantern post mounted coaxially atop its king piling with a shared lean frame. */
+function buildDockLantern(
+  paint: Paint,
+  draw: Draw,
+  weight: Weight,
+  age: Age,
+  decay: number,
+  x: number,
+  z: number,
+  deckY: number,
+  solids: (Post | Block)[],
+  lamps: Lamp[],
+): void {
+  const pilingTop = deckY + 0.56;
+  const postRise = byWeight([2.05, 2.25, 2.45, 2.65, 2.85], weight);
+  const sharedPose = new Matrix4()
+    .makeTranslation(x, 0, z)
+    .multiply(new Matrix4().makeRotationZ(decay * wobble(draw, 0.06)))
+    .multiply(new Matrix4().makeRotationX(decay * wobble(draw, 0.05)));
+  // Heavy weathered oak king piling sunk to `-WATER_SINK` in the shared lean frame.
+  const tall = pilingTop + WATER_SINK;
+  const body = cylinderOf(0.165, 0.195, tall, 10, 4);
+  const tones = new Float32Array(body.count);
+  for (let i = 0; i < body.count; i++) {
+    const [, py] = body.place(i);
+    const wy = py + (pilingTop - WATER_SINK) * 0.5;
+    tones[i] =
+      wy < 0.25 ? -0.24 : lerp(-0.1, 0.08, Math.min(1, wy / pilingTop));
+  }
+  paint.wood.add(
+    new Surface(body.positions, body.normals, body.index, tones).shifted(
+      0,
+      (pilingTop - WATER_SINK) * 0.5,
+      0,
+    ),
+    R.timber,
+    -0.04,
+    sharedPose,
+  );
+  paint.part("waterfront/waterline", 4, waterfrontWaterlineBand, {
+    bag: "leaves",
+    p: [x, 0.04, z],
+    turn: draw() * TAU,
+    size: 0.39,
+    mark: 0.29,
+    full: lerp(0.55, 1, decay),
+    row: R.moss,
+    tone: -0.1,
+  });
+  // Iron socket collar binding the turned oak lantern post cleanly onto the king piling crown.
+  paint.wood.add(
+    cylinderOf(0.185, 0.195, 0.14, 12).shifted(0, pilingTop - 0.02, 0),
+    R.dark,
+    0.08,
+    sharedPose,
+  );
+  const topY = pilingTop + postRise;
+  const shaft = turnedOf(
+    [
+      [0.145, pilingTop - 0.05],
+      [0.105, pilingTop + 0.14],
+      [0.085, pilingTop + postRise * 0.55],
+      [0.105, pilingTop + postRise * 0.6],
+      [0.074, topY - 0.08],
+      [0.102, topY],
+      [0.018, topY + 0.2],
+    ],
+    8,
+  );
+  paint.wood.add(shaft, R.timber, -0.04, sharedPose);
+  // Timber gallows crossarm pointing over the dock (+x) with diagonal knee brace & iron hanger rod.
+  const out = 0.68;
+  paint.built.bar(
+    [-0.14, topY - 0.06, 0],
+    [out + 0.06, topY - 0.06, 0],
+    [0.09, 0.09],
+    R.timber,
+    -0.02,
+    sharedPose,
+  );
+  paint.built.bar(
+    [0.04, topY - 0.56, 0],
+    [out * 0.62, topY - 0.08, 0],
+    [0.07, 0.07],
+    R.timber,
+    -0.04,
+    sharedPose,
+  );
+  paint.wood.bar(
+    [out, topY - 0.08, 0],
+    [out, topY - 0.24, 0],
+    [0.024, 0.024],
+    R.dark,
+    0.08,
+    sharedPose,
+  );
+  addHangingLantern(paint, draw, lamps, {
+    localAt: [out, topY - 0.44, 0],
+    pose: sharedPose,
+    age,
+    reach: byWeight([5.6, 6.4, 7.2, 8.0, 9.0], weight),
+    scale: 1.06,
+  });
+  solids.push({ at: [x, 0, z], radius: 0.22, height: topY });
+  if (age < 2) return;
+  for (let i = 0; i < (age >= 4 ? 3 : 1); i++) {
+    const my = lerp(pilingTop + 0.25, topY - 0.4, (i + 0.5) / 3);
+    const mp = new Vector3(0, my, 0).applyMatrix4(sharedPose).toArray();
+    paint.part("waterfront/moss-cap", i % 6, waterfrontMossCap, {
+      bag: "leaves",
+      p: mp,
+      turn: draw() * TAU,
+      size: lerp(0.2, 0.34, decay),
+      full: lerp(0.5, 1, decay),
+      row: i % 2 === 0 ? R.ivy : R.moss,
+      tone: -0.1,
+    });
+  }
+}
+
 /** Builds a weathered wooden dock with moored clinker rowboat and warm dockside lantern post. */
 export function dock(asked: DockAsked, parts: Parts): Form {
   const { weight, age, seed, boatColor = "sky" } = asked;
@@ -429,42 +549,18 @@ export function dock(asked: DockAsked, parts: Parts): Form {
   // Deck cleat, coiled mooring line, catenary painter, and dockside crate.
   buildDockFittings(paint, draw, weight, age, pierW, pierL, deckY, bowRing);
 
-  // Heavy king piling sheathing the lantern post base so the turned timber gallows rises cleanly from the dock.
-  const lampX = -(pierW * 0.48 + 0.14);
-  const lampZ = pierL * 0.24;
-  addWeatheredPiling(paint, draw, {
-    x: lampX,
-    z: lampZ,
-    topY: deckY + 0.56,
-    radius: 0.18,
+  // Coaxial heavy king piling + turned oak gallows lantern post sharing one lean transform.
+  buildDockLantern(
+    paint,
+    draw,
+    weight,
+    age,
     decay,
-    variant: 4,
-    band: true,
-  });
-  paint.wood.add(
-    cylinderOf(0.19, 0.19, 0.12, 12).shifted(lampX, deckY + 0.52, lampZ),
-    R.dark,
-    0.08,
-  );
-  const lanternHeight =
-    deckY + byWeight([2.35, 2.55, 2.75, 2.95, 3.15], weight);
-  const dockLantern = lanternPost(
-    {
-      age,
-      seed: seed + 31,
-      height: lanternHeight,
-      material: "timber",
-      arm: "gallows",
-      reach: byWeight([5.6, 6.4, 7.2, 8.0, 9.0], weight),
-    },
-    parts,
-  );
-  // Sink the lantern post's ground stone plinth below y = 0 inside the king piling.
-  mountPart(
-    { paint, parts, solids, lamps },
-    dockLantern,
-    [lampX, -0.32, lampZ],
-    Math.PI * 0.5,
+    -(pierW * 0.48 + 0.14),
+    pierL * 0.24,
+    deckY,
+    solids,
+    lamps,
   );
 
   addWaterlineRipples(

@@ -164,20 +164,31 @@ function buildDeckAndCockpit(spec: SloopSpec): void {
   }
 }
 
-/** Tapered wooden mast (cracked at age 4), boom, optional gaff yard, and wooden mast hoops. */
+/** Tapered wooden mast (cracked and collapsed downward at age 4), boom, optional gaff yard, and wooden mast hoops. */
 function buildMastAndSpars(spec: SloopSpec): {
   readonly mastTop: Vec3;
+  readonly breakPt: Vec3;
   readonly snappedMastEnd: Vec3;
   readonly boomTip: Vec3;
   readonly boomStart: Vec3;
 } {
-  const { paint, draw, weight, age, mastZ, deckY, mastH, boomLen, pose } = spec;
+  const {
+    paint,
+    draw,
+    weight,
+    age,
+    profile,
+    mastZ,
+    deckY,
+    mastH,
+    boomLen,
+    pose,
+  } = spec;
   const isCracked = age >= 4;
-  const breakH = mastH * 0.52;
-  // Lower intact mast column.
+  const breakH = mastH * 0.36;
   const lowerH = isCracked ? breakH : mastH;
   paint.wood.add(
-    cylinderOf(0.052, 0.095, lowerH + 0.45, 10).shifted(
+    cylinderOf(0.056, 0.095, lowerH + 0.45, 10).shifted(
       0,
       deckY + lowerH * 0.5 - 0.22,
       mastZ,
@@ -186,23 +197,34 @@ function buildMastAndSpars(spec: SloopSpec): {
     0.04,
     pose,
   );
+  const breakPt: Vec3 = [0, deckY + breakH, mastZ];
   let mastTop: Vec3 = [0, deckY + mastH, mastZ];
+  // Collapsed upper mast angles DOWNWARD under gravity onto the starboard aft gunwale rail.
+  const restGunwale = hullPoint(profile, 1, 0.24, 1);
   const snappedMastEnd: Vec3 = [
-    0.68,
-    deckY + breakH + mastH * 0.34,
-    mastZ - 0.55,
+    restGunwale[0] + 0.18,
+    restGunwale[1] + 0.08,
+    restGunwale[2],
   ];
   if (isCracked) {
-    // Snapped upper mast leaning dramatically aft and to starboard.
     paint.wood.bar(
-      [0, deckY + breakH, mastZ],
+      breakPt,
       snappedMastEnd,
-      [0.068, 0.068],
+      [0.066, 0.066],
       R.timber,
       -0.04,
       pose,
     );
-    mastTop = [0, deckY + breakH, mastZ];
+    // Splintered wood shards at the break crown.
+    paint.wood.bar(
+      [0.03, breakPt[1] - 0.06, mastZ],
+      [0.08, breakPt[1] + 0.18, mastZ - 0.05],
+      [0.03, 0.025],
+      R.timber,
+      0.08,
+      pose,
+    );
+    mastTop = breakPt;
   } else {
     // Masthead truck ball finial & tiny swallowtail pennant.
     paint.wood.add(
@@ -231,10 +253,11 @@ function buildMastAndSpars(spec: SloopSpec): {
       .shifted(0, boomY + 0.14 + i * 0.11, mastZ);
     paint.wood.add(hoop, R.timber, -0.06, pose);
   }
-  // Boom extending aft from mast gooseneck, resting in stern boom gallows/crutch.
+  // Boom extending aft from mast gooseneck; when cracked, rests cleanly on the starboard quarter gunwale above the cabin.
+  const quarterGunwale = hullPoint(profile, 1, 0.12, 1);
   const boomStart: Vec3 = [0, boomY, mastZ - 0.08];
   const boomTip: Vec3 = isCracked
-    ? [0.34, boomY - 0.36, mastZ - boomLen * 0.94]
+    ? [quarterGunwale[0] + 0.12, quarterGunwale[1] + 0.06, quarterGunwale[2]]
     : [0, boomY + 0.08, mastZ - boomLen];
   paint.wood.bar(boomStart, boomTip, [0.068, 0.068], R.timber, 0.02, pose);
   // Stern boom crutch (X-timber rest on the transom).
@@ -268,53 +291,22 @@ function buildMastAndSpars(spec: SloopSpec): {
       pose,
     );
   }
-  return { mastTop, snappedMastEnd, boomStart, boomTip };
+  return { mastTop, breakPt, snappedMastEnd, boomStart, boomTip };
 }
 
-/** Builds double-sided storm-tattered canvas rag strips hanging from the cracked mast and broken boom at age 4. */
+/** Builds double-sided storm-tattered canvas rag strips draped over the exterior starboard boom & collapsed spar at age 4. */
 function buildTatteredRags(
   spec: SloopSpec,
   boomStart: Vec3,
   boomTip: Vec3,
+  breakPt: Vec3,
   snappedMastEnd: Vec3,
 ): void {
-  const { paint, draw, pose, mastZ, deckY, mastH } = spec;
-  const breakPt: Vec3 = [0, deckY + mastH * 0.52, mastZ];
-  // Torn hanging sail panels fluttering from the broken boom out over the starboard rail.
-  const boomStrips = 4;
-  for (let i = 0; i < boomStrips; i++) {
-    const u0 = lerp(0.08, 0.78, i / boomStrips);
-    const u1 = u0 + lerp(0.14, 0.2, draw());
-    const p0: Vec3 = [
-      lerp(boomStart[0], boomTip[0], u0),
-      lerp(boomStart[1], boomTip[1], u0),
-      lerp(boomStart[2], boomTip[2], u0),
-    ];
-    const p1: Vec3 = [
-      lerp(boomStart[0], boomTip[0], u1),
-      lerp(boomStart[1], boomTip[1], u1),
-      lerp(boomStart[2], boomTip[2], u1),
-    ];
-    const drop = lerp(0.55, 0.92, draw());
-    const billow = lerp(0.32, 0.54, draw());
-    const tipA: Vec3 = [p0[0] + billow, p0[1] - drop, p0[2] - 0.08];
-    const tipB: Vec3 = [
-      p1[0] + billow * 0.82,
-      p1[1] - drop * 0.72,
-      p1[2] + 0.06,
-    ];
-    const pts: Vec3[] = [p0, p1, tipB, tipA];
-    paint.wood.add(
-      Surface.of(pts, [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]),
-      R.bone,
-      -0.06 + wobble(draw, 0.08),
-      pose,
-    );
-  }
-  // Two tattered gaff/upper-sail streamers hanging from the cracked upper mast spar.
-  for (let i = 0; i < 2; i++) {
-    const t0 = 0.22 + i * 0.32;
-    const t1 = t0 + 0.22;
+  const { paint, draw, pose, profile } = spec;
+  // Exterior tattered sail strips draped cleanly outboard over the starboard rail from the collapsed upper mast.
+  for (let i = 0; i < 3; i++) {
+    const t0 = 0.26 + i * 0.22;
+    const t1 = t0 + 0.18;
     const a: Vec3 = [
       lerp(breakPt[0], snappedMastEnd[0], t0),
       lerp(breakPt[1], snappedMastEnd[1], t0),
@@ -325,16 +317,43 @@ function buildTatteredRags(
       lerp(breakPt[1], snappedMastEnd[1], t1),
       lerp(breakPt[2], snappedMastEnd[2], t1),
     ];
-    const hang = lerp(0.68, 1.05, draw());
+    // Push lower cloth hem outboard (+X past starboard hull sheer) so cloth never clips through cockpit/cabin.
+    const outX =
+      Math.max(a[0], b[0], profile.beam * 0.54) + lerp(0.18, 0.36, draw());
+    const drop = lerp(0.45, 0.72, draw());
+    const tipA: Vec3 = [outX, a[1] - drop, a[2] - 0.06];
+    const tipB: Vec3 = [outX - 0.06, b[1] - drop * 0.75, b[2] + 0.04];
+    paint.wood.add(
+      Surface.of([a, b, tipB, tipA], [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]),
+      R.bone,
+      -0.05 + wobble(draw, 0.07),
+      pose,
+    );
+  }
+  // Two torn cloth pennants trailing outboard from the aft end of the resting boom.
+  for (let i = 0; i < 2; i++) {
+    const u0 = 0.58 + i * 0.2;
+    const u1 = u0 + 0.15;
+    const p0: Vec3 = [
+      lerp(boomStart[0], boomTip[0], u0),
+      lerp(boomStart[1], boomTip[1], u0),
+      lerp(boomStart[2], boomTip[2], u0),
+    ];
+    const p1: Vec3 = [
+      lerp(boomStart[0], boomTip[0], u1),
+      lerp(boomStart[1], boomTip[1], u1),
+      lerp(boomStart[2], boomTip[2], u1),
+    ];
+    const railX = Math.max(p0[0], p1[0], profile.beam * 0.52) + 0.24;
     const tail: Vec3 = [
-      (a[0] + b[0]) * 0.5 + 0.28,
-      Math.min(a[1], b[1]) - hang,
-      (a[2] + b[2]) * 0.5 - 0.14,
+      railX,
+      Math.min(p0[1], p1[1]) - lerp(0.36, 0.56, draw()),
+      p1[2] - 0.1,
     ];
     paint.wood.add(
-      Surface.of([a, b, tail], [0, 1, 2, 0, 2, 1]),
+      Surface.of([p0, p1, tail], [0, 1, 2, 0, 2, 1]),
       R.bone,
-      -0.04 + wobble(draw, 0.06),
+      -0.06 + wobble(draw, 0.06),
       pose,
     );
   }
@@ -345,11 +364,12 @@ function buildFurledSail(
   spec: SloopSpec,
   boomStart: Vec3,
   boomTip: Vec3,
+  breakPt: Vec3,
   snappedMastEnd: Vec3,
 ): void {
   const { paint, age, decay, pose } = spec;
   if (age >= 4) {
-    buildTatteredRags(spec, boomStart, boomTip, snappedMastEnd);
+    buildTatteredRags(spec, boomStart, boomTip, breakPt, snappedMastEnd);
     return;
   }
   // Plump bundled furled cream canvas roll resting neatly atop the boom.
@@ -626,9 +646,9 @@ export function sailboat(asked: SailboatAsked, parts: Parts): Form {
   };
 
   buildDeckAndCockpit(spec);
-  const { mastTop, snappedMastEnd, boomStart, boomTip } =
+  const { mastTop, breakPt, snappedMastEnd, boomStart, boomTip } =
     buildMastAndSpars(spec);
-  buildFurledSail(spec, boomStart, boomTip, snappedMastEnd);
+  buildFurledSail(spec, boomStart, boomTip, breakPt, snappedMastEnd);
   const bowCleatWorld = buildRigging(spec, mastTop);
 
   // Small stern riding lantern staff & brass lantern (`Lamp` extinguishes at age 4).

@@ -248,18 +248,8 @@ function buildSideWalls(spec: ShedSpec): void {
 
 /** Rear wall, glowing interior backdrop, gable triangles, and front slipway piers. */
 function buildWalls(spec: ShedSpec): void {
-  const {
-    paint,
-    age,
-    decay,
-    width,
-    length,
-    deckY,
-    eaveY,
-    ridgeY,
-    archW,
-    archSpringY,
-  } = spec;
+  const { paint, age, decay, width, length, deckY, eaveY, ridgeY, archW } =
+    spec;
   buildSideWalls(spec);
   const hw = width * 0.5;
   const hl = length * 0.5;
@@ -310,13 +300,38 @@ function buildWalls(spec: ShedSpec): void {
       -0.02,
     );
   }
-  const spandrelH = Math.max(0.18, eaveY - (archSpringY + archW * 0.34));
-  paint.built.box(
-    [0, eaveY - spandrelH * 0.5, hl],
-    [archW + 0.1, spandrelH, 0.12],
-    R.timber,
-    -0.04,
-  );
+  buildArchSpandrels(spec);
+}
+
+/** Seals the front wall spandrel cheeks between the curved slipway arch and eave line so night light never leaks through triangular gaps. */
+function buildArchSpandrels(spec: ShedSpec): void {
+  const { paint, decay, length, eaveY, archW, archSpringY } = spec;
+  const hl = length * 0.5;
+  const archR = archW * 0.5;
+  const segs = 12;
+  const topY = eaveY + 0.04;
+  const frontPts: Vec3[] = [];
+  const frontIdx: number[] = [];
+  const backPts: Vec3[] = [];
+  const backIdx: number[] = [];
+  for (let i = 0; i <= segs; i++) {
+    const a = (i / segs) * Math.PI;
+    const x = Math.cos(a) * archR;
+    const y = archSpringY + Math.sin(a) * archR * 0.68;
+    frontPts.push([x, y, hl + 0.055], [x, topY, hl + 0.055]);
+    backPts.push([x, y, hl - 0.055], [x, topY, hl - 0.055]);
+    if (i === segs) continue;
+    const b0 = i * 2;
+    const t0 = b0 + 1;
+    const b1 = b0 + 2;
+    const t1 = b0 + 3;
+    // x decreases as i increases (+archR -> -archR), so (b1 -> b0) is +X and (b1 -> t1) is +Y => +Z normal.
+    frontIdx.push(b1, b0, t0, b1, t0, t1);
+    backIdx.push(b1, t0, b0, b1, t1, t0);
+  }
+  const tone = -0.04 - decay * 0.08;
+  paint.wood.add(Surface.of(frontPts, frontIdx), R.timber, tone);
+  paint.wood.add(Surface.of(backPts, backIdx), R.timber, tone - 0.05);
 }
 
 /** Gable attic porthole window and projecting hoist beam + pulley. */
@@ -474,7 +489,32 @@ function buildLifebuoy(spec: ShedSpec): void {
   );
 }
 
-/** One shingle course along a roof pitch, skipping missing tiles at high age. */
+/** Contiguous roof storm-breach hole centers so missing shingles form supported gaps instead of floating tiles. */
+interface RoofHole {
+  readonly side: -1 | 1;
+  readonly u: number;
+  readonly v: number;
+  readonly ru: number;
+  readonly rv: number;
+}
+
+/** Checks whether a shingle at normalized slope coordinates `(u, v)` falls inside a storm breach. */
+function isBreachedTile(
+  holes: readonly RoofHole[],
+  side: -1 | 1,
+  u: number,
+  v: number,
+): boolean {
+  for (const h of holes) {
+    if (h.side !== side) continue;
+    const du = (u - h.u) / h.ru;
+    const dv = (v - h.v) / h.rv;
+    if (du * du + dv * dv < 1) return true;
+  }
+  return false;
+}
+
+/** One shingle course along a roof pitch with continuous horizontal batten support and contiguous breach holes. */
 function buildRoofSlopeCourse(
   spec: ShedSpec,
   side: -1 | 1,
@@ -486,24 +526,34 @@ function buildRoofSlopeCourse(
   courseH: number,
   colW: number,
   pitch: number,
+  holes: readonly RoofHole[],
 ): void {
   const { paint, draw, age, decay, eaveY, ridgeY, roofRow } = spec;
   const frac = (c + 0.5) / courses;
   const sx = side * run * frac;
   const sy = lerp(ridgeY + 0.05, eaveY - 0.12, frac);
-  const dropChance = age >= 4 ? 0.34 : decay * 0.12;
+  const u = frac;
+  // Horizontal timber roof batten/purlin spanning rafters underneath this shingle course.
+  paint.built.bar(
+    [sx, sy - 0.045, -hl + 0.1],
+    [sx, sy - 0.045, hl - 0.1],
+    [0.055, 0.04],
+    R.timber,
+    -0.08,
+  );
   const stagger = (c % 2) * (colW * 0.45);
   for (let k = 0; k < cols; k++) {
-    if (draw() < dropChance) continue;
+    const v = (k + 0.5) / cols;
+    if (isBreachedTile(holes, side, u, v)) continue;
     const z =
-      lerp(-hl + colW * 0.25, hl - colW * 0.25, (k + 0.5) / cols) +
+      lerp(-hl + colW * 0.25, hl - colW * 0.25, v) +
       (k < cols - 1 ? stagger : 0);
-    const tilt = age >= 4 ? wobble(draw, 0.16) : wobble(draw, 0.024);
+    const tilt = age >= 4 ? wobble(draw, 0.12) : wobble(draw, 0.022);
     const pose = new Matrix4()
       .makeTranslation(sx, sy + (c % 2) * 0.012, z)
       .multiply(new Matrix4().makeRotationZ(-side * (pitch + 0.045) + tilt));
     paint.wood.add(
-      boxOf(courseH * 1.18, 0.048, colW * 0.92),
+      boxOf(courseH * 1.18, 0.048, colW * 0.96),
       roofRow,
       -0.05 - decay * 0.08 + wobble(draw, 0.12),
       pose,
@@ -594,6 +644,16 @@ function buildRoof(spec: ShedSpec): void {
       );
     }
   }
+  const holes: RoofHole[] = [];
+  if (age >= 4) {
+    holes.push(
+      { side: 1, u: 0.42, v: 0.34, ru: 0.28, rv: 0.22 },
+      { side: 1, u: 0.72, v: 0.7, ru: 0.22, rv: 0.18 },
+      { side: -1, u: 0.52, v: 0.58, ru: 0.26, rv: 0.22 },
+    );
+  } else if (age === 3) {
+    holes.push({ side: 1, u: 0.46, v: 0.38, ru: 0.18, rv: 0.14 });
+  }
   const courses = 9;
   const cols = Math.max(9, Math.round((hl * 2) / 0.44));
   const courseH = slopeLen / courses;
@@ -611,6 +671,7 @@ function buildRoof(spec: ShedSpec): void {
         courseH,
         colW,
         pitch,
+        holes,
       );
     }
   }

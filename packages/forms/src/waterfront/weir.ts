@@ -238,13 +238,13 @@ function buildSlideGateBoard(spec: WeirSpec, crossY: number): void {
       { pose: gatePose },
     );
   }
+  // Rack bar passes cleanly through the iron gearbox at (0, crossY + 0.24, 0.06) even when jammed crooked at age 4.
   paint.wood.bar(
-    [0, liftY + gateH * 0.4, 0.06],
-    [0, crossY + 0.68, 0.06],
+    [isRuined ? -0.09 : 0, liftY + gateH * 0.4, 0.06],
+    [isRuined ? 0.02 : 0, crossY + 0.68, 0.06],
     [0.065, 0.065],
     R.dark,
     0.1,
-    new Matrix4().makeRotationZ(isRuined ? 0.12 : 0),
   );
 }
 
@@ -483,12 +483,14 @@ function buildSpillwayWater(spec: WeirSpec): void {
     });
   }
   if (isDry) return;
+  // Traverse k = 1 - v (bottom -> top) so gridOf normal (du x dv) points forward (+Z) and upward (+Y).
   const fall = gridOf(
     (u, v) => {
+      const k = 1 - v;
       const x = lerp(-poolW * 0.48, poolW * 0.48, u);
-      const y = lerp(damH * 0.95, 0.07, v * v);
+      const y = lerp(damH * 0.95, 0.07, k * k);
       const z =
-        lerp(damD * 0.48, damD * 0.5 + 0.72, v) + 0.03 * Math.sin(u * 16);
+        lerp(damD * 0.48, damD * 0.5 + 0.72, k) + 0.03 * Math.sin(u * 16);
       return [x, y, z];
     },
     12,
@@ -500,8 +502,8 @@ function buildSpillwayWater(spec: WeirSpec): void {
     second: {
       row: R.foam,
       mix: Array.from({ length: fall.count }, (_, i) => {
-        const v = Math.floor(i / 13) / 8;
-        return clamp(0.18 + v * 0.65 + draw() * 0.15, 0, 1);
+        const k = 1 - Math.floor(i / 13) / 8;
+        return clamp(0.18 + k * 0.65 + draw() * 0.15, 0, 1);
       }),
     },
     shift: 0.1,
