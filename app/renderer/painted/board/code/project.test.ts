@@ -198,6 +198,21 @@ describe("who uses a definition", () => {
     }
     expect(project.uses(goal, 2).more).toBe(true);
   });
+
+  it("lists for every file just as many places and files as its page says", () => {
+    const { project, graph } = showcase();
+    const paths = graph.nodes.flatMap((n) => (n.kind === "file" ? n.path : []));
+    const said = paths.map((path) => {
+      const { places = 0, users = 0 } = project.page(path) ?? {};
+      return { places, users };
+    });
+    expect(said.some(({ places, users }) => places > users)).toBe(true);
+    const listed = paths.map((path) => {
+      const { matches, files } = project.uses({ path, line: 0 });
+      return { places: matches, users: files };
+    });
+    expect(said).toEqual(listed);
+  });
 });
 
 describe("a page", () => {

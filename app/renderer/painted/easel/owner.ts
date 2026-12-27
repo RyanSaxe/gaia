@@ -240,6 +240,8 @@ export class Owner implements Hand {
   #newer: MapPiece | undefined;
   /** The map that leans beside a board. */
   #small: Small | undefined;
+  /** Whether the small map comes with the next frame. Whoever opens a board out of the land waits for the board alone. */
+  #isSmallDue = false;
   /** The board one read or searched on last. It leans beside the map until one opens it again. */
   #last: Step | undefined;
   /** Whether somebody points at what leans there, and how far it has come up for that. */
@@ -470,6 +472,7 @@ export class Owner implements Hand {
     this.#rise(passed);
     const isLit = this.#land.tend();
     if (isLit && now - this.#drawn > ANEW) this.#surround();
+    this.#leanMap();
     this.#moveOn(passed);
     const quiet = Math.min(1, Math.max(0, (now - this.#since) / SETTLE));
     if (this.easel.isStale || this.#quiet < 1) {
@@ -548,6 +551,7 @@ export class Owner implements Hand {
     const piece = this.#front;
     for (const old of [before, this.#coming]) if (old !== piece) old?.close();
     this.#small = undefined;
+    this.#isSmallDue = false;
     this.#isPointed = false;
     this.#risen = 0;
     this.easel.lift(0);
@@ -557,12 +561,17 @@ export class Owner implements Hand {
       return;
     }
     this.easel.beside();
-    if (front.entry.is !== "map") {
-      this.#small = this.#pieces.map?.lean();
-      this.#small?.light(front.lights);
-    }
+    this.#isSmallDue = front.entry.is !== "map";
+    if (before !== undefined) this.#leanMap();
     this.#openPiece(front.entry);
     if (front.entry.is === "map") this.#leanBoard();
+  }
+  /** Leans the map beside a board, if it is due. */
+  #leanMap(): void {
+    if (!this.#isSmallDue) return;
+    this.#isSmallDue = false;
+    this.#small = this.#pieces.map?.lean();
+    this.#small?.light(this.#way.at(-1)?.lights ?? []);
   }
   #openPiece(entry: Entry): void {
     const { map = this.#coming, code, search } = this.#pieces;

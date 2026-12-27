@@ -58,6 +58,13 @@ export interface Count {
   readonly now: number;
 }
 
+/** The line along the part of a file that one is in, and along a weak one. */
+const HAIRS = { plain: "#7fa09c", weak: AMBER } as const;
+/** Draws those lines before the first page needs them, since that takes as long as a whole beat. */
+export function bringHairs(): void {
+  for (const color of Object.values(HAIRS)) lineTile(color, density());
+}
+
 function headFor({ page, name, box }: PageOrder, sizes: Sizes): Head {
   return headOf({
     name,
@@ -345,7 +352,7 @@ export class PageView {
       height: this.#text.rows.first(own.end) * lead - top - 4,
     });
     const isWeak = this.page.weak.some((p) => p.line === own.line);
-    const color = isWeak ? AMBER : "#7fa09c";
+    const color = isWeak ? HAIRS.weak : HAIRS.plain;
     this.#hair.style.color = color;
     this.#hair.style.background = lineTile(color, density());
   }

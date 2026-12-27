@@ -4,7 +4,7 @@
 import "./board.css";
 import type { Easel } from "../easel/piece.ts";
 import { drawGlass } from "./glass.ts";
-import type { Box } from "./page/view.ts";
+import { type Box, bringHairs } from "./page/view.ts";
 import { type Context, add, contextOf } from "./sheet.ts";
 import { type PaintSlate, bringSlate } from "./slate.ts";
 
@@ -32,6 +32,7 @@ export interface Boards {
 /** Brings what a board needs, before the first one opens. */
 export async function bringBoards(): Promise<Boards> {
   const [slate] = await Promise.all([bringSlate(), bringLetters()]);
+  bringHairs();
   return { slate };
 }
 

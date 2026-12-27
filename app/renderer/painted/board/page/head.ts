@@ -34,14 +34,18 @@ function judgmentFacts({ quality, importance }: Judgment): Fact[] {
   return facts;
 }
 
-/** What stands under the name of a file: what it was judged, and how many files use it. */
+const counted = (n: number, one: string): string =>
+  `${n} ${one}${n === 1 ? "" : "s"}`;
+
+/** What stands under the name of a file: what it was judged, and from how many places it is used. */
 export function factsOf({
   judgment,
   users,
-}: Pick<Page, "judgment" | "users">): Fact[] {
+  places,
+}: Pick<Page, "judgment" | "places" | "users">): Fact[] {
   const facts = judgment === undefined ? [] : judgmentFacts(judgment);
   if (users === 0) return facts;
-  const text = `used by ${users} file${users === 1 ? "" : "s"}`;
+  const text = `used by ${counted(places, "place")} in ${counted(users, "file")}`;
   return [...facts, [{ text, mark: "users" }]];
 }
 
