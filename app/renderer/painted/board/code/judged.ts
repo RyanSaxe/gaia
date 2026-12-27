@@ -1,6 +1,8 @@
 // What Jev's judgment says about a file and its parts, as plain facts: two
 // numbers, and the few parts that are weak and that others rely on.
 
+import type { Concept } from "../../../../world-service/project-code.ts";
+
 /** A score below this is poor. */
 export const POOR = 0.7;
 /** Lines a part must have to be worth a mark, marks in one file, and the share of its parts that may have one. */
@@ -20,10 +22,14 @@ export interface Part extends Judgment {
   readonly end: number;
   readonly name: string;
   readonly role: string;
-  readonly low: readonly string[];
+  readonly low: readonly Concept[];
   /** How many other files use it. */
   readonly users: number;
 }
+
+/** Whether there is anything to say of a part. */
+export const isJudged = ({ quality, importance, low }: Part): boolean =>
+  quality !== null || importance !== null || low.length > 0;
 
 /** A score as one reads it, of 100. It is cut and not rounded, so what counts as poor never reads as the first number that doesn't. */
 export const of100 = (score: number): number => Math.floor(score * 100 + 1e-6);

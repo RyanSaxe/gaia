@@ -23,7 +23,7 @@ function statusCopy(status: JevKeyStatus): string {
 
 /** What the dialog shows of the open project, and what a person can decide for it. */
 export interface ProjectLimit {
-  /** What Jev has judged of it and what that cost. Null while he is not done. */
+  /** What he has cost it this month, and what to do if he could not be asked. Null when there is nothing to say. */
   readonly says: string | null;
   /** The most he may cost it in a month, in US dollars. */
   readonly usd: number;
@@ -162,9 +162,8 @@ export async function openKeySlip(
       errorEl.hidden = true;
       void shell.jevKeyClear().then(
         () => close(true),
-        (err: unknown) => {
-          errorEl.textContent =
-            err instanceof Error ? err.message : "Could not clear the key.";
+        () => {
+          errorEl.textContent = "Could not clear the key.";
           errorEl.hidden = false;
         },
       );
@@ -191,10 +190,9 @@ export async function openKeySlip(
       saveBtn.disabled = true;
       void shell.jevKeySave(value).then(
         () => close(true),
-        (err: unknown) => {
+        () => {
           saveBtn.disabled = !status.canSave;
-          errorEl.textContent =
-            err instanceof Error ? err.message : "Could not save the key.";
+          errorEl.textContent = "Could not save the key.";
           errorEl.hidden = false;
         },
       );

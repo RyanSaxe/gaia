@@ -24,7 +24,7 @@ import {
   requestKey,
 } from "@gaia/world";
 import { LOOKS } from "../app/renderer/terrain/looks.ts";
-import { showcaseFiles } from "../app/renderer/terrain/showcase-code.ts";
+import { showcaseFiles } from "../app/example/files.ts";
 import { createEngineClient } from "../app/world-service/engine-client.ts";
 import {
   judgedGraph,
@@ -52,8 +52,13 @@ if (args.v1 !== undefined && args.v1 !== "broken" && args.v1 !== "fixed") {
 const fixedV1 = args.v1 === "fixed";
 /** The variant's name, which its fixtures carry: the showcase with v1 as written, or with v1 fixed. */
 const variant = fixedV1 ? "showcase-fixed" : "showcase";
+/** Where the graph of a variant lies. The first one is also the example that comes with the app. */
+const graphFile = (isFixed: boolean): string =>
+  isFixed
+    ? resolve(fixtures, "showcase-fixed-graph.json")
+    : resolve(repo, "app/example/graph.json");
 const files = showcaseFiles(
-  readFileSync(resolve(fixtures, "showcase-code.txt"), "utf8"),
+  readFileSync(resolve(repo, "app/example/code.txt"), "utf8"),
 );
 if (fixedV1) {
   const fixed = showcaseFiles(
@@ -259,20 +264,14 @@ try {
     }),
     snapshot,
   );
-  writeFileSync(
-    resolve(fixtures, `${variant}-graph.json`),
-    `${JSON.stringify(snapshot)}\n`,
-  );
+  writeFileSync(graphFile(fixedV1), `${JSON.stringify(snapshot)}\n`);
   writeFileSync(
     resolve(fixtures, `${variant}-judged.json`),
     `${JSON.stringify(judgedThings(read))}\n`,
   );
   // The two variants must lay out the same land, cell for cell. Only how well v1 is written, and so each patch's
   // vitality, may differ.
-  const other = resolve(
-    fixtures,
-    `${fixedV1 ? "showcase" : "showcase-fixed"}-graph.json`,
-  );
+  const other = graphFile(!fixedV1);
   if (existsSync(other)) {
     const theirs = JSON.parse(readFileSync(other, "utf8")) as CodeGraph;
     const same = places(theirs) === places(snapshot);

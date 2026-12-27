@@ -3,31 +3,33 @@
 // At these distances a walk of a kilometer moves nothing.
 
 import type { Stream } from "@gaia/numbers";
-import { listOf2, listOf4, vec2 } from "./glsl.ts";
+import { vec2 } from "./glsl.ts";
+import type { Lists } from "./lists.ts";
 import { mountainsOf } from "./mountains.ts";
 
 /** A place on the noise that is this land's own. */
 const placeOf = (stream: Stream): string =>
   vec2(stream.range(0, 60), stream.range(0, 60));
 
-/** `open` is the way, in radians from +x toward +z, in which the land opens and only the farthest ridge closes the view. */
-export function groundText(stream: Stream, open: number): string {
+/** The text and what it looks up. `open` is the way, in radians from +x toward +z, in which the land opens and only the farthest ridge closes the view. */
+export function groundOf(
+  stream: Stream,
+  open: number,
+): {
+  readonly text: string;
+  readonly lists: Lists<"mount" | "crestA" | "crestH">;
+} {
   const mountains = mountainsOf(stream.fork("mountains"), open);
   const crests = mountains.flatMap((m) => m.crests);
   const each = crests.length / mountains.length;
-  return /* glsl */ `
-${listOf4(
-  "mount",
-  mountains.map(({ x, z, reach }) => [x, z, reach, 0]),
-)}
-${listOf4(
-  "crestA",
-  crests.map(([a, b]) => [a[0], a[1], b[0] - a[0], b[1] - a[1]]),
-)}
-${listOf2(
-  "crestH",
-  crests.map(([a, b]) => [a[2], b[2]]),
-)}
+  const lists = {
+    mount: mountains.map(({ x, z, reach }) => [x, z, reach] as const),
+    crestA: crests.map(
+      ([a, b]) => [a[0], a[1], b[0] - a[0], b[1] - a[1]] as const,
+    ),
+    crestH: crests.map(([a, b]) => [a[2], b[2]] as const),
+  };
+  const text = /* glsl */ `
 const vec2 lay = ${placeOf(stream)};
 const vec2 openWay = ${vec2(Math.cos(open), Math.sin(open))};
 
@@ -38,16 +40,16 @@ float alps(vec2 p, int n) {
   vec2 o = p + w*.62 + w2*.17;
   float m = -1.;
   for (int i = 0; i < ${mountains.length}; i++) {
-    vec4 k = mount[i];
+    vec4 k = mount(i);
     vec2 v = o - k.xy;
     if (dot(v, v) > k.z*k.z) continue;
     for (int j = i*${each}; j < i*${each} + ${each}; j++) {
-      vec4 s = crestA[j];
+      vec4 s = crestA(j);
       vec2 r = o - s.xy;
       float u = sat(dot(r, s.zw)/dot(s.zw, s.zw));
       r -= s.zw*u;
       float d = sqrt(dot(r, r) + .004) - .045;
-      m = max(m, mix(crestH[j].x, crestH[j].y, u) - d*(1.02 - .10*min(d, 3.)));
+      m = max(m, mix(crestH(j).x, crestH(j).y, u) - d*(1.02 - .10*min(d, 3.)));
     }
   }
   if (m <= -.4) return 0.;
@@ -137,4 +139,5 @@ float woodAt(vec2 p) {
     + vn2(p*2.9 + lay)*.26 + vn2(p*7. + lay)*.12;
 }
 `;
+  return { text, lists };
 }

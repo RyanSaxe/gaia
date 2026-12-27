@@ -6,7 +6,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import type { CodeGraph } from "@gaia/schema";
 import { factsOf, landOf } from "@gaia/world";
 import fixedGraph from "../app/renderer/terrain/fixtures/showcase-fixed-graph.json";
-import graph from "../app/renderer/terrain/fixtures/showcase-graph.json";
+import graph from "../app/example/graph.json";
 
 const repo = resolve(import.meta.dirname, "..");
 

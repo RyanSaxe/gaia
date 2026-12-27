@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { CodeGraph, DefNode } from "@gaia/schema";
-import { packCode, projectCode, unpackCode } from "./project-code.ts";
+import {
+  type Concept,
+  packCode,
+  projectCode,
+  unpackCode,
+} from "./project-code.ts";
 
 type Concepts = Readonly<Record<string, number | null>>;
 
@@ -40,7 +45,7 @@ function graphOf(all: readonly Concepts[]): CodeGraph {
     pending: [],
   };
 }
-const lowOf = (all: readonly Concepts[]): (readonly string[])[] =>
+const lowOf = (all: readonly Concepts[]): (readonly Concept[])[] =>
   projectCode(graphOf(all), { "a.ts": "x" }).definitions.map((d) => d.low);
 
 describe("the concepts in which a definition is low", () => {
@@ -51,7 +56,7 @@ describe("the concepts in which a definition is low", () => {
         testability: i === 0 ? 0.3 : 0.9,
       })),
     );
-    expect(first).toEqual(["testability"]);
+    expect(first).toEqual([{ name: "testability", score: 0.3 }]);
     expect(second).toEqual([]);
   });
   it("are none in good code, whose lowest is still good", () => {

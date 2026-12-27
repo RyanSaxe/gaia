@@ -41,7 +41,7 @@ import { Obstacles, Underfoot } from "./walk/underfoot.ts";
 import { BrokenWorld, type Pace, pausing } from "./world/opening.ts";
 import type { Next } from "./world/next.ts";
 import { beginsAt, tellStanding } from "./standing.ts";
-import { PlainStart } from "./start/plain.ts";
+import { StartRoom } from "./start/start-room.ts";
 import { Reader } from "./world/reader.ts";
 import { type Heard, heardIn, placesIn } from "./heard.ts";
 
@@ -179,7 +179,13 @@ async function opened(canvas: HTMLCanvasElement): Promise<Opened> {
     service,
     // Whoever chooses another world on the start page waits anew.
     waitingRoom: (): Entrance => (entrance = comeIn()),
-    startRoom: (asks): PlainStart => new PlainStart(document.body, asks),
+    startRoom: (asks): StartRoom =>
+      new StartRoom({
+        into: document.body,
+        asks,
+        hour: hourOf(new Date()),
+        isCalm,
+      }),
   });
   try {
     return await entered(canvas, service, () => entrance ?? comeIn());
@@ -196,6 +202,8 @@ async function entered(
   const gl = contextOf(canvas);
   const broken = (error: BrokenWorld): void =>
     service.send({ type: "world.broken", file: error.file, isShown: true });
+  const shown = (world: string): void =>
+    service.send({ type: "world.shown", world });
   const given = await openGiven(service, {
     load: (world) =>
       load(gl, world, {
@@ -256,7 +264,7 @@ async function entered(
     broken,
     here: (): Place => person.place,
     isHidden: (): boolean => document.hidden,
-    shown: (name): void => service.send({ type: "world.shown", world: name }),
+    shown,
     clock: pace.clock,
     rest,
   });
@@ -308,6 +316,8 @@ async function entered(
     },
   });
   stroll.open(owner);
+  // From now on nobody waits, and the service may read the code.
+  shown(given.world.world);
   listen({ canvas, owner, person, keys });
   land.hold(false, held);
   const maps = new HungMaps(

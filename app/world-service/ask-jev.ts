@@ -25,7 +25,7 @@ import {
   type Judging,
   type Unjudged,
   filesJudged,
-  sentenceOf,
+  dialogSays,
 } from "./judging.ts";
 import type { PlannedCode } from "./plan-thread.ts";
 import type { Planner } from "./planner.ts";
@@ -42,7 +42,7 @@ export interface AskOptions {
   readonly check: () => void;
   /** Called with the requests that are answered and an estimate of all there are. */
   readonly progress: (answered: number, total: number) => void;
-  /** Called when the project is known, and again when what Jev did for it can be told (`sentenceOf`). */
+  /** Called when the project is known, and again when he is done (`dialogSays`). */
   readonly tell: (about: ProjectJev) => void;
 }
 
@@ -249,9 +249,8 @@ async function told(
 ): Promise<Judging> {
   const project = graph.projectId;
   const limitUsd = await limitOf(engine, project);
-  const judging = { ...filesJudged(graph), ...found, limitUsd };
-  tell({ project, limitUsd, says: sentenceOf(judging) });
-  return judging;
+  tell({ project, limitUsd, says: dialogSays(found) });
+  return { ...filesJudged(graph), ...found };
 }
 
 /** Tells what became of a project of which everything was judged at an earlier opening, without asking for it again. */
@@ -311,6 +310,10 @@ export async function judgedByJev(
       ? before
       : await layout(await readGraph(engine, root));
   const judged = await ended(after, asking.why, asking.spentUsd);
-  console.log(`gaia: ${first.name}: ${sentenceOf(judged.judging)}`);
+  const { files, of, why } = judged.judging;
+  const until = why === null ? "" : `, until: ${why}`;
+  console.log(
+    `gaia: ${first.name}: ${files} of ${of} files are judged${until}`,
+  );
   return judged;
 }

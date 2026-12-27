@@ -5,8 +5,9 @@
 import { streamOf } from "@gaia/numbers";
 import { VERSION } from "../../light/text/index.ts";
 import { BRUSH } from "./brush.ts";
-import { groundText } from "./ground.ts";
-import { lowCloudText } from "./low-cloud.ts";
+import { groundOf } from "./ground.ts";
+import { LISTS, type Lists } from "./lists.ts";
+import { lowCloudOf } from "./low-cloud.ts";
 import { wreathsOf } from "./wreaths.ts";
 
 const LOOK = /* glsl */ `
@@ -126,16 +127,21 @@ void main() {
 `;
 
 /**
- * The shader that paints it, always the same for a seed. It gives three pictures:
+ * The shader that paints it and what that looks up, always the same for a seed. It gives three pictures:
  *
  *   which way it leans (x, z), the painter's own strokes on it, how much of the sky it covers
  *   snow (on a foothill, how much sun the drifting shade leaves it), meadow, wood, blue air (on a foothill, river)
  *   how thick the air before it is, how far it lies in kilometers / 26, the low cloud at its feet, the light of that
  */
-export function formText(seed: number, open: number): string {
+export function formOf(
+  seed: number,
+  open: number,
+): { readonly text: string; readonly lists: Lists } {
   const stream = streamOf(`${seed}/sky`);
   const wreaths = wreathsOf(stream.fork("wreaths"));
-  return [
+  const ground = groundOf(stream.fork("ranges"), open);
+  const cloud = lowCloudOf(wreaths, stream.fork("wreath billows"));
+  const text = [
     VERSION,
     /* glsl */ `
 in vec2 u;
@@ -146,9 +152,11 @@ layout(location = 0) out vec4 oLean;
 layout(location = 1) out vec4 oWhat;
 layout(location = 2) out vec4 oFar;
 `,
+    LISTS,
     BRUSH,
-    groundText(stream.fork("ranges"), open),
-    lowCloudText(wreaths, stream.fork("wreath billows")),
+    ground.text,
+    cloud.text,
     LOOK,
   ].join("");
+  return { text, lists: { ...ground.lists, ...cloud.lists } };
 }

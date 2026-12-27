@@ -126,7 +126,7 @@ export class Tempo {
     this.clock = Math.min(closed, this.clock + this.rate * passed);
   }
   #refine(passed: number, going: Going): void {
-    const { painted, ended } = this.#planned.marks;
+    const { painted, refined, ended } = this.#planned.marks;
     const seconds = Math.max(1, this.#loading(going) - going.since);
     const wish =
       this.clock < painted
@@ -137,10 +137,10 @@ export class Tempo {
     this.clock += this.rate * passed;
     if (this.clock <= ended) return;
     // A world that takes longer than all there is to do sees the calm part once more.
-    const calm = ended - painted;
+    const calm = ended - refined;
     const turn = Math.floor((this.clock - ended) / calm) + 1;
-    const start = ended + (turn - 1) * calm - painted;
-    const from = Math.max(painted, before - start);
+    const start = ended + (turn - 1) * calm - refined;
+    const from = Math.max(refined, before - start);
     this.again = { from, to: this.clock - start, turn };
   }
 }

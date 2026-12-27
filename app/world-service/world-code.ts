@@ -29,14 +29,15 @@ async function noteIn(folder: string): Promise<CodeNote | undefined> {
   }
 }
 
-/** Keeps the packed code (`packCode`) of a world, unless that of the same commit lies there. */
+/** Keeps the packed code (`packCode`) of a world, unless it lies there already. That of one commit changes as Jev judges more of it. */
 export async function keepCode(
   folder: string,
   { name, commit }: CodeNote,
   code: Uint8Array,
 ): Promise<void> {
-  const last = await noteIn(folder);
-  if (commit !== undefined && last?.commit === commit) return;
+  const last = await codeIn(folder);
+  const isSame = last !== undefined && Buffer.compare(last.code, code) === 0;
+  if (isSame && last.commit === commit) return;
   const write = async (file: string, bytes: Uint8Array): Promise<void> => {
     const path = join(folder, file);
     await writeFile(`${path}.new`, bytes);

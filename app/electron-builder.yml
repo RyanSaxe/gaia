@@ -21,6 +21,15 @@ extraResources:
     filter:
       - gaia-engine
       - gaia-engine.exe
+  # The example with its finished world, which `pnpm example` makes from the built app.
+  - from: dist-example
+    to: example
+    filter:
+      - "*.json"
+      - code.txt
+      - projects/**/*
+
+beforePack: build/check-example.ts
 
 artifactName: Gaia-${version}-${os}-${arch}.${ext}
 

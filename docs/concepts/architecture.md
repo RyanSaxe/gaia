@@ -148,6 +148,13 @@ as the one before therefore stays that one, to the last digit
 is built all the same, and all of its houses are painted again when its land has
 become wider.
 
+A project that was opened before opens with its last world at once, and with the
+code that is packed beside it, because reading the code takes many times as long
+as opening a world. The service reads it once somebody is there, and has Jev
+judge then what is still open. If the folder has another commit by now, its
+world comes like that of any later one. A folder without a commit is read first,
+since only that tells whether there still is code in it.
+
 While a page shows a world, the world service looks for new commits. The world
 of a new commit is built in the background, with fewer threads, and the page
 gets it if it looks different. Both lie side by side until the page says that it
@@ -227,9 +234,10 @@ are, and what is answered later waits for the next build.
 - **A world never fails for want of an answer.** Without a key, a network or
   money the plan's stand-in chooses. An entity carries what Jev judged of it
   apart from the numbers it is painted by (`Entity.judged`), and null there
-  means that nobody has judged it. The dialog for the OpenRouter key says how
-  much is judged, what it cost and why the rest is not, and nothing of it shows
-  in the world.
+  means that nobody has judged it. Where there is no judgment the boards show
+  nothing in its place. The dialog for the OpenRouter key says what the project
+  has cost this month and what a person can mend, such as a limit that is
+  reached.
 
 The page loads the finished files from `gaia-world://`, a scheme that main
 serves ([`world-scheme.ts`](../../app/main/world-scheme.ts)). An address can
@@ -252,15 +260,44 @@ painter's room, where one waits for it
 ([`before.ts`](../../app/renderer/painted/before.ts)). Whoever waits is told
 when the engine stays away for more than a moment.
 
+The start room is a flat wall in meters. For a window and the number of
+paintings, [`walls.ts`](../../app/renderer/painted/start/walls.ts) says where
+everything hangs or stands, and
+[`drawing.ts`](../../app/renderer/painted/start/drawing.ts) draws it on one
+canvas from pictures that were painted in full light. The light of the hour
+comes over them as small pictures by which their colors are multiplied
+([`light.ts`](../../app/renderer/painted/arrive/room/light.ts)). Real buttons of
+the page lie over what one can choose. Whoever chooses goes up to it until it
+lies where the canvas of the painter's room hangs, and that room, which stands
+behind it from the click on, takes over. The world is asked for with the click
+and never waits for the way there.
+
 The start page lists the worlds that were opened last
 ([`recent.ts`](../../app/world-service/recent.ts)). A painted one hangs there as
 a painting, which the page makes from the finished map. It lies beside the
 project's worlds and not in one of them
 ([`lasting-pictures.ts`](../../app/world-service/lasting-pictures.ts)), so it
 still hangs there when a new commit has another world or the old ones had to
-make room. With the world is kept where the person stood last, so they begin
-there the next time. The app waits with its end until that is written, for a
-second at the most.
+make room. Where the person stood last lies there too
+([`standing.ts`](../../app/world-service/standing.ts)), so they begin there the
+next time. It is not in the engine's store, so that whoever quits doesn't wait
+for an engine that reads code. The app waits with its end until it is written,
+for a second at the most.
+
+The example comes with the app and has no folder of code. A folder of the app
+([`app/example`](../../app/example/read.ts)) holds its graph, its files, Jev's
+answers and the place where a person begins, and a stand-in answers from them in
+place of the engine ([`engine.ts`](../../app/example/engine.ts)). So the example
+opens without a key or the network, and Jev is never asked about it. An
+installer also brings its finished world, which `pnpm example` builds
+([`example.ts`](../../tools/example.ts)). The page reads that from the app's own
+files, where nothing is written, and it doesn't count among the worlds that have
+to share the disk ([`shipped.ts`](../../app/example/shipped.ts)). Only what the
+page makes of it, such as its map, is kept in the app data. The world belongs to
+the builder it was made by, so every release has a new one, and
+[`check-example.ts`](../../app/build/check-example.ts) stops an installer that
+would come without it or with another builder's. From source there is no
+finished world, and the first visit builds one like that of any project.
 
 A GitHub repository is cloned by the engine
 ([`clone.rs`](../../engine/src/clone.rs)) in two downloads, the history and then
@@ -327,9 +364,10 @@ every stroke himself. There are two places where he paints:
   When there is nothing new he goes on over what is there, so the picture never
   stands still. Once one can walk, he paints the first view over the map. A
   world that somebody has seen before he paints from the first second on, as
-  they left it. When a person has stood still for a while, the page keeps a
-  small view of that place in each settled light of a day. It takes it in small
-  steps and drops it once they walk on, so that the walk goes on smoothly
+  they left it. As long as it loads he goes on with thinner brushes, down to the
+  blades of the grass. When a person has stood still for a while, the page keeps
+  a small view of that place in each settled light of a day. It takes it in
+  small steps and drops it once they walk on, so that the walk goes on smoothly
   ([`last-view.ts`](../../app/renderer/painted/last-view.ts)). The service hands
   it over before it reads the code (`world.remembered`), and it is mixed for the
   hour that it is now

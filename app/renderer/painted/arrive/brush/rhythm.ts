@@ -21,7 +21,8 @@ const PACES: Readonly<Record<Stage, Pace>> = {
   covered: COATING,
   closed: COATING,
   painted: { seconds: 48, many: 950, seen: 2, gap: 0.25, rest: 3.2 },
-  ended: { seconds: 330, many: 300, seen: 0.9, gap: 0.9, rest: 1.4 },
+  refined: { seconds: 130, many: 1540, seen: 2, gap: 0.25, rest: 3.2 },
+  ended: { seconds: 200, many: 480, seen: 1.6, gap: 0.9, rest: 1.4 },
 };
 /** While he paints a map: the ground of the canvas, the land, what is done of the world, and what he does while nothing new can be seen. */
 export const MAP_PACES = {
@@ -37,6 +38,7 @@ const EXPECTED = {
   covered: 7.6,
   closed: 13.6,
   painted: 61.6,
+  refined: 191.6,
   ended: 400,
 } as const;
 const SKETCHING = 1.6;

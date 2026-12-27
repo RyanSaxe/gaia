@@ -231,7 +231,29 @@ const ACCENTS: Work = [
   { reach: 0.045, long: 7, stop: 0.1, pick: 0.04, body: 0.45 },
 ];
 
-/** Now light over something large, now a form put right, now something small. */
+/** While somebody still waits he goes over all of it with ever thinner brushes: he closes what is still open, puts the forms right, and then sets the blades and twigs. */
+const FINER = [
+  ["land", 60, 58],
+  ["form", 100, 34],
+  ["form", 120, 22],
+  ["small", 220, 15],
+  ["small", 260, 11],
+  ["small", 260, 9],
+  ["small", 260, 7.5],
+  ["small", 260, 6.5],
+] as const;
+const THIN: How = {
+  reach: 0.1,
+  near: 0.1,
+  long: 9,
+  stop: 0.13,
+  pick: 0.03,
+  body: 0.4,
+  load: 1.3,
+  dry: 0.1,
+};
+
+/** Now light over something large, now a form put right, now something small and some blades. */
 const GLAZE: How = {
   reach: 0.17,
   long: 6,
@@ -306,6 +328,11 @@ class Plan {
     this.#canvas.look();
     yield* this.#work(FORMS, AROUND, ACCENTS);
     yield reached("painted");
+    for (const [name, strokes, width] of FINER) {
+      const some = amount(strokes, width, width * 0.8, 5, 11);
+      yield* this.#work([name, some, THIN]);
+    }
+    yield reached("refined");
     yield* this.#onward();
     yield reached("ended");
   }
@@ -368,6 +395,7 @@ class Plan {
         [large, amount(4, 84 - 2 * turn, 50, 3, 5), GLAZE],
         [form, amount(6, 34, 18, 4, 7), MENDED],
         [isKnown ? small : "form", amount(4, 13, 7, 3, 5), SMALL],
+        ["small", amount(16, 9, 6, 5, 9), THIN],
       );
     }
   }

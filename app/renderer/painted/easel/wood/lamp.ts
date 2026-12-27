@@ -5,7 +5,7 @@ import { type Hung, type Plank, type Spot, WOOD } from "../furniture.ts";
 import type { HourLight } from "../owner.ts";
 
 /** The color of the lantern's light. */
-const LAMP: HourLight = [1.02, 0.84, 0.58];
+export const LAMP: HourLight = [1.02, 0.84, 0.58];
 /** The grain of what is no wood but glass that shines. */
 const GLASS = 32;
 

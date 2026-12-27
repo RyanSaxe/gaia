@@ -10,12 +10,11 @@ import {
   keepPainting,
   keepRecent,
   keepLastSpot,
-  keepStanding,
   offeredWorlds,
   recentWorlds,
-  standingIn,
   lastSpotIn,
 } from "./recent.ts";
+import { placeOf } from "../renderer/start/choice.ts";
 import { keepPicture } from "./pictures.ts";
 import {
   keepLasting,
@@ -92,6 +91,18 @@ describe("the recent worlds", () => {
     ]);
   });
 
+  it("offers the example by the word that chooses it, whatever stands for its folder", async () => {
+    const engine = storeEngine();
+    const example = { root: "gaia:example", name: "example", at: 1 };
+    await keepRecent(engine, { ...example, example: true });
+    await keepRecent(engine, { root: "/code/gaia", name: "gaia", at: 2 });
+    const offered = await offeredWorlds(engine, NO_WALL);
+    expect(offered.map(placeOf)).toEqual([
+      { folder: "/code/gaia" },
+      { example: true },
+    ]);
+  });
+
   it("keeps where the person stood, and the painting of it, with the world they stood in through its next open at any commit, and never offers the spot to the start", async () => {
     const engine = storeEngine(undefined, { "/code/gaia": "c2" });
     const stood = {
@@ -136,22 +147,6 @@ describe("the recent worlds", () => {
     // A new painting takes the old one's place.
     await keepPainting(engine, "/code/gaia", painting("B"));
     expect((await recentWorlds(engine))[0]?.painting).toBe(painting("B"));
-  });
-
-  it("keeps where the person stood in a painted world through its next open", async () => {
-    const engine = storeEngine();
-    const world = { root: "/code/gaia", name: "gaia", at: 1, project: "p1" };
-    const standing = { x: 12.5, z: -40, yaw: 1.2, pitch: -0.1 };
-    await keepStanding(engine, world.root, standing);
-    expect(await standingIn(engine, world.root)).toBeUndefined();
-    await keepRecent(engine, world);
-    await keepStanding(engine, world.root, standing);
-    await keepStanding(engine, world.root, { ...standing, x: Number.NaN });
-    await keepRecent(engine, { ...world, at: 2, commit: "c2" });
-    expect(await standingIn(engine, world.root)).toEqual(standing);
-    expect(await offeredWorlds(engine, NO_WALL)).toEqual([
-      { root: world.root, name: "gaia", at: 2 },
-    ]);
   });
 
   it("offers a painted world with the painting on its wall and its full map until it is forgotten in every folder", async () => {

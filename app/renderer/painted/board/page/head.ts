@@ -31,7 +31,7 @@ function judgmentFacts({ quality, importance }: Judgment): Fact[] {
     const text = `${of100(importance)}`;
     facts.push([{ text: "importance " }, { text, mark: "score" }]);
   }
-  return facts.length > 0 ? facts : [[{ text: "not judged" }]];
+  return facts;
 }
 
 /** What stands under the name of a file: what it was judged, and how many files use it. */

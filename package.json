@@ -23,6 +23,7 @@
     "showcase": "tsx tools/showcase.ts",
     "probe": "tsx tools/probe.ts",
     "app-opens": "tsx tools/app-opens.ts",
+    "example": "tsx tools/example.ts",
     "painted-checksum": "tsx tools/painted-checksum.ts",
     "bench": "tsx tools/bench.ts"
   },

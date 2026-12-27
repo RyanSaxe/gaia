@@ -25,6 +25,26 @@ about the code appear on paper the person chooses to open.
 - Preserve immersion. World objects do not gain hover outlines, click rings,
   floating labels or status text. The journal, map and compass provide the UI.
 
+## Words
+
+A person reads two kinds of text, in the world, on the boards and the map, on
+the start page, in dialogs and in menus:
+
+- **Content:** code, names, paths, line numbers, and numbers under their real
+  names, such as "readability 36". A number never becomes a word for its range,
+  such as "low".
+- **What somebody needs to act:** what is wrong and what helps, in plain words,
+  such as "GitHub can't be reached. Try again later."
+
+Nothing tells what Gaia did, is doing, guessed or could not find. Where
+something is missing, nothing stands in its place. An error goes to the console,
+and the page shows a sentence of its own only if a person can do something.
+Buttons say what they do: "Remove", "Cancel".
+
+The sentences about a world that can't be opened are in
+[`choice.ts`](../../app/renderer/start/choice.ts), those about Jev's costs in
+[`judging.ts`](../../app/world-service/judging.ts).
+
 ## Color and light
 
 Jev chooses one light, sky and wind for each world. For each region it chooses a
@@ -283,6 +303,17 @@ The start page shows a map table under the world's light. Cards show saved
 paintings of previously visited worlds, with a commit tally when their code has
 changed. Choosing a card raises it into the waiting sheet, where the new map is
 drawn. The page frees the table's rendering resources once the world opens.
+
+In the painted world the start page is the painter's room itself. The worlds
+that were opened last hang on its wall as their finished maps, the newest
+largest, each with its name below and nothing else. Whoever comes the first time
+finds one painting there, the example. A bare canvas on the shelf opens a
+folder, and on a small slate beside it one writes an address on GitHub. When a
+choice led nowhere, one stands before the slate, which says why in one sentence
+and what helps. The room has the light of the hour, and after dark a lantern
+burns on its shelf. Both rooms share the brushes, the lantern and the light on
+the wall ([`arrive/room`](../../app/renderer/painted/arrive/room/lantern.ts)),
+so nothing jumps when one goes over into the other.
 
 Gaia's mark combines a G cut through a green page with the lowercase name, its
 "ai" in green. The journal uses the same title face without turning arbitrary
