@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 700" role="img" aria-labelledby="title desc">
   <title id="title">Gaia data flow and Jev's two roles</title>
-  <desc id="desc">The Rust engine reads a repository into a code graph. The world service turns graph facts into a typed World's files. Pure packages realize it for the Electron renderer. Jev answers two distinct kinds of questions: engine questions produce importance and quality scores and code links; world service questions choose components and their settings. Both use OpenRouter through the Rust engine.</desc>
+  <desc id="desc">The Rust engine reads a repository into a code graph. The world service has it judged and orders a world. The builder makes the world's files, main serves them, and the page draws them. Jev answers two distinct kinds of questions: engine questions produce importance and quality scores and code links; world service questions choose what stands for the code. Both use OpenRouter through the Rust engine.</desc>
   <defs>
     <marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#8f9e95"/></marker>
     <marker id="blue-arrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#6fa8cf"/></marker>
@@ -54,7 +54,7 @@
 
   <rect class="node ochre" x="766" y="105" width="205" height="104" rx="12"/>
   <text class="tag" x="784" y="130">BUILDER</text>
-  <text class="heading" x="784" y="160">WorldDocument</text>
+  <text class="heading" x="784" y="160">World's files</text>
   <text class="sub" x="784" y="184">plan · land · paint</text>
 
   <rect class="node purple" x="1011" y="105" width="205" height="104" rx="12"/>
