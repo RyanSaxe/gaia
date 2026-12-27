@@ -48,6 +48,8 @@ export type ToBuilder =
       readonly broken?: string;
       readonly inBackground?: boolean;
     }
+  /** Paints the clouds of a sky while its world can't be ordered yet, because Jev still judges the code. They are kept, so the build finds them done. Like a build it stops the one that runs, and the next one stops it. Nothing answers it. */
+  | { readonly type: "sky"; readonly id: number; readonly sky: number }
   /** The page shows this world from now on, and reads no file of any other. */
   | { readonly type: "shown"; readonly worlds: string; readonly name: string }
   /** Asks for the world of this code, if it is there and its answers were complete. Nothing has to be planned or judged for it. */
@@ -65,7 +67,7 @@ export type ToBuilder =
       readonly id: number;
       readonly things: readonly string[];
     }
-  /** Stops a build. Nothing happens when it has already ended. */
+  /** Stops a build or the painting of a sky. Nothing happens when it has already ended. */
   | { readonly type: "cancel"; readonly id: number };
 
 /** Builder → world service. Every build ends with exactly one of `built`, `failed` and `cancelled`. */

@@ -58,6 +58,16 @@ const NOTHING: Ask = () => {
   throw new Error("This piece has nothing to ask.");
 };
 
+/** The file name of a piece that is made of this by this version. */
+const nameOf = (version: string, from: readonly unknown[]): string =>
+  digestOf([version, from]);
+
+/** Whether a piece lies there. It may still be broken, and is made anew then. */
+export const isKept = (
+  { folder, version }: KeepOptions,
+  from: readonly unknown[],
+): boolean => existsSync(join(folder, nameOf(version, from)));
+
 export class Keep {
   readonly #folder: string;
   readonly #version: string;
@@ -116,7 +126,7 @@ export class Keep {
   }
 
   #nameOf(from: readonly unknown[]): string {
-    return digestOf([this.#version, from]);
+    return nameOf(this.#version, from);
   }
 
   #zippedOf(piece: string): readonly Uint8Array[] | undefined {

@@ -1,5 +1,5 @@
-// Runs builds one after another. All of them use the same scratch, so the next
-// one waits until the last has let go of it.
+// Runs builds one after another, and what is painted ahead of one. All of them use the
+// same scratch, so the next one waits until the last has let go of it.
 
 import type {
   BuiltWorld,
@@ -26,7 +26,7 @@ type Make = (
 
 export class Builds {
   readonly #make: Make;
-  /** The last build that was ordered: what stops it, and when it has ended. */
+  /** What was ordered last: what stops it, and when it has ended. */
   #last: {
     readonly id: number;
     readonly stop: AbortController;
@@ -51,6 +51,25 @@ export class Builds {
       tell(await this.#made(before.ended, order, stop.signal, tell, watched));
     };
     this.#last = { id, stop, ended: run(), watched };
+  }
+
+  /** Does some work that makes the next build shorter, and that the next build stops. */
+  ahead(id: number, work: (signal: AbortSignal) => Promise<void>): void {
+    const before = this.#last;
+    before.stop.abort();
+    const stop = new AbortController();
+    const run = async (): Promise<void> => {
+      try {
+        await before.ended;
+        await work(stop.signal);
+      } catch (error) {
+        // The build does the same work once more, and says what is wrong with it.
+        if (!stop.signal.aborted) {
+          console.error("gaia: could not work ahead of a build:", error);
+        }
+      }
+    };
+    this.#last = { id, stop, ended: run() };
   }
 
   watch(id: number, things: readonly string[]): void {
