@@ -15,51 +15,51 @@ export const OUTSKIRTS = {
     ask: "How does the outer edge of this country meet the sea and the hills?",
     options: {
       sheltered:
-        "deeply sheltered by surrounding hills, opening at most through a narrow fjord or low pass, for self-contained code that keeps to itself",
-      cove: "one deep sheltered cove tucked between bold enclosing headlands, with hills behind the other sides, for a close-knit project with one clear entry",
+        "deeply sheltered by surrounding hills, opening at most through a narrow fjord or pass, for closed, internal, or hardened systems: databases, kernels, compilers, or private engines",
+      cove: "one deep sheltered cove tucked between bold headlands with hills behind, for compact, focused, single-purpose projects: a small CLI, utility library, handbook, or tight tool with one clear entry",
       "wide-bay":
-        "a sweeping coastal bay of coves and headlands looking out over open water, for code that meets users or the outside world broadly",
+        "a sweeping coastal bay of coves and headlands looking out over open water, for rich visual apps, creative tools, design systems, or welcoming products that open broadly to people",
       "twin-bays":
-        "two scalloped bays divided by a bold central headland reaching into the sea, for a project with two distinct halves or sides",
+        "two scalloped bays divided by a bold central headland reaching into the sea, for split-architecture projects with two major halves: frontend and backend, client and server, engine and app, or code and docs",
       headland:
-        "an exposed peninsula headland where the coast wraps wide around the seaward flank, for outward-facing code that looks out in many directions",
+        "an exposed peninsula headland where the coast wraps wide around the seaward flank, for outward-facing platforms, API gateways, SDKs, streaming brokers, or connector ecosystems projecting outward in many directions",
     },
   },
   shore: {
     ask: "What is the shore like where the land meets the sea?",
     options: {
       beaches:
-        "broad pale sandy coves and low dunes under soft green brows, for welcoming, gentle or visual code",
+        "broad pale sandy coves and low dunes under soft green brows, for welcoming, gentle, visual, or documentation-centered code",
       mixed:
-        "sandy bays alternating with steep turfed headlands and sea rocks, for balanced code with varied parts",
+        "sandy bays alternating with steep turfed headlands and sea rocks, for balanced multi-purpose code with varied craft",
       cliffs:
-        "tall rocky sea cliffs and jutting spurs with narrow shingle coves between them, for strict, hardened or low-level code",
+        "tall rocky sea cliffs and jutting spurs with narrow shingle coves between them, for strict, hardened, safety-critical, or low-level systems code",
       estuary:
-        "wide tidal sands, low marshy banks and long gentle approaches to the water, for code through which streams, data or messages flow",
+        "wide tidal sands, low marshy banks and long gentle approaches to the water, for code through which streams, data, requests, or messages flow",
     },
   },
   horizon: {
     ask: "What rises beyond the rim of the country on the distant horizon?",
     options: {
       "low-downs":
-        "gentle rolling downs fading softly into wide sky and haze, for light, plain or airy code",
+        "gentle rolling downs fading softly into wide sky and haze, for light, small, airy, or human-facing projects: docs, UI kits, small CLIs, or simple apps",
       ranges:
-        "layered hills climbing range behind range into the distance, for broad multi-part code",
+        "layered hills climbing range behind range into the distance, for expansive multi-layer applications, data pipelines, or broad platforms with many cooperating domains",
       highlands:
-        "soaring high moorland ridges and steep surrounding backs framing the sky, for deep, ambitious or foundational systems",
+        "soaring high moorland ridges and steep surrounding backs framing the sky, for ambitious, deep, or world-scale systems: engines, runtimes, or complex multi-language platforms",
       crags:
-        "steep craggy foothills and broken rocky shoulders standing close behind the rim, for sharp, strict or rugged technical code",
+        "steep craggy foothills and broken rocky shoulders standing close behind the rim, for strict, hardened, low-level, or safety-critical code: databases, storage engines, crypto, kernels, or strict validators",
     },
   },
   waters: {
     ask: "How generously do lakes, pools and wetlands spread across the inland country?",
     options: {
       spare:
-        "modest clear water tucked among broad dry hills and open meadows, for compact or self-contained code",
+        "modest clear water tucked among broad dry hills and open meadows, for compact, static, or self-contained code",
       balanced:
         "a generous main lake with scattered regional pools and winding brooks, for a varied codebase",
       abundant:
-        "a wide sweeping lake and ample regional meres, marshes and streams, for a large or data-rich codebase with much flowing through it",
+        "a wide sweeping lake and ample regional meres, marshes and streams, for a large or data-rich codebase with streams, pipelines, or messages flowing through it",
     },
   },
 } as const satisfies Choices;

@@ -93,17 +93,22 @@ function requestFor(
   const asks: Record<string, JevQuestion> = {};
   const asked: Record<string, AskedQuestion> = {};
   const sort = place === REGIONS ? "region" : "thing";
-  const nameOf = (told: Question["told"]): string => {
-    const own = `${sort} ${names.size + 1}`;
-    const name = heldIn(names, JSON.stringify(told), () => own);
+  let regionCount = 0;
+  const nameOf = (about: string, told: Question["told"]): string => {
+    const key = `${about.startsWith("world:") ? "world" : sort}:${JSON.stringify(told)}`;
+    const name = heldIn(names, key, () =>
+      about.startsWith("world:") ? "whole world" : `${sort} ${++regionCount}`,
+    );
     things[name] = told;
     return name;
   };
-  if (place === REGIONS) for (const { told } of all) nameOf(told);
+  if (place === REGIONS) {
+    for (const { about, told } of all) nameOf(about, told);
+  }
   const { notes, instructionsFor } = notesOf(questions);
   for (const [i, question] of questions.entries()) {
-    const { key, options, told } = question;
-    const name = nameOf(told);
+    const { about, key, options, told } = question;
+    const name = nameOf(about, told);
     const id = `q${i + 1}`;
     asks[id] = {
       type: "choice",

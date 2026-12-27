@@ -153,7 +153,13 @@ describe("asking what stands for the code", () => {
     "asks round 0 one file at a time, all regions at once, and rounds 2-4 up to four files with full options",
     () => {
       const allOpen = judgedSoFar({ graph, catalog: CATALOG, says: {} }).open;
-      expect(allOpen.filter(isOfRegions)).toHaveLength(1);
+      const regionRequests = allOpen.filter(isOfRegions);
+      expect(regionRequests).toHaveLength(1);
+      const regionThingNames = thingsOf(regionRequests[0] as Asked).map(
+        ([name]) => name,
+      );
+      expect(regionThingNames).toContain("whole world");
+      expect(regionThingNames).toContain("region 1");
       const round0 = perRound[0] ?? [];
       for (const one of round0) {
         const files = thingsOf(one).flatMap(([, { path }]) => path ?? []);
