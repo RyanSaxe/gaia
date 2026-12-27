@@ -65,6 +65,8 @@ class Asking {
   readonly #project: string;
   readonly #usd: number | null;
   answered = 0;
+  /** Whether the graph has other judgments now. Code that is once more what it was gets its old ones back, and nobody is asked. */
+  isJudgedAnew = false;
   /** What the project has cost this month, in US dollars, as far as it is known. */
   spentUsd: number | null = null;
   /** Why something was left open, as far as it was. */
@@ -123,6 +125,7 @@ class Asking {
         terms: this.#terms(aside),
       });
       this.answered += slice.sent;
+      this.isJudgedAnew ||= slice.settled.length > 0;
       asked(slice.sent + slice.failed);
       this.spentUsd = slice.spentUsd ?? this.spentUsd;
       progress(this.answered, this.answered + slice.left + later.length);
@@ -236,9 +239,9 @@ async function askAll(
 ): Promise<void> {
   const { engine, root } = options;
   await asking.judge(open);
-  if (asking.isOver || (asking.answered === 0 && open.length === 0)) return;
+  if (asking.isOver || (!asking.isJudgedAnew && open.length === 0)) return;
   // The judgments decide what is offered, so the choices are asked about the graph that holds them.
-  const judged = asking.answered === 0 ? graph : await readGraph(engine, root);
+  const judged = asking.isJudgedAnew ? await readGraph(engine, root) : graph;
   const kept = await keptSays(engine, graph.projectId);
   await planned(options, judged, (plans) => asking.choose(kept, plans));
 }
@@ -299,9 +302,9 @@ export async function judgedByJev(
     await ready();
   }
   const after =
-    asking.answered === 0
-      ? before
-      : await layout(await readGraph(engine, root));
+    asking.answered > 0 || asking.isJudgedAnew
+      ? await layout(await readGraph(engine, root))
+      : before;
   const judged = endedAs(after, asking.why, asking.spentUsd);
   console.log(`gaia: ${first.name}: ${lineOf(judged.judging)}`);
   return judged;

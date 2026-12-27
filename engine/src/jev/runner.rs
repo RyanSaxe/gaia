@@ -1647,10 +1647,10 @@ mod tests {
             questions.map(|q| q.id.clone()).collect::<Vec<_>>()
         };
         let own = ctx.files["file:a.ts"].hash.clone();
-        assert!(of(&own, "nothing").is_empty());
+        assert_eq!(of(&own, "nothing"), [] as [String; 0]);
         assert_eq!(of(&own, "file.testability"), ["own:testability"]);
         // When a file is once more what it was, what it wanted to read then may be held without having been asked now.
-        assert!(of(&own, "more").is_empty());
+        assert_eq!(of(&own, "more"), [] as [String; 0]);
         assert_eq!(
             of("other content", "nothing").len(),
             whole[0].questions.len()

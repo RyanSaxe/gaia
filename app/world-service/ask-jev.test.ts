@@ -109,6 +109,10 @@ const askedAbout = ({ received }: StandIn, from = 0): string[] =>
     })
     .toSorted();
 
+/** How everything was judged that a world is painted by. */
+const valuesOf = ({ graph }: JudgedGraph): Record<string, unknown> =>
+  Object.fromEntries(graph.nodes.map(({ id, judged: of }) => [id, of?.value]));
+
 /** Opens a small project again and again, each time with an engine of its own. Returns how many requests each opening sent, how often the one went out that went out most, and how the project was judged in the end. */
 async function openedAgain(
   name: string,
@@ -255,16 +259,18 @@ describe("judging a codebase for the painted world", () => {
       const branch = `${main}\n\ndef tax(x):\n    return x / 5\n`;
       const first = await judged(engines.start(data, standIn.endpoint), root);
       writeFileSync(file, branch);
-      await judged(engines.start(data, standIn.endpoint), root);
+      const second = await judged(engines.start(data, standIn.endpoint), root);
       const sent = standIn.received.length;
       writeFileSync(file, main);
       const back = await judged(engines.start(data, standIn.endpoint), root);
       writeFileSync(file, branch);
-      await judged(engines.start(data, standIn.endpoint), root);
-      expect(askedAbout(standIn, sent)).toEqual([]);
-      expect(standIn.received.length).toBe(sent);
+      const again = await judged(engines.start(data, standIn.endpoint), root);
+      const asked = standIn.received.slice(sent).map(({ body }) => body.state);
+      expect(asked).toEqual([]);
       expect(back.isComplete).toBe(true);
-      expect(back.judging.files).toBe(first.judging.files);
+      // Nobody was asked, and all the same the world is painted by the judgments of this code and not of the other.
+      expect(valuesOf(back)).toEqual(valuesOf(first));
+      expect(valuesOf(again)).toEqual(valuesOf(second));
     },
     SLOW,
   );
