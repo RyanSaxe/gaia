@@ -102,7 +102,7 @@ jobs:
             app/builder app/example/graph.json \
             "tools/painted-checksum*" pnpm-lock.yaml .github/workflows/check.yml)
           around=$(touches \
-            app packages engine Cargo.toml Cargo.lock rust-toolchain.toml \
+            app packages engine haste Cargo.toml Cargo.lock rust-toolchain.toml \
             tools/app-opens.ts tools/painted-walk)
           echo "changed=$pieces" >> "$GITHUB_OUTPUT"
           if [ "$pieces$around" = falsefalse ]

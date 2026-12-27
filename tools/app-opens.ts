@@ -103,7 +103,8 @@ execFileSync(pnpm, ["--filter", "@gaia/app", "build"], {
   stdio: ["ignore", "ignore", "inherit"],
   shell: process.platform === "win32",
 });
-execFileSync("cargo", ["build", "-p", "gaia-engine", "--quiet"], {
+const crates = ["-p", "gaia-engine", "-p", "gaia-haste"];
+execFileSync("cargo", ["build", ...crates, "--quiet"], {
   cwd: repo,
   env: cargoEnv(),
   stdio: "inherit",

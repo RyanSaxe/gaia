@@ -1,0 +1,21 @@
+[package]
+name = "gaia-haste"
+version = "0.1.0"
+edition = "2024"
+description = "Lets a thread ask macOS for the speed of work that somebody waits for."
+publish = false
+
+[lib]
+name = "gaia_haste"
+# The engine links it, and the builder's threads load it into Node.
+crate-type = ["rlib", "cdylib"]
+
+[lints.rust]
+# The one call to the system, and the name by which Node finds the library.
+unsafe_code = "deny"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+cognitive_complexity = "warn"
+unwrap_used = "deny"
+expect_used = "warn"

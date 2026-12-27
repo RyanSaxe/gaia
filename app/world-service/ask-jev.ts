@@ -33,6 +33,8 @@ export interface AskOptions {
   readonly memory: Memory | undefined;
   /** Whether anything may be asked now. If not, the world is built with the answers there are. */
   readonly mayAsk: boolean;
+  /** Whether a person waits for the world. The engine then asks the system for speed. */
+  readonly isAwaited: boolean;
   /** Resolves when the engine can be asked, which may have just ended. */
   readonly ready: () => Promise<void>;
   /** Throws once nobody waits for the world any more. */
@@ -114,7 +116,7 @@ class Asking {
 
   /** Has the quality and importance of the code judged, and keeps something back for `later`. */
   async judge(later: readonly Asked[]): Promise<void> {
-    const { engine, root, check, progress, asked } = this.#options;
+    const { engine, root, isAwaited, check, progress, asked } = this.#options;
     await this.#send([]);
     const aside = await this.#aside(later);
     let slice: UnderstandProgress;
@@ -123,6 +125,7 @@ class Asking {
       slice = await engine.call("understanding.next", {
         root,
         terms: this.#terms(aside),
+        isAwaited,
       });
       this.answered += slice.sent;
       this.isJudgedAnew ||= slice.settled.length > 0;
@@ -202,7 +205,9 @@ class Asking {
 export const readGraph = (
   engine: EngineClient,
   root: string,
-): Promise<CodeGraph> => engine.call("project.graph", { root, judged: true });
+  isAwaited: boolean,
+): Promise<CodeGraph> =>
+  engine.call("project.graph", { root, judged: true, isAwaited });
 
 async function keptSays(engine: EngineClient, project: string): Promise<Says> {
   const { records } = await engine.call("store.read", {
@@ -237,11 +242,13 @@ async function askAll(
   { graph, open }: Laid,
   options: AskOptions,
 ): Promise<void> {
-  const { engine, root } = options;
+  const { engine, root, isAwaited } = options;
   await asking.judge(open);
   if (asking.isOver || (!asking.isJudgedAnew && open.length === 0)) return;
   // The judgments decide what is offered, so the choices are asked about the graph that holds them.
-  const judged = asking.isJudgedAnew ? await readGraph(engine, root) : graph;
+  const judged = asking.isJudgedAnew
+    ? await readGraph(engine, root, isAwaited)
+    : graph;
   const kept = await keptSays(engine, graph.projectId);
   await planned(options, judged, (plans) => asking.choose(kept, plans));
 }
@@ -277,7 +284,7 @@ export async function judgedByJev(
   options: AskOptions,
   first: CodeGraph,
 ): Promise<JudgedGraph> {
-  const { engine, root, mayAsk, ready, check } = options;
+  const { engine, root, mayAsk, isAwaited, ready, check } = options;
   const project = first.projectId;
   const layout = async (graph: CodeGraph): Promise<Laid> => {
     const says = await keptSays(engine, project);
@@ -303,7 +310,7 @@ export async function judgedByJev(
   }
   const after =
     asking.answered > 0 || asking.isJudgedAnew
-      ? await layout(await readGraph(engine, root))
+      ? await layout(await readGraph(engine, root, isAwaited))
       : before;
   const judged = endedAs(after, asking.why, asking.spentUsd);
   console.log(`gaia: ${first.name}: ${lineOf(judged.judging)}`);

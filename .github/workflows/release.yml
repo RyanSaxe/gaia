@@ -69,8 +69,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: pnpm install --frozen-lockfile
-      - name: Build release gaia-engine
-        run: cargo build --release --locked --bin gaia-engine
+      - name: Build release gaia-engine and gaia-haste
+        run: cargo build --release --locked -p gaia-engine -p gaia-haste
       - uses: actions/download-artifact@v4
         with:
           name: app

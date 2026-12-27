@@ -12,10 +12,12 @@ export interface EngineMethods {
    * Walks and parses the project into its code graph: a node for every
    * directory, file, definition and block, with its lines and history, and
    * every reference the rules have not resolved as pending. The engine parses every language the
-   * same way, through its grammar's queries in `engine/queries/`.
+   * same way, through its grammar's queries in `engine/queries/`. Whoever has
+   * a person waiting for it says `isAwaited`, and the engine then asks the
+   * system for speed (`haste/src/lib.rs`).
    */
   "project.graph": {
-    params: { root: string; judged?: boolean };
+    params: { root: string; judged?: boolean; isAwaited?: boolean };
     result: CodeGraph;
   };
   /**
@@ -66,9 +68,15 @@ export interface EngineMethods {
    * screen can draw them. Call it until nothing is left. With `terms`, it
    * sends first what the rest waits for, then the files nobody has judged yet,
    * and then those whose judgment it renews, the most important first.
+   * `isAwaited` is that of `project.graph`.
    */
   "understanding.next": {
-    params: { root: string; max?: number; terms?: JevTerms };
+    params: {
+      root: string;
+      max?: number;
+      terms?: JevTerms;
+      isAwaited?: boolean;
+    };
     result: UnderstandProgress;
   };
   /**

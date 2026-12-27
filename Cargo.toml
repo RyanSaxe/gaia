@@ -1,5 +1,5 @@
 [workspace]
-members = ["engine"]
+members = ["engine", "haste"]
 resolver = "3"
 
 # The app and the tests run a debug engine, so the debug profile lightly

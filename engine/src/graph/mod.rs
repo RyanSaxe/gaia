@@ -95,14 +95,17 @@ fn parse_all(files: &[walk::Walked]) -> Result<Vec<Option<Arc<FileParse>>>, Stri
             ))
         })
         .collect();
-    let workers = std::thread::available_parallelism()
-        .map_or(4, std::num::NonZero::get)
-        .min(jobs.len().max(1));
+    let cores = std::thread::available_parallelism().map_or(4, std::num::NonZero::get);
+    let is_awaited = gaia_haste::is_asking();
+    // Whoever waits has something on the screen meanwhile, and it has to stay smooth.
+    let most = if is_awaited { cores.div_ceil(2) } else { cores };
+    let workers = most.min(jobs.len().max(1));
     let next = AtomicUsize::new(0);
     let chunks: Vec<Vec<Parsed>> = std::thread::scope(|s| {
         let handles: Vec<_> = (0..workers)
             .map(|_| {
                 s.spawn(|| {
+                    let _haste = is_awaited.then(gaia_haste::Haste::begin);
                     let mut local = Vec::new();
                     loop {
                         let idx = next.fetch_add(1, Ordering::Relaxed);

@@ -21,6 +21,7 @@ extraResources:
     filter:
       - gaia-engine
       - gaia-engine.exe
+      - libgaia_haste.dylib
   # The example with its finished world, which `pnpm example` makes from the built app.
   - from: dist-example
     to: example

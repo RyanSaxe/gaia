@@ -1,6 +1,20 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { resolveEnginePath } from "./engine-path.ts";
+import { resolveEnginePath, resolveHastePath } from "./engine-path.ts";
+
+it("finds the library for speed beside the engine, on macOS alone", () => {
+  const resourcesPath = "/Applications/Gaia.app/Contents/Resources";
+  const mac = { resourcesPath, repoRoot: "/repo", platform: "darwin" } as const;
+  const name = "libgaia_haste.dylib";
+  expect(resolveHastePath({ ...mac, isPackaged: true })).toBe(
+    join(resourcesPath, name),
+  );
+  expect(resolveHastePath({ ...mac, isPackaged: false })).toBe(
+    join("/repo", "target", "debug", name),
+  );
+  const linux = { ...mac, platform: "linux", isPackaged: true } as const;
+  expect(resolveHastePath(linux)).toBeUndefined();
+});
 
 describe("resolveEnginePath", () => {
   it("prefers a non-empty GAIA_ENGINE override", () => {
