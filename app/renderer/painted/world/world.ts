@@ -2,11 +2,19 @@
 // and kept within a limit while the person walks.
 
 import type { Camera, Scene } from "@gaia/draw";
-import type { LandRecord, WorldRecord } from "../../../builder/records.ts";
+import type {
+  LandRecord,
+  NearRecord,
+  PartsRecord,
+  ThingRecord,
+  WorldRecord,
+  YardRecord,
+} from "../../../builder/records.ts";
 import type { Heights } from "./heights.ts";
 import type { Shell } from "./known.ts";
 import { clumpBytes, itemsOf } from "./items.ts";
 import type { Lying } from "./lying.ts";
+import { nameOf } from "./names.ts";
 import { Near } from "./near.ts";
 import { Next } from "./next.ts";
 import {
@@ -23,6 +31,15 @@ export const NEAR_MOST = 800 * 2 ** 20;
 const EVERY = 100;
 /** Meters from a goal at which somebody has arrived there. */
 const ARRIVED = 50;
+
+/** A single world item's complete geometry records, read on demand for a portrait study. */
+export interface ItemRecords {
+  readonly thing: ThingRecord;
+  readonly near?: NearRecord["bags"];
+  readonly yard?: YardRecord;
+  readonly stand: LandRecord["things"][number]["stand"];
+  readonly parts: PartsRecord;
+}
 
 export interface WorldOptions extends OpeningOptions {
   /** Is told once when a file can't be read any more while somebody walks, and once more if that is so after `mend`. All that was there stays. */
@@ -90,6 +107,35 @@ export class World {
   /** What is known of all that lies on the chip, but for what comes and goes. */
   get shells(): Iterable<Shell> {
     return this.#opened.gathered.shells;
+  }
+
+  /** Whether an entity has a standing thing in this world. */
+  hasItem(id: string): boolean {
+    return this.land.things.some((entry) => entry.id === id);
+  }
+
+  /** Reads the full geometry records of a single standing thing on demand. */
+  async readItem(id: string): Promise<ItemRecords | undefined> {
+    const entry = this.land.things.find((own) => own.id === id);
+    if (entry === undefined) return undefined;
+    const { lie, parts } = this.#opened;
+    const thingLying = lie.find(nameOf.thing({ build: entry.build }));
+    if (thingLying === undefined) return undefined;
+    const nearLying = lie.find(nameOf.near({ build: entry.build }));
+    const yardLying = lie.find(nameOf.yard({ id }));
+    const [thing, near, yard] = await Promise.all([
+      this.#read(thingLying),
+      nearLying ? this.#read(nearLying) : undefined,
+      yardLying ? this.#read(yardLying) : undefined,
+    ]);
+    if (thing.type !== "thing") return undefined;
+    return {
+      thing,
+      ...(near?.type === "near" && { near: near.bags }),
+      ...(yard?.type === "yard" && { yard }),
+      stand: entry.stand,
+      parts,
+    };
   }
 
   /** Reads all that another world has and this one hasn't, while somebody goes on walking here. */

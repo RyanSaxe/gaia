@@ -45,11 +45,11 @@ export interface Place {
   readonly frame: number;
 }
 
-/** The letters take the light of the hour, which no style sheet can lay on a picture. This filter does. */
+/** The letters take chalk light and hung wood/linen takes the real hour light of the easel. */
 function addLight(sheet: HTMLElement): void {
   sheet.insertAdjacentHTML(
     "afterbegin",
-    `<svg class="board-light"><filter id="board-light" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feFlood/><feComposite in="SourceGraphic" operator="arithmetic" k1="1"/></filter></svg>`,
+    `<svg class="board-light"><filter id="board-light" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feFlood class="chalk"/><feComposite in="SourceGraphic" operator="arithmetic" k1="1"/></filter><filter id="board-hour" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feFlood class="hour"/><feComposite in="SourceGraphic" operator="arithmetic" k1="1"/></filter></svg>`,
   );
 }
 

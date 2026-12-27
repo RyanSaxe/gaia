@@ -8,10 +8,12 @@ import type { Blend, Look, Stand } from "@gaia/pieces";
 import { fetched } from "../gl/fetched.ts";
 import { Film } from "../gl/film.ts";
 import { prepared } from "../gl/program.ts";
+import type { CountryMap } from "../light/country-map.ts";
 import type { DryMap } from "../light/dry-land.ts";
 import type { Dyes } from "../light/dyes.ts";
+import type { StandingLamp } from "../light/lamps.ts";
 import { Light } from "../light/light.ts";
-import { Marks, type Thing as Leaves } from "../marks/index.ts";
+import { Marks, type Thing as Leaves, nearName } from "../marks/index.ts";
 import { Surfaces, type Thing as Walls } from "../surfaces/index.ts";
 import { MARK_DYES } from "../surfaces/parts.ts";
 import {
@@ -43,6 +45,8 @@ export interface Lone {
     };
   /** The shared parts that it and its yard use. */
   readonly parts: { readonly marks: Uint32Array; readonly heads: Float32Array };
+  /** Close-up marks of a tree as painted. */
+  readonly near?: Look["bags"];
   /** What was built round it, in the world's own meters. */
   readonly yard?: { readonly look: Look };
   readonly stand: Stand;
@@ -55,6 +59,10 @@ export interface Setting {
   readonly dry: DryMap;
   /** The countries whose air everything is seen in. */
   readonly air: Blend;
+  /** Palette regions for yards and still pieces. Defaults to a single country. */
+  readonly countries?: CountryMap;
+  /** Lamps that glow at night. */
+  readonly lamps?: readonly StandingLamp[];
 }
 
 /** The whole picture that the thing is a part of, in spots. */
@@ -67,6 +75,12 @@ export interface View {
   readonly moment: Moment;
   /** How thick the air is, as a share of that of its country. */
   readonly haze: number;
+  /** Overrides the setting's air blend for this view. */
+  readonly air?: Blend;
+  /** Near plane distance in meters. */
+  readonly near?: number;
+  /** Film samples per spot across and down. */
+  readonly fine?: number;
 }
 
 /** The part of a picture that a thing takes. */
@@ -144,7 +158,10 @@ export class Alone {
   /** Ends with the last picture that was asked for. */
   #last: Promise<unknown> = Promise.resolve();
 
-  private constructor(gl: Gl, { heightAt, dry, air }: Setting) {
+  private constructor(
+    gl: Gl,
+    { heightAt, dry, air, countries = ONE_COUNTRY, lamps = [] }: Setting,
+  ) {
     this.#gl = gl;
     this.#marks = new Marks(gl, () => false);
     this.#surfaces = new Surfaces(gl, () => false);
@@ -153,9 +170,9 @@ export class Alone {
     this.#light = new Light(gl, {
       size: dry.span,
       glades: [],
-      lamps: [],
+      lamps,
       dry,
-      countries: ONE_COUNTRY,
+      countries,
     });
     this.#films = [new Film(gl), new Film(gl)];
     this.#parts = new Film(gl, 0);
@@ -188,14 +205,14 @@ export class Alone {
 
   async #picture(
     lone: Lone,
-    { eye, upright, width, height, ...hour }: View,
+    { eye, upright, width, height, near = NEAR, fine: asked, ...hour }: View,
   ): Promise<Portrait | undefined> {
-    const fine = Math.max(1, Math.round(ROWS / height));
+    const fine = asked ?? Math.max(1, Math.round(ROWS / height));
     const whole = cameraOf(
       eye,
       {
         upright,
-        near: NEAR,
+        near,
         far: FAR,
         width: width * fine,
         height: height * fine,
@@ -216,7 +233,7 @@ export class Alone {
     this.#ground.lie(around(boxes));
     const frame = this.#frameOf(camera, lone, hour);
     const rows = this.#spots.of(this.#exposed(frame), opening, fine);
-    const parts = this.#partsIn(camera, lone, hour.moment);
+    const parts = this.#partsIn(camera, lone, hour);
     this.#release(lone);
     const [colors, films] = await Promise.all([rows, parts]);
     return {
@@ -238,11 +255,15 @@ export class Alone {
   async #partsIn(
     camera: Camera,
     lone: Lone,
-    moment: Moment,
+    { moment, air }: Pick<View, "air" | "moment">,
   ): Promise<PartFilms> {
     const { film } = camera;
     const [ground, surfaces] = [this.#ground, this.#surfaces];
-    const frame = this.#frameOf(camera, lone, { moment, haze: 0 });
+    const frame = this.#frameOf(camera, lone, {
+      moment,
+      haze: 0,
+      ...(air && { air }),
+    });
     const parted = { ...frame, isOfParts: true };
     expose(parted, { film: this.#parts, drawers: [ground, surfaces] });
     const told = this.#read(this.#parts, film);
@@ -277,10 +298,11 @@ export class Alone {
     return coming;
   }
 
-  #hold({ thing, parts, yard }: Lone): void {
+  #hold({ thing, parts, near, yard }: Lone): void {
     const [marks, surfaces] = [this.#marks, this.#surfaces];
     marks.holdParts(parts.marks, parts.heads);
     marks.holdThing(thing.build, thing);
+    if (near) marks.holdNear(thing.build, near);
     surfaces.holdThing(thing.build, thing);
     if (yard) {
       marks.holdPiece(YARD.name, yard);
@@ -291,7 +313,7 @@ export class Alone {
   #frameOf(
     camera: Camera,
     { thing, yard, stand }: Lone,
-    { moment, haze }: Pick<View, "haze" | "moment">,
+    { moment, haze, air }: Pick<View, "air" | "haze" | "moment">,
   ): Frame {
     const gl = this.#gl;
     const stands = new Float32Array(PER_STAND);
@@ -320,13 +342,20 @@ export class Alone {
       cells: [],
     };
     const { at: eye } = camera.eye;
-    const lit = this.#light.at({ moment, eye, colors: this.#air, haze });
+    const lit = this.#light.at({
+      moment,
+      eye,
+      colors: air ?? this.#air,
+      haze,
+      isExact: true,
+    });
     const light = { ...lit.values, ...NO_SHADOWS };
     const how = { time: moment.seconds, shaded: 0, seen };
     return frameOf(camera, how, light, { uOccInfo: NOTHING_HIDDEN });
   }
 
-  #release({ thing }: Lone): void {
+  #release({ thing, near }: Lone): void {
+    if (near) this.#marks.release(nearName(thing.build));
     for (const drawer of [this.#marks, this.#surfaces]) {
       drawer.release(thing.build);
       drawer.release(YARD.name);
