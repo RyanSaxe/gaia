@@ -257,6 +257,7 @@ export class Stroll {
     this.#day.advance(seconds);
     this.#day.set(this.#hour ?? hourOf(new Date()));
     if (this.isWalking) {
+      this.#owner?.frame(now);
       const was = this.person.walker;
       this.#walk(now, seconds);
       this.#listen(was, this.person.walker, seconds);
