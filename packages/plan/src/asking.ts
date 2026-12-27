@@ -16,12 +16,19 @@ import { type Says, familyOf, judgeBy } from "./said.ts";
 
 const MODEL = "typesafe/jev-1.13";
 /**
- * So many questions share a request at most. With many files in one request Jev
- * weighs them against each other instead of looking at each: most then become
- * trees, and few houses. So a request is about one file, and every option says in
- * full what it means.
+ * So many questions share a request when each file is asked on its own. In the
+ * first round (`grounds`), weighing several files together makes Jev turn houses
+ * into trees, so grounds and region-heart requests stay at one file and every
+ * option always says in full what it means.
  */
 const MOST = 24;
+/**
+ * Later rounds (`places`, `company`, `looks`) pack up to four files into one
+ * request and hoist repeated `given` notes into `state.notes`, keeping every
+ * option's full description on each question.
+ */
+const FILES_IN_LATER = 4;
+const MOST_IN_LATER = 48;
 /** All regions share a request, because they have to differ from each other. A project with so many that they would not fit has several, and each tells of all. */
 const REGIONS = "regions";
 const MOST_OF_REGIONS = 126;
@@ -47,6 +54,34 @@ interface AskedQuestion {
 const placeOf = ({ about }: Question): string =>
   about.startsWith("region:") ? REGIONS : familyOf(about);
 
+function notesOf(questions: readonly Open[]): {
+  readonly notes: Record<string, string>;
+  readonly instructionsFor: (name: string, question: Open) => string;
+} {
+  const counts = new Map<string, number>();
+  for (const { given } of questions) {
+    if (given !== undefined) counts.set(given, (counts.get(given) ?? 0) + 1);
+  }
+  const names = new Map<string, string>();
+  const notes: Record<string, string> = {};
+  const noteOf = (text: string): string => {
+    const own = `note ${names.size + 1}`;
+    const id = heldIn(names, text, () => own);
+    notes[id] = text;
+    return id;
+  };
+  return {
+    notes,
+    instructionsFor: (name, { given, ask }): string => {
+      if (given === undefined) return `About ${name}. ${ask}`;
+      if ((counts.get(given) ?? 0) > 1) {
+        return `About ${name} (${noteOf(given)}). ${ask}`;
+      }
+      return `About ${name}. ${given} ${ask}`;
+    },
+  };
+}
+
 function requestFor(
   questions: readonly Open[],
   { place, all }: { readonly place: string; readonly all: readonly Open[] },
@@ -63,33 +98,89 @@ function requestFor(
     return name;
   };
   if (place === REGIONS) for (const { told } of all) nameOf(told);
-  for (const [i, { key, given, ask, options, told }] of questions.entries()) {
+  const { notes, instructionsFor } = notesOf(questions);
+  for (const [i, question] of questions.entries()) {
+    const { key, options, told } = question;
     const name = nameOf(told);
     const id = `q${i + 1}`;
-    const words = given === undefined ? ask : `${given} ${ask}`;
     asks[id] = {
       type: "choice",
-      instructions: `About ${name}. ${words}`,
+      instructions: instructionsFor(name, question),
       criteria: options,
     };
     asked[id] = { key, options: Object.keys(options) };
   }
-  const state = { world: WORLD, things };
+  const state =
+    Object.keys(notes).length > 0
+      ? { world: WORLD, notes, things }
+      : { world: WORLD, things };
   return {
     request: { model: MODEL, state, questions: asks },
     questions: asked,
   };
 }
 
+const chunksOf = <T>(items: readonly T[], size: number): T[][] =>
+  Array.from({ length: Math.ceil(items.length / size) }, (_, i) =>
+    items.slice(i * size, (i + 1) * size),
+  );
+
+function packLater(places: readonly (readonly Open[])[]): Open[][] {
+  const batches: Open[][] = [];
+  let current: Open[] = [];
+  let files = 0;
+  const flush = (): void => {
+    if (current.length === 0) return;
+    batches.push(current);
+    current = [];
+    files = 0;
+  };
+  for (const list of places) {
+    if (list.length > MOST_IN_LATER) {
+      flush();
+      batches.push(...chunksOf(list, MOST_IN_LATER));
+      continue;
+    }
+    if (
+      files >= FILES_IN_LATER ||
+      current.length + list.length > MOST_IN_LATER
+    ) {
+      flush();
+    }
+    current.push(...list);
+    files++;
+  }
+  flush();
+  return batches;
+}
+
 function requestsFor(questions: readonly Open[]): Asked[] {
-  const places = new Map<string, Open[]>();
-  for (const q of questions) heldIn(places, placeOf(q), () => []).push(q);
-  return [...places].flatMap(([place, all]) => {
-    const most = place === REGIONS ? MOST_OF_REGIONS : MOST;
-    return Array.from({ length: Math.ceil(all.length / most) }, (_, i) =>
-      requestFor(all.slice(i * most, (i + 1) * most), { place, all }),
-    );
-  });
+  const byRound = new Map<Round, Open[]>();
+  for (const q of questions) heldIn(byRound, q.round, () => []).push(q);
+  const asked: Asked[] = [];
+  for (const [round, inRound] of byRound) {
+    const places = new Map<string, Open[]>();
+    for (const q of inRound) heldIn(places, placeOf(q), () => []).push(q);
+    const regions = places.get(REGIONS);
+    if (regions !== undefined) {
+      places.delete(REGIONS);
+      for (const batch of chunksOf(regions, MOST_OF_REGIONS)) {
+        asked.push(requestFor(batch, { place: REGIONS, all: regions }));
+      }
+    }
+    if (round < ASKED_IN.places) {
+      for (const [place, all] of places) {
+        for (const batch of chunksOf(all, MOST)) {
+          asked.push(requestFor(batch, { place, all }));
+        }
+      }
+    } else {
+      for (const batch of packLater([...places.values()])) {
+        asked.push(requestFor(batch, { place: "", all: batch }));
+      }
+    }
+  }
+  return asked;
 }
 
 /** The first round that is asked for only after all of a round, where laying out the world for that round alone may end. */
