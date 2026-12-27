@@ -44,7 +44,13 @@ export { type Bush, bush as yardBush } from "./garden/bush.ts";
 export { type Fence, fence } from "./garden/fence.ts";
 export { type Gate, gate } from "./garden/gate.ts";
 export { type Hedge, hedge } from "./garden/hedge.ts";
-export { type GardenAsked, garden } from "./garden/index.ts";
+export {
+  GARDEN_STYLES,
+  type GardenAsked,
+  type GardenStyle,
+  type GardenThing,
+  garden,
+} from "./garden/index.ts";
 export { type Blades, blades } from "./garden/parts.ts";
 export { type Board, board } from "./garden/timber.ts";
 export { type Wall, wall } from "./garden/wall.ts";
@@ -199,3 +205,45 @@ export {
   sailboat,
   weir,
 } from "./waterfront/index.ts";
+export {
+  type BenchAlcoveAsked,
+  type LychgateAsked,
+  type MilestoneAsked,
+  type NoticeboardAsked,
+  type StreetLanternAsked,
+  type WayfindingAsked,
+  type WayfindingKind,
+  benchAlcove,
+  lychgate,
+  milestone,
+  noticeboard,
+  streetLantern,
+  wayfinding,
+} from "./wayfinding/index.ts";
+export {
+  type BambooGroveAsked,
+  type BrickOvenAsked,
+  type ChalkOutcropAsked,
+  type CypressRowAsked,
+  type DovecoteAsked,
+  type HaystackAsked,
+  type HollowLogAsked,
+  type MushroomRingAsked,
+  type PergolaAsked,
+  type SunflowerScarecrowAsked,
+  type TrellisRowAsked,
+  type YardNatureAsked,
+  type YardNatureKind,
+  bambooGrove,
+  brickOven,
+  chalkOutcrop,
+  cypressRow,
+  dovecote,
+  haystack,
+  hollowLog,
+  mushroomRing,
+  pergola,
+  sunflowerScarecrow,
+  trellisRow,
+  yardNature,
+} from "./yards-nature/index.ts";
