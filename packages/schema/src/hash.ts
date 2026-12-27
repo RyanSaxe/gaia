@@ -2,15 +2,13 @@
 // which sorts object keys and drops undefined values, so equal content always
 // gives the same hash.
 
-import type { Blueprint, FilledSlot } from "./document.ts";
-
 function compareCodeUnits(a: string, b: string): number {
   if (a < b) return -1;
   if (a > b) return 1;
   return 0;
 }
 
-export function canonicalJson(value: unknown): string {
+function canonicalJson(value: unknown): string {
   if (value === null || typeof value !== "object") return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
   const entries = Object.entries(value as Record<string, unknown>)
@@ -38,16 +36,4 @@ export function contentHash(value: unknown): string {
   return (4294967296 * (2097151 & h2) + (h1 >>> 0))
     .toString(16)
     .padStart(14, "0");
-}
-
-/** Names a blueprint by its contents, so equal answers always name the same blueprint. */
-export function blueprintOf(
-  kind: string,
-  slots: Readonly<Record<string, FilledSlot>>,
-): Blueprint {
-  const content = { kind, slots };
-  return {
-    id: `bp-${contentHash(content).slice(0, 8)}`,
-    ...content,
-  };
 }

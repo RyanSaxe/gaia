@@ -1,8 +1,8 @@
 # Architecture
 
-Gaia turns a repository snapshot into a typed `WorldDocument`, then builds
-terrain and geometry from that document. Jev has two separate jobs: judging
-importance and quality, and choosing the world's appearance.
+Gaia reads a repository, plans a land for it and paints that land into files,
+which a page then draws. Jev has two separate jobs: judging importance and
+quality, and choosing what stands for the code.
 
 ## Data flow
 
@@ -13,25 +13,23 @@ importance and quality, and choosing the world's appearance.
 </picture>
 
 The Rust engine builds the `CodeGraph` and has the only OpenRouter client. The
-world service derives facts and plans world design questions. Both Jev paths use
-typed requests and reuse answers saved by request hash. The renderer receives
-the finished `WorldDocument`, and the pure world packages build all of its
-geometry.
+world service has the graph judged and asks what stands for the code. Both Jev
+paths use typed requests and reuse kept answers. The builder turns the judged
+graph into the files of a world, and the page draws them.
 
 ### The two Jev paths
 
 | | Code understanding | World design |
 | --- | --- | --- |
 | Planned by | Rust engine | TypeScript world service |
-| Questions | How important is each part? How healthy is it? Which code links resolve? | Which eligible parts and settings fit this code, region or dependency? |
-| Results | Importance, quality, selected code spans and resolved graph links | Choices of kinds, primitives and typed settings for the land, sky and things |
-| Used by | Vitality, code facts and world layout | Blueprints in the `WorldDocument` |
+| Questions | How important is each part? How healthy is it? Which code links resolve? | Which block stands for this code, and how does it look? |
+| Results | Importance, quality, selected code spans and resolved graph links | Choices among closed options for regions, things and gardens |
+| Used by | How things are kept, and the plan of the land | The plan of the land |
 
 Code understanding is defined in `engine/src/jev/` and
-`engine/vocab/understanding.toml`. World design uses the kinds and primitive
-schemas in `packages/kinds` and `packages/primitives`, with planning in
-`packages/world`. Jev can choose only the options those schemas offer. Code
-supplies coordinates and measurements, and pure packages build the geometry.
+`engine/vocab/understanding.toml`. What can stand for code is listed in
+[`catalog.ts`](../../packages/plan/src/catalog.ts). Jev can choose only among
+its options. Code supplies coordinates and measurements.
 
 ## Code understanding
 
@@ -48,8 +46,8 @@ their folders. Requests carry the project's description and surrounding code.
 The engine splits a file too large for one request at its top-level definitions,
 so no source is trimmed away.
 
-Importance and quality are separate. Importance controls which forms and sizes
-are offered to an item. Quality becomes its vitality. Jev judges definitions for
+Importance and quality are separate. Importance decides which blocks are offered
+for an item. Quality decides how it is kept. Jev judges definitions for
 correctness, readability, simplicity, cohesion, coupling, explicitness,
 consistency, testability, robustness and efficiency. A container's quality
 combines its own criteria with its contents. Files that hold no code, such as
@@ -81,10 +79,7 @@ document and progress over a `MessagePort`. These boundaries are declared in
 
 ### The painted world
 
-This is the world that the app opens. It is painted in brush strokes, and the
-app makes its files itself. All that this page says of the `WorldDocument` and
-of the packages that turn it into geometry is about the world before it, which
-nothing opens any more.
+The world is painted in brush strokes, and the app makes its files itself.
 
 Main forks one more utility process than the diagram above shows, the builder
 (`app/builder`), and hands it and the world service a `MessagePort` to each
@@ -206,14 +201,14 @@ library of the shared parts it uses
 
 Before a world is built, Jev judges it
 ([`ask-jev.ts`](../../app/world-service/ask-jev.ts)). The understanding pass
-says how good and how important the code is, as in the other world. Then Jev
-chooses what stands for it, in five rounds, because each needs the answers of
-the one before: what stands on each file's and folder's ground, the character of
-the regions, how each place gathers, what stands in gardens and in company, and
-how each thing looks. `plan` lays the world out for each round to find out what
-is open, in a thread of its own. Gaia waits as long as answers come. When a call
-brings none, the world is built with the answers there are, and the rest is
-asked for behind the person, after a minute and then less and less often.
+says how good and how important the code is, as above. Then Jev chooses what
+stands for it, in five rounds, because each needs the answers of the one before:
+what stands on each file's and folder's ground, the character of the regions,
+how each place gathers, what stands in gardens and in company, and how each
+thing looks. `plan` lays the world out for each round to find out what is open,
+in a thread of its own. Gaia waits as long as answers come. When a call brings
+none, the world is built with the answers there are, and the rest is asked for
+behind the person, after a minute and then less and less often.
 
 - **An answer is kept by its question** in the store's `choices` table: who it
   is about, by lineage, and the facts it rests on
@@ -458,29 +453,14 @@ limit, so that the last digit would decide, take `power` instead of `**`
 
 ## Packages
 
-The diagram lists each package's role and direct imports, except those of and
-from `numbers`, `palettes`, `plan`, `forms`, `land`, `pieces`, `sky` and `draw`.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../images/architecture-packages-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="../images/architecture-packages-light.svg">
-  <img alt="Gaia package roles and direct dependencies" src="../images/architecture-packages-light.svg">
-</picture>
-
-`schema` defines the contracts shared across packages. `kinds` declare the
-components of a world and the roles each one has, and `primitives` implement the
-parts that fill those roles. A blueprint records a kind, its chosen primitives
-and their typed settings. `world` plans and composes blueprints. `terrain`
-shapes the land, places things on it and moves the person across it. `realize`
-turns blueprints into parts, and `render` draws them.
+`schema` defines the contracts shared across packages.
 
 `plan` lays out the painted world from the engine's code graph: the regions with
 their water and heights, where each piece of code stands and as what, and the
 ways between them. Jev chooses among closed options, and where he has not, a
 stand-in guesses. It also puts what is open into requests for him. How land is
 measured and divided lies apart in it
-([`ground`](../../packages/plan/src/ground/index.ts)), because `world` and
-`terrain` use it as well.
+([`ground`](../../packages/plan/src/ground/index.ts)).
 
 A plan comes with a memory of where everything lies
 ([`memory.ts`](../../packages/plan/src/memory.ts)), and the next plan can start
@@ -589,68 +569,11 @@ the thing takes in the whole picture, with nothing around it. For a painter who
 fills a house plane by plane each spot also says which part of it it is, such as
 wall or roof, and how it faces. It needs a context of its own.
 
-The world, terrain, kinds, primitives, realize, numbers, palettes, plan, forms,
-land, pieces and sky packages stay pure: no DOM, clock, filesystem,
-`Math.random` or Three.js. Only `forms` borrows Three.js's vectors, matrices,
-quaternions and curves, through one file that the linter holds to them. Keeping
-those layers pure ensures world composition and geometry remain deterministic
-and independent of the runtime. The app connects them to Electron, workers and
-the renderer.
-
-## Composing a component
-
-A kind declares slots by role, such as a building's footprint, walls, roof and
-openings. A primitive implements a role, declares closed parameters and builds
-pure geometry. Its requirements can restrict where it is offered, such as a
-waterwheel's need for running water.
-
-The planner first asks Jev which primitives fill the slots, then asks for their
-settings in stages. Each stage's request includes the earlier choices. The
-resulting blueprint contains identifiers and typed values. It contains no
-model-generated code, shaders or coordinates, so geometry and placement stay
-deterministic.
-
-Every building, landmark, tree, bush, stone and drift of flowers that represents
-code is composed this way. Jev first chooses each thing's form from the forms
-its importance allows (`FORMS` and `SIZES` in
-[`looks.ts`](../../app/renderer/terrain/looks.ts)). A tree, bush, stone or
-flower form fixes the part a person sees first, such as a weeping tree's frame,
-without asking Jev. Jev composes the rest from the parts offered for that size
-alone, so a bush is never offered a tree's frame. Trees, bushes, stones or
-drifts with identical answers share one build, seeded by the blueprint's
-content. The renderer rotates and scales each copy of a build and tilts it to
-its ground's slope. Each distinct build bakes its own far form. A landmark's
-build is seeded by its path, so two landmarks with identical answers still
-differ in shape within what their answers allow.
-
-The GPU keeps a fixed number of far forms at once, whatever the world's size
-(`FAR_SLOTS` in [`woods.ts`](../../app/renderer/terrain/woods.ts)). The slots go
-to the builds with the most copies that the person's view would draw far. Every
-copy of any other build draws its full form. When a build gets a slot, the
-renderer reads its far form from the browser's far-form store if an earlier
-visit baked it, and otherwise bakes and stores it. The first world waits only
-for the far forms that fill the slots at its opening spot. After the world
-shows, a build that gains or loses a slot moves its copies' swap size up or down
-over many frames ([`far-stream.ts`](../../app/renderer/terrain/far-stream.ts)).
-Each copy then passes through the same band as when a person walks away from it.
-Each set of cards draws in one batch from texture arrays. These hold each far
-form as it was baked, at every mip level a card reads, with the form's droop
-field.
-
-The wild is the ground past the land's edge, and it represents no code. Jev
-composes its bushes too, one for each of the wild's two ground covers
-(`WILD_GROUNDS` in [`looks.ts`](../../app/renderer/terrain/looks.ts)). Each uses
-a bush's parts, with questions worded for the wild (`wildBush` in
-[`bush.ts`](../../packages/kinds/src/bush.ts)). Each request includes its ground
-cover and the world's sky and lands as Jev composed them, and nothing about the
-code (`wildState` in [`compose.ts`](../../packages/world/src/compose.ts)). Jev
-chooses its colors from the lands' native families. Every thicket in the wild
-uses the bush of the ground it grows in.
-
-A primitive writes channels for health and motion as it builds. Shared shaders
-apply vitality and time to those channels, so a change in health can alter
-foliage or ruin without rebuilding geometry. The
-[design guide](design-system.md) describes those visual rules.
+The numbers, palettes, plan, forms, land, pieces and sky packages stay pure: no
+DOM, clock, filesystem, `Math.random` or Three.js. Only `forms` borrows
+Three.js's vectors, matrices, quaternions and curves, through one file that the
+linter holds to them. So the same code always gives the same world, wherever it
+is built.
 
 ## Opening a world
 
@@ -669,42 +592,13 @@ foliage or ruin without rebuilding geometry. The
 Gaia stores Jev's answers per project by request hash, so the next opening
 reuses the answer to an unchanged request.
 
-## Laying out the land
-
-The land's division depends on the code alone, never on Jev's answers
-([`division.ts`](../../packages/plan/src/ground/division.ts)). A folder's land
-is divided among its subfolders and its own ground, which holds its files and
-its entity's lot. Each part's share is proportional to its ground, which comes
-from its lines and definitions. The division repeats down to every file and,
-within a file's patch, every definition. Each division is a power diagram on a
-raster of the land. Every part has a site and a weight. The site starts at a
-point seeded from the part's path and moves to the centroid of the part's cells,
-which makes the parts round. The weight is solved so the part's area matches its
-share.
-
-Placing the world stands each building and landmark on its own ground: its
-file's patch, or its entity's lot. It takes the spot nearest the thing's plot
-there that is dry, level enough and clear of the others
-([`place.ts`](../../app/renderer/terrain/place.ts)). A building whose wheel
-needs running water stands on its area's stream bank instead.
-
-Most edits leave the land unchanged. Every file's and folder's ground rounds up
-to the next rung of a scale whose rungs are 25% apart, and the land's size
-follows the rung of the whole code's ground. An edit that moves no ground across
-a rung leaves the land exactly as it was. An edit that does re-divides the
-folder whose share changed, and the borders around it shift. A change in a
-top-level folder's share moves most of the world a few meters. A directory gets
-a landform of its own when its lines reach the rung nearest 3% of all lines
-(`LAYOUT.regionShare` in
-[`code-world.ts`](../../packages/world/src/code-world.ts)).
-
 ## Where to look next
 
 - [Development](../guides/development.md): commands, fixtures and verification.
 - [Connecting Jev](../getting-started/connect-jev.md): key, estimates and spend
   limits.
-- [Design system](design-system.md): how components and vitality look.
-- [`packages/schema`](../../packages/schema/src): engine, world and Jev
+- [Design system](design-system.md): how the world looks, and why.
+- [`packages/schema`](../../packages/schema/src): the engine's and Jev's
   contracts.
 - [`app/world-service/painted-world.ts`](../../app/world-service/painted-world.ts):
   opening a world and following its commits.

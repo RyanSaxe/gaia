@@ -3,10 +3,8 @@
 // world service talks to the renderer over its own MessagePort.
 
 import type { FinishedThing, Overview } from "../builder/protocol.ts";
-import type { CodeFacts, PatchPlace, Span, Unreachable } from "@gaia/schema";
-import type { Outline, LastSpot } from "@gaia/terrain";
+import type { Unreachable } from "@gaia/schema";
 import type { Why } from "./unbuilt.ts";
-import type { CodeWorld, DefinitionLines, LotPlace } from "@gaia/world";
 
 /** Main process → world service. */
 export type FromMain =
@@ -48,8 +46,6 @@ export interface RecentWorld {
   readonly github?: string;
   /** When it was last opened, ms since the epoch. */
   readonly at: number;
-  /** A painting that earlier versions kept. No offer has one any more. */
-  readonly painting?: string;
   /** The address of the painting that hangs on the wall for a painted world: its finished map, which the page made small and sent as the `world.picture` named `wallwide` or `walltall`. Absent when the person left before a map was finished. */
   readonly picture?: string;
   /** The address of that very map in full size, for whoever goes up to the painting. Absent when its world is gone. */
@@ -84,50 +80,6 @@ export type EngineStatus =
   | { readonly state: "connected"; readonly version: string }
   | { readonly state: "restarting" };
 
-/** The understanding pass's judgment of a folder, file or definition. Every score is from 0 to 1. */
-export interface JudgedThing {
-  readonly quality: number | null;
-  readonly importance: number | null;
-  /** Jev's score for each concept. Null where the answer does not count, such as robustness's "nothing here can fail". */
-  readonly concepts: Readonly<Record<string, number | null>>;
-  /** The line spans of the blocks Jev picked inside a definition. A pick is absent when Jev chose none. */
-  readonly picks: { readonly key?: Span; readonly weak?: Span };
-}
-
-/** A codebase's world as the renderer receives it: the code's facts, the laid-out world and a judging summary. */
-export interface WorldDocument {
-  /** The world's folder. */
-  readonly root: string;
-  /** The commit the world was built from. Absent when the folder was read from disk. */
-  readonly commit?: string;
-  readonly facts: CodeFacts;
-  readonly world: CodeWorld;
-  /** A judging summary for the status line, such as "248 things judged by Jev". */
-  readonly summary: string;
-  /**
-   * The understanding pass's judgments, keyed by path for folders and files, such as
-   * "app/world-service", and by path and qualified name for definitions, such as
-   * "app/world-service/open-world.ts#openWorld.ask".
-   */
-  readonly judged: Readonly<Record<string, JudgedThing>>;
-}
-
-/** What a live run would send and cost. The person sees it only when the cost exceeds their spend limit. */
-export interface ConsentPlan {
-  /** The repository's name. */
-  readonly name: string;
-  /** Requests to send to Jev, including the understanding pass's and the composing requests. */
-  readonly requests: number;
-  readonly estimatedTokens: number;
-  readonly estimatedUsd: number;
-  /** The spend limit, in US dollars, for judging one project without asking. */
-  readonly limitUsd: number;
-  readonly endpoint: string;
-}
-
-/** A file's patch: its position and radius on the land, without vitality. */
-export type FilePatch = Omit<PatchPlace, "vitality">;
-
 /** Progress messages while a world opens. */
 export type Opening =
   | { readonly stage: "reading"; readonly root: string }
@@ -142,76 +94,13 @@ export type Opening =
       readonly isNew: boolean;
       readonly share: number;
     }
-  /**
-   * The divided land, sent once before any judging. It has every area's
-   * outline as the finished map draws it (`outlinesOf`), every file's patch
-   * and every entity's lot. These match the finished world because the
-   * division depends only on the code. A lot has the same size whatever Jev
-   * places on it, so its position is enough for the wait's sheet to keep
-   * names clear of the building or landmark to come.
-   */
-  | {
-      readonly stage: "land";
-      readonly name: string;
-      readonly size: number;
-      readonly aspect?: number;
-      readonly areas: readonly Outline[];
-      readonly patches: readonly FilePatch[];
-      readonly lots: readonly LotPlace[];
-    }
-  /**
-   * Jev is answering requests. `answered` counts the requests Jev has answered in this opening, and `total` counts
-   * every request to send. With a spend limit, `total` includes the planned understanding requests from the start.
-   * Without one, it grows as the pass finds requests. `settled` lists every area whose requests are all answered,
-   * including its region's own request. An area is a directory's path, or "" for the root. Land is composed after the
-   * understanding pass, so `settled` does not cover land. `asking` lists the areas with a request to Jev in
-   * flight. A request Jev cannot answer fails the opening with `world.failed`, so this message has no failure count.
-   */
+  /** Jev is asked. `answered` counts what he has answered in this opening, and `total` is an estimate of all there is to ask. */
   | {
       readonly stage: "asking";
       readonly name: string;
       readonly total: number;
       readonly answered: number;
-      readonly settled: readonly string[];
-      readonly asking: readonly string[];
-    }
-  /**
-   * The final vitality of each file settled since the last `health` message, by path. Each value matches the finished
-   * world. Files are sent as the understanding pass judges them, and files it did not cover are sent just before
-   * `world.document`. Every file appears exactly once, whether or not Jev is asked.
-   */
-  | {
-      readonly stage: "health";
-      readonly vitality: Readonly<Record<string, number>>;
-    }
-  /**
-   * The files and areas whose requests in one stage of the understanding pass are now all answered. A file appears
-   * once for its links and again for itself. An area appears once, as the pass works down the folders. The wait draws
-   * a pencil stroke over that code.
-   */
-  | {
-      readonly stage: "understood";
-      readonly files: readonly string[];
-      readonly areas: readonly string[];
-    }
-  /**
-   * Requests Jev settled after the understanding pass (`settledByState`). `chosen` lists the files and areas whose
-   * forms Jev chose, with an entity's listed by its area. `composed` lists those whose building, landmark, land or sky
-   * Jev composed: a file's or definition's by its file, and an entity's, land's or the sky's by its area, with "" for
-   * the sky. Each appears once. The wait draws one more pencil stroke over that code, so the sheet keeps changing until
-   * the world is laid out.
-   */
-  | {
-      readonly stage: "composed";
-      readonly chosen: Settled;
-      readonly composed: Settled;
     };
-
-/** Files and areas that a request settled. An area is a directory's path, or "" for the root. */
-export interface Settled {
-  readonly files: readonly string[];
-  readonly areas: readonly string[];
-}
 
 /** Where a person stands in a painted world, in meters, and which way they look, in radians. */
 export interface Standing {
@@ -239,15 +128,8 @@ export interface PaintedWorld {
 export type ToRenderer =
   | { readonly type: "engine.status"; readonly status: EngineStatus }
   | { readonly type: "world.progress"; readonly opening: Opening }
-  /** Nothing sends this, `world.document` or `world.vitality` any more. They go with the old renderer. */
-  | { readonly type: "world.consent"; readonly plan: ConsentPlan }
   /** No folder is named, so the page shows the start page and answers with `world.choose`. Sent again with `refused` when a typed address fails, with `gone` when the folder of a chosen painted world is gone, and with `failed` when no painted world comes of a place. */
   | { readonly type: "world.start"; readonly offer: StartOffer }
-  | {
-      readonly type: "world.document";
-      readonly document: WorldDocument;
-      readonly stood?: LastSpot;
-    }
   /** So much of the work on the painted world is `done`, of its `total`. */
   | {
       readonly type: "world.building";
@@ -282,19 +164,7 @@ export type ToRenderer =
       readonly type: "world.failed";
       readonly root: string;
       readonly message: string;
-    }
-  | {
-      readonly type: "world.vitality";
-      readonly vitality: Readonly<Record<string, number>>;
-      readonly judged?: Readonly<Record<string, JudgedThing>>;
-      readonly symbols?: Readonly<Record<string, DefinitionLines>>;
-      readonly commit?: string;
     };
-
-export type VitalityUpdate = Extract<
-  ToRenderer,
-  { readonly type: "world.vitality" }
->;
 
 /** Renderer → world service. */
 export type FromRenderer =
@@ -317,7 +187,6 @@ export type FromRenderer =
       readonly name: string;
       readonly bytes: Uint8Array;
     }
-  | { readonly type: "world.consent"; readonly approve: boolean }
   /** The most that Jev may cost the page's project in a month, in US dollars. It holds at once. Null is no limit. */
   | { readonly type: "world.limit"; readonly usd: number | null }
   /** The place chosen on the start page. */

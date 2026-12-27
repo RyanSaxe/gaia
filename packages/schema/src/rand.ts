@@ -1,4 +1,4 @@
-// Seeded randomness with named sub-streams. A primitive forks a stream per
+// Seeded randomness with named sub-streams. Fork a stream per
 // concern, so drawing more values in one place never shifts another.
 
 export interface Rand {

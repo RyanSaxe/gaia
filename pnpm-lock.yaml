@@ -14,9 +14,6 @@ importers:
       '@gaia/forms':
         specifier: workspace:*
         version: link:packages/forms
-      '@gaia/kinds':
-        specifier: workspace:*
-        version: link:packages/kinds
       '@gaia/numbers':
         specifier: workspace:*
         version: link:packages/numbers
@@ -26,18 +23,12 @@ importers:
       '@gaia/plan':
         specifier: workspace:*
         version: link:packages/plan
-      '@gaia/primitives':
-        specifier: workspace:*
-        version: link:packages/primitives
       '@gaia/schema':
         specifier: workspace:*
         version: link:packages/schema
       '@gaia/sky':
         specifier: workspace:*
         version: link:packages/sky
-      '@gaia/world':
-        specifier: workspace:*
-        version: link:packages/world
       '@types/node':
         specifier: ^26.6.4
         version: 26.6.4
@@ -71,9 +62,6 @@ importers:
       '@gaia/forms':
         specifier: workspace:*
         version: link:../packages/forms
-      '@gaia/kinds':
-        specifier: workspace:*
-        version: link:../packages/kinds
       '@gaia/land':
         specifier: workspace:*
         version: link:../packages/land
@@ -89,34 +77,13 @@ importers:
       '@gaia/plan':
         specifier: workspace:*
         version: link:../packages/plan
-      '@gaia/primitives':
-        specifier: workspace:*
-        version: link:../packages/primitives
-      '@gaia/realize':
-        specifier: workspace:*
-        version: link:../packages/realize
-      '@gaia/render':
-        specifier: workspace:*
-        version: link:../packages/render
       '@gaia/schema':
         specifier: workspace:*
         version: link:../packages/schema
       '@gaia/sky':
         specifier: workspace:*
         version: link:../packages/sky
-      '@gaia/terrain':
-        specifier: workspace:*
-        version: link:../packages/terrain
-      '@gaia/world':
-        specifier: workspace:*
-        version: link:../packages/world
-      three:
-        specifier: ^0.186.1
-        version: 0.186.1
     devDependencies:
-      '@types/three':
-        specifier: ^0.186.0
-        version: 0.186.0
       electron:
         specifier: ^44.5.1
         version: 44.6.0
@@ -126,9 +93,6 @@ importers:
       electron-vite:
         specifier: ^5.0.0
         version: 5.0.0(vite@7.3.7(@types/node@26.6.4)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.15))
-      fake-indexeddb:
-        specifier: ^6.2.6
-        version: 6.2.6
       vite:
         specifier: ^7.3.7
         version: 7.3.7(@types/node@26.6.4)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.15)
@@ -166,12 +130,6 @@ importers:
       '@types/three':
         specifier: ^0.186.0
         version: 0.186.0
-
-  packages/kinds:
-    dependencies:
-      '@gaia/schema':
-        specifier: workspace:*
-        version: link:../schema
 
   packages/land:
     dependencies:
@@ -217,51 +175,6 @@ importers:
         specifier: workspace:*
         version: link:../schema
 
-  packages/primitives:
-    dependencies:
-      '@gaia/numbers':
-        specifier: workspace:*
-        version: link:../numbers
-      '@gaia/schema':
-        specifier: workspace:*
-        version: link:../schema
-    devDependencies:
-      '@gaia/realize':
-        specifier: workspace:*
-        version: link:../realize
-
-  packages/realize:
-    dependencies:
-      '@gaia/primitives':
-        specifier: workspace:*
-        version: link:../primitives
-      '@gaia/schema':
-        specifier: workspace:*
-        version: link:../schema
-    devDependencies:
-      '@gaia/kinds':
-        specifier: workspace:*
-        version: link:../kinds
-      '@gaia/world':
-        specifier: workspace:*
-        version: link:../world
-
-  packages/render:
-    dependencies:
-      '@gaia/realize':
-        specifier: workspace:*
-        version: link:../realize
-      '@gaia/schema':
-        specifier: workspace:*
-        version: link:../schema
-      three:
-        specifier: ^0.186.1
-        version: 0.186.1
-    devDependencies:
-      '@types/three':
-        specifier: ^0.186.0
-        version: 0.186.0
-
   packages/schema: {}
 
   packages/sky:
@@ -269,47 +182,6 @@ importers:
       '@gaia/schema':
         specifier: workspace:*
         version: link:../schema
-
-  packages/terrain:
-    dependencies:
-      '@gaia/plan':
-        specifier: workspace:*
-        version: link:../plan
-      '@gaia/primitives':
-        specifier: workspace:*
-        version: link:../primitives
-      '@gaia/realize':
-        specifier: workspace:*
-        version: link:../realize
-      '@gaia/schema':
-        specifier: workspace:*
-        version: link:../schema
-    devDependencies:
-      '@gaia/kinds':
-        specifier: workspace:*
-        version: link:../kinds
-      '@gaia/world':
-        specifier: workspace:*
-        version: link:../world
-
-  packages/world:
-    dependencies:
-      '@gaia/plan':
-        specifier: workspace:*
-        version: link:../plan
-      '@gaia/schema':
-        specifier: workspace:*
-        version: link:../schema
-      '@gaia/terrain':
-        specifier: workspace:*
-        version: link:../terrain
-    devDependencies:
-      '@gaia/kinds':
-        specifier: workspace:*
-        version: link:../kinds
-      '@gaia/primitives':
-        specifier: workspace:*
-        version: link:../primitives
 
 packages:
 
@@ -1747,10 +1619,6 @@ packages:
 
   exponential-backoff@3.1.3:
     resolution: {integrity: sha512-ZgEeZXj30q+I0EN+CbSSpIyPaJ5HVQD18Z1m+u1FXbAeT94mr1zw50q4q6jiiC447Nl/YTcIYSAftiGqetwXCA==}
-
-  fake-indexeddb@6.2.6:
-    resolution: {integrity: sha512-ihhmr0KoET51jT8R4YhbUYuLLvr1qqO6INISygtN16i8loR8kAxtAUr4+EKHTSMjL+lggaAn4OC7DRqzrNgnuQ==}
-    engines: {node: '>=18'}
 
   fast-deep-equal@3.1.3:
     resolution: {integrity: sha512-f3qQ9oQy9j2AhBe/H9VC91wLmKBCCU/gDOnKNAYG5hswO7BLKj09Hc5HYNz9cGI++xlpDCIgDaitVs03ATR84Q==}
@@ -3930,8 +3798,6 @@ snapshots:
   expect-type@1.4.0: {}
 
   exponential-backoff@3.1.3: {}
-
-  fake-indexeddb@6.2.6: {}
 
   fast-deep-equal@3.1.3: {}
 

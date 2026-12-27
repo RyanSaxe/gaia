@@ -39,7 +39,7 @@ repos:
         entry: pnpm exec oxfmt --no-error-on-unmatched-pattern
         language: system
         files: \.([cm]?[jt]sx?|css|html|json|ya?ml|toml)$
-        exclude: ^(engine/tests/fixtures/|app/renderer/terrain/fixtures/.*\.json$|app/example/.*\.json$)
+        exclude: ^(engine/tests/fixtures/|app/example/.*\.json$)
       - id: oxlint
         name: oxlint
         entry: pnpm exec oxlint --type-aware --type-check --deny-warnings

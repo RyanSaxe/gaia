@@ -17,7 +17,7 @@ import { recordsIn } from "../app/builder/shelved.ts";
 import { indexedIn } from "../app/builder/stretches.ts";
 import { Watched } from "../app/builder/watched.ts";
 import { worldsOf } from "../app/world-service/world-files.ts";
-import { snapshotGraphOf } from "../app/renderer/terrain/snapshot-facts.ts";
+import showcase from "../app/example/graph.json";
 
 const [, , folder, kept] = process.argv;
 if (folder === undefined) throw new Error("No folder to build into.");
@@ -79,7 +79,7 @@ function cut(
   );
 }
 
-const graph = snapshotGraphOf("showcase");
+const graph = showcase as unknown as CodeGraph;
 const planned = Object.entries(compose(graph, CATALOG).plan).map(
   ([part, value]) => `plan ${part} ${checksum(JSON.stringify(value))}`,
 );

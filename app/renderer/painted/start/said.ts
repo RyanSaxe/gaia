@@ -2,7 +2,7 @@
 // slate, and what one can do about it.
 
 import type { StartOffer } from "../../../world-service/protocol.ts";
-import { REFUSALS, UNBUILT, nameOf } from "../../start/choice.ts";
+import { REFUSALS, UNBUILT, nameOf } from "./choice.ts";
 
 /** What stands on the slate. */
 export type Said =

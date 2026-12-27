@@ -1,0 +1,13 @@
+id: no-glsl-in-forms
+language: TypeScript
+severity: error
+message: Forms never ship GLSL. Give a mark a ramp and let @gaia/draw paint it.
+note: Every mark and surface shares the shaders of @gaia/draw.
+files:
+  - packages/forms/src/**/*.ts
+rule:
+  any:
+    - kind: string_fragment
+      regex: 'gl_FragColor|gl_Position|void main\s*\('
+    - kind: template_string
+      regex: 'gl_FragColor|gl_Position|void main\s*\('

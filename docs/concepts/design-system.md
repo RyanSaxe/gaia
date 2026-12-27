@@ -1,30 +1,25 @@
 # World design
 
-Gaia should feel like a landscape that happens to represent code. Its visual
-reference is the painterly light, readable silhouettes and natural forms of
-Breath of the Wild. Code health shows throughout that landscape, and details
-about the code appear on paper the person chooses to open.
+Gaia should feel like a landscape that happens to represent code: a painting one
+can walk through, with soft light, clear outlines and natural forms. How well
+code is kept shows in the whole place. What the code says is read on a board,
+and only when a person asks for it.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../images/design-system-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="../images/design-system-light.svg">
-  <img alt="Blueprints establish form. Vitality and time animate shared rendering. The world and the paper show the same facts." src="../images/design-system-light.svg">
-</picture>
+## Shared rules
 
-## Shared visual rules
-
-- Use soft bands of light, tinted shadows and atmospheric distance. Shadows keep
-  their color at night, and nearby lantern light restores warm surface colors.
-- Give each component a clear silhouette and physical support. Branches carry
-  leaves, walls carry roofs, and fallen pieces settle against their supports or
-  the ground.
-- Keep effects subtle. Motion, glow and saturation should support the scene
-  without competing with the code's visible health.
-- Keep detail stable while walking. Streaming, culling, shadow updates and
-  transitions to distant forms must not cause visible changes of shape.
-- Preserve immersion. World objects do not gain hover outlines, click rings,
-  floating labels or status text. Boards, the map and the search on the easel
-  provide the UI.
+- **Paint is soft and dense.** Many overlapping strokes with close values, light
+  over dark. No hard patches, no filter over the picture.
+- **An outline is one smooth curve** with strokes along it. Everything has a
+  silhouette that is known from afar.
+- **Everything is held by something.** Branches carry leaves, walls carry roofs,
+  and what has fallen lies on what stopped it.
+- **Nothing jumps.** Detail, shadows and distance may change only so slowly that
+  a person who walks doesn't see it.
+- **Nothing reminds one of an app.** No floating labels, no rings under a click
+  and no marks on the screen. Names stand on boards by the way. The map, the
+  search and the code hang on an easel in the grass.
+- **Effects stay quiet.** Glow, motion and color never compete with how the code
+  is doing.
 
 ## Words
 
@@ -43,267 +38,98 @@ and the page shows a sentence of its own only if a person can do something.
 Buttons say what they do: "Remove", "Cancel".
 
 The sentences about a world that can't be opened are in
-[`choice.ts`](../../app/renderer/start/choice.ts), those about Jev's costs in
+[`choice.ts`](../../app/renderer/painted/start/choice.ts), those about Jev's
+costs in
 [`judging.ts`](../../app/world-service/judging.ts).
 
 ## Color and light
 
-Jev chooses one light, sky and wind for each world. For each region it chooses a
-landform, ground cover, air, accents and native palette families. A component
-uses one family from those available in its region, so buildings and plants in a
-region share its colors. The palette's swatches cover foliage, bark, stone and
-building parts. Components take every color from these swatches.
+Every mark is painted from a ramp of color, from its deepest shade to its
+highest light. Each region has one palette, so what stands there belongs
+together. A palette has each ramp three times: green, in a dry summer, and where
+land has failed. Where regions meet, their colors meet as well.
 
-Healthy palettes vary, but all decline toward dry, muted colors. Hue variation
-within healthy foliage must not alter the meaning of decline. The map uses the
-same health scale in every world, from green through gold and russet to ash.
-
-The hour follows the local clock. Daylight interpolates between lighting keys.
-Jev chooses the character of the light, not the time. At night, moonlight keeps
-the landscape readable, windows and lanterns stay warm, and emissive effects
-stay restrained. Sky and aerial perspective use the same color model, so distant
-land meets the horizon without a visible seam.
+The hour follows the clock of the computer. Settled looks stand at fixed hours,
+and the light passes between them without a step. Nights stay light enough to
+walk in, and lamps and windows are warm.
 
 | Source | Owns |
 | --- | --- |
-| [`primitives/src/palettes.ts`](../../packages/primitives/src/palettes.ts) | Palette families and swatches |
-| [`realize/src/day.ts`](../../packages/realize/src/day.ts) | Time and lighting interpolation |
-| [`render/src/light.ts`](../../packages/render/src/light.ts) | Shared lighting, atmosphere and lantern shading |
-| [`realize/src/sky.ts`](../../packages/realize/src/sky.ts) | Sky reference model |
+| [`palettes`](../../packages/palettes/src/index.ts) | Ramps, countries and looks of the hours |
+| [`light.ts`](../../packages/draw/src/light/light.ts) | How a picture is lit |
+| [`sky`](../../packages/sky/src/index.ts) | Clouds, sun and moon |
 
-## Form and composition
+## What stands for code
 
-Importance controls the sizes a code item can be offered. Jev chooses its form
-by character within that set, so a short but important function can be a large
-tree. Every code tree, bush, stone, flower group, building or landmark
-represents an entity, file or definition. Ground cover fills the spaces between
-them, and no decorative tree represents made-up code.
+Every home, landmark, tree, bush, stone and bed of flowers stands for a file, a
+folder or a definition. What only fills the ground between them, such as grass,
+is never taken for code. Hills, woods and the sea beyond the last region stand
+for nothing.
 
-Kinds declare the roles to fill. A building, for example, combines a footprint,
-walls, roof, openings, dressing and a feature. Different primitives can fill the
-same role. Later design questions include earlier choices, so windows fit their
-walls and features fit their site. Jev selects closed options, and code
-calculates geometry and positions.
+A block says of itself what it tells about code, where it can stand and from
+which weight on. Jev chooses among blocks and their options by character, from
+words. Importance changes what a thing is, its massing, craft and parts, and not
+only its size.
 
-### Foliage and bark
-
-Build full canopies from overlapping sprays and layered leaves on branches.
-Never hide a dark ball or body inside a crown, bush or fir frond. Gaps should
-reveal twigs, deeper foliage and sky. A crown is as full on a large frame as on
-a small one. A leaf mound on a tree's frame grows as many clusters for its size
-as one on a bush. Needles hang as fronds along a fir's whorled limbs, and gather
-in pine-like tufts at the tips of a broadleaf frame's forking limbs.
-
-Leaf cuts, bark and canopy lighting are shared across components. Leaves look
-like individual shapes close up and like coherent masses farther away. Bark
-faces outward, and branch joins stay continuous. Root flares meet the ground
-instead of ending above it or in sharp spikes.
-
-### Buildings and landmarks
-
-Building massing changes the whole silhouette. Wings, ranges, storeys, roofs and
-attachments must fit together without exposed interior walls or roof gaps.
-Openings stay accessible. Foundations and terrain pads seat buildings in the
-land, and floors cover the ground inside them.
-
-A feature needs a physically suitable site. A waterwheel requires running water,
-sits at its own stream's bank, and reaches the water while its house stays dry.
-Landmarks stand on prominent, walkable ground and have silhouettes that stay
-recognizable through haze.
-
-Two landmarks with identical answers never look identical. Each landmark's seed
-picks the proportions a person notices, within the range its answers allow. The
-seed sets a rotunda's span, its columns' height, girth and spacing, its dome's
-rise and its steps' depth. It sets a tower's girth, taper, stages and walkways,
-a mill's body, stage and sails, an arch's opening, the spacing of standing
-stones and every limb of a great tree. The ranges of neighboring answers never
-overlap. A seeded shallow dome stays lower than any high one, and six columns
-stay wider apart than any eight. The seed also chooses the side a landmark's
-weather comes from. On that side its columns topple first, its tower breaks
-lowest, its stones lean away and its mill's cap tilts. Each primitive's ranges
-are in its shape table, such as `ROTUNDA_SHAPE` in
-[`rotunda.ts`](../../packages/primitives/src/geometry/landmark/rotunda.ts).
-
-Ruin follows structural support. Coverings fail with or before their frames, and
-upper masonry cannot outlast the blocks supporting it. Detached pieces collapse
-onto a support or the ground. Ivy grows on remaining walls rather than across
-holes. Decline should stay legible from a distance.
+Quality is shown by what has happened to a thing, and never by a tint alone:
+leaves thin out, thatch sags, walls lose their plaster, a fence falls and a yard
+goes wild. A thing whose code was never judged looks sound.
 
 | Source | Owns |
 | --- | --- |
-| [`terrain/looks.ts`](../../app/renderer/terrain/looks.ts) | Available forms, importance ranges and water choices |
-| [`packages/kinds/src`](../../packages/kinds/src) | Component roles and stages of composition |
-| [`packages/primitives/src`](../../packages/primitives/src) | Geometry, closed parameters and palette selection |
-| [`terrain/place.ts`](../../app/renderer/terrain/place.ts) | Placement in the world |
+| [`blocks.ts`](../../packages/plan/src/blocks.ts) | What a block says of itself |
+| [`catalog.ts`](../../packages/plan/src/catalog.ts) | All blocks, and the palettes of regions |
+| [`forms`](../../packages/forms/src/index.ts) | How each one is painted |
 
-## Wind, gravity and vitality
+## Forms
 
-Primitives write the channels that shared rendering code uses for motion and
-health. Geometry does not depend on the current vitality, so a live health
-update changes rendering inputs and never rebuilds the component.
+Crowns, bushes and fir branches are full because of overlapping leaves and
+twigs. Never put a dark ball or body inside one. Gaps show twigs, deeper leaves
+and sky.
 
-One wind field moves grass, flowers, bushes, trees and smoke. The field sets
-direction and gusts, and each plant's joints and stiffness set its response. A
-hanging strand bends about its support rather than stretching, and a gust should
-never separate leaves from their stems.
+Homes are more than a box. Wings, gables, porches and chimneys fit together, no
+wall stands open, and the door can be reached. A ruin follows what carried it:
+what covers falls before what holds.
 
-Health affects the whole place. Leaves thin and sag, bark greys, buildings
-weather and collapse, grass dries and reveals earth, water clouds, and trails to
-failing code grow over. The map and journal show the same judgments. Ground and
-water blend health across boundaries, so neighboring patches do not meet at an
-abrupt seam.
+Two things with the same answers still differ, because each has a seed of its
+own. The seed moves only what the answers leave open.
 
-| Source | Owns |
-| --- | --- |
-| [`schema/src/ports.ts`](../../packages/schema/src/ports.ts) | Geometry and vitality channels |
-| [`realize/src/sway.ts`](../../packages/realize/src/sway.ts) | CPU motion reference and joint behavior |
-| [`realize/src/wind-field.ts`](../../packages/realize/src/wind-field.ts) | Wind field and gusts |
-| [`render/src/plant.ts`](../../packages/render/src/plant.ts) | Shared component shading and decline |
-| [`terrain/src/vitality.ts`](../../packages/terrain/src/vitality.ts) | Ground health and decline |
-| [`terrain/vitality.ts`](../../app/renderer/terrain/vitality.ts) | Shared ground, grass and water shader rules |
+## Land and water
 
-## Terrain, walking and travel
+Regions form one landscape. Brooks run from their spring to a lake, another
+brook or the sea, and ways cross them on bridges or stones. Ground is shaped so
+that every home stands level and every way can be walked.
 
-Areas form a continuous landscape. Landforms, covers and air blend across region
-boundaries. Rivers follow the terrain, cross area boundaries and join one
-another at the surface of the river they meet. Each river runs on until it meets
-another river, a pond or the land's edge. A river that crosses a hollow cuts
-through its rim rather than ending in it. Ponds stay enclosed. A river that ends
-in a pond meets it at the pond's surface and never cuts below its rim. Trail
-networks share treads and junctions rather than duplicating paths, and cross
-water on bridges or stepping stones. A coverage budget limits trails so open
-ground remains.
+## Walking
 
-Walking follows the ground, intact bridge decks and the walkable steps and
-floors of landmarks and buildings, such as a rotunda's or the steps up to a
-door. Every solid part of a building or landmark stops or deflects a walk
-wherever it passes through a person's height above the ground or step under it
-([`piecesShapes`](../../packages/terrain/src/solids.ts)), as trunks and rocks
-do. Every door can be reached: no eave comes down in front of one. A porch is
-always gabled, a one-storey gabled or half-hipped house turns a gable end to the
-front for its door, and a hipped roof lifts its eave into a small gable over a
-door it would otherwise cover. Water allows wading and swimming. A broken bridge
-can stop a walk and send the person to ford beside it. Grass and understory
-clear the footprints of structures, landmarks, rocks and paths. Under every
-bush, on the land or in the wild, grass is cleared from about half the bush's
-outline at the ground (`SHRUB_CLEARS` in
-[`understory.ts`](../../app/renderer/terrain/understory.ts)), as grass grows
-thin under a real shrub's canopy. The grass round the bush's edge stays tall.
-Mushrooms stand at their natural size, so the grass round a drift of them is
-only short turf with a ragged edge, which keeps them visible.
+A step moves the eye by about a centimeter, and not at all for whoever asks the
+system for less motion ([`feel.ts`](../../app/renderer/painted/walk/feel.ts)).
+Keys walk and turn, a click goes there, and a double click opens the code. A
+trip follows the ways where they don't lead far round. Walls and trunks stop a
+person, and water can be waded and swum. All keys are in
+[`keys.ts`](../../app/keys.ts).
 
-The camera stays level, with no head bob, sway or roll. Forward and backward
-keys walk. Side keys turn at a constant rate, with a small nudge on a tap.
-Backward walking keeps the view facing ahead. Dragging looks around. These
-constraints limit unexpected camera motion and avoid turns that accelerate.
+## Sound
 
-Map travel follows a route, taking a direct path when trails would make a long
-detour. It goes around deep water and solids. While the journal stays open
-during a trip, travel can speed up behind the paper. The book closes after the
-destination is ready. A place without a route is reached by a covered jump.
+Wind, water, birds and steps come from where they are seen. They follow the
+hour, the ground under foot and how the land is kept. A quiet tune passes now
+and then. Nothing is heard before a person has entered the world.
 
-Movement constants live in `GAIT`, `STEER` and `TRAVEL` in
-[`gait.ts`](../../packages/terrain/src/gait.ts),
-[`steer.ts`](../../packages/terrain/src/steer.ts) and
-[`travel.ts`](../../packages/terrain/src/travel.ts). Keep their values in code
-so changes do not leave a second specification behind.
+## Paper, slate and paint
 
-## The field sheet
+There is one painter, one brush and one way to go over from one picture to the
+next, everywhere. The painter fills the wait for a new world, and paints over
+the picture on every jump. The map is a painting of the finished world, code
+stands in chalk on a slate, and numbers of quality and importance are shown as
+they are.
 
-This chapter and those after it are about the world before the
-[painted one](architecture.md#the-painted-world), which the app no longer opens.
-
-Its map and waiting screen share warm paper, brown ink and watercolor. Survey
-capitals label places, and handwritten notes label the traveller's marks.
-Vermilion marks the traveller and the travel route. Paper warms and dims under
-lantern light at night.
-
-The maps use real terrain heights and river courses. Building, landmark, tree,
-bush, stone and flower symbols are drawn from their composed blueprints, with
-the same wear as in the world. A fir draws as tiers up its trunk, and a failing
-fir as bare whorls. Trees stay legible when the whole sheet is in view. Stones,
-bushes and flowers draw at their size on the land, so they appear as the map
-zooms in. Color shows health. Outside the code's land, unwashed paper and survey
-ink show the wild, which has no code health.
-
-One layout places all names clear of other names and symbols. The waiting screen
-uses that layout and painter to show completed analysis and design work. It
-never paints invented progress, and never shows provisional judgments as final
-health. It shows no bar, percentage or caption. Each stroke is drawn once the
-work it shows has finished: a building's mark when its build is made, the relief
-and water when the land is baked, and each kind of tree when it is ready to show
-in the world. The pen keeps a steady pace on any device and speeds up to finish
-one kind of drawing when the next begins (`pace.ts`).
-
-[`map-styles.ts`](../../app/renderer/immersive/map-styles.ts) defines shared
-paper and map styles. [`marks.ts`](../../app/renderer/immersive/marks.ts) draws
-composed buildings and landmarks, and
-[`plant-marks.ts`](../../app/renderer/immersive/plant-marks.ts) draws composed
-plants and stones. [`map-names.ts`](../../app/renderer/immersive/map-names.ts)
-places names, and [`wait/map-wait.ts`](../../app/renderer/wait/map-wait.ts)
-draws progress.
-
-## Start page and Gaia's mark
-
-The start page shows a map table under the world's light. Cards show saved
-paintings of previously visited worlds, with a commit tally when their code has
-changed. Choosing a card raises it into the waiting sheet, where the new map is
-drawn. The page frees the table's rendering resources once the world opens.
-
-In the painted world the start page is the painter's room itself. The worlds
-that were opened last hang on its wall as their finished maps, the newest
-largest, each with its name below and nothing else. Whoever comes the first time
-finds one painting there, the example. A bare canvas on the shelf opens a
-folder, and on a small slate beside it one writes an address on GitHub. When a
-choice led nowhere, one stands before the slate, which says why in one sentence
-and what helps. The room has the light of the hour, and after dark a lantern
-burns on its shelf. Both rooms share the brushes, the lantern and the light on
-the wall ([`arrive/room`](../../app/renderer/painted/arrive/room/lantern.ts)),
-so nothing jumps when one goes over into the other.
-
-Gaia's mark combines a G cut through a green page with the lowercase name, its
-"ai" in green. [`brand/logo.ts`](../../app/renderer/brand/logo.ts) exports the
-mark's images.
-
-## Detail at a distance
-
-A tree switches to its far form when its crown's span on screen shrinks to its
-swap size (`FAR.swapPx` in [`woods.ts`](../../app/renderer/terrain/woods.ts)).
-The far form is baked from the same component and shaders as the full form. The
-transition keeps coverage and silhouette, then dissolves fine detail under the
-far form. While both draw, the far form's card lies just in front of its full
-form. The full form thins by single samples across its coverage, never a whole
-pixel at a time, so neither form shows through the other as a stipple. The view,
-reflection and shadow passes each choose detail from screen size. Grass narrows
-smoothly rather than changing height as the person approaches.
-
-A far form keeps its tree's outline as it shrinks below its swap size. At the
-swap size, the card sharpens its edge to match the full form's. It sharpens less
-the barer its tree, because a bare tree is mostly twigs finer than a texel, and
-a sharp edge would cut them away (`CARD` in
-[`far.ts`](../../packages/render/src/far.ts)). Below the swap size, each texel
-covers more of the plant, and a twig, strand or needle finer than a texel covers
-only part of one. The card draws that partial coverage as it is, without
-sharpening, so its outer twigs thin with distance as the full form's do rather
-than vanish.
-
-A far form declines with its tree. The bake renders the plant healthy and
-records how much of each texel it covers at several vitalities down to 0
-(`SLICES` in [`far.ts`](../../packages/render/src/far.ts)). A copy then covers
-only what its tree still has at the copy's vitality, down to vitality 0 for the
-poorest code. A piece that is gone by vitality 0 keeps its healthy color while
-it shows, rather than darkening. A declining tree's boughs sag about their
-joints and leave that healthy outline. The bake therefore also stores a coarse
-field of where each point moves when the boughs sag fully (`droopField`). The
-card finds where the point under each pixel came from and reads its views there.
-Its boughs then sag as far as its tree's do at the copy's vitality, and a change
-of vitality changes what it reads without a new bake.
-
-Do not reduce density abruptly to save frame time. Batch and instance shared
-geometry, stream ahead of the person, cache far forms, and keep shadow updates
-stable in world space. Far forms have a fixed memory budget. A build without a
-far-form slot draws its full form, never a coarser card. A build that gains or
-loses a slot moves its swap size over many frames rather than changing a tree at
-once. Each slot holds a form's views at every mip level a card reads before the
-tree is too small to see, and its droop field (`farSlotBytes`). Compare pictures
-of a walk before and after a performance change.
+The start page is the painter's room itself. The worlds that were opened last
+hang on its wall as their finished maps, the newest largest, each with its name
+below and nothing else. Whoever comes the first time finds one painting there,
+the example. A bare canvas on the shelf opens a folder, and on a small slate
+beside it one writes an address on GitHub. When a choice led nowhere, one stands
+before the slate, which says why in one sentence and what helps. The room has
+the light of the hour, and after dark a lantern burns on its shelf. Both rooms
+share the brushes, the lantern and the light on the wall
+([`arrive/room`](../../app/renderer/painted/arrive/room/lantern.ts)), so nothing
+jumps when one goes over into the other.

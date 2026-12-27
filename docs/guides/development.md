@@ -25,46 +25,27 @@ local stand-in described in
 
 ## Visual verification
 
-Open Gaia's own checkout and a small codebase in the app, and look at every form
-that a change touches, healthy and ruined, by day and at night. After the first
+Open Gaia's own checkout and a small codebase in the app, and look at everything
+that a change touches, thriving and ruined, by day and at night. After the first
 live open, the app keeps Jev's answers in its own store. A timing from a busy
 machine is not a reliable baseline.
 
-## Components and fixtures
+## Add a block
 
-To add a primitive:
+A block is a kind of thing that can stand for code, such as a home or a tree.
 
-1. Declare it in `packages/primitives/src/` with pure geometry in `geometry/`.
-   Fill every vitality channel and describe its closed parameters for Jev.
-2. Add it to its family's list, such as `FLORA_PRIMITIVES` in `flora.ts`, which
-   `library.ts` collects into `PRIMITIVES`. Shared contract tests cover
-   determinism, parameter ranges, channel ranges, triangle budgets and vitality
-   response.
-3. The [proving ground](../reference/proving-ground.md) picks it up without
-   extra work. The tests build the proving ground from the plan in
-   `tools/proving.ts`. Its sky, lands, buildings, landmarks, trails, trees,
-   bushes, stones and flowers are sweeps of the parts Jev composes them from
-   (`sweep` in [`@gaia/world`](../../packages/world/src/sweep.ts)). A new part
-   therefore appears there with each of its options, at high, middle and low
-   vitality. If the plan has no place the part needs, such as an area with
-   running water, the build fails and names what is missing. Add a directory to
-   the plan for it. A new part for trees, bushes, stones or flower drifts also
-   needs words that give every option a feel, which `looks.test.ts` checks.
-4. Add how the map draws the primitive, in `app/renderer/immersive/marks.ts` for
-   a part of a building or landmark, or in
-   `app/renderer/immersive/plant-marks.ts` for a part of a tree, bush, stone or
-   flower drift. Their contract tests check every primitive in those roles.
+1. Add it to [`catalog.ts`](../../packages/plan/src/catalog.ts): what it tells
+   about code, where it can stand, and the choices Jev has. Choices are words,
+   never numbers.
+2. Paint it in [`packages/forms`](../../packages/forms/src/index.ts), for each
+   weight and each age, from thriving to ruined.
+3. Name its maker in [`makers.ts`](../../app/builder/work/makers.ts).
 
-The fixture bundles live in `app/renderer/terrain/fixtures/`:
+The tests of `plan` and `forms` run over all blocks and forms. A change to what
+is painted needs no number to be raised: a world is built anew when the code
+that builds it has changed.
 
-| Bundle | Source and regeneration |
-| --- | --- |
-| `proving*` | The made-up codebase planned in `tools/proving.ts`, with its sweeps. These files are not committed. The tests generate its facts and judgments ([`proving-ground.ts`](../../tools/proving-ground.ts)), and `pnpm proving` writes the same files. |
-| `showcase*` | Source bundles and judged graphs of the showcase, and answers that only tests still read: see the [showcase](../reference/showcase.md). |
-
-The repository keeps judgments of Jev for the showcase only. After a change to
-its source, have it [judged again](../reference/showcase.md#judge-it-again),
-with approval. Never relabel a saved answer as the answer to a new request.
+The [showcase](../reference/showcase.md) is a small made-up codebase for checks.
 
 ## Checks
 

@@ -100,7 +100,6 @@ jobs:
             packages/forms packages/land packages/palettes packages/pieces \
             packages/schema/src \
             app/builder app/example/graph.json \
-            app/renderer/terrain/snapshot-facts.ts \
             "tools/painted-checksum*" pnpm-lock.yaml .github/workflows/check.yml)
           around=$(touches \
             app packages engine Cargo.toml Cargo.lock rust-toolchain.toml \

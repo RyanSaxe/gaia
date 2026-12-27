@@ -51,16 +51,6 @@
       "address": "https://github.com/blueimp/jQuery-File-Upload",
       "commit": "0e92a4d4613d4ed5231ee0d8513519f2e04f99ba",
       "drop": ["js/vendor", "test/vendor"]
-    },
-    {
-      "name": "proving",
-      "root": "node_modules/.cache/gaia-bench/proving",
-      "make": [
-        "pnpm",
-        "proving",
-        "--code",
-        "node_modules/.cache/gaia-bench/proving"
-      ]
     }
   ]
 }

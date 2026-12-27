@@ -1,23 +1,11 @@
-// The start page's interface, the text for each refused address, and the
-// helpers that turn a recent world or a folder into a `StartChoice`.
+// The text for each reason why a place can't be opened, and the helpers that
+// turn a recent world or a folder into a `StartChoice`.
 
-import { EXAMPLE_NAME } from "../../example/named.ts";
-import type { StartChoice, StartOffer } from "../../world-service/protocol.ts";
-
-/** The start page. It shows an offer and resolves once a place is chosen. */
-export interface StartPage {
-  /** Shows the offer, or shows it again with why an address failed, and resolves with the chosen place. */
-  offer(offer: StartOffer): Promise<StartChoice>;
-  /** Sets the world's hour, which lights the table. */
-  hour(h: number): void;
-  /**
-   * Called once a place is chosen, or when a world opens without the start page. The page stops taking choices, and the
-   * table stays behind the wait with its card risen into the wait's sheet.
-   */
-  leave(): void;
-  /** Called when the wait has lifted and the world shows. The page releases all its resources. */
-  close(): void;
-}
+import { EXAMPLE_NAME } from "../../../example/named.ts";
+import type {
+  StartChoice,
+  StartOffer,
+} from "../../../world-service/protocol.ts";
 
 const FULL =
   "There isn't enough space on this computer. Free some, then try again.";

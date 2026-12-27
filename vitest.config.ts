@@ -1,9 +1,6 @@
 import { defineConfig } from "vitest/config";
-import { provingGroundVite } from "./tools/proving-ground.ts";
 
 export default defineConfig({
-  // The proving ground, generated from its plan once per run (`virtual:proving-ground`).
-  plugins: [provingGroundVite()],
   test: {
     include: [
       "packages/*/test/**/*.test.ts",

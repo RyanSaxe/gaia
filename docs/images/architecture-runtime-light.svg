@@ -39,12 +39,12 @@
   <rect class="node green" x="80" y="100" width="220" height="90" rx="12"/>
   <text class="label" x="100" y="126">UTILITY PROCESS</text>
   <text class="name" x="100" y="155">World service</text>
-  <text class="sub" x="100" y="176">facts · questions · document</text>
+  <text class="sub" x="100" y="176">graph · questions · orders</text>
 
   <rect class="node purple" x="80" y="320" width="220" height="90" rx="12"/>
   <text class="label" x="100" y="346">WINDOW</text>
   <text class="name" x="100" y="375">Renderer</text>
-  <text class="sub" x="100" y="396">world · terrain · journal</text>
+  <text class="sub" x="100" y="396">world · map · boards</text>
 
   <rect class="node" x="380" y="210" width="200" height="90" rx="12"/>
   <text class="label" x="400" y="236">MAIN PROCESS</text>

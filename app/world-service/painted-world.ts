@@ -484,8 +484,6 @@ export class PaintedPage {
           name: basename(root),
           total,
           answered,
-          settled: [],
-          asking: [],
         },
       });
     const wait = inBackground ? this.#pace.wait(Date.now()) : 0;
