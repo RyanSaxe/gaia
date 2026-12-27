@@ -42,12 +42,17 @@ interface Stage {
   readonly pass: (camera: Camera, isSeen?: boolean) => Promise<void>;
 }
 
-function stage(items: readonly Item[], most = 100 * MB): Stage {
+function stage(
+  items: readonly Item[],
+  most = 100 * MB,
+  mostClumps?: number,
+): Stage {
   const held: string[] = [];
   const lost: string[] = [];
   const broken = new Set<string>();
   const near = new Near(items, {
     most,
+    ...(mostClumps !== undefined && { mostClumps }),
     read: async ({ name }): Promise<WorldRecord> => {
       if (broken.has(name)) throw new Error("cut short");
       return recordOf(name);
@@ -136,5 +141,26 @@ describe("what is near", () => {
     expect(held).toEqual(["near ash"]);
     expect(lost).toEqual(["near oak"]);
     expect(near.lacks({ x: 0, z: 0 })).toBe(false);
+  });
+
+  it("keeps clumps within their own room while still holding nearer marks", async () => {
+    const clump = (build: string, z: number): Item => ({
+      ...tree(build, z),
+      isClump: true,
+    });
+    const items = [
+      clump("oak", 50),
+      clump("ash", 80),
+      tree("birch", 90),
+      clump("elm", 170),
+    ];
+    const { held, lost, pass } = stage(items, 3 * MB, MB);
+    await pass(looking(0), false);
+    expect(held.toSorted()).toEqual(["near birch", "near oak"]);
+    expect(lost).toEqual([]);
+    await pass(looking(160), false);
+    expect(held).toContain("near elm");
+    expect(held).not.toContain("near oak");
+    expect(lost).toEqual([]);
   });
 });

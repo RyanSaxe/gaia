@@ -59,10 +59,16 @@ export class World {
     this.scene = scene;
     const { marks, clumps } = itemsOf(land, cells, lie);
     const most = options.most ?? NEAR_MOST;
-    drawers.makeRoom(Math.min(most, clumpBytes(clumps, land.plan.size)));
+    const { clumpRoom } = drawers;
+    const mostClumps =
+      clumpRoom === undefined
+        ? most
+        : Math.min(most, Math.floor(clumpRoom * 0.9));
+    drawers.makeRoom(Math.min(mostClumps, clumpBytes(clumps, land.plan.size)));
     const { hold, release } = drawers;
     this.#near = new Near([...marks, ...clumps], {
       most,
+      mostClumps,
       read: (lying): Promise<WorldRecord> => this.#read(lying),
       hold,
       release,

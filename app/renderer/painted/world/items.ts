@@ -72,6 +72,7 @@ export function itemsOf(
       ...RULES.tree,
       places,
       needs: [],
+      isClump: true,
     })),
     // These have no place: the cells that name them need them.
     ...find(nameOf.clumps({ build, range: "fine" })).map((found) => ({
@@ -79,6 +80,7 @@ export function itemsOf(
       ...RULES.fine,
       places: [],
       needs: [],
+      isClump: true,
     })),
   ]);
   const fines = cells.flatMap(({ i, j, clumps: list }) =>
@@ -89,6 +91,7 @@ export function itemsOf(
       needs: (list?.builds ?? []).map((build) =>
         nameOf.clumps({ build, range: "fine" }),
       ),
+      isClump: true,
     })),
   );
   return { marks, clumps: [...clumps, ...fines] };

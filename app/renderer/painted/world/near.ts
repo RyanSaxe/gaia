@@ -21,11 +21,15 @@ export interface Item extends Lying {
   readonly until: number;
   /** The names of others that have to be held before it, and until it has gone. */
   readonly needs: readonly string[];
+  /** Whether its marks lie in the shared clump picture, which has a limit of its own. */
+  readonly isClump?: boolean;
 }
 
 export interface NearOptions {
   /** Bytes that all of it may take on the chip. */
   readonly most: number;
+  /** Bytes that clumps alone may take on the chip, if less than `most`. */
+  readonly mostClumps?: number;
   readonly read: (lying: Lying) => Promise<WorldRecord>;
   /** Puts a record on the chip, and says how many bytes it takes there. */
   readonly hold: (record: WorldRecord) => number;
@@ -60,6 +64,10 @@ export const nearestOf = ({ places }: Item, place: Place): number =>
   places.reduce((least, at) => Math.min(least, offFrom(at, place)), Infinity);
 
 const byDistance = (a: Entry, b: Entry): number => a.off - b.off;
+const bytesSum = (list: readonly Entry[]): number =>
+  list.reduce((sum, { item }) => sum + item.bytes, 0);
+const clumpBytesSum = (list: readonly Entry[]): number =>
+  list.reduce((sum, { item }) => sum + (item.isClump ? item.bytes : 0), 0);
 
 export class Near {
   readonly #options: NearOptions;
@@ -71,6 +79,7 @@ export class Near {
   /** Those that are here, with their records. */
   readonly #here = new Map<Entry, WorldRecord>();
   #bytes = 0;
+  #clumpBytes = 0;
 
   constructor(items: readonly Item[], options: NearOptions) {
     this.#options = options;
@@ -111,12 +120,14 @@ export class Near {
         own.is = "held";
         own.bytes = bytes;
         next.#bytes += bytes;
+        if (own.item.isClump) next.#clumpBytes += bytes;
         for (const needed of own.needs) needed.users++;
       } else {
         this.#options.release(item.name);
       }
     }
     this.#bytes = 0;
+    this.#clumpBytes = 0;
   }
 
   /** Asks again for what was lost, as soon as it is needed. */
@@ -135,8 +146,8 @@ export class Near {
     this.#ask();
   }
 
-  /** Chooses the nearest, as long as there is room. What is farther off than one that doesn't fit is not chosen either. */
-  #choose(places: readonly Place[]): void {
+  /** Finds every entry within reach of `places` and updates its distance. */
+  #withinReach(places: readonly Place[]): Entry[] {
     const near: Entry[] = [];
     for (const entry of this.#entries) {
       const { item, is } = entry;
@@ -149,11 +160,27 @@ export class Near {
       const to = is === "away" ? from : from + KEPT;
       if (entry.off < to && is !== "lost") near.push(entry);
     }
+    return near;
+  }
+
+  /** Chooses the nearest, as long as there is room. What is farther off than one that doesn't fit is not chosen either. */
+  #choose(places: readonly Place[]): void {
     let room = this.#options.most;
-    for (const entry of near.toSorted(byDistance)) {
+    let clumpRoom = this.#options.mostClumps ?? this.#options.most;
+    let clumpsFull = false;
+    for (const entry of this.#withinReach(places).toSorted(byDistance)) {
       const fresh = [entry, ...entry.needs].filter((own) => !own.isWanted);
-      room -= fresh.reduce((sum, { item }) => sum + item.bytes, 0);
-      if (room < 0) return;
+      const add = bytesSum(fresh);
+      if (room - add < 0) return;
+      const addClumps = clumpBytesSum(fresh);
+      if (addClumps > 0) {
+        if (clumpsFull || clumpRoom - addClumps < 0) {
+          clumpsFull = true;
+          continue;
+        }
+        clumpRoom -= addClumps;
+      }
+      room -= add;
       for (const own of fresh) {
         own.isWanted = true;
         own.off = Math.min(own.off, entry.off);
@@ -172,6 +199,7 @@ export class Near {
     if (this.#isSeen(entry, camera)) return;
     this.#options.release(entry.item.name);
     this.#bytes -= entry.bytes;
+    if (entry.item.isClump) this.#clumpBytes -= entry.bytes;
     entry.is = "away";
     for (const needed of entry.needs) needed.users--;
   }
@@ -218,9 +246,12 @@ export class Near {
   }
 
   #canHold(entry: Entry, camera: Camera | undefined): boolean {
+    const mostClumps = this.#options.mostClumps ?? this.#options.most;
     return (
       entry.needs.every(({ is }) => is === "held") &&
       this.#bytes + entry.item.bytes <= this.#options.most &&
+      (!entry.item.isClump ||
+        this.#clumpBytes + entry.item.bytes <= mostClumps) &&
       !this.#isSeen(entry, camera)
     );
   }
@@ -237,6 +268,7 @@ export class Near {
     }
     entry.is = "held";
     this.#bytes += entry.bytes;
+    if (item.isClump) this.#clumpBytes += entry.bytes;
     for (const needed of needs) needed.users++;
   }
 
