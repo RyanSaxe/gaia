@@ -318,8 +318,7 @@ so nothing jumps when one goes over into the other.
 Gaia's mark combines a G cut through a green page with the lowercase name, its
 "ai" in green. The journal uses the same title face without turning arbitrary
 letters in project names green.
-[`brand/paint.ts`](../../app/renderer/brand/paint.ts) and
-[`brand/logo.ts`](../../app/renderer/brand/logo.ts) build the mark.
+[`brand/logo.ts`](../../app/renderer/brand/logo.ts) exports the mark's images.
 
 ## Detail at a distance
 
@@ -361,6 +360,5 @@ stable in world space. Far forms have a fixed memory budget. A build without a
 far-form slot draws its full form, never a coarser card. A build that gains or
 loses a slot moves its swap size over many frames rather than changing a tree at
 once. Each slot holds a form's views at every mip level a card reads before the
-tree is too small to see, and its droop field (`farSlotBytes`). Use the
-[walking and swap probes](../guides/development.md#visual-verification) to check
-that a performance change preserves the view.
+tree is too small to see, and its droop field (`farSlotBytes`). Compare pictures
+of a walk before and after a performance change.

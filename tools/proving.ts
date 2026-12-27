@@ -3,11 +3,9 @@
 // the facts its world is laid out from (`CodeFacts`, in
 // `app/renderer/terrain/fixtures/proving.json`) and the choices Jev would make
 // about it (a `Judgments`, in `fixtures/proving-judged.json`), both from the
-// plan below, or into `--out DIR`. They are never committed. The lab, the app
+// plan below, or into `--out DIR`. They are never committed. The app
 // and the tests generate them from this plan as they build
-// (tools/proving-ground.ts). The lab lays the world out with the real
-// `layoutWorld`, `placeWorld` and bake (`?world=proving`), so it shows what
-// any codebase would get.
+// (tools/proving-ground.ts).
 //
 // The plan contains, by construction:
 // - areas, files and entities at every health from `thriving` to `ruin`, with
@@ -22,8 +20,8 @@
 // each of three healths, and every option of every part. Each is placed where
 // its place allows, such as a waterwheel only by running water. The generator
 // fails while any sweep leaves something missing, and then the plan needs
-// another place for it. The lab's test checks that the baked world shows each
-// feature.
+// another place for it. A test checks that the baked world shows each
+// feature (`terrain/proving.test.ts`).
 //
 // `--code DIR` writes the proving ground's code instead: real source for every
 // planned file, as poor as its health (tools/proving-code.ts), and a manifest
@@ -1409,7 +1407,7 @@ const routes = swept(
     bandOf(((quality[from] ?? 1) + (quality[to] ?? 1)) / 2),
   ),
 );
-// The sky is the first of the sweep's skies. `__lab.terrain.sky(k)` shows the others.
+// The sky is the first of the sweep's skies.
 const skies = swept("the sky's", COMPOSING.world);
 // Each wild ground gets the next blueprint of the wild bush's sweep, which uses the bush's own parts. The land's bushes
 // already show every part, so the wild's two grounds leave nothing missing.

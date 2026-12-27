@@ -20,9 +20,9 @@ guides, and test-world references.
 
 ## Guides
 
-- [Development](guides/development.md): running the Electron app and standalone
-  lab, visual verification (`pnpm shots`, `pnpm probe`), adding primitives,
-  rebuilding [sound assets](../tools/sound/README.md), and running CI checks.
+- [Development](guides/development.md): running the Electron app, visual
+  verification, adding primitives, rebuilding
+  [sound assets](../tools/sound/README.md), and running CI checks.
 
 ## Reference
 

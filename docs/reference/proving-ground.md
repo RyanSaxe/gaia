@@ -5,37 +5,7 @@ water, crossings, buildings, landmarks, trees and understory. Its sky, lands,
 buildings, landmarks, trails, trees, bushes, stones and flowers sweep every part
 Jev composes them from. Each part of each slot, and every frame with every
 crown, appears at high, middle and low vitality, and each option of each part
-appears somewhere. Use it alongside the [showcase](showcase.md) and Gaia's own
-world in the app when changing rendering, placement or interaction.
-
-## Explore it
-
-Open the [standalone lab](../guides/development.md#the-standalone-lab) with
-`?world=proving`. It needs no live Jev requests.
-
-In the browser console:
-
-```js
-__lab.terrain.tour()
-__lab.terrain.tour("ruined bridge")
-__lab.hour(22)
-__lab.terrain.sky(3)   // the sweep's fourth sky, until the next world opens
-```
-
-The world opens with the sweep's first sky. `__lab.terrain.sky(k)` shows sky `k`
-and returns how many skies the sweep has.
-
-The tour finds locations from the built world. It includes crossings, ponds,
-cairns, groves, large and tiny areas, deep nesting, and each building and
-landmark at several vitalities. Use the returned stops rather than fixed
-coordinates, which can change with layout.
-
-`pnpm shots` captures the stops and component forms at vitality 1, 0.65 and 0.3
-by day, plus healthy forms at night, and the first stop under each of the
-sweep's skies. Supply words such as `pnpm shots willow` or `pnpm shots sky` to
-limit the captures. See
-[visual verification](../guides/development.md#visual-verification) for
-performance and walking probes.
+appears somewhere. Tests use it alongside the [showcase](showcase.md).
 
 ## Maintain coverage
 
@@ -45,8 +15,8 @@ performance and walking probes.
 | [`sweep.ts`](../../packages/world/src/sweep.ts) | The sweep of a kind's parts, and what a set of blueprints leaves missing |
 | [`terrain/proving.test.ts`](../../app/renderer/terrain/proving.test.ts) | Every part at every health, crossings, junctions and other world guarantees |
 
-The lab, the app and the tests generate `proving.json` and `proving-judged.json`
-in `app/renderer/terrain/fixtures/` from the plan when they build. The files are
+The app and the tests generate `proving.json` and `proving-judged.json` in
+`app/renderer/terrain/fixtures/` from the plan when they build. The files are
 not committed ([`proving-ground.ts`](../../tools/proving-ground.ts)). They are
 generated again, in about two seconds, only when the plan or anything it reads
 has changed. `pnpm proving` writes the same files and prints what the plan

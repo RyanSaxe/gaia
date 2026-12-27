@@ -91,8 +91,7 @@ Audio graph renders a recorded walk offline.
 This is the world that the app opens. It is painted in brush strokes, and the
 app makes its files itself. All that this page says of the `WorldDocument` and
 of the packages that turn it into geometry is about the world before it, which
-only the [standalone lab](../guides/development.md#the-standalone-lab) and the
-probes still open.
+nothing opens any more.
 
 Main forks one more utility process than the diagram above shows, the builder
 (`app/builder`), and hands it and the world service a `MessagePort` to each

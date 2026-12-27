@@ -23,7 +23,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { type Plugin, build } from "esbuild";
+import { build } from "esbuild";
 
 /** The module the page imports the proving ground from. */
 const MODULE = "virtual:proving-ground";
@@ -99,21 +99,6 @@ export async function provingGround(): Promise<{
     inputs: Object.keys(bundled.metafile.inputs).map((f) => resolve(repo, f)),
   };
 }
-
-/** `virtual:proving-ground` for esbuild, the one-file lab's bundler: `pnpm lab:serve` regenerates it when the plan or anything it reads changes. */
-export const provingGroundEsbuild: Plugin = {
-  name: "proving-ground",
-  setup(b) {
-    b.onResolve({ filter: /^virtual:proving-ground$/ }, () => ({
-      path: MODULE,
-      namespace: "proving-ground",
-    }));
-    b.onLoad({ filter: /.*/, namespace: "proving-ground" }, async () => {
-      const { code, inputs } = await provingGround();
-      return { loader: "js", contents: code, watchFiles: inputs };
-    });
-  },
-};
 
 /** `virtual:proving-ground` for Vite, which builds the app's renderer and the tests, and generates it once per run. */
 export function provingGroundVite(): {

@@ -1,7 +1,6 @@
 // Connects the page to the world service. Inside the app, the preload script
 // passes in a MessagePort once the page has loaded, and messages sent before
-// then are queued. A standalone page, such as the offline HTML or
-// `pnpm lab:serve`, has no service.
+// then are queued. A page outside the app has no service.
 
 import type { FromRenderer, ToRenderer } from "../world-service/protocol.ts";
 
