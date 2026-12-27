@@ -219,22 +219,6 @@ importers:
         specifier: workspace:*
         version: link:../world
 
-  packages/render:
-    dependencies:
-      '@gaia/realize':
-        specifier: workspace:*
-        version: link:../realize
-      '@gaia/schema':
-        specifier: workspace:*
-        version: link:../schema
-      three:
-        specifier: ^0.186.1
-        version: 0.186.1
-    devDependencies:
-      '@types/three':
-        specifier: ^0.186.0
-        version: 0.186.0
-
   packages/schema: {}
 
   packages/sky:

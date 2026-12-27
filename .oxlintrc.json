@@ -124,7 +124,7 @@
               },
               {
                 "group": ["three", "three/*"],
-                "message": "Only @gaia/render and the app draw. Everything else stays plain data so workers and tests run without a GPU."
+                "message": "Only @gaia/draw and the app draw. Everything else stays plain data so workers and tests run without a GPU."
               },
               {
                 "group": ["node:*", "fs", "path", "os", "child_process"],
@@ -145,7 +145,7 @@
             "patterns": [
               {
                 "group": ["three", "three/*"],
-                "message": "Only @gaia/render and the app draw. Everything else stays plain data so workers and tests run without a GPU."
+                "message": "Only @gaia/draw and the app draw. Everything else stays plain data so workers and tests run without a GPU."
               },
               {
                 "group": ["node:*", "fs", "path", "os", "child_process"],
@@ -178,7 +178,7 @@
             "patterns": [
               {
                 "group": ["three", "three/*"],
-                "message": "Only @gaia/render and the app draw. Everything else stays plain data so workers and tests run without a GPU."
+                "message": "Only @gaia/draw and the app draw. Everything else stays plain data so workers and tests run without a GPU."
               },
               {
                 "group": ["node:*", "fs", "path", "os", "child_process"],
@@ -207,15 +207,11 @@
             "patterns": [
               {
                 "group": ["three", "three/*"],
-                "message": "Only @gaia/render and the app draw. Everything else stays plain data so workers and tests run without a GPU."
+                "message": "Only @gaia/draw and the app draw. Everything else stays plain data so workers and tests run without a GPU."
               },
               {
                 "group": ["node:*", "fs", "path", "os", "child_process"],
                 "message": "This code runs in workers and the renderer. Files and processes belong to the Rust engine."
-              },
-              {
-                "group": ["@gaia/render", "@gaia/render/*"],
-                "message": "The world service never draws."
               },
               {
                 "group": ["@gaia/realize", "@gaia/realize/*"],
@@ -236,7 +232,7 @@
             "patterns": [
               {
                 "group": ["three", "three/*"],
-                "message": "Only @gaia/render and the app draw. Everything else stays plain data so workers and tests run without a GPU."
+                "message": "Only @gaia/draw and the app draw. Everything else stays plain data so workers and tests run without a GPU."
               },
               {
                 "group": ["node:*", "fs", "path", "os", "child_process"],
@@ -245,10 +241,6 @@
               {
                 "group": ["@gaia/world", "@gaia/world/*"],
                 "message": "Terrain is baked from a document; it never asks Jev."
-              },
-              {
-                "group": ["@gaia/render", "@gaia/render/*"],
-                "message": "Terrain is plain data; the renderer draws it."
               }
             ]
           }
@@ -265,7 +257,7 @@
             "patterns": [
               {
                 "group": ["three", "three/*"],
-                "message": "Only @gaia/render and the app draw. Everything else stays plain data so workers and tests run without a GPU."
+                "message": "Only @gaia/draw and the app draw. Everything else stays plain data so workers and tests run without a GPU."
               },
               {
                 "group": ["node:*", "fs", "path", "os", "child_process"],
@@ -290,7 +282,7 @@
             "patterns": [
               {
                 "group": ["three", "three/**"],
-                "message": "Only @gaia/render and the app draw. Everything else stays plain data so workers and tests run without a GPU."
+                "message": "Only @gaia/draw and the app draw. Everything else stays plain data so workers and tests run without a GPU."
               },
               {
                 "group": ["node:*", "fs", "path", "os", "child_process"],
@@ -315,7 +307,7 @@
             "patterns": [
               {
                 "group": ["three", "three/**"],
-                "message": "Only @gaia/render and the app draw. Everything else stays plain data so workers and tests run without a GPU."
+                "message": "Only @gaia/draw and the app draw. Everything else stays plain data so workers and tests run without a GPU."
               },
               {
                 "group": ["node:*", "fs", "path", "os", "child_process"],
@@ -340,7 +332,7 @@
             "patterns": [
               {
                 "group": ["three", "three/**"],
-                "message": "Only @gaia/render and the app draw. Everything else stays plain data so workers and tests run without a GPU."
+                "message": "Only @gaia/draw and the app draw. Everything else stays plain data so workers and tests run without a GPU."
               },
               {
                 "group": ["node:*", "fs", "path", "os", "child_process"],
@@ -348,12 +340,12 @@
               },
               {
                 "group": [
+                  "@gaia/draw",
                   "@gaia/forms",
                   "@gaia/kinds",
                   "@gaia/land",
                   "@gaia/primitives",
                   "@gaia/realize",
-                  "@gaia/render",
                   "@gaia/sky"
                 ],
                 "message": "A plan says what stands where. How it looks is up to whoever paints it."
@@ -398,7 +390,7 @@
             "patterns": [
               {
                 "group": ["three", "three/**"],
-                "message": "Only @gaia/render and the app draw. Everything else stays plain data so workers and tests run without a GPU."
+                "message": "Only @gaia/draw and the app draw. Everything else stays plain data so workers and tests run without a GPU."
               },
               {
                 "group": ["node:*", "fs", "path", "os", "child_process"],
@@ -437,7 +429,7 @@
                   "Quaternion",
                   "Vector3"
                 ],
-                "message": "Only three.js's maths may pass here. Everything that draws belongs to @gaia/render and the app."
+                "message": "Only three.js's maths may pass here. Everything that draws belongs to @gaia/draw and the app."
               }
             ],
             "patterns": [
@@ -491,7 +483,7 @@
             "patterns": [
               {
                 "group": ["three", "three/**"],
-                "message": "Only @gaia/render and the app draw. Everything else stays plain data so workers and tests run without a GPU."
+                "message": "Only @gaia/draw and the app draw. Everything else stays plain data so workers and tests run without a GPU."
               },
               {
                 "group": ["node:*", "fs", "path", "os", "child_process"],
