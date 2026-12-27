@@ -916,7 +916,7 @@ fn own_quality(concepts: &Concepts, axes: &Value) -> Option<f64> {
         return Some(mean);
     }
     values.sort_by(f64::total_cmp);
-    let worst_two = 0.5 * (values[0] + values[1]);
+    let worst_two = f64::midpoint(values[0], values[1]);
     Some(((1.0 - WORST_DRAG) * mean + WORST_DRAG * worst_two).clamp(0.0, 1.0))
 }
 
