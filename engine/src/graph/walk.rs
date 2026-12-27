@@ -1,5 +1,5 @@
 //! Reads a project's files as a `Snapshot`, which `project.graph`, the requests
-//! sent to Jev and the journal's code (`project.source`) all read through. In
+//! sent to Jev and the texts for the page (`project.texts`) all read through. In
 //! a git folder with a commit, the snapshot is the checked-out commit's tree, so
 //! untracked and ignored files and uncommitted edits never reach the world, and
 //! a submodule is only a pointer. Outside git, in a repository with no commits,

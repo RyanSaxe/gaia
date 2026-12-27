@@ -15,8 +15,7 @@ guides, and test-world references.
   renderer, Jev's two question paths, process and package boundaries, land
   division, and live commit refreshes.
 - [World design](concepts/design-system.md): shared visual rules, palettes,
-  vitality decline, terrain and travel, journal and field sheet, and distance
-  detail.
+  vitality decline, terrain and travel, field sheet, and distance detail.
 
 ## Guides
 

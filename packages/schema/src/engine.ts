@@ -26,18 +26,9 @@ export interface EngineMethods {
    */
   "understanding.plan": { params: { root: string }; result: UnderstandPlan };
   /**
-   * A file's text by its path relative to the root, from the snapshot the
-   * world reads. That is `commit`, the graph's commit, when given, or else the
-   * checked-out commit, or the disk outside git. Null when that snapshot has no
-   * such file, the file is binary, or the path leaves the root.
-   */
-  "project.source": {
-    params: { root: string; path: string; commit?: string };
-    result: { lines: readonly string[] | null };
-  };
-  /**
    * The text of every file at once, by its path relative to the root, from the
-   * snapshot that `project.source` reads. The paths are those of the graph's
+   * snapshot the world reads: `commit` when given, or else the checked-out
+   * commit, or the disk outside git. The paths are those of the graph's
    * files: the engine leaves a file over 2 MB out of both. A binary file has
    * null for its text, and every other text has the line ends of its file.
    * `texts` is null when `commit` has nothing under the root or git doesn't

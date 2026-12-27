@@ -98,14 +98,14 @@ export interface JudgedThing {
 export interface WorldDocument {
   /** The world's folder. */
   readonly root: string;
-  /** The commit the world was built from, whose files the journal reads. Absent when the folder was read from disk. */
+  /** The commit the world was built from. Absent when the folder was read from disk. */
   readonly commit?: string;
   readonly facts: CodeFacts;
   readonly world: CodeWorld;
   /** A judging summary for the status line, such as "248 things judged by Jev". */
   readonly summary: string;
   /**
-   * The understanding pass's judgments, keyed as the journal names things: by path for folders and files, such as
+   * The understanding pass's judgments, keyed by path for folders and files, such as
    * "app/world-service", and by path and qualified name for definitions, such as
    * "app/world-service/open-world.ts#openWorld.ask".
    */
@@ -239,7 +239,7 @@ export interface PaintedWorld {
 export type ToRenderer =
   | { readonly type: "engine.status"; readonly status: EngineStatus }
   | { readonly type: "world.progress"; readonly opening: Opening }
-  /** Nothing sends this, `world.document`, `world.source` or `world.vitality` any more. They go with the journal. */
+  /** Nothing sends this, `world.document` or `world.vitality` any more. They go with the old renderer. */
   | { readonly type: "world.consent"; readonly plan: ConsentPlan }
   /** No folder is named, so the page shows the start page and answers with `world.choose`. Sent again with `refused` when a typed address fails, with `gone` when the folder of a chosen painted world is gone, and with `failed` when no painted world comes of a place. */
   | { readonly type: "world.start"; readonly offer: StartOffer }
@@ -284,11 +284,6 @@ export type ToRenderer =
       readonly message: string;
     }
   | {
-      readonly type: "world.source";
-      readonly path: string;
-      readonly lines: readonly string[] | null;
-    }
-  | {
       readonly type: "world.vitality";
       readonly vitality: Readonly<Record<string, number>>;
       readonly judged?: Readonly<Record<string, JudgedThing>>;
@@ -330,21 +325,4 @@ export type FromRenderer =
   /** Where the person stands in the painted world, sent from time to time as they walk, and when the page goes away. It comes back in `PaintedWorld.standing`. */
   | { readonly type: "world.standing"; readonly standing: Standing }
   /** Takes a recent world off the start page, with its `picture`. Its worlds and its code stay. No answer comes. */
-  | { readonly type: "world.forget"; readonly root: string }
-  /** Nothing hears this or `world.consent` any more. */
-  | { readonly type: "world.source"; readonly path: string };
-
-/** Returns the status bar text for an engine state. */
-export function statusText(status: EngineStatus | "standalone"): string {
-  if (status === "standalone") return "No engine (standalone)";
-  switch (status.state) {
-    case "starting":
-      return "Engine starting";
-    case "connected":
-      return `Engine ${status.version} connected`;
-    case "restarting":
-      return "Engine restarting";
-    default:
-      return status satisfies never;
-  }
-}
+  | { readonly type: "world.forget"; readonly root: string };

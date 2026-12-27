@@ -60,7 +60,7 @@ The fixture bundles live in `app/renderer/terrain/fixtures/`:
 | Bundle | Source and regeneration |
 | --- | --- |
 | `proving*` | The made-up codebase planned in `tools/proving.ts`, with its sweeps. These files are not committed. The tests generate its facts and judgments ([`proving-ground.ts`](../../tools/proving-ground.ts)), and `pnpm proving` writes the same files. |
-| `showcase*` | Source bundles and judged graphs of the showcase, and answers that only the journal's tests still read: see the [showcase](../reference/showcase.md). |
+| `showcase*` | Source bundles and judged graphs of the showcase, and answers that only tests still read: see the [showcase](../reference/showcase.md). |
 
 The repository keeps judgments of Jev for the showcase only. After a change to
 its source, have it [judged again](../reference/showcase.md#judge-it-again),

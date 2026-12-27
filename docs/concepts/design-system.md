@@ -23,7 +23,8 @@ about the code appear on paper the person chooses to open.
 - Keep detail stable while walking. Streaming, culling, shadow updates and
   transitions to distant forms must not cause visible changes of shape.
 - Preserve immersion. World objects do not gain hover outlines, click rings,
-  floating labels or status text. The journal and the map provide the UI.
+  floating labels or status text. Boards, the map and the search on the easel
+  provide the UI.
 
 ## Words
 
@@ -207,41 +208,15 @@ Movement constants live in `GAIT`, `STEER` and `TRAVEL` in
 [`travel.ts`](../../packages/terrain/src/travel.ts). Keep their values in code
 so changes do not leave a second specification behind.
 
-## Journal and interaction
+## The field sheet
 
 This chapter and those after it are about the world before the
 [painted one](architecture.md#the-painted-world), which the app no longer opens.
 
-Clicking or tapping land walks there. Selecting a code object opens its journal
-page without moving the person. The journal opens only when requested.
-
-The journal shows a code item's name, quality, importance, code and a painting
-of it from the world. Scores are percentages. A folder's or file's page leads
-with its most important code, and the appendix shows key and weak block marks.
-Paths, references and folds link to the corresponding pages or source.
-
-Pages turn like paper, and the book riffles through to a distant page. A
-destination page appears only when its text and painting are ready. Tabs and the
-ribbon stay attached to the book through turns and opening animations. Paintings
-keep their colors under the pointer.
-
-`M` opens the journal map and `/` opens its finder. A map click marks a place,
-and a second click on that mark starts travel. The map stays open during the
-trip and follows the traveller. A painting can also send the person to its
-subject.
-
-| Source | Owns |
-| --- | --- |
-| [`journal/book.ts`](../../app/renderer/journal/book.ts) | Opening, page turns, tabs and ribbon |
-| [`journal/pages.ts`](../../app/renderer/journal/pages.ts) | Page structure and navigation |
-| [`journal/painter.ts`](../../app/renderer/journal/painter.ts) | Brushwork from world captures |
-
-## The field sheet
-
-The map, minimap, journal and waiting screen share warm paper, brown ink and
-watercolor. Survey capitals label places, and handwritten notes label the
-traveller's marks. Vermilion marks the traveller and the travel route. Paper
-warms and dims under lantern light at night.
+Its map and waiting screen share warm paper, brown ink and watercolor. Survey
+capitals label places, and handwritten notes label the traveller's marks.
+Vermilion marks the traveller and the travel route. Paper warms and dims under
+lantern light at night.
 
 The maps use real terrain heights and river courses. Building, landmark, tree,
 bush, stone and flower symbols are drawn from their composed blueprints, with
@@ -251,15 +226,14 @@ bushes and flowers draw at their size on the land, so they appear as the map
 zooms in. Color shows health. Outside the code's land, unwashed paper and survey
 ink show the wild, which has no code health.
 
-The minimap turns with the person, and larger maps face north. One layout places
-all names clear of other names and symbols. The waiting screen uses that layout
-and painter to show completed analysis and design work. It never paints invented
-progress, and never shows provisional judgments as final health. It shows no
-bar, percentage or caption. Each stroke is drawn once the work it shows has
-finished: a building's mark when its build is made, the relief and water when
-the land is baked, and each kind of tree when it is ready to show in the world.
-The pen keeps a steady pace on any device and speeds up to finish one kind of
-drawing when the next begins (`pace.ts`).
+One layout places all names clear of other names and symbols. The waiting screen
+uses that layout and painter to show completed analysis and design work. It
+never paints invented progress, and never shows provisional judgments as final
+health. It shows no bar, percentage or caption. Each stroke is drawn once the
+work it shows has finished: a building's mark when its build is made, the relief
+and water when the land is baked, and each kind of tree when it is ready to show
+in the world. The pen keeps a steady pace on any device and speeds up to finish
+one kind of drawing when the next begins (`pace.ts`).
 
 [`map-styles.ts`](../../app/renderer/immersive/map-styles.ts) defines shared
 paper and map styles. [`marks.ts`](../../app/renderer/immersive/marks.ts) draws
@@ -288,9 +262,8 @@ the wall ([`arrive/room`](../../app/renderer/painted/arrive/room/lantern.ts)),
 so nothing jumps when one goes over into the other.
 
 Gaia's mark combines a G cut through a green page with the lowercase name, its
-"ai" in green. The journal uses the same title face without turning arbitrary
-letters in project names green.
-[`brand/logo.ts`](../../app/renderer/brand/logo.ts) exports the mark's images.
+"ai" in green. [`brand/logo.ts`](../../app/renderer/brand/logo.ts) exports the
+mark's images.
 
 ## Detail at a distance
 

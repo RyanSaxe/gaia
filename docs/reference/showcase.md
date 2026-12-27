@@ -19,7 +19,7 @@ paths and definition spans, so code health changes without changing the layout.
 | --- | --- |
 | `showcase-code-v1-fixed.txt` | Replacement source for `v1` |
 | `showcase-fixed-graph.json` | Judged code graph of the repaired project |
-| `showcase*-judged.json`, `showcase*-jev.json` | Answers about the world before the painted one. Only the tests around its journal read them, and nothing writes them any more. |
+| `showcase*-judged.json`, `showcase*-jev.json` | Answers about the world before the painted one. Only its tests read them, and nothing writes them any more. |
 
 The source bundles encode a file tree. They are test data, including deliberate
 faults and misleading comments in the broken variant.

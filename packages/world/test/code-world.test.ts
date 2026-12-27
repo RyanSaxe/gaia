@@ -33,7 +33,6 @@ import {
   type LookSet,
   type Looks,
   composeWorld,
-  journalOf,
   judgeWorld,
   keptJev,
   landOf,
@@ -756,23 +755,6 @@ describe("a world laid out from code", () => {
     );
     // landOf gives the same cells before Jev answers, with the graph too.
     expect(landOf(facts(), graph).cells).toEqual(world.cells);
-    // The journal has one entry per directory below the root, building or landmark, file, file's own code and
-    // definition, each after its parent entry.
-    const journal = journalOf(world);
-    const count =
-      world.areas.length -
-      1 +
-      world.things.length +
-      world.patches.length +
-      new Set(world.symbols.map((s) => s.file)).size +
-      world.symbols.length;
-    expect(new Set(journal.entries.map((e) => e.of)).size).toBe(count);
-    expect(journal.entries.length).toBe(count);
-    for (const e of journal.entries) {
-      if (e.under !== undefined) {
-        expect(journal.entry(e.under)?.page).toBeLessThan(e.page);
-      }
-    }
   });
 
   it("gives every definition of a crowded file a plot of its own, and stands what Jev raises there on the file's ground: a closure holding two hundred functions, sixty more beside it", async () => {
