@@ -166,3 +166,15 @@ export {
 export { Surface, gridOf } from "./surface.ts";
 export { type TreeAsked, tree } from "./tree/index.ts";
 export { tubeOf } from "./tube.ts";
+export {
+  type BoathouseAsked,
+  type DockAsked,
+  type PilingsAsked,
+  type SailboatAsked,
+  type WeirAsked,
+  boathouse,
+  dock,
+  pilings,
+  sailboat,
+  weir,
+} from "./waterfront/index.ts";
