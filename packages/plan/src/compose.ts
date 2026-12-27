@@ -388,6 +388,7 @@ function laidOut(given: Given, wider: number): Composed {
     occupied.add({ x, z, foot: radius, reach: 0, as: "quiet" });
   }
 
+  const toWater: Field = (x, z) => relief.toWater[cellAt(d, x, z)] ?? 1e6;
   const kept = keptBy(foci);
   const gathered = foci.map((middle, i): Gathered => {
     const { file, region } = middle;
@@ -400,6 +401,7 @@ function laidOut(given: Given, wider: number): Composed {
             focus: { ...middle, file },
             quiet: quiets[i] as Quiet,
             woodland: (chosen[region] as RegionChosen).woodland,
+            toWater,
             kept: kept.get(id) ?? new Map(),
             stood,
             isCrowded: had !== undefined,

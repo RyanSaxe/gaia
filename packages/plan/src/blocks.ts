@@ -76,6 +76,8 @@ export interface Block {
   /** What it tells about the code it stands for, for whoever chooses. */
   readonly says: string;
   readonly stands: readonly Seat[];
+  /** Surroundings that must be present before this block is offered. */
+  readonly requires?: readonly Near[];
   /**
    * From which weight among its like a thing is worth this block, and up to
    * which importance of its own the block can carry it, both from 0 to 1.

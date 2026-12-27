@@ -5,6 +5,7 @@ import {
   type Block,
   IMPORTANCE,
   type Leaning,
+  type Near,
   SEATS,
   type Seat,
   type Stature,
@@ -35,6 +36,8 @@ export interface Surroundings {
   readonly lean?: Partial<Record<Stature, number>>;
   /** How many of each block stand beside it, of which there may be no more than a block allows. */
   readonly beside?: ReadonlyMap<string, number>;
+  /** Surroundings present at this spot, used to gate blocks that require them (such as waterfront near water). */
+  readonly near?: ReadonlySet<Near>;
 }
 
 interface Offer extends Surroundings, Coded {
@@ -130,22 +133,29 @@ const CHOSEN_IN: Readonly<Record<Seat, Round>> = {
   company: ASKED_IN.company,
 };
 
+function leaningOf(b: Block, offer: Offer): number {
+  const { beside, lean, near, was } = offer;
+  if ((beside?.get(b.id) ?? 0) >= (b.most ?? Infinity)) return -99;
+  const base = lean?.[b.body.stature] ?? 0;
+  if (b.requires === undefined) return base;
+  const met = b.requires.every((need) => near?.has(need) === true);
+  if (met) return base + 1.4;
+  return b.id === was ? base : -99;
+}
+
 function chooseBlock(
   judge: Judge,
   blocks: readonly Block[],
   offer: Offer,
 ): Block {
-  const { seat, facts, lean, beside } = offer;
+  const { seat, facts } = offer;
   const { id } = offer.entity;
   const can = offered(blocks, offer);
   if (can.length === 0) {
     throw new Error(`No block says it can stand ${SEATS[seat]} for ${id}`);
   }
   const leaning: Leaning = Object.fromEntries(
-    can.map((b) => {
-      const full = (beside?.get(b.id) ?? 0) >= (b.most ?? Infinity);
-      return [b.id, full ? -99 : (lean?.[b.body.stature] ?? 0)];
-    }),
+    can.map((b) => [b.id, leaningOf(b, offer)]),
   );
   const chosen = decide(
     judge,

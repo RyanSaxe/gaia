@@ -226,6 +226,7 @@ const BLOCKS: readonly Block[] = [
     id: "waterfront",
     says: "A waterside timber or stone work built for boats, channels and currents: a pier, boathouse, weir, moored sloop or channel pilings. For code that handles streams, sockets, ports, channels or external I/O.",
     stands: ["plot", "company"],
+    requires: ["water"],
     rank: [0.1, 0.85],
     often: 0.07,
     speaks: {
