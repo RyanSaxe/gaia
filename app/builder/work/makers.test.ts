@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { GARDEN_STYLES, type GardenThing, Parts } from "@gaia/forms";
 import { streamOf } from "@gaia/numbers";
 import { CATALOG, compose } from "@gaia/plan";
@@ -95,7 +96,7 @@ describe("builder makers cover every catalog family and garden style", () => {
     "places all six new families alongside classic blocks on the example project",
     async () => {
       const { graph } = await readExample(
-        new URL("../../example", import.meta.url).pathname,
+        fileURLToPath(new URL("../../example", import.meta.url)),
       );
       const { plan } = compose(graph, CATALOG);
       const kinds = new Set(plan.placed.map(({ kind }) => kind));
