@@ -123,6 +123,14 @@ export class PartMarks {
     this.#clumps.releaseSet(name);
   }
 
+  get clumpsWide(): number {
+    return this.#clumps.wide;
+  }
+
+  get clumpRoom(): number {
+    return this.#clumps.roomLeft;
+  }
+
   makeRoom(marks: number): void {
     this.#clumps.makeRoom(marks);
   }

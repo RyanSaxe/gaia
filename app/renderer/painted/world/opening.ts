@@ -19,6 +19,8 @@ export interface Drawers {
   readonly release: (name: string) => void;
   /** Makes sure that so many bytes of clumps can still come without anything having to grow. */
   readonly makeRoom: (clumps: number) => void;
+  /** Bytes of clumps that can still fit on the chip before reaching its limit. */
+  readonly clumpRoom?: number;
   /** Draws pieces in this order from now on, as if they had come in it. */
   readonly arrange: (names: readonly string[]) => void;
 }

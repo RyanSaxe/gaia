@@ -19,7 +19,6 @@ import type { Cell, Piece } from "../view/seen.ts";
 import type { Look } from "./bags.ts";
 import { brushesOn } from "./brushes/sheet.ts";
 import { type Call, squaresOn } from "./chip/calls.ts";
-import { WIDE as CLUMPS_WIDE } from "./parts/clumps.ts";
 import { PartMarks } from "./parts/index.ts";
 import type { Moment } from "./parts/kept.ts";
 import { WIDE as PARTS_WIDE } from "./parts/library.ts";
@@ -179,6 +178,11 @@ export class Marks implements Drawn {
   /** The shared parts of the whole world. They come before all that uses them. */
   holdParts(marks: Uint32Array, heads: Float32Array): number {
     return this.#parts.holdLibrary(marks, heads);
+  }
+
+  /** Marks of clumps that can still fit on the chip before reaching its limit. */
+  get clumpRoom(): number {
+    return this.#parts.clumpRoom;
   }
 
   /** Makes sure that so many more marks of clumps fit without the chip having to copy those that are there, which could cost a picture. */
@@ -472,7 +476,7 @@ export class Marks implements Drawn {
     const [marks, heads] = this.#parts.texturesFor(isClumps);
     bindShared(this.#gl, "uPartMarks", marks);
     bindShared(this.#gl, "uPartHeaders", heads);
-    program.set("uLibShift", isClumps ? CLUMPS_WIDE : PARTS_WIDE);
+    program.set("uLibShift", isClumps ? this.#parts.clumpsWide : PARTS_WIDE);
     program.set("uMin", isClumps ? LEAST_OF_CLUMP : look.least);
     program.bind("uPlaceTex", this.#gl.TEXTURE_2D, texture);
   }

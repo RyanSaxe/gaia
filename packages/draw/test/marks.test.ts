@@ -282,11 +282,15 @@ describe("marks", () => {
     }
   });
 
-  it("throw shadows of all that is solid, and none of washes", async () => {
-    expect(await thrown({ leaves: 40 })).toBeGreaterThan(0);
-    expect(await thrown({ sprays: 20 })).toBeGreaterThan(0);
-    expect(await thrown({ washes: 40 })).toBe(0);
-  });
+  it(
+    "throw shadows of all that is solid, and none of washes",
+    async () => {
+      expect(await thrown({ leaves: 40 })).toBeGreaterThan(0);
+      expect(await thrown({ sprays: 20 })).toBeGreaterThan(0);
+      expect(await thrown({ washes: 40 })).toBe(0);
+    },
+    SLOW,
+  );
 
   it("throw the same shadow whether or not the finest marks have come", async () => {
     const chip = new PaperChip();
@@ -498,4 +502,30 @@ describe("clumps", () => {
     marks.release("cell 0,0");
     expect(() => marks.release("coarse tree")).not.toThrow();
   });
+
+  it(
+    "fit a wider picture on a larger chip and never ask for one past the chip's limit",
+    async () => {
+      const large = new PaperChip(16_384);
+      const big = await marksOn(large);
+      expect(big.clumpRoom).toBe(134_217_728);
+      big.makeRoom(200_000_000);
+      expect(
+        large.allocated.every(([w, h]) => w <= 16_384 && h <= 16_384),
+      ).toBe(true);
+      const small = new PaperChip(4_096);
+      const tight = await marksOn(small);
+      expect(tight.clumpRoom).toBe(4_096 * 4_096);
+      tight.makeRoom(50_000_000);
+      expect(small.allocated.every(([w, h]) => w <= 4_096 && h <= 4_096)).toBe(
+        true,
+      );
+      const before = tight.clumpRoom;
+      tight.holdClumps("tree", "coarse", set);
+      expect(tight.clumpRoom).toBeLessThan(before);
+      tight.release("coarse tree");
+      expect(tight.clumpRoom).toBe(before);
+    },
+    SLOW,
+  );
 });

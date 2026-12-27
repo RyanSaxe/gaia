@@ -11,7 +11,7 @@
 export const HEAD_NUMBERS = 12;
 /** Levels are told in three bits, and above them the distance in steps of so many marks. */
 export const LEVELS = 8;
-export const FAR_STEP = 16;
+export const FAR_STEP = 64;
 /** A float says whole numbers up to 2 ** 24 exactly. So many marks can lie on the chip. */
 export const MOST_MARKS = (2 ** 24 / LEVELS) * FAR_STEP;
 

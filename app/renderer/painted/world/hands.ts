@@ -116,6 +116,9 @@ export function handsOf(marks: Marks, surfaces: Surfaces): Drawers {
       surfaces.release(name);
     },
     makeRoom: (clumps): void => marks.makeRoom(Math.ceil(clumps / PER_MARK)),
+    get clumpRoom(): number {
+      return marks.clumpRoom * PER_MARK;
+    },
     arrange: (names): void => marks.arrange(names),
   };
 }

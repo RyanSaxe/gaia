@@ -84,7 +84,7 @@ float signed8(uint b) {
   int v = int(b&255u);
   return float(v >= 128 ? v - 256 : v);
 }
-// How far from its count the marks of a clump really lie. Their count goes through the cell, because a mark's chance is worked out from it, and a float has no fraction left at the large numbers of the whole picture. With the levels beside it a head says this exactly up to 33,554,432 marks each way.
+// How far from its count the marks of a clump really lie. Their count goes through the cell, because a mark's chance is worked out from it, and a float has no fraction left at the large numbers of the whole picture. With the levels beside it a head says this exactly up to 134,217,728 marks each way.
 int marksFrom = 0;
 uvec4 markAt(int number) {
   int at = number + marksFrom;

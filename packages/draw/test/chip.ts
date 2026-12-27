@@ -95,8 +95,12 @@ export class PaperChip {
 
   /** The chip as a program sees it. */
   readonly gl: WebGL2RenderingContext;
+  readonly #maxTextureSize: number;
+  /** Width and height of every picture made with `texStorage2D`. */
+  readonly allocated: (readonly [width: number, height: number])[] = [];
 
-  constructor() {
+  constructor(maxTextureSize = 16_384) {
+    this.#maxTextureSize = maxTextureSize;
     const calls = this.#calls();
     this.gl = new Proxy({} as WebGL2RenderingContext, {
       get: (_, name): unknown => {
@@ -146,11 +150,26 @@ export class PaperChip {
         from: number,
         count: number,
       ) => void this.written.push(data.slice(from, from + count)),
+      texStorage2D: (
+        _target: string,
+        _levels: number,
+        _format: string,
+        wide: number,
+        high: number,
+      ): void => {
+        if (wide > this.#maxTextureSize || high > this.#maxTextureSize) {
+          throw new Error(
+            `Texture ${wide}x${high} exceeds ${this.#maxTextureSize}.`,
+          );
+        }
+        this.allocated.push([wide, high]);
+      },
       texSubImage2D: (...[, , , , wide, high, , , numbers]: Upload): void => {
         if (!(numbers instanceof Float32Array)) return;
         this.uploaded.push({ wide, high, numbers });
       },
-      getParameter: () => [1, 511],
+      getParameter: (what: string) =>
+        what === "MAX_TEXTURE_SIZE" ? this.#maxTextureSize : [1, 511],
       checkFramebufferStatus: () => "FRAMEBUFFER_COMPLETE",
       createProgram: (): Program => {
         const program = { text: "", told: {} };
