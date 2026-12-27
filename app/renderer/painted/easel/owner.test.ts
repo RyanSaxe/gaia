@@ -588,6 +588,9 @@ describe("the map and the board", () => {
   it("stand beside each other, and a click on the small one swaps them", () => {
     const world = new World();
     world.pressAll("/", "x");
+    // Whoever comes out of the land gets the board at once, and the map with the next frame.
+    expect(pair(world)).toEqual(["search", undefined]);
+    world.frames(16);
     expect(pair(world)).toEqual(["search", "the map"]);
     world.click(0.1, 0.9);
     expect(pair(world)).toEqual(["map", "the board of the search"]);
@@ -647,6 +650,7 @@ describe("the map and the board", () => {
     const { owner, pages } = world;
     world.press("/");
     owner.light(lightOf("a"));
+    world.frames(16);
     expect(pages.map.lit).toEqual(lightOf("a"));
     owner.show("code", code("b.ts"));
     owner.light(lightOf("b"));

@@ -31,8 +31,9 @@ export interface Page {
   readonly definitions: readonly Defined[];
   readonly links: readonly Lead[];
   readonly imported: readonly Lead[];
-  /** How many files use it. */
+  /** How many files use it, and on how many of their lines: just what the list of its uses counts. */
   readonly users: number;
+  readonly places: number;
   /** Absent for a folder and for what can't be read. */
   readonly judgment?: Judgment;
   /** Every definition as a part of the file, and of these the few weak ones to mark. */
@@ -56,6 +57,7 @@ export const emptyPage = (path: string): Page => ({
   links: [],
   imported: [],
   users: 0,
+  places: 0,
   parts: [],
   weak: [],
   pictures: [],
@@ -134,6 +136,7 @@ export class Project {
     const all = this.#definitions.get(file);
     const parts = this.#partsOf(file);
     const { quality, importance } = code;
+    const leading = [...this.#linesInto(file).values()];
     return {
       ...emptyPage(path),
       lines,
@@ -143,7 +146,8 @@ export class Project {
         .toSorted((a, b) => a.line - b.line),
       links: this.#links.get(file).map((l) => this.#leadOf(l)),
       imported: this.#importedBy(file).map((l) => this.#leadOf(l)),
-      users: this.#reliedOn[file]?.size ?? 0,
+      users: leading.length,
+      places: leading.reduce((sum, { size }) => sum + size, 0),
       judgment: { quality, importance },
       parts,
       weak: weakOnes(parts),
@@ -276,7 +280,8 @@ export class Project {
     return relying;
   }
 
-  #usesOfFile(file: number): Answer {
+  /** The lines that lead into a file, by the files they stand in. */
+  #linesInto(file: number): ReadonlyMap<number, ReadonlySet<number>> {
     const relying = this.#reliedOn[file] ?? new Set();
     const lines = new Map<number, Set<number>>();
     for (const link of this.#code.links) {
@@ -284,8 +289,11 @@ export class Project {
       const known = lines.get(link.file) ?? new Set();
       lines.set(link.file, known.add(link.line));
     }
+    return lines;
+  }
+  #usesOfFile(file: number): Answer {
     const weightOf = (f: number): number => this.#code.files[f]?.weight ?? 0;
-    const groups = [...lines]
+    const groups = [...this.#linesInto(file)]
       .toSorted(([a], [b]) => weightOf(b) - weightOf(a))
       .map(([user, on]): Group => {
         const texts = this.#linesOf(user);

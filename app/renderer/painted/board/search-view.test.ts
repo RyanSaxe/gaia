@@ -102,6 +102,17 @@ describe("a line that is too long for the list", () => {
     expect(cut.text.length).toBeLessThanOrEqual(60);
     expect(cut.text.slice(...(mark ?? []))).toBe("goal");
   });
+  it("begins at a word otherwise, unless there is none before the match", () => {
+    const long = "toward the farthest, most distant and only goal of all";
+    const match = long.indexOf("goal");
+    expect(
+      clipped({ text: long, marks: [[match, match + 4]] }, 30).text,
+    ).toMatch(/^and only goal/);
+    const solid = `${"x".repeat(50)}goal`;
+    expect(clipped({ text: solid, marks: [[50, 54]] }, 30).text).toBe(
+      `${"x".repeat(10)}goal`,
+    );
+  });
   it("begins where its code begins if the match is seen there", () => {
     expect(clipped({ text, marks: [[10, 15]] }, 60)).toMatchObject({
       text: text.slice(4, 64),

@@ -114,7 +114,7 @@ export function rowsOf(
   return rows;
 }
 
-/** The part of a line that fits into so many letters, with its first match in sight. */
+/** The part of a line that fits into so many letters, with its first match in sight. It begins at a word where there is one before the match. */
 export function clipped(
   { text, marks }: Pick<Hit, "text" | "marks">,
   room: number,
@@ -122,7 +122,9 @@ export function clipped(
   const indent = text.length - text.trimStart().length;
   const [from, to] = marks[0] ?? [0, 0];
   const isBeyond = from + Math.min(to - from, IN_SIGHT) - indent > room;
-  const begin = isBeyond ? from - Math.floor(room / 3) : indent;
+  const near = isBeyond ? from - Math.floor(room / 3) : indent;
+  const space = text.slice(0, from).indexOf(" ", near - 1);
+  const begin = isBeyond && space >= 0 ? space + 1 : near;
   return {
     text: text.slice(begin, begin + room),
     marks: marks

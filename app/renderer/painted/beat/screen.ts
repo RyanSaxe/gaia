@@ -12,11 +12,18 @@ const REST = 120;
 /** Pixels of the screen for each of the page's, at the most. */
 const FINEST = 2;
 
-export const sizeOf = (canvas: HTMLCanvasElement): Size => ({
-  width: canvas.clientWidth,
-  height: canvas.clientHeight,
-  fine: Math.min(FINEST, window.devicePixelRatio || 1),
-});
+/** Tells how large a canvas is. The browser says so itself when that changes: whoever asks a canvas has the whole page laid out first, in the middle of a beat. */
+export function sizeOf(canvas: HTMLCanvasElement): () => Size {
+  let [width, height] = [canvas.clientWidth, canvas.clientHeight];
+  new ResizeObserver(() => {
+    [width, height] = [canvas.clientWidth, canvas.clientHeight];
+  }).observe(canvas);
+  return () => ({
+    width,
+    height,
+    fine: Math.min(FINEST, window.devicePixelRatio || 1),
+  });
+}
 
 /** Follows the window. */
 export class Screen {

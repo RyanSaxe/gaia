@@ -5,24 +5,34 @@ import { sizesOf } from "./sizes.ts";
 
 const textOf = (words: readonly Word[]): string =>
   words.map(({ text }) => text).join("");
-const told = (judgment: Judgment | undefined, users = 0): string[] =>
-  factsOf({ users, ...(judgment !== undefined && { judgment }) }).map(textOf);
+const told = (
+  judgment: Judgment | undefined,
+  [places, users] = [0, 0],
+): string[] =>
+  factsOf({ users, places, ...(judgment !== undefined && { judgment }) }).map(
+    textOf,
+  );
 
 const wordOf = (quality: number): Word | undefined =>
-  factsOf({ judgment: { quality, importance: 0.1 }, users: 0 })[0]?.[1];
+  factsOf({
+    judgment: { quality, importance: 0.1 },
+    users: 0,
+    places: 0,
+  })[0]?.[1];
 
 describe("what is told of a file", () => {
   it("is only what was judged", () => {
-    expect(told({ quality: 0.4, importance: 0.8 }, 1)).toEqual([
+    expect(told({ quality: 0.4, importance: 0.8 }, [1, 1])).toEqual([
       "quality 40",
       "importance 80",
-      "used by 1 file",
+      "used by 1 place in 1 file",
     ]);
     expect(told({ quality: 0.4, importance: null })).toEqual(["quality 40"]);
   });
   it("is only who uses it where nothing was judged", () => {
     const none = { quality: null, importance: null };
-    expect(told(none, 3)).toEqual(["used by 3 files"]);
+    expect(told(none, [43, 12])).toEqual(["used by 43 places in 12 files"]);
+    expect(told(none, [3, 1])).toEqual(["used by 3 places in 1 file"]);
     expect(told(none)).toEqual([]);
     expect(told(undefined)).toEqual([]);
   });
@@ -36,6 +46,7 @@ describe("the head of a page", () => {
   const facts = factsOf({
     judgment: { quality: 0.5, importance: 0.5 },
     users: 12,
+    places: 43,
   });
   const head = (
     name: string,
@@ -67,11 +78,11 @@ describe("the head of a page", () => {
   it("has nothing but the folder and who uses it, and no gap, where nothing was judged", () => {
     const judgment = { quality: null, importance: null };
     const linesWith = (users: number): string[] => {
-      const known = factsOf({ judgment, users });
+      const known = factsOf({ judgment, users, places: users });
       const { lines } = head("a.ts", "app/board", 340, known);
       return lines.map(({ words }) => textOf(words));
     };
-    expect(linesWith(3)).toEqual(["app/board", "used by 3 files"]);
+    expect(linesWith(3)).toEqual(["app/board", "used by 3 places in 3 files"]);
     expect(linesWith(0)).toEqual(["app/board"]);
   });
 

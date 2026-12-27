@@ -63,7 +63,7 @@ export async function bringSlate(): Promise<PaintSlate> {
     hazeOf("tall"),
   ]);
   const hazes: Hazes = { wide: wideHaze, tall: tallHaze };
-  let grain: CanvasPattern | undefined;
+  const grain = grainFor(contextOf(document.createElement("canvas")));
   // Each board is a new one, since its letters are painted onto it.
   return (width, height) => {
     const canvas = document.createElement("canvas");
@@ -73,7 +73,7 @@ export async function bringSlate(): Promise<PaintSlate> {
     g.fillRect(0, 0, width, height);
     g.imageSmoothingQuality = "high";
     g.drawImage(hazes[width < height ? "tall" : "wide"], 0, 0, width, height);
-    g.fillStyle = grain ??= grainFor(g);
+    g.fillStyle = grain;
     g.fillRect(0, 0, width, height);
     return canvas;
   };

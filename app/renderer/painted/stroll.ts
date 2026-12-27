@@ -94,7 +94,7 @@ export class Stroll {
     this.#painter = painter;
     this.#ground = ground;
     this.#heard = heard;
-    this.#screen = new Screen(() => sizeOf(canvas));
+    this.#screen = new Screen(sizeOf(canvas));
     this.#line = new Line(gl);
     const { start } = painter.world.land;
     this.person = new Person(ground, start, { keys, isCalm });
