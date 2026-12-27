@@ -24,12 +24,12 @@ export function portraitLayout(box: Box, hasPortrait: boolean): PortraitLayout {
   if (!hasPortrait || box.width < MIN_BOARD_WIDTH) return { codeBox: box };
   const isCompact = box.width < 760;
   const cardWidth = isCompact
-    ? 124
-    : Math.max(154, Math.min(204, Math.round(box.width * 0.185)));
+    ? 132
+    : Math.max(166, Math.min(212, Math.round(box.width * 0.195)));
   const railWidth = cardWidth + (isCompact ? 26 : 38);
-  const artWidth = cardWidth - 16;
+  const artWidth = cardWidth - 18;
   const artHeight = Math.round(artWidth / STUDY.aspect);
-  const cardHeight = artHeight + 22;
+  const cardHeight = artHeight + 24;
   const mountWidth = cardWidth + PAD.left + PAD.right;
   const mountHeight = HANG_RISE + cardHeight + PAD.top + PAD.bottom;
   const left = box.left + Math.max(4, Math.round((railWidth - mountWidth) / 2));
@@ -77,9 +77,9 @@ function geometryOf(box: Box, seed: number): CardGeometry {
   const draw = drawsFrom(seed);
   const cardW = Math.max(80, box.width - PAD.left - PAD.right);
   const availH = Math.max(96, box.height - PAD.top - PAD.bottom - HANG_RISE);
-  const artMarginX = Math.max(6, Math.round(cardW * 0.05));
+  const artMarginX = Math.max(7, Math.round(cardW * 0.052));
   const artTop = 10;
-  const artBottom = Math.max(8, Math.round(cardW * 0.065));
+  const artBottom = Math.max(10, Math.round(cardW * 0.072));
   const artW = cardW - artMarginX * 2;
   const artH = Math.min(
     Math.round(artW / STUDY.aspect),
@@ -89,9 +89,9 @@ function geometryOf(box: Box, seed: number): CardGeometry {
   const cx = PAD.left + cardW / 2;
   const tackY = PAD.top + 6;
   const battenY = tackY + HANG_RISE;
-  // Subtle organic hand-pinned tilt: ~0.7 to 1.6 deg either way, never robotically zero.
+  // Subtle organic hand-pinned tilt: ~0.65 to 1.45 deg either way, never robotically zero.
   const sign = draw() < 0.5 ? -1 : 1;
-  const tilt = (sign * ((0.7 + draw() * 0.85) * Math.PI)) / 180;
+  const tilt = (sign * ((0.65 + draw() * 0.8) * Math.PI)) / 180;
   return {
     cx,
     tackY,
@@ -304,12 +304,13 @@ function drawOakBatten(g: Context, geo: CardGeometry): void {
   }
 }
 
-function drawCardBody(
-  g: Context,
-  geo: CardGeometry,
-  seed: number,
-  picture: ImageBitmap | undefined,
-): void {
+/** Static card base (tack, twine, shadow, deckled raw linen, matched warm primed opening, bevel). */
+function drawStaticBase(g: Context, geo: CardGeometry, seed: number): void {
+  drawTackAndTwine(g, geo);
+  g.save();
+  g.translate(geo.cx, geo.battenY);
+  g.rotate(geo.tilt);
+
   const { cardW, cardH, artX, artY, artW, artH } = geo;
   const left = -cardW / 2;
 
@@ -336,7 +337,35 @@ function drawCardBody(
   g.clip();
   drawLinenWeave(g, left, 0, cardW, cardH, seed);
 
-  // Subtle corner curl shadow & warm lift at bottom-right.
+  // Bare warm primed linen ground closely matched to `Sheet`'s primed linen so Frame 0 transitions seamlessly.
+  g.save();
+  traceDeckledRect(g, artX, artY, artW, artH, seed + 41, 1.15);
+  g.clip();
+  const wash = g.createLinearGradient(artX, artY, artX, artY + artH);
+  wash.addColorStop(0, "#eee7d8");
+  wash.addColorStop(0.65, "#e8dfc9");
+  wash.addColorStop(1, "#dfd5bc");
+  g.fillStyle = wash;
+  g.fillRect(artX, artY, artW, artH);
+  drawLinenWeave(g, artX, artY, artW, artH, seed + 73);
+  g.restore();
+
+  // Gentle paper bevel edges.
+  traceDeckledRect(g, left + 0.5, 0.5, cardW - 1, cardH - 1, seed);
+  g.strokeStyle = "rgba(104, 84, 56, 0.34)";
+  g.lineWidth = 0.9;
+  g.stroke();
+  g.restore();
+  g.restore();
+}
+
+/** Static foreground overlay (subtle corner curl sheen + oak hanger bar & upper shadow). */
+function drawStaticOverlay(g: Context, geo: CardGeometry): void {
+  g.save();
+  g.translate(geo.cx, geo.battenY);
+  g.rotate(geo.tilt);
+  const { cardW, cardH } = geo;
+  const left = -cardW / 2;
   const curl = g.createRadialGradient(
     left + cardW - 6,
     cardH - 6,
@@ -345,35 +374,12 @@ function drawCardBody(
     cardH - 4,
     28,
   );
-  curl.addColorStop(0, "rgba(255, 250, 236, 0.28)");
-  curl.addColorStop(0.55, "rgba(116, 94, 62, 0.08)");
+  curl.addColorStop(0, "rgba(255, 250, 236, 0.24)");
+  curl.addColorStop(0.55, "rgba(116, 94, 62, 0.06)");
   curl.addColorStop(1, "rgba(116, 94, 62, 0)");
   g.fillStyle = curl;
   g.fillRect(left + cardW - 34, cardH - 34, 36, 36);
-
-  // Painterly organic brush-edge opening for the live gouache study.
-  g.save();
-  traceDeckledRect(g, artX, artY, artW, artH, seed + 41, 1.15);
-  g.clip();
-  if (picture === undefined) {
-    // Bare warm primed linen ground while the first brushstrokes arrive.
-    const wash = g.createLinearGradient(artX, artY, artX, artY + artH);
-    wash.addColorStop(0, "#e2d9c5");
-    wash.addColorStop(0.74, "#dcd2bc");
-    wash.addColorStop(1, "#cec4ae");
-    g.fillStyle = wash;
-    g.fillRect(artX, artY, artW, artH);
-  } else {
-    g.imageSmoothingQuality = "high";
-    g.drawImage(picture, artX, artY, artW, artH);
-  }
-  g.restore();
-
-  // Gentle paper bevel edges.
-  traceDeckledRect(g, left + 0.5, 0.5, cardW - 1, cardH - 1, seed);
-  g.strokeStyle = "rgba(104, 84, 56, 0.34)";
-  g.lineWidth = 0.9;
-  g.stroke();
+  drawOakBatten(g, geo);
   g.restore();
 }
 
@@ -383,15 +389,16 @@ export interface HungOrder {
   readonly onGo: () => void;
 }
 
-/** A real hung linen painting on the code board. */
+/** A real hung linen painting on the code board, compositing 60fps brush frames over cached card chrome. */
 export class HungPortrait {
   readonly element: HTMLElement;
   readonly #box: Box;
   readonly #canvas: HTMLCanvasElement;
   readonly #g: Context;
+  readonly #baseCanvas: HTMLCanvasElement;
+  readonly #topCanvas: HTMLCanvasElement;
   readonly #seed: number;
   readonly #geo: CardGeometry;
-  #picture: ImageBitmap | undefined;
   #isReady = false;
 
   constructor(parent: Element, { id, box, onGo }: HungOrder) {
@@ -404,11 +411,23 @@ export class HungPortrait {
     this.element.setAttribute("role", "button");
     this.element.setAttribute("aria-label", "Visit this place in the world");
     this.element.addEventListener("click", onGo);
-    const { canvas, g } = sheetOf(box.width, box.height, density());
+
+    const dpr = density();
+    const { canvas, g } = sheetOf(box.width, box.height, dpr);
     this.#canvas = canvas;
     this.#g = g;
     this.element.append(canvas);
-    this.#paint();
+
+    // Pre-render static card chrome once so 60fps brushstroke updates cost only 3 GPU blits.
+    const base = sheetOf(box.width, box.height, dpr);
+    drawStaticBase(base.g, this.#geo, this.#seed);
+    this.#baseCanvas = base.canvas;
+
+    const top = sheetOf(box.width, box.height, dpr);
+    drawStaticOverlay(top.g, this.#geo);
+    this.#topCanvas = top.canvas;
+
+    this.#composite(undefined);
   }
 
   /** Whether the finished gouache study has landed on the linen. */
@@ -418,10 +437,9 @@ export class HungPortrait {
 
   /** Updates the linen canvas with the latest frame from Gaia's brush worker. */
   show(picture: ImageBitmap, isDone: boolean): void {
-    this.#picture = picture;
     this.#isReady = isDone;
     if (isDone) this.element.dataset["portraitState"] = "done";
-    this.#paint();
+    this.#composite(picture);
   }
 
   /** Draws this hung painting onto a board capture (for the small board leaning in the grass). */
@@ -431,20 +449,25 @@ export class HungPortrait {
   }
 
   remove(): void {
-    this.#picture = undefined;
     this.element.remove();
   }
 
-  #paint(): void {
+  #composite(picture: ImageBitmap | undefined): void {
     const g = this.#g;
     const { width, height } = this.#box;
     g.clearRect(0, 0, width, height);
-    drawTackAndTwine(g, this.#geo);
-    g.save();
-    g.translate(this.#geo.cx, this.#geo.battenY);
-    g.rotate(this.#geo.tilt);
-    drawCardBody(g, this.#geo, this.#seed, this.#picture);
-    drawOakBatten(g, this.#geo);
-    g.restore();
+    g.drawImage(this.#baseCanvas, 0, 0, width, height);
+    if (picture !== undefined) {
+      const { cx, battenY, tilt, artX, artY, artW, artH } = this.#geo;
+      g.save();
+      g.translate(cx, battenY);
+      g.rotate(tilt);
+      traceDeckledRect(g, artX, artY, artW, artH, this.#seed + 41, 1.15);
+      g.clip();
+      g.imageSmoothingQuality = "high";
+      g.drawImage(picture, artX, artY, artW, artH);
+      g.restore();
+    }
+    g.drawImage(this.#topCanvas, 0, 0, width, height);
   }
 }

@@ -1,8 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { PARTS, type Portrait } from "@gaia/draw";
 import type { Stand } from "@gaia/pieces";
+import type { Stage, Stroke } from "../../arrive/hand/stroke.ts";
 import { KINDS, MATERIALS } from "../../arrive/seen.ts";
-import { STUDY, frameFor, seenFromPortrait } from "./framing.ts";
+import {
+  STUDY,
+  STUDY_DURATION_S,
+  type StagedStroke,
+  frameFor,
+  isBoxInFront,
+  scheduleStudyStrokes,
+  seenFromPortrait,
+} from "./framing.ts";
 import { portraitLayout } from "./hung.ts";
 
 const standAt = (overrides: Partial<Stand> = {}): Stand => ({
@@ -14,8 +23,81 @@ const standAt = (overrides: Partial<Stand> = {}): Stand => ({
   ...overrides,
 });
 
+const dummyStroke = (dip = 1): Stroke => ({
+  tool: "brush",
+  way: [
+    [10, 10],
+    [40, 20],
+  ],
+  width: 12,
+  from: [0.6, 0.5, 0.4],
+  to: [0.65, 0.55, 0.45],
+  isFlat: true,
+  seed: 1,
+  dip,
+  on: "house",
+  load: 1.2,
+  dry: 0.2,
+  pick: 0.05,
+  body: 0.3,
+  wet: 0.15,
+});
+
+const hillHeight = (x: number, _z: number): number => 2 + (x - 10) * 0.45;
+
+function paintRect(
+  colors: Uint8Array,
+  faces: Uint8Array,
+  bounds: readonly [x0: number, y0: number, x1: number, y1: number],
+  rgba: readonly [number, number, number, number],
+  part: number,
+): void {
+  const [x0, y0, x1, y1] = bounds;
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      const at = (y * 12 + x) * 4;
+      colors.set(rgba, at);
+      faces[at] = part;
+    }
+  }
+}
+
+function cottagePortraitWithGround(): Portrait {
+  const colors = new Uint8Array(12 * 12 * 4);
+  const faces = new Uint8Array(12 * 12 * 4);
+  paintRect(
+    colors,
+    faces,
+    [0, 9, 12, 12],
+    [110, 140, 80, 255],
+    PARTS.indexOf("ground"),
+  );
+  paintRect(
+    colors,
+    faces,
+    [3, 2, 9, 5],
+    [190, 92, 68, 255],
+    PARTS.indexOf("roof"),
+  );
+  paintRect(
+    colors,
+    faces,
+    [3, 5, 9, 9],
+    [230, 220, 198, 255],
+    PARTS.indexOf("wall"),
+  );
+  paintRect(
+    colors,
+    faces,
+    [6, 6, 7, 7],
+    [52, 74, 96, 255],
+    PARTS.indexOf("window"),
+  );
+  return { x: 6, y: 6, width: 12, height: 12, colors, faces };
+}
+
 describe("code portrait framing", () => {
-  it("frames tall homes, landmarks, trees and low rocks/flowers cleanly without near-clipping", () => {
+  it("frames tall towers, wide workshops, trees and low rocks cleanly without clipping or back-of-eye errors", () => {
     const home = frameFor(
       {
         kind: "home",
@@ -25,12 +107,22 @@ describe("code portrait framing", () => {
       },
       standAt(),
     );
-    const landmark = frameFor(
+    const tower = frameFor(
       {
         kind: "landmark",
-        radius: 9,
+        radius: 5,
         height: 24,
-        look: { low: [-8, 0, -8], high: [8, 24, 8] },
+        look: { low: [-4.5, 0, -4.5], high: [4.5, 24, 4.5] },
+      },
+      standAt(),
+    );
+    const wideWorkshop = frameFor(
+      {
+        kind: "working",
+        radius: 10,
+        height: 6,
+        front: Math.PI / 2,
+        look: { low: [-3, 0, -9], high: [5, 6, 9] },
       },
       standAt(),
     );
@@ -44,42 +136,59 @@ describe("code portrait framing", () => {
       standAt(),
     );
 
-    expect(landmark.distance).toBeGreaterThan(home.distance);
+    expect(tower.distance).toBeGreaterThan(home.distance);
+    expect(wideWorkshop.distance).toBeGreaterThan(rock.distance);
     expect(home.distance).toBeGreaterThan(rock.distance);
-    // Low items tilt gently downward so the cluster reads clearly; tall items stay level/heroic.
+    // Low items tilt gently downward; tall towers stay poised and level (never pitching upward into slopes).
     expect(rock.eye.pitch).toBeLessThan(-0.2);
-    expect(landmark.eye.pitch).toBeGreaterThan(rock.eye.pitch);
-    // Near plane stays safely positive and shorter than distance to the front edge.
-    for (const framed of [home, landmark, rock]) {
+    expect(tower.eye.pitch).toBeGreaterThan(rock.eye.pitch);
+    expect(tower.eye.pitch).toBeLessThanOrEqual(0);
+    for (const framed of [home, tower, wideWorkshop, rock]) {
       expect(framed.near).toBeGreaterThan(0);
       expect(framed.near).toBeLessThan(framed.distance);
-      expect(framed.horizon).toBeGreaterThanOrEqual(0.64);
+      expect(framed.horizon).toBeGreaterThanOrEqual(0.66);
       expect(framed.horizon).toBeLessThanOrEqual(0.86);
     }
   });
 
-  it("composites a portrait over real hour sky & ground with accurate kinds and materials", () => {
-    const width = 20;
+  it("steers camera clear of uphill slopes and rejects yards reaching behind the lens", () => {
+    // Steep uphill slope toward +x, downhill toward -x.
+    const framed = frameFor(
+      {
+        kind: "home",
+        radius: 4.5,
+        height: 7,
+        look: { low: [-4, -1.5, -3.5], high: [4, 7, 3.5] },
+      },
+      standAt({ yaw: 0, lean: [0.45, 0] }),
+      STUDY.aspect,
+      { heightAt: hillHeight },
+    );
+    // Eye should choose the downhill -THREE_QUARTER azimuth (x < 10) and clear local terrain.
+    expect(framed.eye.at[0]).toBeLessThan(10);
+    expect(framed.eye.at[1]).toBeGreaterThan(
+      hillHeight(framed.eye.at[0], framed.eye.at[2]),
+    );
+
+    // A compact yard around stand.at clears the camera; a sprawling yard enclosing the eye does not.
+    expect(
+      isBoxInFront({ low: [6, 1.5, -12], high: [14, 5, -4] }, framed),
+    ).toBe(true);
+    expect(
+      isBoxInFront(
+        {
+          low: [framed.eye.at[0] - 4, 0, framed.eye.at[2] - 4],
+          high: [framed.eye.at[0] + 4, 6, framed.eye.at[2] + 4],
+        },
+        framed,
+      ),
+    ).toBe(false);
+  });
+
+  it("composites a portrait over region-matched sky & ground, excluding peripheral ground pixels from subject bounds", () => {
+    const width = 24;
     const height = 24;
-    const colors = new Uint8Array(8 * 8 * 4);
-    const faces = new Uint8Array(8 * 8 * 4);
-    const roof = PARTS.indexOf("roof");
-    const wall = PARTS.indexOf("wall");
-    for (let y = 0; y < 8; y++) {
-      for (let x = 0; x < 8; x++) {
-        const at = (y * 8 + x) * 4;
-        colors.set(y < 4 ? [190, 92, 68, 255] : [230, 220, 198, 255], at);
-        faces[at] = y < 4 ? roof : wall;
-      }
-    }
-    const portrait: Portrait = {
-      x: 6,
-      y: 8,
-      width: 8,
-      height: 8,
-      colors,
-      faces,
-    };
+    const portrait = cottagePortraitWithGround();
 
     const day = seenFromPortrait(
       portrait,
@@ -89,7 +198,7 @@ describe("code portrait framing", () => {
         hour: 12,
         colors: [0, 0, 0],
         distance: 18,
-        horizon: 0.75,
+        horizon: 0.78,
       },
     );
     const night = seenFromPortrait(
@@ -100,20 +209,20 @@ describe("code portrait framing", () => {
         hour: 23,
         colors: [0, 0, 0],
         distance: 18,
-        horizon: 0.75,
+        horizon: 0.78,
       },
     );
 
-    // Top row is sky ("air"), bottom row is "ground", subject roof/wall are "house" with red/wall materials.
     expect(KINDS[day.kinds[0] as number]).toBe("air");
     expect(day.distances[0]).toBe(Infinity);
     expect(KINDS[day.kinds[(height - 1) * width + 2] as number]).toBe("ground");
-    const roofSpot = 9 * width + 8;
-    const wallSpot = 14 * width + 8;
-    expect(KINDS[day.kinds[roofSpot] as number]).toBe("house");
-    expect(MATERIALS[day.materials[roofSpot] as number]).toBe("red");
-    expect(MATERIALS[day.materials[wallSpot] as number]).toBe("wall");
-    // Daytime sky is significantly brighter than night sky.
+    // Subject should contain house roof, wall, glass window, and white window frame around glass.
+    const materials = Array.from(day.materials, (m) => MATERIALS[m]);
+    expect(materials).toContain("red");
+    expect(materials).toContain("wall");
+    expect(materials).toContain("glass");
+    expect(materials).toContain("white");
+
     const daySky =
       (day.colors[0] as number) +
       (day.colors[1] as number) +
@@ -125,6 +234,37 @@ describe("code portrait framing", () => {
     expect(daySky).toBeGreaterThan(nightSky * 1.5);
   });
 
+  it("schedules alla-prima strokes smoothly across ~0.80s with strictly monotonic end times", () => {
+    const stages: Stage[] = [
+      "sketched",
+      "covered",
+      "closed",
+      "painted",
+      "refined",
+    ];
+    const staged: StagedStroke[] = [];
+    for (const stage of stages) {
+      for (let i = 0; i < 40; i++) {
+        staged.push({ stroke: dummyStroke(i), stage });
+      }
+    }
+    const { timed, duration } = scheduleStudyStrokes(staged);
+    expect(timed).toHaveLength(staged.length);
+    expect(duration).toBeGreaterThanOrEqual(0.6);
+    expect(duration).toBeLessThanOrEqual(0.95);
+    expect(duration).toBeCloseTo(STUDY_DURATION_S, 1);
+
+    // Every stroke has a real tip-to-tail sweep window and strictly increasing `ends` for `Notes.between`.
+    let prevEnd = -1;
+    for (const item of timed) {
+      expect(item.ends).toBeGreaterThan(item.begins);
+      expect(item.ends).toBeGreaterThan(prevEnd);
+      prevEnd = item.ends;
+    }
+    // Sketch strokes begin before refined strokes.
+    expect(timed[0]?.begins).toBeLessThan(timed.at(-1)?.begins ?? 0);
+  });
+
   it("keeps code board layout responsive without overlapping or clipping on narrow viewports", () => {
     const wide = { left: 100, top: 60, width: 960, height: 640 };
     const laidWide = portraitLayout(wide, true);
@@ -132,16 +272,14 @@ describe("code portrait framing", () => {
     expect(laidWide.codeBox.left).toBeGreaterThan(
       (laidWide.mountBox?.left ?? 0) + (laidWide.mountBox?.width ?? 0) - 20,
     );
-    expect(laidWide.codeBox.width).toBeGreaterThan(wide.width * 0.74);
+    expect(laidWide.codeBox.width).toBeGreaterThan(wide.width * 0.72);
 
-    // Narrow viewports omit the side portrait rail so code keeps full width.
     const narrow = { left: 10, top: 20, width: 520, height: 600 };
     const laidNarrow = portraitLayout(narrow, true);
     expect(laidNarrow.mountBox).toBeUndefined();
     expect(laidNarrow.codeBox).toEqual(narrow);
 
-    // Files without a world item also give full width to code.
     expect(portraitLayout(wide, false)).toEqual({ codeBox: wide });
-    expect(STUDY.aspect).toBeCloseTo(480 / 576, 5);
+    expect(STUDY.aspect).toBe(1);
   });
 });
