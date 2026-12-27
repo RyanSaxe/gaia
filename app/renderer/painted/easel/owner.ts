@@ -159,8 +159,8 @@ const ANEW = 20_000;
 const SLICE = 12;
 /** A press that moves farther (in pixels, a finger is less exact) or lasts longer (in milliseconds) is a drag. */
 const CLICK = { far: 6, finger: 12, long: 500 } as const;
-/** A second press belongs to the first if it begins so soon after it and so near to it. */
-const TWICE = { soon: 360, near: 28 } as const;
+/** A second press belongs to the first if it begins so soon after it and so near to it. Walking to a clickable thing waits so a double-click opens it without turning or stepping. */
+const TWICE = { soon: 360, near: 28, wait: 220 } as const;
 
 /** A spot of the screen from 0 to 1, and the window's size in pixels. */
 export interface ScreenSpot {
@@ -254,6 +254,8 @@ export class Owner implements Hand {
         readonly found: Entry | undefined;
       })
     | undefined;
+  /** A single click on a clickable thing, waiting to see if a second click opens it instead of walking there. */
+  #pending: (Pick<ScreenSpot, "x" | "y"> & { readonly at: number }) | undefined;
   /** The key that opened a page from the land, for as long as it is held on. */
   #opener: string | undefined;
   #press:
@@ -327,6 +329,8 @@ export class Owner implements Hand {
       throw new Error(`There is no ${entry.is} to open.`);
     }
     this.#wantsMap = false;
+    this.#pending = undefined;
+    this.#first = undefined;
     const before = this.#front;
     if (entry.is === "map") this.#remember();
     else this.#leaveMark();
@@ -395,6 +399,7 @@ export class Owner implements Hand {
     this.#opener = undefined;
     if (isOneOf(KEYS.leave, key) && !isComposing) return this.#escape(repeat);
     if (this.#stepping === undefined) {
+      this.#cancelPendingOnKey(event);
       return this.#openPieceKey(event) || this.is !== "walking";
     }
     if (!repeat) {
@@ -402,6 +407,11 @@ export class Owner implements Hand {
       this.#hurry(this.#stepping);
     }
     return true;
+  }
+  #cancelPendingOnKey(event: KeyboardEvent): void {
+    if (this.is === "walking" && !event.repeat && isPlain(event)) {
+      this.#pending = undefined;
+    }
   }
   /** Tab is asked before the piece that hangs there, and all others only if that has no use for them. */
   #openPieceKey(event: KeyboardEvent): boolean {
@@ -421,6 +431,7 @@ export class Owner implements Hand {
 
   /** The window was left, and what is let go from now on nobody hears. */
   forget(): void {
+    this.#pending = undefined;
     this.#stepping?.held.forget();
   }
 
@@ -432,6 +443,13 @@ export class Owner implements Hand {
   ): boolean {
     const begun = this.#follow(gesture, event, spot);
     if (this.is === "walking") {
+      if (
+        gesture === "move" &&
+        this.#press !== undefined &&
+        awayFrom(this.#press, spot) >= CLICK.far
+      ) {
+        this.#pending = undefined;
+      }
       this.#hoverLand(gesture, spot);
       return begun !== undefined && this.#clickLand(spot, begun);
     }
@@ -466,7 +484,10 @@ export class Owner implements Hand {
       this.#stepOn(this.#stepping, now);
       return true;
     }
-    if (this.#way.length === 0) return false;
+    if (this.#way.length === 0) {
+      this.#flushPending(now);
+      return false;
+    }
     const passed = Math.max(0, now - this.#framed);
     this.#framed = now;
     this.#rise(passed);
@@ -663,7 +684,7 @@ export class Owner implements Hand {
       this.#land.hover({ x, y });
     } else if (gesture === "down") this.#land.hover();
   }
-  /** One click always goes there and never opens anything. Only a second one right after it does: what the first one met, since one is already on the way and the picture has moved, or else what this one meets. */
+  /** One click on open ground walks immediately. One click on a clickable thing waits `TWICE.wait` ms so a second click opens it without turning or stepping. */
   #clickLand(spot: ScreenSpot, begun: number): boolean {
     const { x, y } = spot;
     const first = this.#first;
@@ -673,9 +694,14 @@ export class Owner implements Hand {
       awayFrom(first, spot) < TWICE.near;
     if (!isSecond) {
       const at = this.#clock();
-      this.#first = { x, y, at, found: this.#land.touch(x, y) };
+      const found = this.#land.pick(x, y);
+      this.#pending = undefined;
+      if (found === undefined) this.#land.touch(x, y);
+      else this.#pending = { x, y, at };
+      this.#first = { x, y, at, found };
       return false;
     }
+    this.#pending = undefined;
     this.#first = undefined;
     const found = first.found ?? this.#land.pick(x, y);
     if (found === undefined || this.#pieces[found.is] === undefined) {
@@ -684,6 +710,12 @@ export class Owner implements Hand {
     }
     this.#show(found);
     return true;
+  }
+  #flushPending(now: number): void {
+    const pending = this.#pending;
+    if (pending === undefined || now - pending.at < TWICE.wait) return;
+    this.#pending = undefined;
+    this.#land.touch(pending.x, pending.y);
   }
   #pointAt(
     gesture: Gesture,

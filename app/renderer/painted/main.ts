@@ -16,6 +16,7 @@ import { CodeBoard } from "./board/code-board.ts";
 import { Library } from "./board/code/library.ts";
 import CodeWorker from "./board/code/worker.ts?worker";
 import { bringBoards } from "./board/layer.ts";
+import { CodePortraitStudio } from "./board/portrait/studio.ts";
 import { Change, type Readied } from "./change.ts";
 import { CHIP_SAYS, Chip } from "./chip.ts";
 import { SearchBoard } from "./board/search-board.ts";
@@ -76,10 +77,14 @@ const pace: Pace = {
   rest,
 };
 
-async function hangBoards(owner: Owner, maps: HungMaps): Promise<void> {
+async function hangBoards(
+  owner: Owner,
+  maps: HungMaps,
+  portraits: CodePortraitStudio,
+): Promise<void> {
   const { nameOf, folders } = maps;
   const boards = await bringBoards();
-  owner.plug("code", new CodeBoard(code, nameOf, boards));
+  owner.plug("code", new CodeBoard(code, nameOf, boards, portraits));
   owner.plug("search", new SearchBoard(code, nameOf, boards, folders));
 }
 
@@ -336,9 +341,19 @@ async function entered(
     { painter, easel, owner, person, cover, land },
     { built: given.world, targets },
   );
-  hangBoards(owner, maps).catch((error: Error) => {
-    console.error(`gaia: there are no boards: ${error.message}`);
+  const portraits = new CodePortraitStudio({
+    painter,
+    hour: (): number => stroll.hour,
+    light: (): readonly [number, number, number] => [1, 1, 1],
+    isCalm,
   });
+  hangBoards(owner, maps, portraits)
+    .then(() => {
+      setTimeout(() => portraits.warm(), 400);
+    })
+    .catch((error: Error) => {
+      console.error(`gaia: there are no boards: ${error.message}`);
+    });
   given.follow((next) => change.offer(next));
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) change.unseen();

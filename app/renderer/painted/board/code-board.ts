@@ -23,6 +23,8 @@ import { Field } from "./field.ts";
 import { isFind, letterOf } from "./keys.ts";
 import { type Boards, Layer } from "./layer.ts";
 import { type Count, PageView } from "./page/view.ts";
+import { HungPortrait, portraitLayout } from "./portrait/hung.ts";
+import type { Portraits } from "./portrait/studio.ts";
 import { usersOf } from "./search-view.ts";
 import { add, place } from "./sheet.ts";
 import { INK, write } from "./words.ts";
@@ -76,6 +78,12 @@ function afterCommit(
 /** An open page. */
 interface Opened {
   readonly view: PageView;
+  /** The specific world thing opened, if a definition rather than the whole file. */
+  readonly thing: string | undefined;
+  /** The live hung linen painting beside the code, if this item stands in the world. */
+  readonly portrait:
+    | { readonly hung: HungPortrait; readonly cancel: () => void }
+    | undefined;
   /** The code it was read from (`Library.edition`). */
   edition: number;
   line: number;
@@ -92,6 +100,7 @@ export class CodeBoard implements Piece<"code"> {
   readonly #library: Library;
   readonly #nameOf: (path: string) => string;
   readonly #boards: Boards;
+  readonly #portraits: Portraits | undefined;
   #layer: Layer | undefined;
   #opened: Opened | undefined;
   #hand: Hand | undefined;
@@ -100,10 +109,16 @@ export class CodeBoard implements Piece<"code"> {
   /** The board as it was when a brush took its letters. */
   #taken: HTMLCanvasElement | undefined;
 
-  constructor(library: Library, nameOf: NameOf, boards: Boards) {
+  constructor(
+    library: Library,
+    nameOf: NameOf,
+    boards: Boards,
+    portraits?: Portraits,
+  ) {
     this.#library = library;
     this.#nameOf = (path): string => nameOf(idAt(path));
     this.#boards = boards;
+    this.#portraits = portraits;
   }
 
   open(wanted: CodeView, hand: Hand): void {
@@ -145,9 +160,10 @@ export class CodeBoard implements Piece<"code"> {
   get view(): CodeView | undefined {
     const opened = this.#opened;
     if (opened === undefined) return undefined;
-    const { view, line, match } = opened;
+    const { view, thing, line, match } = opened;
     return {
       path: view.page.path,
+      ...(thing !== undefined && { thing }),
       line,
       ...(match !== undefined && { match }),
       left: this.#left(opened),
@@ -178,9 +194,12 @@ export class CodeBoard implements Piece<"code"> {
   }
 
   shot(): HTMLCanvasElement | undefined {
-    const view = this.#opened?.view;
-    if (this.#taken !== undefined || view === undefined) return this.#taken;
-    return this.#layer?.shot((g) => view.drawOn(g));
+    const opened = this.#opened;
+    if (this.#taken !== undefined || opened === undefined) return this.#taken;
+    return this.#layer?.shot((g) => {
+      opened.view.drawOn(g);
+      opened.portrait?.hung.drawOn(g);
+    });
   }
 
   back(): boolean {
@@ -262,18 +281,28 @@ export class CodeBoard implements Piece<"code"> {
     }
   }
 
+  #portraitId(path: string, thing: string | undefined): string | undefined {
+    const portraits = this.#portraits;
+    if (portraits === undefined) return undefined;
+    if (thing !== undefined && portraits.has(thing)) return thing;
+    const fileId = idAt(path);
+    return portraits.has(fileId) ? fileId : undefined;
+  }
+
   #show(
     page: Page,
-    { match, left }: CodeView,
+    { thing, match, left }: CodeView,
     { line, edition }: { readonly line: number; readonly edition: number },
   ): void {
     const [layer, hand] = [this.#layer, this.#hand];
     if (layer === undefined || hand === undefined) return;
     const { sheet, box, isNarrow } = layer.place;
+    const subjectId = this.#portraitId(page.path, thing);
+    const { codeBox, mountBox } = portraitLayout(box, subjectId !== undefined);
     const view = new PageView(sheet, {
       page,
       name: this.#nameOf(page.path),
-      box,
+      box: codeBox,
       isNarrow,
       hasTitle: true,
       line,
@@ -283,15 +312,21 @@ export class CodeBoard implements Piece<"code"> {
       who: (at, name): void => this.#askWho(at, name),
     });
     this.#drop();
+    const portrait =
+      subjectId !== undefined && mountBox !== undefined
+        ? this.#hangPortrait(sheet, subjectId, mountBox)
+        : undefined;
     this.#opened = {
       view,
+      thing,
+      portrait,
       edition,
       line,
       match,
       jumps: [...(left?.jumps ?? [])],
       over: undefined,
     };
-    hand.light([{ id: idAt(page.path), strength: 1 }]);
+    hand.light([{ id: subjectId ?? idAt(page.path), strength: 1 }]);
     addBehind(layer.place, {
       trail: hand.trail,
       nameOf: this.#nameOf,
@@ -299,9 +334,34 @@ export class CodeBoard implements Piece<"code"> {
       list: () => this.#listTrail(),
     });
   }
+  #hangPortrait(
+    sheet: HTMLElement,
+    id: string,
+    box: {
+      readonly left: number;
+      readonly top: number;
+      readonly width: number;
+      readonly height: number;
+    },
+  ): { readonly hung: HungPortrait; readonly cancel: () => void } {
+    const hung = new HungPortrait(sheet, {
+      id,
+      box,
+      onGo: (): void => {
+        if (this.#opened !== undefined) this.#goThere(this.#opened);
+      },
+    });
+    const cancel =
+      this.#portraits?.paint(id, (bitmap, isDone) => {
+        hung.show(bitmap, isDone);
+      }) ?? ((): void => {});
+    return { hung, cancel };
+  }
   /** Takes the page away that is open. */
   #drop(): void {
     this.#endOver();
+    this.#opened?.portrait?.cancel();
+    this.#opened?.portrait?.hung.remove();
     this.#opened?.view.close();
     this.#opened = undefined;
     this.#layer?.place.sheet.querySelector(".board-behind")?.remove();
@@ -343,11 +403,15 @@ export class CodeBoard implements Piece<"code"> {
     }
     return true;
   }
-  /** To the house of this file: the letters go onto the slate, and the brush takes both away. */
-  #goThere({ view }: Opened): void {
+  /** To the house or tree of this code: the letters and hung study go onto the slate, and the brush takes both away. */
+  #goThere(opened: Opened): void {
+    const { view, thing, portrait } = opened;
     this.#taken = this.shot();
-    this.#layer?.settle((g) => view.drawOn(g));
-    this.#hand?.go({ id: idAt(view.page.path) });
+    this.#layer?.settle((g) => {
+      view.drawOn(g);
+      portrait?.hung.drawOn(g);
+    });
+    this.#hand?.go({ id: thing ?? idAt(view.page.path) });
   }
 
   /** Looks for a word in this file. It stands where the title was. */
@@ -392,6 +456,9 @@ export class CodeBoard implements Piece<"code"> {
     this.#endOver();
     const { sheet, box, isNarrow } = layer.place;
     opened.view.element.style.visibility = "hidden";
+    if (opened.portrait !== undefined) {
+      opened.portrait.hung.element.style.visibility = "hidden";
+    }
     const element = add(sheet, "section", "board-page board-trail");
     place(element, box);
     const all = add(element, "div", "all");
@@ -441,6 +508,9 @@ export class CodeBoard implements Piece<"code"> {
     if (opened.over.is === "trail") {
       opened.over.element.remove();
       opened.view.element.style.visibility = "";
+      if (opened.portrait !== undefined) {
+        opened.portrait.hung.element.style.visibility = "";
+      }
     } else {
       opened.over.field.end();
       opened.view.endFind();

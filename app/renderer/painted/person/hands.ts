@@ -41,21 +41,40 @@ const spotOf = ({ clientX, clientY }: MouseEvent): ScreenSpot => {
 const isMeant = ({ isPrimary, button }: PointerEvent): boolean =>
   isPrimary && button === 0;
 
+/** Pixels a held pointer must travel before turning the view, so tremors during a double-click never rotate the camera. */
+export const DRAG_DEADZONE = 6;
+
+interface HeldPointer {
+  readonly pointerId: number;
+  readonly startX: number;
+  readonly startY: number;
+  lastX: number;
+  lastY: number;
+  isDragging: boolean;
+}
+
 /** Clicks, and drags of the view. */
 function onPointer({ canvas, owner, person }: Listeners): void {
   let isDown = false;
-  let held: PointerEvent | undefined;
+  let held: HeldPointer | undefined;
   const letGo = (): void => {
+    const wasDragging = held?.isDragging === true;
     held = undefined;
-    person.hold(false);
+    if (wasDragging) person.hold(false);
   };
   canvas.addEventListener("pointerdown", (event) => {
     if (!isMeant(event)) return;
     isDown = true;
     if (owner.pointer("down", event, spotOf(event))) return;
-    held = event;
+    held = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      lastX: event.clientX,
+      lastY: event.clientY,
+      isDragging: false,
+    };
     canvas.setPointerCapture(event.pointerId);
-    person.hold(true);
   });
   canvas.addEventListener("pointermove", (event) => {
     if (owner.pointer("move", event, spotOf(event))) {
@@ -64,8 +83,18 @@ function onPointer({ canvas, owner, person }: Listeners): void {
       return;
     }
     if (event.pointerId !== held?.pointerId) return;
-    person.drag(event.clientX - held.clientX, event.clientY - held.clientY);
-    held = event;
+    if (!held.isDragging) {
+      const travel = Math.hypot(
+        event.clientX - held.startX,
+        event.clientY - held.startY,
+      );
+      if (travel < DRAG_DEADZONE) return;
+      held.isDragging = true;
+      person.hold(true);
+    }
+    person.drag(event.clientX - held.lastX, event.clientY - held.lastY);
+    held.lastX = event.clientX;
+    held.lastY = event.clientY;
   });
   // The letters of a board lie over the land, and a press beside them may end there.
   window.addEventListener("pointerup", (event) => {

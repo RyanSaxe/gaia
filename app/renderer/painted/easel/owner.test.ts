@@ -393,13 +393,44 @@ describe("while one walks", () => {
     const world = new World();
     for (const x of [0.3, 0.9, 0.3, 0.97]) {
       expect(world.click(x, 0.5)).toBe(false);
-      world.time += 400;
+      world.frames(250);
+      world.time += 150;
     }
-    // Two quick ones on two places are two ways.
+    // Two quick ones on two places: the second supersedes the first pending thing-click.
     world.click(0.3, 0.5);
     world.click(0.36, 0.5);
+    world.frames(250);
     expect(world.owner.is).toBe("walking");
-    expect(world.gone).toHaveLength(6);
+    expect(world.gone).toHaveLength(5);
+  });
+
+  it("single-clicking open ground walks immediately with 0 ms delay", () => {
+    const world = new World();
+    expect(world.click(0.8, 0.5)).toBe(false);
+    expect(world.gone).toEqual([[0.8, 0.5]]);
+    expect(world.owner.is).toBe("walking");
+  });
+
+  it("single-clicking a building waits 220 ms before starting to walk", () => {
+    const world = new World();
+    expect(world.click(0.3, 0.5)).toBe(false);
+    expect(world.gone).toEqual([]);
+    world.frames(200);
+    expect(world.gone).toEqual([]);
+    world.frames(32);
+    expect(world.gone).toEqual([[0.3, 0.5]]);
+    expect(world.owner.is).toBe("walking");
+  });
+
+  it("double-clicking a building opens code without starting a walk or turning", () => {
+    const world = new World();
+    world.click(0.3, 0.5);
+    world.frames(120);
+    world.pick = (): undefined => undefined;
+    world.click(0.305, 0.504);
+    expect(world.owner.is).toBe("code");
+    expect(world.pages.code.view?.path).toBe("a.ts");
+    expect(world.gone).toEqual([]);
   });
 
   it("two clicks open what the first one met, though the picture has moved since", () => {
@@ -409,7 +440,7 @@ describe("while one walks", () => {
     world.pick = (): undefined => undefined;
     world.click(0.32, 0.515);
     expect(world.owner.is).toBe("code");
-    expect(world.gone).toHaveLength(1);
+    expect(world.gone).toEqual([]);
   });
 
   it("two clicks on bare ground hurry there", () => {
