@@ -16,6 +16,8 @@ export const BUILDINGS: Readonly<
 > = {
   home: { tall: 11, wide: 8.5 },
   landmark: { tall: 31, wide: 11.5 },
+  working: { tall: 14, wide: 9.5 },
+  civic: { tall: 7, wide: 7 },
 };
 
 /** A box in squares, whose right and bottom lie outside it. */

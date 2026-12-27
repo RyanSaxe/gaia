@@ -30,10 +30,12 @@ const SIDES = 24;
 const HORIZON = 3.5;
 /** The way toward the morning sun, in x and z. */
 const SUN = [-0.744, 0.668] as const;
-/** Meters that a home and a landmark take, upward and to each side. */
+/** Meters that each building family takes, upward and to each side, and its weight. */
 const SIZES = {
-  home: { tall: 11, wide: 9 },
-  landmark: { tall: 27, wide: 12 },
+  home: { tall: 11, wide: 9, weight: 1 },
+  landmark: { tall: 27, wide: 12, weight: 3 },
+  working: { tall: 14, wide: 10, weight: 1.5 },
+  civic: { tall: 7, wide: 7, weight: 1 },
 } as const;
 /** The part of the picture that all places fill, in a wide, an upright and a slim one. */
 const FRAMES = {
@@ -72,8 +74,15 @@ interface Thing {
 
 function thingsIn({ placed }: Viewed, height: HeightAt): Thing[] {
   return placed.flatMap(({ kind, x, z, scale, entity }): Thing[] => {
-    if (kind !== "home" && kind !== "landmark") return [];
-    const { tall, wide } = SIZES[kind];
+    if (
+      kind !== "home" &&
+      kind !== "landmark" &&
+      kind !== "working" &&
+      kind !== "civic"
+    ) {
+      return [];
+    }
+    const { tall, wide, weight } = SIZES[kind];
     return [
       {
         x,
@@ -82,7 +91,7 @@ function thingsIn({ placed }: Viewed, height: HeightAt): Thing[] {
         tall: tall * scale,
         wide: wide * scale,
         quality: entity.quality,
-        weight: kind === "landmark" ? 3 : 1,
+        weight,
       },
     ];
   });

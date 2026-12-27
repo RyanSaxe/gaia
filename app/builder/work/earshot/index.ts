@@ -61,7 +61,17 @@ function coastOf({ wild, plan }: MeasuredLand): Point[] {
 
 const isCrown = ({ kind }: Placed): boolean => kind === "tree";
 const isBuilt = ({ kind }: Placed): boolean =>
-  kind === "home" || kind === "landmark";
+  kind === "home" ||
+  kind === "landmark" ||
+  kind === "working" ||
+  kind === "civic";
+
+const BUILT_TALL: Readonly<Record<string, (size: number) => number>> = {
+  home: (size) => 7 + size,
+  landmark: (size) => 8 + 4 * size,
+  working: (size) => 8 + 2 * size,
+  civic: (size) => 5 + size,
+};
 
 /** What a view ends at. A crown begins well over the ground and is about twice as high as it reaches. */
 function blockOf(thing: Placed, y: number): Block {
@@ -76,7 +86,7 @@ function blockOf(thing: Placed, y: number): Block {
     };
   }
   const size = Math.round(4 * sizeOf(thing));
-  const tall = kind === "home" ? 7 + size : 8 + 4 * size;
+  const tall = BUILT_TALL[kind]?.(size) ?? 7 + size;
   return { x, z, radius: 0.8 * foot, low: y - 3, high: y + tall };
 }
 

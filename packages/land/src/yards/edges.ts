@@ -181,10 +181,17 @@ class Walk {
   }
 }
 
-/** A fence runs up to its gate. */
-function joinGate(runs: readonly OpenRun[], gate: Gate): void {
+/** Where one stands directly before a home's front. */
+function frontApproach(site: Site): Point {
+  const [fx, fz] = site.front;
+  return [site.p.x + fx * (site.p.foot + 1), site.p.z + fz * (site.p.foot + 1)];
+}
+
+/** A fence runs up to its gate, without stepping into the home's front approach. */
+function joinGate(site: Site, runs: readonly OpenRun[], gate: Gate): void {
   const c = Math.cos(gate.turn);
   const s = Math.sin(gate.turn);
+  const [ax, az] = frontApproach(site);
   for (const { of, points } of runs) {
     const w = gate.half + (of === "hedge" ? 0.24 : 0.1);
     for (const isLast of [false, true]) {
@@ -193,19 +200,29 @@ function joinGate(runs: readonly OpenRun[], gate: Gate): void {
       const post: Point = [gate.x + side * w * c, gate.z - side * w * s];
       if (Math.hypot(post[0] - x, post[1] - z) >= 1.6) continue;
       if (Math.hypot(x - gate.x, z - gate.z) <= w) continue;
+      if (Math.hypot(post[0] - ax, post[1] - az) < 0.65) continue;
       if (isLast) points.push(post);
       else points.unshift(post);
     }
   }
 }
 
-/** Whether one comes in there, by the gate or along the path. */
-function isEntrance(yard: Entered, x: number, z: number): boolean {
+/** Whether one comes in there, by the gate, along the path, or straight before the front. */
+function isEntrance(site: Site, yard: Entered, x: number, z: number): boolean {
   const { gate } = yard;
+  const [ax, az] = frontApproach(site);
+  if (Math.hypot(x - ax, z - az) < 0.65) return true;
   if (gate !== undefined) {
     const off = Math.hypot(x - gate.x, z - gate.z);
     if (off < gate.half + 0.1) return true;
     if (off < 1.6) return false;
+  }
+  if (yard.path === undefined) {
+    const [dx, dz] = [x - site.p.x, z - site.p.z];
+    const [fx, fz] = site.front;
+    if (site.before(dx, dz) > 0 && Math.abs(dx * fz - dz * fx) < 1.1) {
+      return true;
+    }
   }
   return toPath(yard.path, x, z) < 0.8;
 }
@@ -220,7 +237,7 @@ function isOpenAt(
   const most = reach[a * lee > 0 ? 0 : 1];
   if (Math.abs(a) > (site.isHome ? most : Math.min(most, 1.9))) return true;
   if (slack < 1 || site.isBeside(x, z, 0.3, true)) return true;
-  return site.about.toWay(x, z) < 0.3 || isEntrance(yard, x, z);
+  return site.about.toWay(x, z) < 0.3 || isEntrance(site, yard, x, z);
 }
 
 function mannerOf(
@@ -270,6 +287,6 @@ export function edgesOf(
     walk.on(q, of, isGap, isOpen);
   }
   walk.close();
-  if (gate) joinGate(walk.runs, gate);
+  if (gate) joinGate(site, walk.runs, gate);
   return { gate, runs: walk.runs, torn: walk.torn };
 }

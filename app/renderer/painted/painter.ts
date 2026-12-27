@@ -78,7 +78,10 @@ const numberOf = (country: string): number =>
 /** What of a build lights its surroundings. */
 type Lit = Pick<ThingRecord, "kind" | "lamps">;
 const isHome = ({ kind }: Lit): boolean =>
-  kind === "home" || kind === "landmark";
+  kind === "home" ||
+  kind === "landmark" ||
+  kind === "working" ||
+  kind === "civic";
 
 function lightOf(
   gl: Gl,

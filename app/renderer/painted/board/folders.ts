@@ -15,13 +15,14 @@ export interface Folder {
 export function foldersIn(
   placed: readonly {
     readonly kind: string;
+    readonly seat?: string;
     readonly entity: { readonly id: string };
   }[],
   nameOf: NameOf,
 ): Folder[] {
-  return placed.flatMap(({ kind, entity: { id } }) => {
+  return placed.flatMap(({ kind, seat, entity: { id } }) => {
     if (!id.startsWith("dir:")) return [];
-    const isVillage = kind === "landmark";
+    const isVillage = seat === "heart" || kind === "landmark";
     return [{ path: `${id.slice(4)}/`, name: nameOf(id), isVillage }];
   });
 }

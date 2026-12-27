@@ -160,7 +160,7 @@ export function checksOf(
     places: async (): ReturnType<Checks["places"]> => {
       const { start, things } = (await world).painter.world.land;
       const buildings = things
-        .filter(({ build }) => /^(?:home|landmark)\b/.test(build))
+        .filter(({ build }) => /^(?:home|landmark|working|civic)\b/.test(build))
         .map(({ stand }) => ({ x: stand.at[0], z: stand.at[2] }));
       return { start, buildings };
     },

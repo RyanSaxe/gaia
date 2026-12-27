@@ -4,15 +4,17 @@
 import { smooth } from "@gaia/numbers";
 import { type Placed, importanceStep } from "@gaia/plan";
 
-export type Standing = Pick<Placed, "kind" | "entity" | "x" | "z">;
+export type Standing = Pick<Placed, "kind" | "entity" | "x" | "z"> & {
+  readonly seat?: Placed["seat"];
+};
 
 const MOST = 4;
 /** From trivial at 0 to vital at 1. */
 export const sizeOf = ({ entity }: Pick<Placed, "entity">): number =>
   importanceStep(entity) / MOST;
 
-const isLandmark = ({ kind }: Pick<Placed, "kind">): boolean =>
-  kind === "landmark";
+const isLandmark = ({ kind, seat }: Pick<Standing, "kind" | "seat">): boolean =>
+  seat === "heart" || kind === "landmark";
 
 /** How much depends on a house or landmark, from 0 to 1. */
 export const greatness = (one: Standing): number =>

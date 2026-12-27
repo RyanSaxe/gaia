@@ -75,7 +75,7 @@ const BLOCKS: readonly Block[] = [
     says: "What a whole region is known by: one great work of many hands, that everybody steers by.",
     stands: ["heart"],
     rank: [0, 1],
-    often: 1,
+    often: 32,
     speaks: {},
     copies: 0,
     body: {
@@ -127,6 +127,266 @@ const BLOCKS: readonly Block[] = [
           slender:
             "It reaches up, light on its feet, for code that is small for what it does.",
           stout: "It sits deep and broad, for code that carries much.",
+        },
+      },
+    },
+  },
+  {
+    id: "working",
+    says: "A working building where a craft or trade is carried on: a mill, glasshouse, beacon, observatory, smithy, granary, belfry or hall of records. For code that drives an engine, builds, observes, stores, indexes, serves or keeps watch over the rest.",
+    stands: ["plot", "heart"],
+    rank: [0.45, 1],
+    often: 0.08,
+    speaks: {
+      acts: 2.0,
+      needed: 1.6,
+      weight: 3.2,
+      long: 0.9,
+      keeps: 0.2,
+    },
+    copies: 2,
+    garden: [1, 2, 3, 4, 5],
+    body: {
+      stature: "walls",
+      foot: [5.2, 6.4, 7.8, 9.2, 10.6],
+      reach: [6.4, 7.8, 9.4, 11.2, 13.0],
+    },
+    choices: {
+      kind: {
+        ask: "What work is carried on here?",
+        options: {
+          watermill:
+            "A stone and timber watermill with a turning wheel beside the race, for code that streams, pipelines or turns a steady flow of work.",
+          greenhouse:
+            "An arched iron-and-glass conservatory filled with warm foliage, for code that nurtures, renders, grows or shows living things.",
+          lighthouse:
+            "A tall whitewashed coastal tower with a warm lantern gallery, for code that guides, serves, signals or faces the outside world.",
+          observatory:
+            "A stone drum under a copper dome and brass telescope slit, for code that measures, inspects, analyzes or traces what happens.",
+          workshop:
+            "A timber-and-stone smithy with a hearth chimney, porch and anvil yard, for code that compiles, builds, packs or crafts outputs.",
+          granary:
+            "A stout stone-and-timber storehouse raised on staddle stones, for code that caches, stores, persists or holds structured records.",
+          windmill:
+            "A tapering stone-and-timber smock mill with broad lattice sails, for code that transforms, converts or drives heavy work.",
+          "bell-tower":
+            "A tall stone belfry with an open lantern stage and hanging bell, for code that schedules, broadcasts, notifies or coordinates timing.",
+          archive:
+            "A colonnaded stone hall with tall leaded windows and bookshelves within, for code that catalogs, documents, defines schemas or keeps reference records.",
+        },
+        near: { water: { watermill: 1.6, lighthouse: 1.4 } },
+      },
+    },
+  },
+  {
+    id: "civic",
+    says: "A shared civic structure where paths meet, people gather or cross: a stall, pavilion, fountain, bridge, abbey, sundial or stone arch. For code that connects parts, mediates exchanges, shares state or anchors older foundations.",
+    stands: ["plot", "heart"],
+    rank: [0.3, 0.95],
+    often: 0.14,
+    speaks: {
+      tells: 1.2,
+      needed: 1.4,
+      shapes: 0.8,
+      weight: 1.8,
+    },
+    copies: 3,
+    body: {
+      stature: "walls",
+      foot: [3.0, 3.6, 4.4, 5.4, 6.4],
+      reach: [3.8, 4.6, 5.6, 6.8, 8.0],
+    },
+    choices: {
+      kind: {
+        ask: "What public place stands here?",
+        options: {
+          "market-stall":
+            "A striped canvas awning over timber counters piled with wares, for code that exchanges messages, serves requests or trades values.",
+          gazebo:
+            "An octagonal timber pavilion with lattice rails and a warm lantern, for code where several parts meet and coordinate.",
+          fountain:
+            "A tiered stone basin with bright water and mossy curbs, for code that supplies shared values, tokens or state to everything around it.",
+          "covered-bridge":
+            "A roofed timber bridge resting on mossy stone abutments, for code that bridges two sides, adapts protocols or translates formats.",
+          abbey:
+            "Weathered Gothic stone arches and tracery softened by ivy, for older foundational code whose structure still anchors the land.",
+          sundial:
+            "A carved stone plinth with a brass gnomon marking the sun, for code that tracks time, clocks, schedules or steady cadence.",
+          "aqueduct-arch":
+            "Tall dressed stone arches carrying a channel overhead, for code that routes data, pipes streams or carries traffic across boundaries.",
+        },
+        near: {
+          water: { "covered-bridge": 1.6, "aqueduct-arch": 1.2 },
+          path: { "market-stall": 0.9, gazebo: 0.7, fountain: 0.7 },
+        },
+      },
+    },
+  },
+  {
+    id: "waterfront",
+    says: "A waterside timber or stone work built for boats, channels and currents: a pier, boathouse, weir, moored sloop or channel pilings. For code that handles streams, sockets, ports, channels or external I/O.",
+    stands: ["plot", "company"],
+    rank: [0.1, 0.85],
+    often: 0.07,
+    speaks: {
+      acts: 0.9,
+      needs: 1.1,
+      needed: 0.7,
+      weight: 0.2,
+    },
+    copies: 3,
+    body: {
+      stature: "hard",
+      foot: [2.2, 2.8, 3.5, 4.2, 4.9],
+      reach: [3.0, 3.8, 4.6, 5.4, 6.2],
+    },
+    choices: {
+      kind: {
+        ask: "What stands by the water?",
+        options: {
+          dock: "A weathered oak pier with coiled mooring ropes and a painted rowboat beside it, for code that sends or receives calls at a boundary.",
+          boathouse:
+            "A gabled timber shed perched on pilings over a boat slipway, for code that manages connections, sessions or worker lifecycles.",
+          weir: "A mossy stone dam with a timber sluice gate and iron lifting wheel, for code that throttles, filters, buffers or gates a flow.",
+          sailboat:
+            "A painted wooden sloop with furled canvas sails moored to a stake, for code that fetches, travels across networks or carries payloads.",
+          pilings:
+            "A lashed cluster of oak channel pilings topped with a harbor beacon, for code that marks ports, endpoints or channel boundaries.",
+        },
+        near: {
+          water: {
+            dock: 1.8,
+            boathouse: 1.8,
+            weir: 1.8,
+            sailboat: 1.8,
+            pilings: 1.8,
+          },
+        },
+      },
+    },
+  },
+  {
+    id: "wayfinding",
+    says: "A wayside fixture that guides travelers, posts notices or marks a threshold: a lantern, noticeboard, milestone, lychgate or stone bench alcove. For code that routes, exports entry points, documents usage or welcomes callers.",
+    stands: ["plot", "company", "garden"],
+    rank: [0, 0.65],
+    often: 0.24,
+    speaks: {
+      tells: 1.6,
+      needs: 1.0,
+      shapes: 0.8,
+      weight: -0.6,
+    },
+    most: 1,
+    copies: 4,
+    body: {
+      stature: "hard",
+      foot: [1.3, 1.6, 2.0, 2.3, 2.7],
+      reach: [1.7, 2.1, 2.5, 2.9, 3.4],
+    },
+    choices: {
+      kind: {
+        ask: "What marks the way here?",
+        options: {
+          "street-lantern":
+            "A wrought-iron wayside lamp on a timber post casting a warm pool on the lane, for code that highlights, logs or illuminates behavior.",
+          noticeboard:
+            "A shingled timber board pinned with crisp notices and maps, for code that lists commands, guides, help text or public exports.",
+          milestone:
+            "A weathered carved stone post set beside the track, for code that marks versions, constants, checkpoints or fixed offsets.",
+          lychgate:
+            "A roofed timber gateway framing the entrance to a yard or lane, for code that guards an entry point, router or public boundary.",
+          "bench-alcove":
+            "A curved dry-stone nook with a worn timber seat facing the path, for code that gives callers a quiet helper or convenient default.",
+        },
+        near: {
+          path: {
+            "street-lantern": 0.9,
+            noticeboard: 0.8,
+            milestone: 1.0,
+            lychgate: 0.8,
+            "bench-alcove": 0.7,
+          },
+        },
+      },
+    },
+  },
+  {
+    id: "yardcraft",
+    says: "A piece of homestead craft kept beside a house or lane: a vine pergola, dovecote, brick oven, haystack or orchard trellis. For helper code that bakes fixtures, tends caches, dispatches small notes or keeps tidy rows.",
+    stands: ["garden", "company"],
+    rank: [0, 0.7],
+    often: 0.35,
+    speaks: {
+      keeps: 1.4,
+      acts: 0.8,
+      checks: 0.6,
+    },
+    most: 1,
+    copies: 3,
+    body: {
+      stature: "hard",
+      foot: [1.5, 1.8, 2.1, 2.4, 2.8],
+      reach: [1.9, 2.3, 2.7, 3.1, 3.6],
+    },
+    choices: {
+      kind: {
+        ask: "What household craft stands here?",
+        options: {
+          pergola:
+            "A weathered timber arbor draped with climbing vines and clusters of bloom, for code that wraps, decorates or shelters a helper flow.",
+          dovecote:
+            "A tall stone-and-timber pigeon tower with rows of nesting holes, for code that dispatches events, queues small messages or tracks listeners.",
+          "brick-oven":
+            "A domed clay-and-brick bakehouse beside oak barrels and firewood, for code that bakes assets, warms caches or prepares artifacts.",
+          haystack:
+            "A golden thatched stack of dry hay beside a wooden handcart, for code that bundles fixtures, buffers batches or holds reserve data.",
+          "trellis-row":
+            "Staked wooden trellises trained with neat fruiting vines, for code that keeps ordered rows, tables or structured lists.",
+        },
+      },
+    },
+  },
+  {
+    id: "wilding",
+    says: "A lively natural stand or outcrop beyond the garden fence: bamboo, a mossy fallen log, sunflowers and scarecrow, cypress windbreak, mushroom ring or chalk ledge. For small utility code, test fixtures, guards and odd helpers.",
+    stands: ["plot", "company"],
+    rank: [0, 0.7],
+    often: 0.18,
+    speaks: {
+      checks: 0.6,
+      shapes: 0.8,
+      keeps: 0.7,
+      weight: -0.4,
+    },
+    copies: 4,
+    body: {
+      stature: "full",
+      foot: [1.3, 1.6, 2.0, 2.5, 3.0],
+      reach: [1.6, 2.1, 2.7, 3.4, 4.1],
+    },
+    choices: {
+      kind: {
+        ask: "What natural feature grows or juts here?",
+        options: {
+          "bamboo-grove":
+            "Slender green canes whispering together in a tight clump, for lean, fast utility code that bends without breaking.",
+          "hollow-log":
+            "A mossy fallen trunk carpeted with ferns and shelf fungi, for legacy helpers or quiet fallback code tucked into the wood.",
+          "sunflower-scarecrow":
+            "Bright tall sunflowers crowding around a straw-hatted garden scarecrow, for watchful validation, lint or test-guard code.",
+          "cypress-row":
+            "A slim upright row of dark Mediterranean cypresses breaking the wind, for boundary checks, guards or narrow pipeline stages.",
+          "mushroom-ring":
+            "A fairy ring of pale and russet toadstools in mossy turf, for small clustered helpers, hooks or fixtures that spring up together.",
+          "chalk-outcrop":
+            "Stratified pale limestone ledges breaking through the hillside turf, for crisp constants, small schemas or bare bedrock primitives.",
+        },
+        near: {
+          wood: { "hollow-log": 1.0, "mushroom-ring": 1.2 },
+          garden: { "sunflower-scarecrow": 1.0 },
+          water: { "bamboo-grove": 0.9 },
+          path: { "cypress-row": 0.8 },
         },
       },
     },
