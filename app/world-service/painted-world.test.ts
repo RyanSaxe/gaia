@@ -71,6 +71,8 @@ function pageOf({
   readonly commit: (commit: string) => Promise<void>;
   readonly told: ToRenderer[];
   readonly ordered: ToBuilder[];
+  /** What was ordered when a sky was to be painted ahead, by how much there was. */
+  readonly skies: number[];
   /** How often the code was read. */
   readonly reads: () => number;
   readonly opened: (string | undefined)[];
@@ -80,6 +82,7 @@ function pageOf({
 } {
   const told: ToRenderer[] = [];
   const ordered: ToBuilder[] = [];
+  const skies: number[] = [];
   const opened: (string | undefined)[] = [];
   const failed: Why[] = [];
   let asked = 0;
@@ -137,17 +140,7 @@ function pageOf({
     const world = name && !isBroken ? { name, ...files } : null;
     builder.receive({ type: "found", id: message.id, world });
   };
-  builder.connect((message) => {
-    // Whether a world is there is asked before each build.
-    if (message.type === "find" || message.type === "last") {
-      look(message);
-      return;
-    }
-    ordered.push(message);
-    if (message.type === "cancel") {
-      builder.receive({ type: "cancelled", id: message.id });
-    }
-    if (message.type !== "build" || isSlow) return;
+  const build = (message: Extract<ToBuilder, { type: "build" }>): void => {
     const { id, worlds } = message;
     // Nothing can be built of a commit that begins with this.
     if (message.world.graph.commit?.startsWith("no") === true) {
@@ -161,6 +154,22 @@ function pageOf({
     void mkdir(join(worlds, world.name), { recursive: true }).then(() =>
       builder.receive({ type: "built", id, world }),
     );
+  };
+  builder.connect((message) => {
+    // Whether a world is there is asked before each build.
+    if (message.type === "find" || message.type === "last") {
+      look(message);
+      return;
+    }
+    if (message.type === "sky") {
+      skies.push(ordered.length);
+      return;
+    }
+    ordered.push(message);
+    if (message.type === "cancel") {
+      builder.receive({ type: "cancelled", id: message.id });
+    }
+    if (message.type === "build" && !isSlow) build(message);
   });
   const tell = (message: ToRenderer): void => void told.push(message);
   const page = new PaintedPage({
@@ -186,6 +195,7 @@ function pageOf({
     page,
     told,
     ordered,
+    skies,
     reads: (): number => reads,
     opened,
     failed,
@@ -308,6 +318,17 @@ it("a page hears of the view of the last visit before its world is read", async 
   if (remembered?.type !== "world.remembered") throw new Error("Not told.");
   const file = worldFileAt(dataDir, remembered.view) ?? "";
   expect([...(await readFile(file))]).toEqual([7]);
+});
+
+it("the sky is painted before a world is ordered, but only while somebody waits for it", async () => {
+  const { page, told, ordered, skies, commit } = pageOf();
+  await page.open();
+  expect(skies).toEqual([0]);
+  await page.hear({ type: "world.shown", world: "w1" });
+  await commit("w2");
+  await arrival(told, "w2");
+  expect(ordered.at(-1)).toMatchObject({ type: "build", inBackground: true });
+  expect(skies).toEqual([0]);
 });
 
 it("a world that broke while somebody walks is mended behind them, once", async () => {

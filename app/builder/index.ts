@@ -4,7 +4,7 @@
 import { availableParallelism, getPriority, setPriority } from "node:os";
 import { join } from "node:path";
 import type { MessagePortMain } from "electron";
-import { buildWorld, findWorld, lastWorld, tidy } from "./build.ts";
+import { buildWorld, findWorld, lastWorld, paintAhead, tidy } from "./build.ts";
 import { Builds } from "./builds.ts";
 import { codeVersion } from "./names.ts";
 import type { BuiltWorld, Finding, ToBuilder } from "./protocol.ts";
@@ -27,6 +27,7 @@ if (dataDir === undefined) {
 }
 const shown = new Shown();
 const version = codeVersion(new URL(import.meta.url));
+const module = new URL("./builder-thread.js", import.meta.url);
 
 const builds = new Builds(
   async ({ world, worlds, broken, inBackground }, signal, telling) => {
@@ -35,7 +36,7 @@ const builds = new Builds(
       ...(broken !== undefined && { broken }),
       dataDir,
       version: await version,
-      module: new URL("./builder-thread.js", import.meta.url),
+      module,
       threads: inBackground === true ? FEW : THREADS,
       signal,
       ...telling,
@@ -45,6 +46,12 @@ const builds = new Builds(
   },
   Promise.all([version, clearLeftovers(dataDir)]).then(() => {}),
 );
+
+const paintSky = ({ id, sky }: Extract<ToBuilder, { type: "sky" }>): void =>
+  builds.ahead(id, async (signal) => {
+    const threads = { module, threads: THREADS, signal };
+    await paintAhead(sky, { dataDir, version: await version, ...threads });
+  });
 
 /** The page gets a world. In the background it shows another until it has taken this one over. */
 async function use(folder: string, inBackground = false): Promise<void> {
@@ -102,6 +109,9 @@ function serve(port: MessagePortMain): void {
     switch (message.type) {
       case "build":
         builds.start(message, (told) => port.postMessage(told));
+        break;
+      case "sky":
+        paintSky(message);
         break;
       case "find":
         void answer(message.id, find(message));

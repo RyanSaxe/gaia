@@ -23,6 +23,8 @@ export interface BuildOrder extends Pick<
 export interface BuilderClient {
   /** Builds a world. It rejects when a piece fails, when a later order takes its place and when the builder's process ends. */
   build(order: BuildOrder): Promise<BuiltWorld>;
+  /** Has the clouds of a sky painted while its world can't be ordered yet. */
+  paintAhead(sky: number): void;
   /** Gives the world of some code if it is there and nothing has to be planned or judged for it. */
   find(finding: Finding): Promise<BuiltWorld | null>;
   /** Gives the world in `worlds` that was opened last, whatever code it shows. `except` names a broken one. */
@@ -31,7 +33,7 @@ export interface BuilderClient {
   shown(worlds: string, name: string): void;
   /** Asks for things of the build that runs as soon as each is finished. */
   watch(things: readonly string[]): void;
-  /** Stops the build that runs, if any. */
+  /** Stops the build that runs, if any, and what is painted ahead of one. */
   cancel(): void;
   receive(message: FromBuilder): void;
   /** A builder is there, the first or one that was started again. It gets what was ordered meanwhile. */
@@ -70,6 +72,8 @@ export function createBuilderClient(): BuilderClient {
     shows = { type: "shown", worlds, name };
   };
   const pending = new Map<number, Pending>();
+  /** What is painted ahead of the next build. */
+  let ahead: number | undefined;
   const finding = new Map<number, Settling<BuiltWorld | null>>();
   const ordered = <Answer>(
     order: (id: number, settling: Settling<Answer>) => ToBuilder,
@@ -94,10 +98,16 @@ export function createBuilderClient(): BuilderClient {
     finding.delete(id);
   };
   return {
+    paintAhead(sky): void {
+      ahead = nextId++;
+      send({ type: "sky", id: ahead, sky });
+    },
     build: ({ progress, laid, finished, ...order }): Promise<BuiltWorld> =>
       shown(
         order,
         ordered((id, settling) => {
+          // The build itself stops what was painted ahead of it.
+          ahead = undefined;
           pending.set(id, { progress, laid, finished, ...settling });
           return { type: "build", id, ...order };
         }),
@@ -131,7 +141,9 @@ export function createBuilderClient(): BuilderClient {
       for (const id of pending.keys()) send({ type: "watch", id, things });
     },
     cancel(): void {
-      for (const id of pending.keys()) send({ type: "cancel", id });
+      const all = [...(ahead === undefined ? [] : [ahead]), ...pending.keys()];
+      for (const id of all) send({ type: "cancel", id });
+      ahead = undefined;
     },
     receive(message): void {
       if (message.type === "found") return found(message);
@@ -170,6 +182,7 @@ export function createBuilderClient(): BuilderClient {
     disconnect(reason): void {
       wire = null;
       waiting = [];
+      ahead = undefined;
       for (const orders of [pending, finding]) {
         for (const { reject } of orders.values()) reject(new Error(reason));
         orders.clear();

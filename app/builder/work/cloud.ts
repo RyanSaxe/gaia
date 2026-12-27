@@ -17,8 +17,15 @@ export interface CloudOrder {
 let of: ReturnType<typeof brushes> | undefined;
 const skies = new Map<number, ReadonlyMap<string, Body>>();
 
+/** What a cloud is made of. */
+export const cloudFrom = (sky: number, body: string): readonly unknown[] => [
+  "cloud",
+  sky,
+  body,
+];
+
 export const makeCloud = (order: CloudOrder, keep: Keep): StoredBody =>
-  keep.piece(["cloud", order.sky, order.body], () => painted(order));
+  keep.piece(cloudFrom(order.sky, order.body), () => painted(order));
 
 function painted({ sky, body: key }: CloudOrder): StoredBody {
   let bodies = skies.get(sky);

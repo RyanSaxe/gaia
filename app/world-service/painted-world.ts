@@ -475,7 +475,9 @@ export class PaintedPage {
     { inBackground = false }: How,
     { memory, check }: Judging,
   ): Promise<JudgedGraph> {
-    const { engine, root, ready, planner, tell } = this.#options;
+    const { engine, root, ready, planner, tell, builder } = this.#options;
+    // The sky follows from the project alone, so it is painted while somebody waits for him.
+    if (!inBackground) builder.paintAhead(skySeedOf(graph.projectId));
     const progress = (answered: number, total: number): void =>
       tell({
         type: "world.progress",

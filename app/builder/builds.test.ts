@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { Builds } from "./builds.ts";
 import type { BuiltWorld, FromBuilder, ToBuilder } from "./protocol.ts";
 
@@ -78,4 +78,46 @@ it("a build that is stopped before it begins never begins, and says so", async (
   await settled();
   expect(log).toEqual([]);
   expect(told).toEqual([{ type: "cancelled", id: 1 }]);
+});
+
+it("what is done ahead of a build ends when the build comes, which begins after it", async () => {
+  const { builds, told, log, end, start } = byHand();
+  builds.ahead(1, async (signal) => {
+    log.push("ahead begins");
+    await new Promise<void>((resolve) => {
+      signal.addEventListener("abort", () => resolve());
+    });
+    log.push("ahead ends");
+    signal.throwIfAborted();
+  });
+  await settled();
+  start(2);
+  await settled();
+  end();
+  await settled();
+  expect(log).toEqual(["ahead begins", "ahead ends", "2 begins", "2 ends"]);
+  expect(told).toEqual([{ type: "built", id: 2, world: WORLD }]);
+});
+
+it("a build comes also when what was done ahead of it failed, or was stopped before", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const { builds, told, end, start } = byHand();
+  builds.ahead(1, () => Promise.reject(new Error("no thread")));
+  await settled();
+  expect(error).toHaveBeenCalledOnce();
+  const ran = vi.fn(() => Promise.resolve());
+  builds.ahead(2, async (signal) => {
+    signal.throwIfAborted();
+    await ran();
+  });
+  builds.cancel(2);
+  await settled();
+  expect(ran).not.toHaveBeenCalled();
+  expect(error).toHaveBeenCalledOnce();
+  start(3);
+  await settled();
+  end();
+  await settled();
+  expect(told).toEqual([{ type: "built", id: 3, world: WORLD }]);
+  error.mockRestore();
 });

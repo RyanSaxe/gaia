@@ -11,7 +11,13 @@ import { type StoredBody, bodiesOf, skyFrom, writeSky } from "@gaia/sky";
 import { piecesOf } from "./close.ts";
 import { Crowd } from "./crowd.ts";
 import { groundFile, rememberGround } from "./ground.ts";
-import { freePieces, handOver, trim } from "./keep.ts";
+import {
+  type KeepOptions,
+  freePieces,
+  handOver,
+  isKept,
+  trim,
+} from "./keep.ts";
 import { WORLDS, needRoom, roomForPieces } from "./limits.ts";
 import { nameOf } from "./names.ts";
 import { type Job, type PoolOptions, effortOf, job, runJobs } from "./pool.ts";
@@ -19,7 +25,7 @@ import { rememberLand } from "../world-service/land-memory.ts";
 import type { BuiltWorld, Finding, WorldOrder } from "./protocol.ts";
 import { whole } from "./scratch.ts";
 import { Shelf } from "./shelf.ts";
-import type { CloudOrder } from "./work/cloud.ts";
+import { type CloudOrder, cloudFrom } from "./work/cloud.ts";
 import type { Overview } from "./work/overview.ts";
 import type { PlanOrder, SurveyOrder, Surveyed } from "./work/survey.ts";
 import type { ThreadData } from "./thread.ts";
@@ -90,8 +96,14 @@ async function trimming<Made>(
 
 const zipped = promisify(gzip);
 
+/** About how long a cloud takes against other pieces. One that was painted before is only read. */
+const CLOUD = 3;
+
 /** The jobs that paint a sky, and the bodies they gave. */
-function skyJobs(sky: number): {
+function skyJobs(
+  sky: number,
+  keep: KeepOptions,
+): {
   readonly jobs: readonly Job[];
   readonly bodies: readonly StoredBody[];
 } {
@@ -103,7 +115,7 @@ function skyJobs(sky: number): {
       job<StoredBody>({
         order: (): CloudOrder => ({ type: "cloud", sky, body: body.key }),
         take: (stored) => void bodies.push(stored),
-        effort: 3,
+        effort: isKept(keep, cloudFrom(sky, body.key)) ? 0 : CLOUD,
       }),
     );
   return { jobs, bodies };
@@ -168,7 +180,7 @@ async function buildInto(
   ground: string | undefined,
   { progress, laid, watched, ...offered }: Threads & Telling,
 ): Promise<Filled> {
-  const sky = skyJobs(seed);
+  const sky = skyJobs(seed, offered.data.keep);
   const land = await answered<Surveyed>(
     { type: "survey", plan, ...(ground !== undefined && { ground }) },
     offered,
@@ -219,6 +231,27 @@ async function buildInto(
     water,
     ground: settledOf(plan, land.held),
   };
+}
+
+type AheadOptions = Offered & Pick<BuildOptions, "dataDir" | "version">;
+
+/** Paints the clouds of a sky before its world is ordered. The build then takes them from the kept pieces. */
+export async function paintAhead(
+  sky: number,
+  { dataDir, version, ...offered }: AheadOptions,
+): Promise<void> {
+  const data: ThreadData = { keep: { folder: piecesIn(dataDir), version } };
+  const { jobs } = skyJobs(sky, data.keep);
+  const open = jobs.filter((own) => effortOf([own]) > 0);
+  if (open.length === 0) return;
+  await trimming(dataDir, () =>
+    runJobs(open, {
+      ...offered,
+      data,
+      crowd: new Crowd({ offered: offered.threads }),
+      progress: () => {},
+    }),
+  );
 }
 
 const codeName = (
