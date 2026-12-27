@@ -1,7 +1,7 @@
 # Pull requests run prek hooks on Ubuntu, plus the type checker, linter, tests,
 # Rust tests and clippy on Linux, Windows and macOS. A change to the painted
 # world also builds it on all three, which have to agree, and opens it in the
-# real app on macOS.
+# real app on each.
 name: check
 
 on:

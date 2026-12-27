@@ -72,10 +72,10 @@ edits and renames ([`hold.rs`](../../engine/src/jev/hold.rs)).
   <img alt="Electron processes, the Rust engine, OpenRouter, and the repository and project store" src="../images/architecture-runtime-light.svg">
 </picture>
 
-Electron's main process starts the world service, renderer and engine. It relays
-engine calls over newline-delimited JSON-RPC. The service sends the renderer its
-document and progress over a `MessagePort`. These boundaries are declared in
-`app/world-service/protocol.ts` and `packages/schema/src/engine.ts`.
+Electron's main process starts the world service, the engine and the page. It
+relays engine calls over newline-delimited JSON-RPC. The service tells the page
+of its world and how far it is over a `MessagePort`. These boundaries are
+declared in `app/world-service/protocol.ts` and `packages/schema/src/engine.ts`.
 
 ### The painted world
 
