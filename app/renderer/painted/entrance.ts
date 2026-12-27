@@ -35,6 +35,10 @@ const isNear = (a: Standpoint, b: Standpoint): boolean =>
 
 /** Meters that somebody may be set back, so that they begin in the very picture. */
 const BACK = 15;
+const isClose = (a: Standpoint, b: Standpoint): boolean =>
+  Math.hypot(a.x - b.x, a.z - b.z) < BACK;
+
+type Remembered = Extract<ToRenderer, { type: "world.remembered" }>;
 
 const nextFrame = (): Promise<number> =>
   new Promise((resolve) => requestAnimationFrame(resolve));
@@ -87,8 +91,7 @@ export class Entrance implements Foyer {
       this.#arrival.tell(message.done / message.total);
     }
     if (message.type === "world.remembered") {
-      const { view } = message;
-      this.#next(() => this.#recall(view), "the last view can't be painted");
+      this.#next(() => this.#recall(message), "the last view can't be painted");
     }
     if (message.type === "world.laid") {
       const { land } = message;
@@ -98,10 +101,11 @@ export class Entrance implements Foyer {
       this.#next(() => this.#lay(land, signal), "there is no first map");
     }
   }
-  /** What somebody saw last of this world, in the light of now. */
-  async #recall(address: string): Promise<void> {
+  /** What somebody saw last of this world, in the light of now, but only if they begin there. He never paints a place where nobody arrives. */
+  async #recall({ view: address, standing }: Remembered): Promise<void> {
     const answer = await fetch(address);
     const view = viewIn(new Uint8Array(await answer.arrayBuffer()));
+    if (standing === undefined || !isClose(view.from, standing)) return;
     const frame = frameIn(
       { width: innerWidth, height: innerHeight },
       LENS.upright,
@@ -123,10 +127,7 @@ export class Entrance implements Foyer {
 
   /** Where somebody begins who was at `last` when they left. If they had just walked on from the place that he paints, it is there. */
   beginning(last: Standpoint | undefined): Standpoint | undefined {
-    const view = this.#view;
-    if (view === undefined || last === undefined) return last;
-    const isClose = Math.hypot(view.x - last.x, view.z - last.z) < BACK;
-    return isClose ? view : last;
+    return this.#view ?? last;
   }
   /** The world can be drawn, and somebody begins at `from`. `look` gives what one sees there through an opening. Resolves when it has to be drawn, since the painting is about to go. */
   async open(

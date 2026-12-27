@@ -7,7 +7,7 @@ import type { Remembered, Standpoint } from "./arrive/last/view.ts";
 /** Milliseconds between two looks at whether somebody still stands where they stood. */
 const EVERY = 1000;
 /** Looks in a row that find somebody at the same place before the view is taken. Whoever only pauses on a walk is left alone. */
-const LONG = 20;
+const LONG = 5;
 
 /** Meters and radians below which nobody moves. Whoever stops comes to rest ever more slowly, and only after many seconds for good. */
 const REST = 0.001;

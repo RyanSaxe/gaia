@@ -295,17 +295,19 @@ it("the painting for the wall and the side of a map outlive their world, and the
   expect(await readdir(dirname(path))).toHaveLength(2);
 });
 
-it("a page hears of the view of the last visit before its world is read", async () => {
+it("a page hears of the view of the last visit, and where that ended, before its world is read", async () => {
   const first = pageOf();
   await first.page.open();
   const name = "lastview";
   const bytes = Uint8Array.of(7);
   await first.page.hear({ type: "world.picture", world: "w1", name, bytes });
+  await first.page.hear({ type: "world.standing", standing: STANDING });
   expect(first.told.map(({ type }) => type)).not.toContain("world.remembered");
   const { page, told } = pageOf({ project: "p1" });
   await page.open();
   const [remembered] = told;
   if (remembered?.type !== "world.remembered") throw new Error("Not told.");
+  expect(remembered.standing).toEqual(STANDING);
   const file = worldFileAt(dataDir, remembered.view) ?? "";
   expect([...(await readFile(file))]).toEqual([7]);
 });

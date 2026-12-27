@@ -161,9 +161,12 @@ export class PaintedPage {
   async #remember(): Promise<void> {
     if (this.#projectId === "") return;
     const { dataDir, tell } = this.#options;
-    const { lastview } = await lastingPictures(dataDir, this.#projectId);
-    if (lastview === undefined || this.#isClosed) return;
-    tell({ type: "world.remembered", view: lastview });
+    const [{ lastview: view }, standing] = await Promise.all([
+      lastingPictures(dataDir, this.#projectId),
+      standingIn(dataDir, this.#projectId),
+    ]);
+    if (view === undefined || this.#isClosed) return;
+    tell({ type: "world.remembered", view, ...(standing && { standing }) });
   }
 
   /**
