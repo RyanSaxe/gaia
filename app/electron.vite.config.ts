@@ -4,7 +4,6 @@
 
 import { resolve } from "node:path";
 import { defineConfig } from "electron-vite";
-import { provingGroundVite } from "../tools/proving-ground.ts";
 
 const here = import.meta.dirname;
 
@@ -36,12 +35,9 @@ export default defineConfig({
   },
   renderer: {
     root: resolve(here, "renderer"),
-    // Builds the proving ground from its plan as the `virtual:proving-ground` module.
-    plugins: [provingGroundVite()],
     build: {
       rollupOptions: {
         input: {
-          index: resolve(here, "renderer/index.html"),
           painted: resolve(here, "renderer/painted.html"),
         },
       },

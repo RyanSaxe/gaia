@@ -26,13 +26,7 @@ declare module "*.woff2" {
   export default url;
 }
 
-// `import url from "./wind.ogg"` returns the recording's URL. Vite serves it as a file.
-declare module "*.ogg" {
-  const url: string;
-  export default url;
-}
-
-// The same for the recordings of the painted world, `import url from "./steps.m4a"`.
+// `import url from "./steps.m4a"` returns the recording's URL. Vite serves it as a file.
 declare module "*.m4a" {
   const url: string;
   export default url;

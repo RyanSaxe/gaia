@@ -10,11 +10,6 @@ trim_trailing_whitespace = true
 indent_style = space
 indent_size = 2
 
-# Python: ruff, in tools/sound/pyproject.toml, which uv writes with 4-space indents.
-[{*.py,pyproject.toml}]
-indent_size = 4
-max_line_length = 120
-
 # Web: oxfmt, in .oxfmtrc.json
 [*.{css,html,js,cjs,mjs,jsx,ts,cts,mts,tsx,json,yaml,yml,toml}]
 max_line_length = 80

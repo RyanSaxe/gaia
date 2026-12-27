@@ -23,7 +23,7 @@ about the code appear on paper the person chooses to open.
 - Keep detail stable while walking. Streaming, culling, shadow updates and
   transitions to distant forms must not cause visible changes of shape.
 - Preserve immersion. World objects do not gain hover outlines, click rings,
-  floating labels or status text. The journal, map and compass provide the UI.
+  floating labels or status text. The journal and the map provide the UI.
 
 ## Words
 
@@ -207,40 +207,10 @@ Movement constants live in `GAIT`, `STEER` and `TRAVEL` in
 [`travel.ts`](../../packages/terrain/src/travel.ts). Keep their values in code
 so changes do not leave a second specification behind.
 
-## Sound
-
-Field recordings of wind in the grass, the brook, waterwheels, birds, crickets,
-footsteps and the journal's paper play under music derived from the announcement
-film's storybook score. Nothing is synthesized. Sound follows the same rule as
-visual effects. It stays subtle and never draws attention to itself.
-
-- Levels follow the film's Hush mix, with the music at −21 LUFS and the world
-  about 10 dB under it. No looping world recording rises more than 6 dB over its
-  level, however near or strong.
-- What the person hears depends on where they stand. It follows the gust there,
-  the nearest stream and waterwheel by distance and side, the hour's dark, the
-  crowns overhead and how far the land around has failed. Birds sing by day over
-  healthy land and fall silent where it fails. Failing land makes the wind and
-  the footsteps sound drier, and a stopped waterwheel makes no sound.
-- The music never stops. Strings and harp play under everything. The theme plays
-  the first time round and then two times in three. A night layer joins at dusk,
-  and the harmony turns minor over failing land.
-- The help slip sets the music and world levels separately, each from silent up
-  to the Hush mix, and the game saves both. A hidden window makes no sound.
-
-| Source | Owns |
-| --- | --- |
-| [`sound/hearing.ts`](../../app/renderer/sound/hearing.ts) | What is heard where, as levels, sides and tone |
-| [`sound/music.ts`](../../app/renderer/sound/music.ts) | How the score plays |
-| [`sound/levels.ts`](../../app/renderer/sound/levels.ts) | The slip's music and world levels |
-| [`sound/assets/CREDITS.md`](../../app/renderer/sound/assets/CREDITS.md) | Each recording's source and licence |
-
 ## Journal and interaction
 
 Clicking or tapping land walks there. Selecting a code object opens its journal
-page without moving the person. The journal opens only when requested. The
-closed journal sits at the lower left with the minimap on its cover. The compass
-at the upper right opens the help slip, which also holds the sound levels.
+page without moving the person. The journal opens only when requested.
 
 The journal shows a code item's name, quality, importance, code and a painting
 of it from the world. Scores are percentages. A folder's or file's page leads
@@ -259,7 +229,6 @@ subject.
 
 | Source | Owns |
 | --- | --- |
-| [`immersive/view.ts`](../../app/renderer/immersive/view.ts) | World selection, journal integration and help |
 | [`journal/book.ts`](../../app/renderer/journal/book.ts) | Opening, page turns, tabs and ribbon |
 | [`journal/pages.ts`](../../app/renderer/journal/pages.ts) | Page structure and navigation |
 | [`journal/painter.ts`](../../app/renderer/journal/painter.ts) | Brushwork from world captures |

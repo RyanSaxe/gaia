@@ -75,17 +75,6 @@ options can invalidate them. Never relabel a saved answer as the answer to a new
 request. Rejudge affected requests with approval before replacing a live fixture
 bundle. Keep a snapshot's graph, judgments and design answers together.
 
-## Sound files
-
-The scripts in [`tools/sound/`](../../tools/sound/README.md) make the files in
-`app/renderer/sound/assets/`. `pnpm sound` rebuilds all of them,
-`pnpm sound world` rebuilds the field recordings, and `pnpm sound music`
-rebuilds the music. The scripts need [uv](https://docs.astral.sh/uv/), `curl`,
-and `ffmpeg` with libopus. The first music build also compiles sfizz with CMake
-and Ninja. The recordings, sample libraries and sfizz's source, about 3.5 GB,
-are downloaded once into `~/.cache/gaia-sound/` and checked against the sums in
-`tools/sound/sources.json`. Set `GAIA_SOUND_CACHE` to use another directory.
-
 ## Checks
 
 ```sh

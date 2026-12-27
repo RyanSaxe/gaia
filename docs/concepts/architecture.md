@@ -79,13 +79,6 @@ engine calls over newline-delimited JSON-RPC. The service sends the renderer its
 document and progress over a `MessagePort`. These boundaries are declared in
 `app/world-service/protocol.ts` and `packages/schema/src/engine.ts`.
 
-Sound runs only in the renderer, in `app/renderer/sound/`. Each frame,
-`WorldHandle.earshot()` reports what the person can hear where they stand, and
-the sound module turns that into Web Audio levels. The pure packages have no
-sound code. The module decodes a recording only while it may be heard, and
-decodes the music one 4-bar chunk at a time just before it plays. The same Web
-Audio graph renders a recorded walk offline.
-
 ### The painted world
 
 This is the world that the app opens. It is painted in brush strokes, and the
