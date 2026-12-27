@@ -1,6 +1,7 @@
 // Has Jev judge a painted world before it is built: how good and how important
 // each piece of code is, and then what stands for it. He is asked only for what
-// the project's store doesn't hold, within a limit of cost and time. A world never
+// the project's store doesn't hold, within a limit of time and, if the person has
+// set one, of cost. A world never
 // fails for want of an answer: what nobody judged stays unjudged, and the plan's
 // stand-in chooses what stands for it.
 
@@ -15,18 +16,12 @@ import type {
   CodeGraph,
   EngineClient,
   EngineMethods,
-  JevRequest,
   JevStop,
   JevTerms,
   UnderstandProgress,
 } from "@gaia/schema";
-import { CHOOSING_MS, WAIT_MS, limitOf, termsFor } from "./jev-terms.ts";
-import {
-  type Judging,
-  type Unjudged,
-  filesJudged,
-  dialogSays,
-} from "./judging.ts";
+import { CALL_MS, limitOf, termsFor } from "./jev-terms.ts";
+import { type Judging, type LeftOpen, filesJudged, lineOf } from "./judging.ts";
 import type { PlannedCode } from "./plan-thread.ts";
 import type { Planner } from "./planner.ts";
 
@@ -36,22 +31,16 @@ export interface AskOptions {
   readonly planner: (code: PlannedCode) => Planner;
   /** Where the project's land lay before. What it settles is not asked again. */
   readonly memory: Memory | undefined;
+  /** Whether anything may be asked now. If not, the world is built with the answers there are. */
+  readonly mayAsk: boolean;
   /** Resolves when the engine can be asked, which may have just ended. */
   readonly ready: () => Promise<void>;
   /** Throws once nobody waits for the world any more. */
   readonly check: () => void;
+  /** Called with the number of requests that went out, each time some did. */
+  readonly asked: (requests: number) => void;
   /** Called with the requests that are answered and an estimate of all there are. */
   readonly progress: (answered: number, total: number) => void;
-  /** Called when the project is known, and again when he is done (`dialogSays`). */
-  readonly tell: (about: ProjectJev) => void;
-}
-
-/** What a person can know and decide about Jev for one project. */
-export interface ProjectJev {
-  readonly project: string;
-  /** The most it may cost in a month, in US dollars. */
-  readonly limitUsd: number;
-  readonly says: string | null;
 }
 
 /** A graph as far as it is judged, with the answers that its world rests on. */
@@ -63,53 +52,71 @@ export interface JudgedGraph {
   readonly judging: Judging;
 }
 
+/** Whether a call brought anything, and nothing but its own end stopped it. */
+const goesOn = ({ sent, settled, stopped }: UnderstandProgress): boolean =>
+  (!stopped || stopped === "time") && (sent > 0 || settled.length > 0);
+
 /** So many requests go out together, as many as the engine sends at once. */
 const LOT = 64;
 
-/** Asks for what is open in one graph, until all of it is answered or the terms end it. */
+/** Asks for what is open in one graph, as long as answers come, until all of it is answered. A call that brings none ends it. */
 class Asking {
   readonly #options: AskOptions;
   readonly #project: string;
-  readonly #usd: number;
-  readonly #until = Date.now() + WAIT_MS;
+  readonly #usd: number | null;
   answered = 0;
+  /** Whether the graph has other judgments now. Code that is once more what it was gets its old ones back, and nobody is asked. */
+  isJudgedAnew = false;
   /** What the project has cost this month, in US dollars, as far as it is known. */
   spentUsd: number | null = null;
   /** Why something was left open, as far as it was. */
-  why: Unjudged | null = null;
+  why: LeftOpen | null = null;
 
-  constructor(options: AskOptions, project: string, usd: number) {
+  constructor(options: AskOptions, project: string, usd: number | null) {
     this.#options = options;
     this.#project = project;
     this.#usd = usd;
   }
 
   /** The terms for one call, which keep something back for what is asked later. */
-  #terms(aside = { usd: 0, ms: 0 }): JevTerms {
-    return termsFor(this.#usd - aside.usd, this.#until - aside.ms - Date.now());
+  #terms(aside = 0): JevTerms {
+    return termsFor(this.#usd === null ? null : this.#usd - aside, CALL_MS);
   }
 
   /** Sends some requests, or with none only finds out what the project has cost. */
   async #send(
-    requests: JevRequest[],
+    asked: readonly Asked[],
   ): Promise<EngineMethods["jev.batch"]["result"]> {
     const result = await this.#options.engine.call("jev.batch", {
-      requests,
+      requests: asked.map(({ request }) => request),
+      keys: asked.map(({ questions }) =>
+        Object.fromEntries(
+          Object.entries(questions).map(([id, { key }]) => [id, key]),
+        ),
+      ),
       project: this.#project,
       terms: this.#terms(),
     });
     this.spentUsd = result.spentUsd ?? this.spentUsd;
+    const sent = result.responses.filter((one) => !("unsent" in one));
+    this.#options.asked(sent.length);
     return result;
   }
 
-  /** Has the quality and importance of the code judged, and keeps back what `later` will cost. */
-  async judge(later: readonly Asked[]): Promise<void> {
-    const { engine, root, check, progress } = this.#options;
-    await this.#send([]);
-    const { mostUsd } = await engine.call("jev.estimate", {
+  /** What is kept back for what will be asked `later`, in US dollars. */
+  async #aside(later: readonly Asked[]): Promise<number> {
+    if (this.#usd === null) return 0;
+    const { mostUsd } = await this.#options.engine.call("jev.estimate", {
       requests: later.map(({ request }) => request),
     });
-    const aside = { usd: Math.min(mostUsd, this.#usd / 2), ms: CHOOSING_MS };
+    return Math.min(mostUsd, this.#usd / 2);
+  }
+
+  /** Has the quality and importance of the code judged, and keeps something back for `later`. */
+  async judge(later: readonly Asked[]): Promise<void> {
+    const { engine, root, check, progress, asked } = this.#options;
+    await this.#send([]);
+    const aside = await this.#aside(later);
     let slice: UnderstandProgress;
     do {
       check();
@@ -118,21 +125,20 @@ class Asking {
         terms: this.#terms(aside),
       });
       this.answered += slice.sent;
+      this.isJudgedAnew ||= slice.settled.length > 0;
+      asked(slice.sent + slice.failed);
       this.spentUsd = slice.spentUsd ?? this.spentUsd;
       progress(this.answered, this.answered + slice.left + later.length);
       if (slice.failed > 0) this.why = "failed";
-      if (slice.stopped) this.why = slice.stopped;
-    } while (
-      !slice.stopped &&
-      slice.left > 0 &&
-      (slice.sent > 0 || slice.settled.length > 0)
-    );
-    if (slice.left > 0) this.why ??= "failed";
+    } while (slice.left > 0 && goesOn(slice));
+    if (slice.left > 0) this.why = slice.stopped ?? "failed";
   }
 
   /** Whether nobody can be asked any more. When only the share of the first part is used up, the second still has its own. */
   get isOver(): boolean {
-    return this.why === "offline" || this.why === "refused";
+    return (
+      this.why === "offline" || this.why === "refused" || this.why === "credit"
+    );
   }
 
   /** Has it chosen what stands for the code, one round after the other. */
@@ -146,11 +152,12 @@ class Asking {
       if (asked.length === 0) return;
       const { fresh, stopped } = await this.#round(asked);
       progress(this.answered, this.answered);
+      Object.assign(says, fresh);
+      if (stopped === "time" && Object.keys(fresh).length > 0) continue;
       if (stopped !== null) {
         this.why = stopped;
         return;
       }
-      Object.assign(says, fresh);
       const keys = asked.flatMap(({ questions }) =>
         Object.values(questions).map(({ key }) => key),
       );
@@ -168,9 +175,7 @@ class Asking {
     for (let at = 0; at < asked.length; at += LOT) {
       check();
       const lot = asked.slice(at, at + LOT);
-      const { responses, stopped = null } = await this.#send(
-        lot.map(({ request }) => request),
-      );
+      const { responses, stopped = null } = await this.#send(lot);
       const answers = lot.map((one, k): Says => {
         const response = responses[k];
         return response === undefined || "error" in response
@@ -234,36 +239,37 @@ async function askAll(
 ): Promise<void> {
   const { engine, root } = options;
   await asking.judge(open);
-  if (asking.isOver || (asking.answered === 0 && open.length === 0)) return;
+  if (asking.isOver || (!asking.isJudgedAnew && open.length === 0)) return;
   // The judgments decide what is offered, so the choices are asked about the graph that holds them.
-  const judged = asking.answered === 0 ? graph : await readGraph(engine, root);
+  const judged = asking.isJudgedAnew ? await readGraph(engine, root) : graph;
   const kept = await keptSays(engine, graph.projectId);
   await planned(options, judged, (plans) => asking.choose(kept, plans));
 }
 
-/** Tells what became of judging a project, and returns it. */
-async function told(
-  { engine, tell }: Pick<AskOptions, "engine" | "tell">,
-  graph: CodeGraph,
-  found: Pick<Judging, "isGuessed" | "why" | "spentUsd">,
-): Promise<Judging> {
-  const project = graph.projectId;
-  const limitUsd = await limitOf(engine, project);
-  tell({ project, limitUsd, says: dialogSays(found) });
-  return { ...filesJudged(graph), ...found };
-}
-
-/** Tells what became of a project of which everything was judged at an earlier opening, without asking for it again. */
-export async function tellJudged(
-  options: Pick<AskOptions, "engine" | "tell">,
-  graph: CodeGraph,
-): Promise<void> {
-  const { spentUsd = null } = await options.engine.call("jev.batch", {
+/** What a project has cost this month, in US dollars. */
+export async function spentOn(
+  engine: EngineClient,
+  project: string,
+): Promise<number | null> {
+  const { spentUsd = null } = await engine.call("jev.batch", {
     requests: [],
-    project: graph.projectId,
+    keys: [],
+    project,
     terms: termsFor(0, 0),
   });
-  await told(options, graph, { isGuessed: false, why: null, spentUsd });
+  return spentUsd;
+}
+
+function endedAs(
+  { graph, used, open }: Laid,
+  why: LeftOpen | null,
+  spentUsd: number | null = null,
+): JudgedGraph {
+  const isGuessed = open.length > 0;
+  const judging = { ...filesJudged(graph), isGuessed, why, spentUsd };
+  // A file that couldn't be asked about may still have its judgment from before it changed.
+  const isComplete = why === null && !isGuessed;
+  return { graph, says: used, isComplete, judging };
 }
 
 /** Has `first`, the graph of the project as it is judged so far, judged to its end. */
@@ -271,10 +277,8 @@ export async function judgedByJev(
   options: AskOptions,
   first: CodeGraph,
 ): Promise<JudgedGraph> {
-  const { engine, root, ready, check, tell } = options;
+  const { engine, root, mayAsk, ready, check } = options;
   const project = first.projectId;
-  const usd = await limitOf(engine, project);
-  tell({ project, limitUsd: usd, says: null });
   const layout = async (graph: CodeGraph): Promise<Laid> => {
     const says = await keptSays(engine, project);
     const so = await planned(options, graph, (plans) =>
@@ -282,20 +286,12 @@ export async function judgedByJev(
     );
     return { graph, ...so };
   };
-  const ended = async (
-    { graph, used, open }: Laid,
-    why: Unjudged | null,
-    spentUsd: number | null,
-  ): Promise<JudgedGraph> => {
-    const isGuessed = open.length > 0;
-    const judging = await told(options, graph, { isGuessed, why, spentUsd });
-    const isWhole = why === null || judging.files === judging.of;
-    return { graph, says: used, isComplete: isWhole && !isGuessed, judging };
-  };
   const before = await layout(first);
   const { key, live } = await engine.call("jev.status", {});
-  if (!key || !live) return ended(before, "key", null);
-  const asking = new Asking(options, project, usd);
+  if (!key || !live) return endedAs(before, "key");
+  if (!mayAsk) return endedAs(before, "later");
+  const limit = await limitOf(engine, project);
+  const asking = new Asking(options, project, limit);
   try {
     await askAll(asking, before, options);
   } catch (error) {
@@ -306,14 +302,10 @@ export async function judgedByJev(
     await ready();
   }
   const after =
-    asking.answered === 0
-      ? before
-      : await layout(await readGraph(engine, root));
-  const judged = await ended(after, asking.why, asking.spentUsd);
-  const { files, of, why } = judged.judging;
-  const until = why === null ? "" : `, until: ${why}`;
-  console.log(
-    `gaia: ${first.name}: ${files} of ${of} files are judged${until}`,
-  );
+    asking.answered > 0 || asking.isJudgedAnew
+      ? await layout(await readGraph(engine, root))
+      : before;
+  const judged = endedAs(after, asking.why, asking.spentUsd);
+  console.log(`gaia: ${first.name}: ${lineOf(judged.judging)}`);
   return judged;
 }

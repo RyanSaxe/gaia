@@ -237,8 +237,6 @@ export class Settler {
           about: file.entity.id,
           name: "place.gathering",
           round: ASKED_IN.places,
-          given:
-            "A place is the ground of one file, with everything that its code stands as.",
           ...ask,
           told: {
             name: file.entity.name,

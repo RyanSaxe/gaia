@@ -1,6 +1,8 @@
+import { Paint, Parts, Surface, boxOf } from "@gaia/forms";
+import { shaped, skinsOf } from "@gaia/pieces";
 import { describe, expect, it } from "vitest";
 import type { LandRecord, ThingRecord } from "../../../builder/records.ts";
-import { type Target, meant, pick } from "./pick.ts";
+import { type Target, freeShare, meant, pick } from "./pick.ts";
 import { Targets } from "./targets.ts";
 
 /** A house at the middle, and the board with its name 14 meters south of it, facing south. */
@@ -63,28 +65,130 @@ const toward = (height: number): Parameters<typeof pick>[0] => {
   const far = Math.hypot(55, height - 1.7);
   return { from: [0, 1.7, 55], along: [0, (height - 1.7) / far, -55 / far] };
 };
-/** What a click there means, where a hill may lie behind it. */
-const over = (height: number, hill = 0): Target | undefined =>
-  meant(toward(height), [CASTLE], (_, z) => (z < -60 ? hill : 0));
 
-describe("a castle", () => {
-  it("can be clicked up to the top of its tower, before the sky", () => {
-    expect([4, 14, 22].map((height) => over(height)?.id)).toEqual([
-      "dir:src",
-      "dir:src",
-      "dir:src",
+/** The same castle as it is drawn: walls 20 meters long and 6 high, and a tower over their middle. */
+function drawnCastle(): Target {
+  const paint = new Paint(new Parts());
+  for (const [wide, foot, high] of [
+    [20, 0, 6],
+    [4, 6, 18],
+  ] as const) {
+    const box = boxOf(wide, high, wide);
+    const positions = box.positions.map((at, i) =>
+      i % 3 === 1 ? at + foot + high / 2 : at,
+    );
+    const mesh = new Surface(positions, box.normals, box.index);
+    paint.washes.push({ row: 3, patch: 1, rough: 0.2, mesh });
+  }
+  const look = {
+    ...shaped(skinsOf([paint])),
+    low: [-10, 0, -10],
+    high: [10, 24, 10],
+    bags: {},
+    sweeps: [],
+  };
+  const { radius, height, solids } = CASTLE;
+  const build = "a castle";
+  const drawn = new Targets();
+  const thing = { type: "thing", build, kind: "landmark" };
+  drawn.take({
+    ...thing,
+    radius,
+    height,
+    solids,
+    look,
+  } as unknown as ThingRecord);
+  const entity = { id: "dir:src" };
+  const plan = { placed: [{ ...CASTLE, entity }] };
+  const land = { plan, things: [{ build }], yards: [] };
+  return drawn.all(land as unknown as LandRecord)[0] as Target;
+}
+
+describe("a click at a castle", () => {
+  const castle = drawnCastle();
+  /** What it means so many meters beside its middle and over its foot, where a hill may lie behind it. */
+  const at = (
+    aside: number,
+    height: number,
+    { hill = 0, others = [] as readonly Target[] } = {},
+  ): string | undefined => {
+    const { from, along } = toward(height);
+    const far = Math.hypot(1, (along[2] * aside) / 55);
+    const ray = {
+      from,
+      along: [(-along[2] * aside) / 55 / far, along[1] / far, along[2] / far],
+    } as const;
+    const ground = (_: number, z: number): number => (z < -60 ? hill : 0);
+    return meant(ray, [castle, ...others], ground)?.id;
+  };
+
+  it("means it up to the top of its tower, before the sky and before a hill", () => {
+    const up = [4, 14, 22].map((height) => at(0, height));
+    expect(up).toEqual(["dir:src", "dir:src", "dir:src"]);
+    expect(at(0, 14, { hill: 90 })).toBe("dir:src");
+  });
+
+  it("means nothing in the sky over its walls, but for a finger's width beside the tower", () => {
+    expect(at(2.7, 14)).toBe("dir:src");
+    expect([at(5, 14), at(-8, 10), at(0, 40)]).toEqual([
+      undefined,
+      undefined,
+      undefined,
     ]);
-    expect(over(40)).toBeUndefined();
   });
 
-  it("leaves the land behind it to whoever clicks that", () => {
-    expect(over(14, 90)).toBeUndefined();
+  it("means a house where one sees a house, however near the tower is", () => {
+    const solids = [{ at: [0, 9, 0], half: [2, 9, 2], turn: 0 }] as const;
+    const house = { ...CASTLE, id: "file:a.ts", kind: "home", solids };
+    const beside = {
+      others: [{ ...house, x: 4.6, z: -10, radius: 3, height: 18 }],
+    };
+    expect(at(2.7, 14, beside)).toBe("file:a.ts");
+    expect(at(1.5, 14, beside)).toBe("dir:src");
+  });
+});
+
+it("a castle doesn't count as seen over the roof of a house before it", () => {
+  // Whoever looks for a place before the castle asks with `pick`. The house ends for it at its walls, and its roof hides the tower all the same.
+  const house = { ...CASTLE, id: "file:a.ts", kind: "home", z: 25 };
+  expect(pick(toward(22), [house, CASTLE], () => 0)).toBeUndefined();
+});
+
+describe("how much one sees of a castle", () => {
+  const from = [0, 1.7, 55] as const;
+  const share = (...others: readonly Target[]): number =>
+    freeShare(from, CASTLE, [CASTLE, ...others], () => 0);
+  /** A house 20 meters before it, with walls of 4 meters and a roof up to 7. */
+  const house = {
+    ...CASTLE,
+    id: "file:a.ts",
+    kind: "home",
+    z: 20,
+    radius: 9,
+    height: 7,
+    solids: [{ at: [0, 2, 0], half: [8, 2, 4], turn: 0 }],
+  } satisfies Target;
+
+  it("is all of it if nothing stands before it", () => {
+    expect(share()).toBe(1);
+    expect(share({ ...house, z: -40 }, { ...house, x: 40 })).toBe(1);
   });
 
-  it("doesn't count as seen over the roof of a house before it", () => {
-    // Whoever looks for a place before the castle asks with `pick`. The house ends for it at its walls, and its roof hides the tower all the same.
-    const house = { ...CASTLE, id: "file:a.ts", kind: "home", z: 25 };
-    expect(pick(toward(22), [house, CASTLE], () => 0)).toBeUndefined();
+  it("is less behind a house, whose roof hides as well, and behind trees", () => {
+    const roofless = { ...house, height: 4 };
+    expect(share(roofless)).toBeGreaterThan(0.2);
+    expect(share(house)).toBeLessThan(share(roofless) - 0.2);
+    const tree = {
+      ...house,
+      stature: "crown",
+      height: 14,
+      solids: [],
+    } as const;
+    expect(share(tree)).toBeLessThan(0.7);
+  });
+
+  it("isn't changed by flowers, however close they are", () => {
+    expect(share({ ...house, stature: "low", solids: [] })).toBe(1);
   });
 });
 

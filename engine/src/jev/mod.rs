@@ -10,9 +10,11 @@ mod hold;
 pub mod runner;
 mod spend;
 pub mod tokens;
+mod tries;
 
 pub use client::{batch, dry_run, has_key, live};
-pub use spend::{Terms, send_within};
+pub use spend::{Terms, send_within, tries_of};
+pub use tries::{Asked, Asks};
 
 /// The time in seconds since 1970.
 fn now() -> u64 {

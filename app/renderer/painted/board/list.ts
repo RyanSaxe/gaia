@@ -1,6 +1,6 @@
 // The list of a search: the files that answer, and their lines.
 
-import { besideCut } from "./called.ts";
+import { besideCut, besideName } from "./called.ts";
 import { LETTER, across } from "./code/rows.ts";
 import type { Sizes } from "./page/sizes.ts";
 import type { Box } from "./page/view.ts";
@@ -139,12 +139,18 @@ export class List {
     const { text, marks } = clipped(row.hit, this.#room);
     addMarked(item, text, marks);
   }
-  /** The name of the file, and beside it its folder. */
+  /** The name of the file, and beside it its folder. A folder has a slash behind its name. */
   #addFile(
     item: HTMLElement,
     { path, marks }: Extract<ListRow, { is: "file" }>,
   ): void {
-    const [folder, name] = besideCut(path, this.#nameOf(path));
+    const called = this.#nameOf(path);
+    if (path.endsWith("/")) {
+      addMarked(item, `${called}/`, marks);
+      add(item, "span", "folder").append(besideName(path, called));
+      return;
+    }
+    const [folder, name] = besideCut(path, called);
     const nameAt = path.length - name.length;
     const shifted = marks.map(([a, b]) => [a - nameAt, b - nameAt] as const);
     addMarked(item, name, shifted);

@@ -21,6 +21,31 @@ skip_roles = [
   "constant",
 ]
 
+# What a file is, by its language, its extension or its name. Any other file is
+# code. A concept with an `of` is asked only about files of those kinds.
+[kinds.document]
+languages = ["markdown"]
+extensions = ["txt", "rst", "adoc"]
+[kinds.data]
+languages = ["json", "toml", "yaml"]
+extensions = ["csv", "tsv", "xml", "svg", "lock", "ini", "cfg", "conf", "env"]
+names = [
+  "LICENSE",
+  "LICENCE",
+  "COPYING",
+  "NOTICE",
+  ".gitignore",
+  ".gitattributes",
+  ".editorconfig",
+]
+
+# Files that no person wrote or keeps, so a judgment of them says nothing: what a
+# package manager locked, and data from so many bytes on, such as recordings.
+[left_out]
+extensions = ["lock"]
+names = ["pnpm-lock.yaml", "package-lock.json", "npm-shrinkwrap.json", "go.sum"]
+data_bytes = 200_000
+
 # Importance, asked of every part in its folder's or file's request. The
 # state holds the project's description and the answers above the part.
 [importance]
@@ -175,6 +200,7 @@ levels = [
 ]
 
 [file.coupling]
+of = ["code"]
 weight = 1.0
 instructions = "How limited and explicit are the dependencies of this file, so that changing it, or what it relies on, doesn't unexpectedly affect the other?"
 levels = [
@@ -195,6 +221,7 @@ levels = [
 ]
 
 [file.testability]
+of = ["code"]
 weight = 1.0
 instructions = "Can the behavior of this file be verified, and its failures isolated, without elaborate setup?"
 levels = [
@@ -202,6 +229,17 @@ levels = [
   "Awkward: checking it needs heavy setup, fakes or reaching into internals.",
   "Testable: it can be checked with modest setup.",
   "Trivially testable: inputs in, results out, nothing to set up.",
+]
+
+[file.accuracy]
+of = ["document"]
+weight = 1.0
+instructions = "Is what this document says right and up to date, held against the code it mentions?"
+levels = [
+  "Misleading: much of it is wrong or out of date, or it says so itself.",
+  "Partly out of date: the main points hold, but some statements, names or steps are wrong.",
+  "Sound: what it says holds, with at most a small detail that is old.",
+  "Right: everything it says agrees with the code and with itself.",
 ]
 
 [folder.cohesion]

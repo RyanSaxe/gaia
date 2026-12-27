@@ -12,7 +12,6 @@ import LoadWorker from "./load.ts?worker";
 import { coverOf } from "./arrive/cover.ts";
 import { Painter as Artist } from "./arrive/painter.ts";
 import { frameIn } from "./arrive/room/form.ts";
-import type { NameOf } from "./board/called.ts";
 import { CodeBoard } from "./board/code-board.ts";
 import { Library } from "./board/code/library.ts";
 import CodeWorker from "./board/code/worker.ts?worker";
@@ -76,10 +75,11 @@ const pace: Pace = {
   rest,
 };
 
-async function hangBoards(owner: Owner, nameOf: NameOf): Promise<void> {
+async function hangBoards(owner: Owner, maps: HungMaps): Promise<void> {
+  const { nameOf, folders } = maps;
   const boards = await bringBoards();
   owner.plug("code", new CodeBoard(code, nameOf, boards));
-  owner.plug("search", new SearchBoard(code, nameOf, boards));
+  owner.plug("search", new SearchBoard(code, nameOf, boards, folders));
 }
 
 /** A world that is on the chip, and what of it the page itself has to know. */
@@ -151,18 +151,26 @@ function knownOf({ painter, obstacles, sizes }: Loaded): Known {
 async function readied(
   next: Next,
   ground: Underfoot,
-): Promise<{ readonly obstacles: Obstacles; readonly targets: Target[] }> {
+  last: Targets,
+): Promise<
+  Pick<Loaded, "obstacles" | "sizes"> & { readonly targets: Target[] }
+> {
   const obstacles = new Obstacles();
   const sizes = new Targets();
   const pause = pausing(pace);
   for (const { record, isComing } of next.records()) {
-    if (isComing) obstacles.take(record);
-    else obstacles.carry(record, ground.obstacles);
-    sizes.take(record);
+    if (isComing) {
+      obstacles.take(record);
+      const taking = sizes.taking(record);
+      while (taking.next().done !== true) await pause();
+    } else {
+      obstacles.carry(record, ground.obstacles);
+      sizes.carry(record, last);
+    }
     await pause();
   }
   obstacles.place(next.land);
-  return { obstacles, targets: sizes.all(next.land) };
+  return { obstacles, sizes, targets: sizes.all(next.land) };
 }
 
 async function opened(canvas: HTMLCanvasElement): Promise<Opened> {
@@ -214,6 +222,7 @@ async function entered(
   const { painter, heard, reader } = given.painted;
   const { world } = painter;
   const { ground, targets } = knownOf(given.painted);
+  let { sizes } = given.painted;
   const keys = new HeldKeys();
   const stroll = new Stroll({
     gl,
@@ -244,11 +253,12 @@ async function entered(
     painter,
     ready: async (next, built): Promise<Readied> => {
       const [known, places] = await Promise.all([
-        readied(next, ground),
+        readied(next, ground, sizes),
         placesIn(built.files.land, (file) => reader.records(file)),
       ]);
       return {
         settle: (): void => {
+          sizes = known.sizes;
           ground.turnTo(painter.land, known.obstacles);
           person.settle(next.land.start);
           land.turnTo({
@@ -324,7 +334,7 @@ async function entered(
     { painter, easel, owner, person, cover, land },
     { built: given.world, targets },
   );
-  hangBoards(owner, maps.nameOf).catch((error: Error) => {
+  hangBoards(owner, maps).catch((error: Error) => {
     console.error(`gaia: there are no boards: ${error.message}`);
   });
   given.follow((next) => change.offer(next));

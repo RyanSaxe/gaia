@@ -18,26 +18,30 @@ function statusCopy(status: JevKeyStatus): string {
   if (status.source === "saved") {
     return "An OpenRouter key is saved on this computer. Paste a new key to replace it, or clear the saved key.";
   }
-  return "Paste your OpenRouter API key so Jev can judge your code. Keys stay encrypted on this computer.";
+  return "Paste your OpenRouter API key to have your code judged for quality and importance. Your code is sent to OpenRouter. The key stays encrypted on this computer.";
 }
 
-/** What the dialog shows of the open project, and what a person can decide for it. */
+/** What Jev costs, as far as it can be said of any project. */
+const PRICE =
+  "The first visit costs about 20 cents for a project of 100 files and about a dollar for one of 500.";
+
+/** What a person needs to know of the open project, and what they can decide for it. */
 export interface ProjectLimit {
   /** What he has cost it this month, and what to do if he could not be asked. Null when there is nothing to say. */
   readonly says: string | null;
-  /** The most he may cost it in a month, in US dollars. */
-  readonly usd: number;
-  readonly set: (usd: number) => void;
+  /** The most Jev may cost it in a month, in US dollars. Null is no limit. */
+  readonly usd: number | null;
+  readonly set: (usd: number | null) => void;
 }
 
-/** The part of the dialog about one project, and its limit as it is typed now, or null when that is none. */
+/** The part of the dialog about one project, and its limit as it is typed now. The form isn't sent while that is no amount. */
 function limitPart({ says, usd }: ProjectLimit): {
   readonly elements: readonly HTMLElement[];
   readonly typed: () => number | null;
 } {
   const note = document.createElement("p");
   note.className = "wait-key-note";
-  note.textContent = says ?? "";
+  note.textContent = says;
   note.hidden = says === null;
   const label = document.createElement("label");
   label.className = "wait-key-note wait-key-limit";
@@ -45,19 +49,17 @@ function limitPart({ says, usd }: ProjectLimit): {
   input.type = "number";
   input.min = "0";
   input.step = "any";
-  input.required = true;
+  input.placeholder = "No limit";
   input.className = "wait-key-input";
-  input.value = String(usd);
+  input.value = usd === null ? "" : String(usd);
   label.append(
-    "At most this many dollars a month for this project, from the next time you open it",
+    "At most this many dollars a month for this project. Leave it empty for no limit.",
     input,
   );
   return {
     elements: [note, label],
-    typed: (): number | null => {
-      const value = input.valueAsNumber;
-      return Number.isFinite(value) && value >= 0 ? value : null;
-    },
+    typed: (): number | null =>
+      input.value === "" ? null : input.valueAsNumber,
   };
 }
 
@@ -92,6 +94,10 @@ export async function openKeySlip(
     const note = document.createElement("p");
     note.className = "wait-key-note";
     note.textContent = statusCopy(status);
+
+    const price = document.createElement("p");
+    price.className = "wait-key-note";
+    price.textContent = PRICE;
 
     const input = document.createElement("input");
     input.type = "password";
@@ -130,6 +136,7 @@ export async function openKeySlip(
     slip.append(
       title,
       note,
+      price,
       input,
       ...(project?.elements ?? []),
       errorEl,
@@ -172,8 +179,8 @@ export async function openKeySlip(
     slip.addEventListener("submit", (event) => {
       event.preventDefault();
       const value = input.value.trim();
-      const usd = project?.typed() ?? null;
-      if (limit !== undefined && usd !== null) {
+      if (limit !== undefined && project !== undefined) {
+        const usd = project.typed();
         if (usd !== limit.usd) limit.set(usd);
         if (value.length === 0) {
           close(false);

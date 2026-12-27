@@ -52,8 +52,12 @@ Importance and quality are separate. Importance controls which forms and sizes
 are offered to an item. Quality becomes its vitality. Jev judges definitions for
 correctness, readability, simplicity, cohesion, coupling, explicitness,
 consistency, testability, robustness and efficiency. A container's quality
-combines its own criteria with its contents. The levels, weights, excluded data
-roles, and key and weak block selections are defined in
+combines its own criteria with its contents. Files that hold no code, such as
+data, a license or a package file, are not asked about coupling and testability.
+What a package manager locked and very large data are not judged at all. A
+document is asked instead whether what it says is right and up to date, and its
+request carries the code it mentions. The levels, weights, kinds of file,
+excluded data roles, and key and weak block selections are defined in
 [`understanding.toml`](../../engine/vocab/understanding.toml).
 
 The engine stores raw responses by request hash and held judgments by code
@@ -213,8 +217,9 @@ chooses what stands for it, in five rounds, because each needs the answers of
 the one before: what stands on each file's and folder's ground, the character of
 the regions, how each place gathers, what stands in gardens and in company, and
 how each thing looks. `plan` lays the world out for each round to find out what
-is open, in a thread of its own. A world is built once, with the answers there
-are, and what is answered later waits for the next build.
+is open, in a thread of its own. Gaia waits as long as answers come. When a call
+brings none, the world is built with the answers there are, and the rest is
+asked for behind the person, after a minute and then less and less often.
 
 - **An answer is kept by its question** in the store's `choices` table: who it
   is about, by lineage, and the facts it rests on
@@ -222,15 +227,30 @@ are, and what is answered later waits for the next build.
   it changed. The words of a question are not part of its key, so better words
   keep every answer that is paid for. Asking anew is a decision, taken by
   raising the question's number in `ASKED_ANEW`.
-- **The engine holds the limit of cost.** It writes down what a project spends
-  in `spent.json` beside its store
-  ([`spend.rs`](../../engine/src/jev/spend.rs)). Before it sends anything it
-  sets aside the most that can cost, so a crash leaves the sum too high and not
-  too low. The limit, which a person can change for each project, and the
-  longest wait are in [`jev-terms.ts`](../../app/world-service/jev-terms.ts).
-  When not everything can be asked, the share of the choices is set aside first.
-  Quality is then asked for files that nobody ever judged, the most important
-  first, and last for those whose judgment is only renewed.
+- **A file is judged once for what it holds**, and a folder once for its files,
+  their definitions and its folders. A request also tells of the README, the
+  folders above and the files around, and all of that changes with nearly every
+  commit. So the store's `judged` table keeps what a file or folder held when it
+  was judged and which questions it was asked, and only a question that is new
+  for that content goes out ([`runner.rs`](../../engine/src/jev/runner.rs)).
+  When a file is once more what it was, as after a change of branch, its answers
+  are found again. The price is that a judgment can rest on an older view of its
+  surroundings.
+- **Nothing is asked in vain forever.** A try is written down before the request
+  goes out and forgotten when a usable answer is there, so broken answers, lost
+  connections and a Gaia that ends in the middle all come to an end
+  ([`tries.rs`](../../engine/src/jev/tries.rs)). A world that follows its folder
+  by itself has Jev asked less and less often the more he was asked within a day
+  ([`pace.ts`](../../app/world-service/pace.ts)). A person who opens a project
+  never waits for that.
+- **The engine writes down what a project spends**, in `spent.json` beside its
+  store ([`spend.rs`](../../engine/src/jev/spend.rs)). There is no limit until a
+  person sets one for the project. Before anything is sent, the most that it can
+  cost is set aside, so a crash leaves the sum too high and not too low. The
+  limit is in [`jev-terms.ts`](../../app/world-service/jev-terms.ts). When not
+  everything can be asked, the share of the choices is set aside first. Quality
+  is then asked for files that nobody ever judged, the most important first, and
+  last for those whose judgment is only renewed.
 - **A world never fails for want of an answer.** Without a key, a network or
   money the plan's stand-in chooses. An entity carries what Jev judged of it
   apart from the numbers it is painted by (`Entity.judged`), and null there
@@ -389,7 +409,9 @@ brings its own, also where it doesn't change how the world looks
 written into the world's files. The page hands them to a worker
 ([`desk.ts`](../../app/renderer/painted/board/code/desk.ts)), which follows
 names to where they are defined, colors lines and looks for what somebody types,
-so even a large codebase never holds up a frame.
+so even a large codebase never holds up a frame. Folders are found by the names
+on their signs, and the page asks the world for those
+([`folders.ts`](../../app/renderer/painted/board/folders.ts)).
 
 A chalkboard on an easel shows the code and the search
 ([`board`](../../app/renderer/painted/board)). The easel draws its slate, and
@@ -401,6 +423,17 @@ It asks the easel's owner
 The owner alone decides what is open, and gets every key and click first. What
 it asks of the world is in
 [`opened-land.ts`](../../app/renderer/painted/opened-land.ts).
+
+A click means what one sees. Rough shapes stand for houses and plants
+([`pick.ts`](../../app/renderer/painted/go/pick.ts)). Landmarks have towers and
+arches, so while a world loads the page notes in which small cells of space
+something of them is drawn
+([`outline.ts`](../../app/renderer/painted/go/outline.ts)).
+
+Whoever goes to a thing should see it from where they end up. The search for
+that place prefers the way to the door. If much of the thing is hidden there, it
+takes the place from which most is free, about as far away
+([`standpoint.ts`](../../app/renderer/painted/easel/stand/standpoint.ts)).
 
 The painted world has a sound of its own
 ([`sound`](../../app/renderer/painted/sound)). The builder works out once what

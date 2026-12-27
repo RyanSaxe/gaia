@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { EngineClient } from "@gaia/schema";
+import type { EngineClient, JevStop } from "@gaia/schema";
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ToBuilder } from "../builder/protocol.ts";
@@ -44,6 +44,13 @@ interface Settings extends Partial<Pick<PaintedOptions, "project" | "start">> {
   /** The project whose code lies in the folder. */
   readonly owner?: string;
   readonly quality?: number | null;
+  readonly hasKey?: boolean;
+  /** So often nobody can be reached. */
+  readonly offline?: number;
+  /** Why not. */
+  readonly stopped?: JevStop;
+  /** Whether the project's store can't be read. */
+  readonly isStoreBroken?: boolean;
 }
 
 /** A page whose builder makes an empty world at once, and what both were told. A commit's first letter names the world that comes of it. */
@@ -54,6 +61,10 @@ function pageOf({
   last,
   owner = "p1",
   quality = null,
+  hasKey = false,
+  offline = 0,
+  isStoreBroken,
+  stopped,
   ...own
 }: Settings = {}): {
   readonly page: PaintedPage;
@@ -64,11 +75,14 @@ function pageOf({
   readonly reads: () => number;
   readonly opened: (string | undefined)[];
   readonly failed: Why[];
+  /** How often Jev was asked to judge something. */
+  readonly asked: () => number;
 } {
   const told: ToRenderer[] = [];
   const ordered: ToBuilder[] = [];
   const opened: (string | undefined)[] = [];
   const failed: Why[] = [];
+  let asked = 0;
   let commit = "w1";
   const file = {
     kind: "file",
@@ -79,7 +93,7 @@ function pageOf({
   const nodes = isEmpty ? [] : [file];
   const graph = { projectId: owner, name: "code", nodes, edges: [] };
   let reads = 0;
-  /** An engine without a key for Jev. */
+  /** An engine with an answer to everything about each commit, or without a key for Jev. */
   const answers: Readonly<Record<string, () => unknown>> = {
     "project.graph": () => {
       reads++;
@@ -87,14 +101,29 @@ function pageOf({
     },
     "project.commit": () => ({ commit: commit === "" ? null : commit }),
     "project.texts": () => ({ texts: { "a.ts": `as of ${commit}` } }),
-    "store.get": () => null,
+    "store.get": () => {
+      if (isStoreBroken === true) throw new Error("no store");
+      return null;
+    },
     "store.read": () => ({ records: {} }),
-    "jev.status": () => ({ key: false, live: false }),
+    "jev.status": () => ({ key: hasKey, live: hasKey }),
     "jev.batch": () => ({ responses: [], spentUsd: 0 }),
+    "jev.estimate": () => ({ mostUsd: 0 }),
+    "understanding.next": () => {
+      asked++;
+      return asked > offline
+        ? { sent: 1, failed: 0, left: 0, settled: [], stopped: null }
+        : {
+            sent: 0,
+            failed: 1,
+            left: 1,
+            settled: [],
+            stopped: stopped ?? "offline",
+          };
+    },
   };
   const engine = {
-    call: (method: string): Promise<unknown> =>
-      Promise.resolve(answers[method]?.()),
+    call: async (method: string): Promise<unknown> => answers[method]?.(),
   } as unknown as EngineClient;
   const files = { sky: "sky.bin.gz", land: ["land.0.bin.gz"] };
   const builder = createBuilderClient();
@@ -161,6 +190,7 @@ function pageOf({
     opened,
     failed,
     commit: commits,
+    asked: () => asked,
   };
 }
 
@@ -391,6 +421,66 @@ it("a page gets the world of a new commit only if it looks different, and says w
   expect(ordered).toHaveLength(count);
 });
 
+it("Jev is not asked about every one of many commits, and about the last one in the end", async () => {
+  vi.useFakeTimers({
+    toFake: [
+      "setInterval",
+      "clearInterval",
+      "setTimeout",
+      "clearTimeout",
+      "Date",
+    ],
+  });
+  const { page, ordered, asked, commit } = pageOf({ hasKey: true });
+  await page.open();
+  expect(asked()).toBe(1);
+  // The first may be asked about at once. The others come within a minute.
+  for (const next of ["w1 b", "w1 c", "w1 d"]) {
+    // oxlint-disable-next-line no-await-in-loop -- one commit comes after the other
+    await commit(next);
+  }
+  expect(asked()).toBe(2);
+  expect(ordered).toHaveLength(4);
+  await vi.advanceTimersByTimeAsync(2 * 60_000);
+  await sleep(50);
+  expect(asked()).toBe(3);
+  await vi.advanceTimersByTimeAsync(60 * 60_000);
+  await sleep(50);
+  expect(asked()).toBe(3);
+});
+
+it.each(["offline", "credit"] as const)(
+  "Jev is asked again behind the person after a stop for %s, and then no more",
+  async (stopped) => {
+    vi.useFakeTimers({
+      toFake: [
+        "setInterval",
+        "clearInterval",
+        "setTimeout",
+        "clearTimeout",
+        "Date",
+      ],
+    });
+    const { page, ordered, asked } = pageOf({
+      hasKey: true,
+      offline: 2,
+      stopped,
+    });
+    await page.open();
+    expect(asked()).toBe(1);
+    const after = async (minutes: number): Promise<number> => {
+      await vi.advanceTimersByTimeAsync(minutes * 60_000);
+      await sleep(50);
+      return asked();
+    };
+    expect(await after(1)).toBe(2);
+    expect(await after(1)).toBe(2);
+    expect(await after(1)).toBe(3);
+    expect(await after(60)).toBe(3);
+    expect(ordered.at(-1)).toMatchObject({ type: "build", inBackground: true });
+  },
+);
+
 it("a world whose code was judged completely comes without judging or building", async () => {
   const { page, told, ordered } = pageOf({ isThere: true });
   await mkdir(join(worldsOf(dataDir, "p1"), "w0"), { recursive: true });
@@ -417,6 +507,17 @@ it("a known world opens before its code is read, and the next one comes from beh
   expect(ordered.at(-1)).toMatchObject({ type: "build", inBackground: true });
   expect(told.map(({ type }) => type)).not.toContain("world.progress");
   await vi.waitFor(() => expect(codeIn(told)).toEqual(["old", "as of w1"]));
+});
+
+it("a known world comes only once when its limit for Jev can't be read", async () => {
+  await keepOld("c0");
+  const { page, told } = pageOf({
+    project: "p1",
+    last: "w0",
+    isStoreBroken: true,
+  });
+  await page.open();
+  expect(builtIn(told).map(({ world }) => world)).toEqual(["w0"]);
 });
 
 it("a known world of the same code stays, and its code comes again only if Jev judged more of it", async () => {

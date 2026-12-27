@@ -40,9 +40,7 @@ function askedOut(of: CodeGraph): {
     for (const one of asked) {
       const answers = Object.fromEntries(
         Object.entries(one.questions).map(([id, { options }]) => {
-          const [last] = Object.entries(options)
-            .toSorted(([, a], [, b]) => (a < b ? 1 : -1))
-            .map(([name]) => name);
+          const last = options.toSorted().at(-1);
           const answer: JevAnswer = {
             type: "choice",
             choice: last as string,
@@ -66,6 +64,12 @@ const openIn = (of: CodeGraph): number =>
   judgedSoFar({ graph: of, catalog: CATALOG, says }).open.flatMap(
     ({ questions }) => Object.keys(questions),
   ).length;
+
+/** What a request tells of each thing it asks about. */
+const thingsOf = ({ request }: Asked): [string, { path?: string }][] =>
+  Object.entries((request.state as { things: object }).things);
+const isOfRegions = (one: Asked): boolean =>
+  thingsOf(one).some(([name]) => name.startsWith("region"));
 
 const withNodes = (change: (node: GraphNode) => GraphNode): CodeGraph => ({
   ...graph,
@@ -129,25 +133,57 @@ describe("asking what stands for the code", () => {
     SLOW,
   );
 
-  it("leaves out an answer that is none of what was offered", () => {
-    const [one] = nextRound({
-      graph,
-      catalog: CATALOG,
-      says: {},
-      without: NOTHING,
-    });
-    const answers = Object.fromEntries(
-      Object.keys((one as Asked).questions).map((id): [string, JevAnswer] => [
-        id,
-        {
-          type: "choice",
-          choice: "castle",
-          probabilities: { castle: 1 },
-          confidence: 1,
-        },
-      ]),
-    );
-    const response = { answers, model: "jev", costUsd: 0, ms: 1 };
-    expect(saysOf(one as Asked, response)).toEqual({});
-  });
+  /**
+   * With up to 96 files in one request and short names for the options, Jev made
+   * trees of most files that he had made houses when he was asked about each by
+   * itself with every option in full: 4 houses for 120 files, and not 24.
+   */
+  it(
+    "asks about one file in a request, with every option in full, and about all regions at once",
+    () => {
+      const asked = judgedSoFar({ graph, catalog: CATALOG, says: {} }).open;
+      expect(asked.filter(isOfRegions)).toHaveLength(1);
+      for (const one of asked.filter((each) => !isOfRegions(each))) {
+        const files = thingsOf(one).flatMap(([, { path }]) => path ?? []);
+        expect(new Set(files).size).toBeLessThanOrEqual(1);
+      }
+      const [first] = nextRound({
+        graph,
+        catalog: CATALOG,
+        says: {},
+        without: NOTHING,
+      });
+      const [question] = Object.values((first as Asked).request.questions);
+      const { criteria } = question as { criteria: Record<string, string> };
+      const home = CATALOG.blocks.find(({ id }) => id === "home");
+      expect(criteria["home"]).toBe(home?.says);
+    },
+    SLOW,
+  );
+
+  it(
+    "leaves out an answer that is none of what was offered",
+    () => {
+      const [one] = nextRound({
+        graph,
+        catalog: CATALOG,
+        says: {},
+        without: NOTHING,
+      });
+      const answers = Object.fromEntries(
+        Object.keys((one as Asked).questions).map((id): [string, JevAnswer] => [
+          id,
+          {
+            type: "choice",
+            choice: "castle",
+            probabilities: { castle: 1 },
+            confidence: 1,
+          },
+        ]),
+      );
+      const response = { answers, model: "jev", costUsd: 0, ms: 1 };
+      expect(saysOf(one as Asked, response)).toEqual({});
+    },
+    SLOW,
+  );
 });

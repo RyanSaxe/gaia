@@ -35,12 +35,16 @@ const countryWith = (
   ...more,
 });
 
-/** Meets a thing as an upright post, as wide as it is said to be. */
-function sightOf({ height }: Country, form = 1.78): Sight {
+/** Meets a thing as an upright post, as wide as it is said to be, and thinks all of it free unless told otherwise. */
+function sightOf(
+  { height }: Country,
+  { form = 1.78, freeShare = (): number => 1 }: Partial<Sight> = {},
+): Sight {
   return {
     lens: LENS,
     form,
     sizeOf,
+    freeShare,
     meets: (eye, [u, v], things, reach): Thing | undefined => {
       const across = (2 * u - 1) * Math.tan(LENS / 2) * form;
       const angle = eye.yaw - Math.atan(across);
@@ -66,9 +70,9 @@ function sightOf({ height }: Country, form = 1.78): Sight {
 function standFor(
   country: Country,
   to: Destination,
-  form?: number,
+  more?: Partial<Sight>,
 ): Place | undefined {
-  const search = findPlace(country, to, sightOf(country, form));
+  const search = findPlace(country, to, sightOf(country, more));
   let step = search.next();
   while (step.done !== true) step = search.next();
   return step.value;
@@ -140,10 +144,27 @@ describe("the place where one stands before a thing", () => {
     expect(Math.abs(place?.x ?? NaN)).toBeLessThan(5);
   });
 
+  it("stays before the door while most of the house is free there, and is where most is free otherwise", () => {
+    const country = countryWith([thing("house", "home", 0, 0)]);
+    const placeWith = (south: number): Place | undefined => {
+      const freeShare: Sight["freeShare"] = ({ x, z }) => {
+        if (z > 0) return south;
+        return x > 0 ? 0.9 : 0.5;
+      };
+      return standFor(country, { id: "house" }, { freeShare });
+    };
+    const usual = standFor(country, { id: "house" });
+    expect(placeWith(0.8)).toEqual(usual);
+    const freer = placeWith(0.4);
+    expect(freer?.z).toBeLessThanOrEqual(0);
+    expect(freer?.x).toBeGreaterThan(0);
+    expect(farFrom(freer, 0, 0)).toBeCloseTo(farFrom(usual, 0, 0), -1);
+  });
+
   it("lies farther off on a narrow screen, where less fits across", () => {
     const country = countryWith([thing("house", "home", 0, 0)]);
     const [wide, narrow] = [1.78, 0.6].map((form) =>
-      farFrom(standFor(country, { id: "house" }, form), 0, 0),
+      farFrom(standFor(country, { id: "house" }, { form }), 0, 0),
     );
     expect(narrow).toBeGreaterThan(wide as number);
   });

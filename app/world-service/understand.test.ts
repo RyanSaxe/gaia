@@ -170,7 +170,8 @@ describe("the Jev runner", () => {
     expect(
       Object.keys(asked[0]?.[1].criteria as Record<string, string>),
     ).toContain("def:src/three.ts#helper");
-  }, 60_000);
+    // Five engines start one after another here, and each starts curl for its requests. On a full computer every start takes seconds.
+  }, 300_000);
 
   it("asks a file over Jev's window in pieces at its definitions, and judges the whole file from them", async () => {
     const big = Array.from({ length: 120 }, (_, i) =>

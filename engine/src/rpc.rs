@@ -6,9 +6,10 @@
 //! the reason, not an error.
 
 use crate::graph::walk::Snapshot;
-use crate::jev::Terms;
+use crate::jev::{Asked, Asks, Terms};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::path::Path;
 
 #[derive(Deserialize)]
@@ -196,7 +197,7 @@ fn dispatch_jev(method: &str, p: &Value) -> Result<Value, (i64, String)> {
             let project = req_str(p, "project", "jev.batch needs a project with its terms.")?;
             let concurrency = crate::jev::client::CONCURRENCY;
             let (lot, spent) =
-                crate::jev::send_within(project, requests.clone(), concurrency, terms)
+                crate::jev::send_within(project, &asked_in(p, requests)?, concurrency, terms)
                     .map_err(|e| (FAILED, e))?;
             Ok(json!({ "responses": lot.answers, "stopped": lot.stopped, "spentUsd": spent }))
         }
@@ -246,6 +247,20 @@ fn dispatch_store(method: &str, p: &Value) -> Result<Value, (i64, String)> {
         }
         other => Err((METHOD_NOT_FOUND, format!("Unknown method {other}"))),
     }
+}
+
+/// The requests of a batch with the keys of their questions, which `keys` gives in the same order.
+fn asked_in(p: &Value, requests: &[Value]) -> Result<Vec<Asked>, (i64, String)> {
+    let keys: Vec<BTreeMap<String, String>> = serde_json::from_value(p["keys"].clone())
+        .map_err(|e| (INVALID_PARAMS, format!("Not the keys of questions: {e}")))?;
+    if keys.len() != requests.len() {
+        return Err((INVALID_PARAMS, "Every request needs its keys.".into()));
+    }
+    let asked = requests.iter().zip(keys).map(|(request, keys)| Asked {
+        request: request.clone(),
+        asks: Asks::Each(keys),
+    });
+    Ok(asked.collect())
 }
 
 /// What a caller allows Jev to cost and to take, if it says so.

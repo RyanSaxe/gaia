@@ -101,11 +101,18 @@ export interface EngineMethods {
    * request failed, in request order. It fails as a whole only when nothing can
    * be sent, such as when the engine runs without GAIA_JEV=live. With `terms`,
    * which count per project, it sends as many as they allow, the first ones
-   * first. An empty batch with terms only says what the project has spent.
+   * first. `keys` then names each question of each request by its ID, and what
+   * was asked in vain under such a name waits longer from try to try and is
+   * given up in the end. An empty batch with terms only says what the project
+   * has spent.
    */
   "jev.batch": {
     params: { requests: JevRequest[] } & (
-      | { project: string; terms: JevTerms }
+      | {
+          project: string;
+          terms: JevTerms;
+          keys: readonly Readonly<Record<string, string>>[];
+        }
       | { terms?: never }
     );
     result: { responses: (JevResponse | JevFailure)[] } & Partial<JevSpent>;
@@ -201,12 +208,15 @@ export type Cloned =
  * shows for each question by lineage, and `lineage` the last graph's
  * lineage map and definition fingerprints. `choices` keeps what Jev chose for
  * the painted world by the key of each question (`packages/plan/src/said.ts`).
+ * `judged` keeps, by the lineage of a file or folder, what its own content was
+ * when it was judged last and which questions it was asked.
  */
 export type StoreTable =
   | "answers"
   | "calls"
   | "choices"
   | "held"
+  | "judged"
   | "lineage"
   | "settings";
 
@@ -217,8 +227,8 @@ export type StoreTable =
  * closed in between. Requests without terms are not written down.
  */
 export interface JevTerms {
-  /** The most the project may cost, in US dollars, with everything it has spent since `since`. */
-  readonly usd: number;
+  /** The most the project may cost, in US dollars, with everything it has spent since `since`. Null is no limit. */
+  readonly usd: number | null;
   /** Only what was sent from this moment on counts, in seconds since 1970. */
   readonly since: number;
   /** After so many milliseconds the call is over, whatever is still unanswered. */
@@ -227,10 +237,10 @@ export interface JevTerms {
 
 /**
  * Why requests were left unsent: they would have cost more than the terms
- * allow, there was no time left, nobody could be reached, or OpenRouter refused
- * the key or its credit.
+ * allow, there was no time left, nobody could be reached, OpenRouter refused the
+ * key, or there was no credit left there.
  */
-export type JevStop = "cost" | "time" | "offline" | "refused";
+export type JevStop = "cost" | "time" | "offline" | "refused" | "credit";
 
 /** What a call with terms says besides its result. */
 export interface JevSpent {
@@ -239,10 +249,17 @@ export interface JevSpent {
   readonly spentUsd: number | null;
 }
 
-/** One request of a batch that failed on its own, and why. `unsent` is set when it was never sent (`JevStop`), and `unknownCost` when it went out and no whole answer came back, which counts as the most it can cost. */
+/**
+ * One request of a batch that failed on its own, and why. `unsent` is set when
+ * it was never sent, because the call was stopped (`JevStop`) or it was asked in
+ * vain too often. `untried` is set when Jev never worked on it, and
+ * `unknownCost` when it went out and no whole answer came back, which counts as
+ * the most it can cost.
+ */
 export interface JevFailure {
   readonly error: string;
   readonly unsent?: true;
+  readonly untried?: true;
   readonly unknownCost?: true;
 }
 

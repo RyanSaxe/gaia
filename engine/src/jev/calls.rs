@@ -25,6 +25,9 @@ pub struct Question {
     pub about: String,
     pub field: String,
     pub json: Value,
+    /// Names its words, apart from what they are asked about, so other words are another question. Empty for a link,
+    /// whose answer is kept by its candidates.
+    pub words: String,
     /// The line it is about, for a question about a reference rather than a node,
     /// so the question goes with the piece of a long file that contains that line.
     pub line: Option<u32>,
@@ -232,7 +235,7 @@ pub trait Call: Sync {
 /// A call's version: the first 4 bytes of the SHA-256 of its words in
 /// `engine/vocab/`, and `code`, a number raised when the call's code changes. A
 /// change to a call's words or code sends only that call's questions again.
-fn version_of(vocab: &str, code: u32) -> String {
+pub(super) fn version_of(vocab: &str, code: u32) -> String {
     let mut hash = String::with_capacity(8);
     for b in Sha256::digest(vocab.as_bytes()).iter().take(4) {
         let _ = write!(hash, "{b:02x}");
@@ -495,6 +498,7 @@ impl Call for Resolve {
                     about: crate::graph::ref_key(r),
                     field: "link".into(),
                     json: link_choice(&text, &file.id, &r.candidates, words, &v.outside),
+                    words: String::new(),
                     line: Some(r.at.start),
                 }
             })
@@ -561,6 +565,7 @@ impl Call for Callee {
                     about: crate::graph::ref_key(r),
                     field: "link".into(),
                     json: link_choice(&text, &file.id, &r.candidates, words, &v.outside),
+                    words: String::new(),
                     line: Some(r.at.start),
                 }
             })

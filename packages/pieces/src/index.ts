@@ -16,6 +16,7 @@ export {
   type PackedMarks,
   type Strokes,
   packMarks,
+  placesOf,
   usualRadius,
 } from "./marks.ts";
 export { merged } from "./merge.ts";

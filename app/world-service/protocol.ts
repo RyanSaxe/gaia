@@ -268,14 +268,14 @@ export type ToRenderer =
     }
   /**
    * What the dialog for the OpenRouter key shows of the painted world's project: what it has cost this month and what a
-   * person can mend (`judging.ts`), or null when there is neither, and the project's limit in US dollars for a month.
-   * Sent once the project is known, when `says` is null, and again when Jev is done. It never goes into the world itself,
-   * and doesn't come for the example, whose answers are in the app.
+   * person can mend (`dialogSays`), or null when there is neither, and the project's limit in US dollars for a month, or
+   * null when it has none. Sent once the project is known, when `says` is null, and again when Jev is done. It never goes
+   * into the world itself, and doesn't come for the example, whose answers are in the app.
    */
   | {
       readonly type: "world.jev";
       readonly says: string | null;
-      readonly limitUsd: number;
+      readonly limitUsd: number | null;
     }
   /** The land of the painted world that is being built, as it looks from high above. The page can paint a first view of it. It doesn't come for a world that is there already. */
   | { readonly type: "world.laid"; readonly land: Overview }
@@ -351,8 +351,8 @@ export type FromRenderer =
     }
   /** The person's answer to `world.consent`. */
   | { readonly type: "world.consent"; readonly approve: boolean }
-  /** The most that Jev may cost the page's project in a month, in US dollars, from its next opening on. */
-  | { readonly type: "world.limit"; readonly usd: number }
+  /** The most that Jev may cost the page's project in a month, in US dollars. It holds at once. Null is no limit. */
+  | { readonly type: "world.limit"; readonly usd: number | null }
   /** The place chosen on the start page. */
   | { readonly type: "world.choose"; readonly place: StartChoice }
   /** Where the person stands in the painted world, sent from time to time as they walk, and when the page goes away. It comes back in `PaintedWorld.standing`. */

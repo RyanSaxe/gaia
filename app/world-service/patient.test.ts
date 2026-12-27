@@ -40,10 +40,10 @@ it("asks only once for what is paid", async () => {
   const { engine, asked } = engineThatEnds(1);
   const terms = { usd: 1, since: 0, ms: 1000 };
   const requests = [{} as never];
-  const batch = { requests, project: "p1", terms };
+  const batch = { requests, keys: [{}], project: "p1", terms };
   await expect(engine.call("jev.batch", batch)).rejects.toThrow();
   expect(asked()).toBe(1);
-  await engine.call("jev.batch", { ...batch, requests: [] });
+  await engine.call("jev.batch", { ...batch, requests: [], keys: [] });
   expect(asked()).toBe(2);
 });
 

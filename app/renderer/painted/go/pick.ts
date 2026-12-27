@@ -3,6 +3,7 @@
 
 import type { Block, Post } from "@gaia/forms";
 import type { Placed } from "@gaia/plan";
+import type { Outline, Sightline } from "./outline.ts";
 import { type Ray, toGround } from "./ray.ts";
 
 /** Something that stands in the world and can be pointed at. */
@@ -21,6 +22,8 @@ export interface Target {
   readonly radius: number;
   readonly height: number;
   readonly solids: readonly (Post | Block)[];
+  /** What one sees of it, for a landmark. */
+  readonly outline?: Outline;
 }
 
 /** Meters that a ray goes, and the angle by which a small thing far off is easier to point at. */
@@ -30,8 +33,13 @@ export interface Reach {
 }
 const REACH = 400;
 const SLACK = 0.006;
-/** Walls and towers are carried up by so much for the roof above them. */
+/** Walls and towers are carried up by so much for the roof above them: where one clicks, and where one asks what they hide, up to the ridge. */
 const ROOF = 1.35;
+const RIDGE = 1.8;
+/** What hides something behind it: walls and crowns. Flowers and shrubs only frame it. */
+const HIDING: ReadonlySet<Target["stature"]> = new Set(["walls", "crown"]);
+/** Rays across a thing and up it, by which one asks how much of it is free, and how much of its width they span. */
+const ASKED = { across: 7, up: 8, wide: 0.9 } as const;
 /** What a person walks round reaches at least so high, in meters. */
 const HIGH = 1.2;
 
@@ -91,16 +99,15 @@ function intoEgg(
   return (-b - Math.sqrt(inner)) / a;
 }
 
-/** A ray in the own meters of a thing, and what is added to its walls there. */
-interface Inside {
-  readonly at: Vector;
-  readonly by: Vector;
+/** A ray in the own meters of a thing, and what is added to its walls there, to the sides and upward. */
+interface Inside extends Sightline {
   readonly height: number;
   readonly more: number;
+  readonly roof: number;
 }
 
 function throughPost(
-  { at, by, height, more }: Inside,
+  { at, by, height, more, roof }: Inside,
   { at: [px, py, pz], radius, height: tall }: Post,
 ): Span {
   const [x, z, r] = [at[0] - px, at[2] - pz, radius + more];
@@ -109,7 +116,7 @@ function throughPost(
   const inner = b * b - a * (x * x + z * z - r * r);
   if (inner < 0) return NOWHERE;
   const root = Math.sqrt(inner);
-  const top = Math.min(height, (py + tall) * ROOF) + more;
+  const top = Math.min(height, (py + tall) * roof) + more;
   return both(
     [(-b - root) / a, (-b + root) / a],
     between(at[1], by[1], 0, top),
@@ -117,10 +124,10 @@ function throughPost(
 }
 
 function throughBlock(
-  { at, by, height, more }: Inside,
+  { at, by, height, more, roof }: Inside,
   { at: [px, py, pz], half, turn }: Block,
 ): Span {
-  const top = Math.min(height, (py + half[1]) * ROOF);
+  const top = Math.min(height, (py + half[1]) * roof);
   const o = turned([at[0] - px, at[1] - top / 2, at[2] - pz], turn);
   const d = turned(by, turn);
   const sides = [half[0], top / 2, half[2]].map((side) => side + more);
@@ -129,20 +136,37 @@ function throughBlock(
     .reduce(both);
 }
 
-/** Where a ray enters a building through one of its walls or round towers. */
-function intoWalls(ray: Ray, target: Target, y: number, more: number): number {
-  const { x, z, turn, scale, height, solids } = target;
+/** A ray as a thing sees it, in its own turn and meters. */
+function sightline(
+  { from, along }: Ray,
+  { x, z, turn, scale }: Target,
+  y: number,
+): Sightline {
   const scaled = ([a, b, c]: Vector): Vector => [
     a / scale,
     b / scale,
     c / scale,
   ];
-  const [ox, oy, oz] = ray.from;
+  return {
+    at: scaled(turned([from[0] - x, from[1] - y, from[2] - z], turn)),
+    by: scaled(turned(along, turn)),
+  };
+}
+
+/** Where a ray enters a building through one of its walls or round towers. */
+function intoWalls(
+  ray: Ray,
+  target: Target,
+  y: number,
+  more: number,
+  roof = ROOF,
+): number {
+  const { scale, height, solids } = target;
   const inside: Inside = {
-    at: scaled(turned([ox - x, oy - y, oz - z], turn)),
-    by: scaled(turned(ray.along, turn)),
+    ...sightline(ray, target, y),
     height,
     more: more / scale,
+    roof,
   };
   const enters = solids.map((solid) => {
     const [near, far] = isPost(solid)
@@ -208,18 +232,39 @@ export function pick(
   return firstOf(ray, targets, ground, { land, slack, into });
 }
 
-/** What somebody means who clicks there. The walls one walks round end below the towers over them, so before the sky the rough outline of a landmark counts as well. It says nothing of what one sees: a roof may stand before it. */
+/** Where a ray enters what one sees of a landmark. */
+function intoSeen(ray: Ray, target: Target, y: number, more: number): number {
+  const { x, z, radius, scale, outline } = target;
+  if (outline === undefined) return into(ray, target, y, more);
+  const reach = radius * scale + more;
+  const far = Math.hypot(x - ray.from[0], z - ray.from[2]);
+  const flat = Math.max(0.05, Math.hypot(ray.along[0], ray.along[2]));
+  return outline.metBy(sightline(ray, target, y), {
+    near: (far - reach) / flat,
+    far: (far + reach) / flat,
+    more: more / scale,
+  });
+}
+const intoSeenAlone: typeof into = (ray, target, y, more) =>
+  intoSeen(ray, target, y, target.outline ? 0 : more);
+
+/** What somebody means who clicks there. Of a landmark all counts that one sees, up to its spires, and where nothing else is meant also a finger's width beside it. */
 export function meant(
   ray: Ray,
   targets: Iterable<Target>,
   ground: (x: number, z: number) => number,
 ): Target | undefined {
-  const met = pick(ray, targets, ground);
-  const land = toGround(ray, ground, REACH);
-  if (met !== undefined || land < REACH) return met;
-  const tall = [...targets].filter(({ kind }) => kind === "landmark");
-  const order = { land, slack: SLACK, into: intoOutline };
-  return firstOf(ray, tall, ground, order);
+  const all = [...targets];
+  const order = { land: toGround(ray, ground, REACH), slack: SLACK };
+  return (
+    firstOf(ray, all, ground, { ...order, into: intoSeenAlone }) ??
+    firstOf(
+      ray,
+      all.filter(({ outline }) => outline),
+      ground,
+      { ...order, into: intoSeen },
+    )
+  );
 }
 
 function firstOf(
@@ -249,6 +294,53 @@ function firstOf(
     [best, nearest] = [target, far];
   }
   return best;
+}
+
+/** Where a ray enters what one sees of a thing, up to the ridge of its roof. */
+const intoSight = (ray: Ray, target: Target, y: number): number =>
+  target.stature === "walls" && !target.solids.every(isPost)
+    ? intoWalls(ray, target, y, 0, RIDGE)
+    : intoOutline(ray, target, y, 0);
+
+/** How much of a thing somebody sees from a place, from 0 to 1. Walls hide it with the roofs over them, and trees with their crowns. */
+export function freeShare(
+  from: Ray["from"],
+  target: Target,
+  targets: Iterable<Target>,
+  ground: (x: number, z: number) => number,
+): number {
+  const [dx, dz] = [target.x - from[0], target.z - from[2]];
+  const far = Math.hypot(dx, dz);
+  const own = ground(target.x, target.z);
+  const others = [...targets].filter(
+    (one) => one !== target && HIDING.has(one.stature),
+  );
+  const wide = target.radius * target.scale * ASKED.wide;
+  let [whole, free] = [0, 0];
+  for (let i = 0; i < ASKED.across * ASKED.up; i++) {
+    const aside = ((i % ASKED.across) / (ASKED.across - 1) - 0.5) * 2 * wide;
+    const up = (Math.floor(i / ASKED.across) + 0.5) / ASKED.up;
+    const to = [
+      dx - (dz / far) * aside,
+      own + up * target.height * target.scale - from[1],
+      dz + (dx / far) * aside,
+    ] as const;
+    const long = Math.hypot(...to);
+    const along = [to[0] / long, to[1] / long, to[2] / long] as const;
+    const ray = { from, along };
+    const at = intoSight(ray, target, own);
+    if (at === Infinity) continue;
+    whole++;
+    const isHidden =
+      toGround(ray, ground, at) < at - 1 ||
+      others.some(
+        (one) =>
+          isBeside(ray, one, { more: 0, most: at }) &&
+          intoSight(ray, one, ground(one.x, one.z)) < at,
+      );
+    if (!isHidden) free++;
+  }
+  return whole === 0 ? 0 : free / whole;
 }
 
 /** How many meters lie between a place and the nearest side of a thing: of the walls of a house as high as a person, and of anything else about where it stands. */

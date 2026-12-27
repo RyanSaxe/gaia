@@ -1,7 +1,8 @@
-// The stones that are drawn on a square of land, as triangles in the world.
+// The faces that are drawn of a piece, as triangles, and those of them that are stones
+// on a square of land.
 
 import { RAMPS } from "@gaia/palettes";
-import { type Look, type Shape, trianglesOf } from "@gaia/pieces";
+import { type Look, type Shape, type Shapes, trianglesOf } from "@gaia/pieces";
 
 /** A face is seen from the side its corners run round counterclockwise. */
 export interface Stones {
@@ -17,11 +18,10 @@ const [STONE, CLAY] = [RAMPS.indexOf("stone"), RAMPS.indexOf("clay")];
 const isStone = ({ style, error = 0 }: Shape): boolean =>
   style.rows?.[0] === STONE && style.rows[1] === CLAY && error <= 0;
 
-/** The stones of a square, unless it has none. */
-export function stonesIn({ shapes, pools }: Look): Stones | undefined {
+export function facesIn({ shapes, pools }: Shapes): Stones {
   const corners: number[] = [];
   const triangles: number[] = [];
-  for (const shape of shapes.filter(isStone)) {
+  for (const shape of shapes) {
     const pool = pools[shape.pool];
     if (pool === undefined) {
       throw new Error("A shape names no list of corners.");
@@ -45,9 +45,14 @@ export function stonesIn({ shapes, pools }: Look): Stones | undefined {
       triangles.push((known[corner] as number) - 1);
     }
   }
-  if (triangles.length === 0) return undefined;
   return {
     corners: Float32Array.from(corners),
     triangles: Uint32Array.from(triangles),
   };
+}
+
+/** The stones of a square, unless it has none. */
+export function stonesIn({ shapes, pools }: Look): Stones | undefined {
+  const stones = facesIn({ shapes: shapes.filter(isStone), pools });
+  return stones.triangles.length === 0 ? undefined : stones;
 }

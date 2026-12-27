@@ -65,11 +65,24 @@ exceeds the limit, the waiting screen asks **Go ahead** or **Not now**.
 **Not now** leaves the world unopened, and opening it again asks again.
 
 The painted world (`GAIA_WORLD=painted`) doesn't use this limit and never stops
-to ask. It spends at most $1 on one project in a calendar month, and builds the
-world with what is answered by then. What the project cost before the painted
-world doesn't count. Choose **File > OpenRouter Key…** while a project is open
-to read what it has cost this month, and to set another limit for it. A new
-limit holds from the next time you open the project.
+to ask. The first visit costs about 20 cents for a project of 100 files and
+about a dollar for one of 500. Choose **File > OpenRouter Key…** while a project
+is open to read what it has cost and to set a limit for it. With a limit, Gaia
+spends no more than that on the project in a calendar month and builds the world
+with what is answered by then. A new limit holds at once.
+
+When your OpenRouter credit runs out, Gaia stops asking and keeps every answer.
+The same dialog tells you so. Add credit at
+[openrouter.ai/settings/credits](https://openrouter.ai/settings/credits), and
+Gaia goes on by itself within an hour, or at once when you open the project
+again.
+
+After the first visit, Jev is asked about a file again only when that file
+changes, and about a folder only when what it holds changes. A new README or an
+edit somewhere else has nothing judged again. While you are in a world, Gaia
+asks about your commits as they come, and waits longer between two askings the
+more it has asked within a day. What Jev doesn't answer is tried again at once,
+after an hour, a day and a month, and then no more.
 
 The engine's understanding requests include source code and neighboring
 signatures. World design requests use derived facts and descriptions. See

@@ -6,19 +6,25 @@ import {
   type JevQuestion,
   type JevRequest,
   type JevResponse,
-  rand,
-  seedOf,
 } from "@gaia/schema";
 import type { Catalog, Leaning } from "./blocks.ts";
 import { compose } from "./compose.ts";
 import { ASKED_IN, type Question, type Round } from "./judge.ts";
 import type { Memory } from "./memory.ts";
 import { heldIn } from "./numbers.ts";
-import { type Says, judgeBy } from "./said.ts";
+import { type Says, familyOf, judgeBy } from "./said.ts";
 
 const MODEL = "typesafe/jev-1.13";
-/** Jev reads at most 32,000 tokens at once, and this text has about three letters to a token. */
-const MOST_LETTERS = 48_000;
+/**
+ * So many questions share a request at most. With many files in one request Jev
+ * weighs them against each other instead of looking at each: most then become
+ * trees, and few houses. So a request is about one file, and every option says in
+ * full what it means.
+ */
+const MOST = 24;
+/** All regions share a request, because they have to differ from each other. A project with so many that they would not fit has several, and each tells of all. */
+const REGIONS = "regions";
+const MOST_OF_REGIONS = 126;
 const WORLD =
   "Every piece of code in a project stands as one thing in a painted country, and shows by what it is what the code is like.";
 
@@ -34,108 +40,55 @@ export interface Asked {
 }
 interface AskedQuestion {
   readonly key: string;
-  /** The options by what the request calls them. */
-  readonly options: Readonly<Record<string, string>>;
+  readonly options: readonly string[];
 }
 
-/**
- * A judge likes the first option a little better, so each thing hears them in an
- * order of its own. The engine sorts them by name, so the name begins with a letter.
- */
-function shuffled({ key, options }: Open): Record<string, string> {
-  const draw = rand(seedOf(key));
-  return Object.fromEntries(
-    Object.keys(options)
-      .map((option) => ({ option, at: draw.next() }))
-      .toSorted((a, b) => a.at - b.at)
-      .map(({ option }, i) => [
-        `${String.fromCodePoint(97 + i)} ${option}`,
-        option,
-      ]),
-  );
-}
+/** Whatever is asked together, so its parts can be told apart: a file with its definitions, and all regions. */
+const placeOf = ({ about }: Question): string =>
+  about.startsWith("region:") ? REGIONS : familyOf(about);
 
-/** What a request says once for all of its questions of one name. */
-interface Explained {
-  readonly given: string;
-  readonly choices: Record<string, string>;
-}
-
-/** A request while it is filled. What each choice means stands in it once, since most questions are asked of many things. */
-class Filling {
-  readonly #things = new Map<string, { name: string; told: unknown }>();
-  readonly #explained: Record<string, Explained> = {};
-  readonly #asks: Record<string, JevQuestion> = {};
-  readonly #questions: Record<string, AskedQuestion> = {};
-  letters = 0;
-
-  add(q: Open): void {
-    const thing = heldIn(this.#things, q.about, () => {
-      this.letters += JSON.stringify(q.told).length;
-      return { name: `thing ${this.#things.size + 1}`, told: q.told };
-    });
-    const explained = (this.#explained[q.name] ??= {
-      given: q.given,
-      choices: {},
-    });
-    for (const [option, says] of Object.entries(q.options)) {
-      if (option in explained.choices) continue;
-      explained.choices[option] = says;
-      this.letters += says.length;
-    }
-    const id = `${thing.name}, ${q.name}`;
-    const options = shuffled(q);
-    const ask: JevQuestion = {
+function requestFor(
+  questions: readonly Open[],
+  { place, all }: { readonly place: string; readonly all: readonly Open[] },
+): Asked {
+  const names = new Map<string, string>();
+  const things: Record<string, unknown> = {};
+  const asks: Record<string, JevQuestion> = {};
+  const asked: Record<string, AskedQuestion> = {};
+  const sort = place === REGIONS ? "region" : "thing";
+  const nameOf = (told: Question["told"]): string => {
+    const own = `${sort} ${names.size + 1}`;
+    const name = heldIn(names, JSON.stringify(told), () => own);
+    things[name] = told;
+    return name;
+  };
+  if (place === REGIONS) for (const { told } of all) nameOf(told);
+  for (const [i, { key, given, ask, options, told }] of questions.entries()) {
+    const name = nameOf(told);
+    const id = `q${i + 1}`;
+    const words = given === undefined ? ask : `${given} ${ask}`;
+    asks[id] = {
       type: "choice",
-      instructions: `About ${thing.name}: ${q.ask} "${q.name}" tells what each choice means.`,
+      instructions: `About ${name}. ${words}`,
       criteria: options,
     };
-    this.#asks[id] = ask;
-    this.#questions[id] = { key: q.key, options };
-    this.letters += id.length + JSON.stringify(ask).length;
+    asked[id] = { key, options: Object.keys(options) };
   }
-
-  done(): Asked {
-    const things = [...this.#things.values()].map(({ name, told }) => [
-      name,
-      told,
-    ]);
-    return {
-      request: {
-        model: MODEL,
-        state: {
-          world: WORLD,
-          questions: this.#explained,
-          things: Object.fromEntries(things) as unknown,
-        },
-        questions: this.#asks,
-      },
-      questions: this.#questions,
-    };
-  }
+  const state = { world: WORLD, things };
+  return {
+    request: { model: MODEL, state, questions: asks },
+    questions: asked,
+  };
 }
 
-/** What a question is asked of: `tree.species` of trees. */
-const topicOf = ({ name }: Question): string =>
-  name.slice(0, name.indexOf("."));
-
-/** The great things come first, in the order of the catalog, in case not everything can be asked. */
-function requestsFor(questions: readonly Open[], catalog: Catalog): Asked[] {
-  const topics = new Map<string, Open[]>(
-    catalog.blocks.map((block) => [block.id, []]),
-  );
-  for (const q of questions) heldIn(topics, topicOf(q), () => []).push(q);
-  return [...topics.values()].flatMap((all) => {
-    const filled: Filling[] = [];
-    for (const [i, q] of all.entries()) {
-      const last = filled.at(-1);
-      const isNext = all[i - 1]?.about !== q.about;
-      if (last === undefined || (isNext && last.letters > MOST_LETTERS)) {
-        filled.push(new Filling());
-      }
-      filled.at(-1)?.add(q);
-    }
-    return filled.map((filling) => filling.done());
+function requestsFor(questions: readonly Open[]): Asked[] {
+  const places = new Map<string, Open[]>();
+  for (const q of questions) heldIn(places, placeOf(q), () => []).push(q);
+  return [...places].flatMap(([place, all]) => {
+    const most = place === REGIONS ? MOST_OF_REGIONS : MOST;
+    return Array.from({ length: Math.ceil(all.length / most) }, (_, i) =>
+      requestFor(all.slice(i * most, (i + 1) * most), { place, all }),
+    );
   });
 }
 
@@ -178,10 +131,7 @@ export function nextRound(asking: Asking): Asked[] {
   } catch (error) {
     if (!(error instanceof Enough)) throw error;
   }
-  return requestsFor(
-    [...open.values()].filter((q) => q.round === first),
-    catalog,
-  );
+  return requestsFor([...open.values()].filter((q) => q.round === first));
 }
 
 /** How far a world is judged. */
@@ -211,7 +161,7 @@ export function judgedSoFar({
     },
   );
   compose(graph, catalog, judge, memory);
-  return { used, open: requestsFor([...open.values()], catalog) };
+  return { used, open: requestsFor([...open.values()]) };
 }
 
 function leaningIn(
@@ -222,13 +172,11 @@ function leaningIn(
   const said = Object.entries(answer.probabilities);
   const isSound =
     said.some(([, p]) => p > 0) &&
-    said.every(([name, p]) => name in options && Number.isFinite(p) && p >= 0);
+    said.every(
+      ([name, p]) => options.includes(name) && Number.isFinite(p) && p >= 0,
+    );
   if (!isSound) return undefined;
-  return Object.fromEntries(
-    said
-      .filter(([, p]) => p > 0)
-      .map(([name, p]) => [options[name] as string, p]),
-  );
+  return Object.fromEntries(said.filter(([, p]) => p > 0));
 }
 
 /** Reads the answers to a request. One that is none of what was offered is left out. */

@@ -1,13 +1,9 @@
-// What Jev may cost for the painted world, and how long a person waits for him.
+// What Jev may cost for the painted world, and how long one call to him may take.
 
 import type { EngineClient, JevTerms } from "@gaia/schema";
 
-/** The most that one project may cost in a calendar month, in US dollars, until the person sets another limit for it. */
-const DEFAULT_USD = 1;
-/** After this long the world is built with the answers there are. */
-export const WAIT_MS = 4 * 60_000;
-/** So much of the wait is kept for choosing what stands for the code, once its quality is judged. */
-export const CHOOSING_MS = 90_000;
+/** One call to the engine is over after so long. That is far longer than its few hundred requests take, so none is cut off that is still paid for. */
+export const CALL_MS = 120_000;
 
 /** Where a project's store keeps its limit. */
 const LIMIT = { table: "settings", key: "jev-limit" } as const;
@@ -15,22 +11,25 @@ const LIMIT = { table: "settings", key: "jev-limit" } as const;
 const isLimit = (usd: unknown): usd is number =>
   typeof usd === "number" && Number.isFinite(usd) && usd >= 0;
 
+/** The most that a project may cost in a calendar month, in US dollars, or null while the person has set no limit for it. */
 export async function limitOf(
   engine: EngineClient,
   project: string,
-): Promise<number> {
+): Promise<number | null> {
   const kept = await engine.call("store.get", { project, ...LIMIT });
   const { usd } = (kept?.value ?? {}) as { usd?: unknown };
-  return isLimit(usd) ? usd : DEFAULT_USD;
+  return isLimit(usd) ? usd : null;
 }
 
-/** Sets the most that a project may cost in a month, from the next opening on. */
+/** Sets the most that a project may cost in a month, or with null that there is no limit. */
 export async function setLimit(
   engine: EngineClient,
   project: string,
-  usd: number,
+  usd: number | null,
 ): Promise<void> {
-  if (!isLimit(usd)) throw new Error(`Not a limit in dollars: ${String(usd)}`);
+  if (usd !== null && !isLimit(usd)) {
+    throw new Error(`Not a limit in dollars: ${String(usd)}`);
+  }
   const writes = [{ ...LIMIT, value: { usd } }];
   await engine.call("store.put", { project, writes });
 }
@@ -38,7 +37,7 @@ export async function setLimit(
 const monthBegan = (now: Date): number =>
   new Date(now.getFullYear(), now.getMonth()).getTime() / 1000;
 
-export const termsFor = (usd: number, ms: number): JevTerms => ({
+export const termsFor = (usd: number | null, ms: number): JevTerms => ({
   usd,
   since: monthBegan(new Date()),
   ms: Math.max(0, Math.round(ms)),

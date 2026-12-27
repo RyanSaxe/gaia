@@ -16,7 +16,8 @@ export interface CodeNote {
   readonly commit?: string;
 }
 
-const NOTE = "code.json";
+/** It gets a new name when `packCode` packs something else, so that nobody reads code in an older form. */
+const NOTE = "code-2.json";
 const FILE = "code.bin.gz";
 
 async function noteIn(folder: string): Promise<CodeNote | undefined> {

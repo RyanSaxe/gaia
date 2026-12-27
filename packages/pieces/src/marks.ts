@@ -210,6 +210,20 @@ function write(
     stepsOf(of(17) / most.lift, 255) | (stepsOf(of(11) / most.flex, 255) << 8);
 }
 
+/** Where the marks of a bag lie, in meters. */
+export function* placesOf({
+  count,
+  words,
+  low,
+  size,
+}: PackedMarks): Generator<Vec3> {
+  for (let o = 0; o < count * WORDS; o += WORDS) {
+    const along = (a: 0 | 1 | 2): number =>
+      low[a] + ((words[o + a] as number) / 65_535) * size[a];
+    yield [along(0), along(1), along(2)];
+  }
+}
+
 export function packMarks(strokes: Strokes, how: Order): PackedMarks {
   const { count, numbers } = strokes;
   const ranges = rangesOf(strokes);

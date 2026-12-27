@@ -34,6 +34,10 @@ export interface StandInOptions {
     state: unknown;
     questions: Record<string, JevQuestion>;
   }) => boolean;
+  /** Answers each question with something it never offered. */
+  readonly isGarbled?: boolean;
+  /** Takes each request and hangs up without an answer. */
+  readonly isSilent?: boolean;
 }
 
 export interface Received {
@@ -178,12 +182,19 @@ export function startOpenRouterStandIn(
           },
         });
       }
-      const inputTokens = Math.ceil(text.length / 1.8);
+      if (options.isSilent === true) {
+        req.socket.destroy();
+        return;
+      }
+      // About three letters to a token, as Jev bills code.
+      const inputTokens = Math.ceil(text.length / 3);
       reply(200, {
         answers: Object.fromEntries(
           Object.entries(parsed.questions).map(([id, q]) => [
             id,
-            answer(id, q, parsed.state),
+            options.isGarbled === true
+              ? { type: q.type, choice: "castle", probabilities: { castle: 1 } }
+              : answer(id, q, parsed.state),
           ]),
         ),
         id: `gen-dec-local-${++served}`,
