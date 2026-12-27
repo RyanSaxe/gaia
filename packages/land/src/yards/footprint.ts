@@ -19,7 +19,7 @@ export function footprintOf(p: Placed): Footprint {
     p.x + (x * c + z * s) * scale,
     p.z + (-x * s + z * c) * scale,
   ];
-  if (p.seat === "heart") {
+  if (p.seat === "heart" || p.kind !== "home") {
     return {
       covers: (x, z, margin): boolean =>
         Math.hypot(x - p.x, z - p.z) < foot * 0.86 + margin,

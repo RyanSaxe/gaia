@@ -69,8 +69,9 @@ function skylineAt(
 /** Meters between places where the skyline over a lake is read. It changes slowly, and is spread between. */
 const SKY = 6;
 
-/** Meters that the rim of still water dips, by how far it is from the shore. Up a brook that runs in, two sheets at one height would show now one and now the other, so there the brook lies over the rim. Everywhere else the rim is under the bank. */
-const dipOf = (shore: number): number => 0.03 * smooth(1.2, 2.2, shore);
+/** Meters that the rim of still water dips, by how far it is from the shore and whether it lies under dry bank. Up a brook that runs in, two sheets at one height would show now one and now the other, so there the brook lies over the rim. Everywhere else the rim is under the bank. */
+const dipOf = (shore: number, deep: number): number =>
+  deep < 0 ? 0.045 : 0.03 * smooth(1.2, 2.2, shore);
 
 /** A lake or a pond. Its sheet uses the same points as the finest earth under it, so the waterline is exactly where the two meet. */
 export function stillWater(
@@ -113,8 +114,9 @@ export function stillWater(
     const p = Math.floor(u);
     const q = Math.floor(v);
     const [x, z] = [(i0 + a) * CELL, (j0 + b) * CELL];
-    positions.push(x, level - dipOf(land.shore(x, z)), z);
-    depth.push(Math.max(-0.3, deep[k] as number));
+    const d = deep[k] as number;
+    positions.push(x, level - dipOf(land.shore(x, z), d), z);
+    depth.push(Math.max(-0.3, d));
     const held = ([0, 1, 2] as const).map((c) =>
       lerp(
         lerp(skyAt(p, q)[c], skyAt(p + 1, q)[c], u - p),

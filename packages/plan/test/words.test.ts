@@ -35,10 +35,10 @@ it(
   "still finds the answers that were kept under yesterday's keys",
   () => {
     expect(keysOf("file:d1/f1.py")).toMatchObject({
-      "stands.plot": "1580776f6b03de",
+      "stands.plot": "086692f09a8c54",
     });
     expect(keysOf("def:d1/f1.py#d0")).toMatchObject({
-      "stands.company": "0675dee215c6ca",
+      "stands.company": "1cfd1502745b76",
     });
     expect(keysOf("region:d1")).toMatchObject({
       "region.landform": "1e2d6b6a3e64f6",

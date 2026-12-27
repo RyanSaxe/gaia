@@ -112,11 +112,18 @@ function settledFloors(
 
 /** The same for each piece of a way, by where it lies. */
 function settledTreads(made: Treads, before: Treads): Treads {
+  const seen = new Map<string, number>();
+  const keyOf = (spot: string): string => {
+    const n = seen.get(spot) ?? 0;
+    seen.set(spot, n + 1);
+    return n === 0 ? spot : `${spot}#${n}`;
+  };
   const lain = new Map(
-    piecesOf(before).map((piece) => [piece.spot, piece.heights]),
+    piecesOf(before).map((piece) => [keyOf(piece.spot), piece.heights]),
   );
+  seen.clear();
   for (const { spot, heights } of piecesOf(made)) {
-    const old = lain.get(spot);
+    const old = lain.get(keyOf(spot));
     heights.forEach((h, k) => {
       heights[k] = settledTo(h, old?.[k]);
     });

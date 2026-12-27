@@ -204,7 +204,9 @@ export function placeNames(
   const { regions } = world;
   const ground = mapGround(world, height, eye, picture);
   const { buildings } = ground;
-  const landmarks = buildings.filter(({ thing }) => thing.kind === "landmark");
+  const landmarks = buildings.filter(
+    ({ thing }) => thing.seat === "heart" || thing.kind === "landmark",
+  );
   const leadOf = ({ thing }: Standing): string | undefined =>
     regions[thing.region]?.lead;
   const texts = villageNames(regions);

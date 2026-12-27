@@ -133,7 +133,14 @@ const MATERIAL_INDEX = Object.fromEntries(
 ) as Readonly<Record<Material, number>>;
 
 function subjectKind(thingKind: string, part: string): SpotKind {
-  if (thingKind === "home" || thingKind === "landmark") {
+  if (
+    thingKind === "home" ||
+    thingKind === "landmark" ||
+    thingKind === "working" ||
+    thingKind === "civic" ||
+    thingKind === "waterfront" ||
+    thingKind === "wayfinding"
+  ) {
     if (part === "leaves") return "tree";
     if (part === "ground") return "ground";
     return "house";

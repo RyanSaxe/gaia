@@ -83,6 +83,27 @@ const LEAVES: Readonly<Record<string, Ramp>> = {
   fir: "blue",
 };
 
+const WORKING: Readonly<Record<string, Coat>> = {
+  watermill: { dark: "slate", light: "stone" },
+  greenhouse: { dark: "blue", light: "white" },
+  lighthouse: { dark: "clay", light: "white" },
+  observatory: { dark: "lead", light: "cream" },
+  workshop: { dark: "clay", light: "timber" },
+  granary: { dark: "thatch", light: "ochre" },
+  windmill: { dark: "slate", light: "white" },
+  "bell-tower": { dark: "slate", light: "ochre" },
+  archive: { dark: "lead", light: "cream" },
+};
+const CIVIC: Readonly<Record<string, Coat>> = {
+  "market-stall": { dark: "clay", light: "cream" },
+  gazebo: { dark: "timber", light: "white" },
+  fountain: { dark: "stone", light: "white" },
+  "covered-bridge": { dark: "timber", light: "stone" },
+  abbey: { dark: "lead", light: "stone" },
+  sundial: { dark: "ochre", light: "cream" },
+  "aqueduct-arch": { dark: "stone", light: "ochre" },
+};
+
 const USUAL: Coat = { dark: "clay", light: "cream" };
 
 /** What a table says of an answer, if there is one. */
@@ -91,9 +112,16 @@ const told = <Told>(
   answer: string | undefined,
 ): Told | undefined => (answer === undefined ? undefined : table[answer]);
 
+const BY_KIND: Readonly<Record<string, Readonly<Record<string, Coat>>>> = {
+  working: WORKING,
+  civic: CIVIC,
+};
+
 /** The ramps of a thing: of a roof and a lit wall, or of a crown. */
 function coatOf({ kind, chosen }: Pick<Placed, "kind" | "chosen">): Coat {
   if (kind === "home") return told(HOMES, chosen.tradition) ?? USUAL;
+  const named = BY_KIND[kind];
+  if (named !== undefined) return told(named, chosen.kind) ?? USUAL;
   if (kind === "landmark") {
     return {
       dark: told(ROOFS, chosen.roof) ?? USUAL.dark,

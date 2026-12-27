@@ -62,8 +62,16 @@ export interface FirstMap {
   readonly names: readonly (WrittenName & Waiting)[];
 }
 
-const isThing = (kind: string): kind is MapThing["is"] =>
-  kind === "home" || kind === "landmark" || kind === "tree";
+function mapKindOf(
+  kind: string,
+  seat?: Plan["placed"][number]["seat"],
+): MapThing["is"] | undefined {
+  if (kind === "home" || kind === "landmark" || kind === "tree") return kind;
+  if (kind === "working" || kind === "civic") {
+    return seat === "heart" ? "landmark" : "home";
+  }
+  return undefined;
+}
 const isSeen = (x: number, y: number): boolean =>
   Math.min(x, y) > -PAST && Math.max(x, y) < 1 + PAST;
 
@@ -89,13 +97,14 @@ class View {
   things(): MapThing[] {
     return this.#plan.placed
       .flatMap((placed) => {
-        const { entity, kind, x, z, scale, turn } = placed;
-        if (!isThing(kind)) return [];
+        const { entity, kind, seat, x, z, scale, turn } = placed;
+        const is = mapKindOf(kind, seat);
+        if (is === undefined) return [];
         const at = this.#see(x, this.#land.height(x, z), z);
         if (at.deep < 1 || !isSeen(at.u, at.v)) return [];
         const thing: MapThing = {
           id: entity.id,
-          is: kind,
+          is,
           x: at.u,
           y: at.v,
           meter: at.meter * scale,

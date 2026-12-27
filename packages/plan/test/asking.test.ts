@@ -92,10 +92,15 @@ describe("asking what stands for the code", () => {
       expect(rounds).toBe(5);
       expect(openIn(graph)).toBe(0);
       const { placed } = compose(graph, CATALOG, judgeBy(graph, says)).plan;
-      const trees = placed.filter((p) => p.kind === "tree");
-      expect(trees.length).toBeGreaterThan(0);
-      expect(new Set(trees.map((p) => p.chosen.stance))).toEqual(
-        new Set(["spreading"]),
+      const working = placed.filter((p) => p.kind === "working");
+      expect(working.length).toBeGreaterThan(0);
+      expect(new Set(working.map((p) => p.chosen.kind))).toEqual(
+        new Set(["workshop"]),
+      );
+      const yardcraft = placed.filter((p) => p.kind === "yardcraft");
+      expect(yardcraft.length).toBeGreaterThan(0);
+      expect(new Set(yardcraft.map((p) => p.chosen.kind))).toEqual(
+        new Set(["trellis-row"]),
       );
     },
     SLOW,

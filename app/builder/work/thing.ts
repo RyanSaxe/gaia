@@ -52,13 +52,13 @@ export function makeThing(order: ThingOrder, site: Site): ThingMade {
   const { kind, chosen, stature } = thing;
   const build = buildOf(thing);
   const from = ["thing", kind, chosen, stature, build];
-  const { afar, parts, ...made } =
-    stature === "walls"
-      ? site.keep.piece(
-          from,
-          (height) => grown(thing, build, site, height).made,
-          groundUnder(site.land, thing, footing).height,
-        )
-      : site.keep.withClose(from, () => grown(thing, build, site));
+  const usesGround = kind === "home" || kind === "landmark";
+  const { afar, parts, ...made } = usesGround
+    ? site.keep.piece(
+        from,
+        (height) => grown(thing, build, site, height).made,
+        groundUnder(site.land, thing, footing).height,
+      )
+    : site.keep.withClose(from, () => grown(thing, build, site));
   return { ...made, afar: inShared(afar), parts: site.untold(parts) };
 }
