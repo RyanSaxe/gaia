@@ -10,6 +10,7 @@ import {
   smooth,
 } from "@gaia/numbers";
 import type { Field } from "../facing.ts";
+import { DEFAULT_OUTSKIRTS, type OutskirtsChosen } from "../outskirts.ts";
 import type { Point } from "../world.ts";
 
 /** Meters past the land's edge from where the shore no longer belongs to the bay. */
@@ -44,29 +45,90 @@ function sideOf([x, z]: Point): number {
   return z > 0 ? 0 : 0.5;
 }
 
+const bump = (t: number, at: number, wide: number, high: number): number =>
+  high * Math.exp(-(((t - at) / wide) ** 2));
+
+const COAST_SHAPES: Readonly<
+  Record<
+    OutskirtsChosen["exposure"],
+    (size: number, cape: number, shift: number) => (t: number) => number
+  >
+> = {
+  sheltered: (size, _, shift) => (t) =>
+    44 + 0.72 * Math.max(0, Math.abs(t - shift) - 0.32 * size),
+  cove: (size) => (t) =>
+    30 +
+    bump(t, 0.56 * size, 0.24 * size, 0.34 * size) +
+    bump(t, -0.56 * size, 0.24 * size, 0.34 * size) +
+    0.52 * Math.max(0, Math.abs(t) - 0.62 * size),
+  "twin-bays": (size, cape, shift) => (t) =>
+    36 +
+    bump(t, shift, 0.16 * size, 38 + 0.08 * size) -
+    bump(Math.abs(t - shift), 0.34 * size, 0.18 * size, 22) +
+    bump(t, cape, 0.3 * size, 0.34 * size) +
+    0.48 * Math.max(0, -t - 0.6 * size) +
+    0.58 * Math.max(0, t - 1.35 * size),
+  headland: (size, cape) => (t) =>
+    24 +
+    bump(t, cape, 0.34 * size, 0.38 * size) +
+    0.24 * Math.max(0, -t - 0.68 * size) +
+    0.28 * Math.max(0, t - 1.55 * size),
+  "wide-bay": (size, cape) => (t) =>
+    38 +
+    bump(t, cape, 0.3 * size, 0.42 * size) +
+    0.5 * Math.max(0, -t - 0.55 * size) +
+    0.62 * Math.max(0, t - 1.4 * size),
+};
+
+/** Continuous coastal profile shaped by the exposure axis and world seed. */
+function coastShape(
+  exposure: OutskirtsChosen["exposure"],
+  size: number,
+  chances: Chances,
+): (t: number) => number {
+  const cape = chances.range(0.7, 1.05) * size;
+  const shift = chances.range(-0.08, 0.08) * size;
+  return COAST_SHAPES[exposure](size, cape, shift);
+}
+
+const COVE_BIAS: Readonly<Record<OutskirtsChosen["shore"], number>> = {
+  beaches: 0.22,
+  mixed: 0,
+  cliffs: -0.22,
+  estuary: 0.32,
+};
+
+const HEADLAND_SCALE: Readonly<Record<OutskirtsChosen["shore"], number>> = {
+  beaches: 0.72,
+  mixed: 1,
+  cliffs: 1.3,
+  estuary: 0.6,
+};
+
 export function coastOf(
   lake: Point,
   { size, edge }: Outline,
   o: number,
   chances: Chances,
   found?: ArrayLike<number>,
+  outskirts: OutskirtsChosen = DEFAULT_OUTSKIRTS,
 ): Coast {
   const open = sideOf(lake) * TAU + chances.range(-0.12, 0.12);
   const sx = Math.sin(open);
   const sz = Math.cos(open);
-  const cape = chances.range(0.75, 1) * size;
   const side = chances.pick([-1, 1]);
   const along: Field = (x, z) => (x * sz - z * sx) * side;
-  /** The coast is a wandering line across the seaward side, `line(t)` meters out. It runs out into a cape on one hand and folds back on the other. */
+  const waveA = chances.range(100, 165);
+  const waveB = chances.range(34, 52);
+  const ampA = chances.range(48, 74);
+  const shape = coastShape(outskirts.exposure, size, chances);
+  /** The coast is a wandering line across the seaward side, `line(t)` meters out. */
   const line = (t: number): number =>
     size * 0.5 +
-    38 +
-    62 * (noise(t / 130 + o, 3.5) - 0.35) +
-    24 * (noise(t / 41 + o, 9.5) - 0.5) +
-    7 * (noise(t / 12 + o, 21.5) - 0.5) +
-    0.42 * size * Math.exp(-(((t - cape) / (0.3 * size)) ** 2)) +
-    0.5 * Math.max(0, -t - 0.55 * size) +
-    0.62 * Math.max(0, t - 1.4 * size);
+    shape(t) +
+    ampA * (noise(t / waveA + o, 3.5) - 0.35) +
+    24 * (noise(t / waveB + o, 9.5) - 0.5) +
+    7 * (noise(t / 12 + o, 21.5) - 0.5);
   // Where the line runs out toward the sea, a point is nearer to it than straight ahead. Without that every slope on the side of a cape is a wall.
   const toSea: Field = (x, z) => {
     const t = along(x, z);
@@ -92,6 +154,7 @@ export function coastOf(
   };
   const ends = found ?? [endOf(-1), endOf(1)];
   const [before, after] = [ends[0] as number, ends[1] as number];
+  const coveBias = COVE_BIAS[outskirts.shore];
   return {
     open,
     toSea,
@@ -102,7 +165,8 @@ export function coastOf(
       const t = along(x, z);
       return Math.max(-t - before, t - after);
     },
-    cove: (x, z) => smooth(0.3, 0.68, noise(x / 105 + o, z / 105 + 5)),
+    cove: (x, z) =>
+      smooth(0.3, 0.68, noise(x / 105 + o, z / 105 + 5) + coveBias),
   };
 }
 
@@ -122,16 +186,19 @@ export function shoreland(
   { cove: coveAt, along }: Coast,
   size: number,
   o: number,
+  shore: OutskirtsChosen["shore"] = "mixed",
 ): (x: number, z: number, out: number, d: number) => number {
+  const headlandScale = HEADLAND_SCALE[shore];
   return (x, z, out, d) => {
     if (d < 0) {
       return 0.05 + 0.055 * Math.max(-30, d) - 5 * smooth(20, 90, -d);
     }
     const cove = coveAt(x, z);
     const headland =
-      6 +
-      13 * noise(x / 120, z / 120 + o) +
-      5 * smooth(0.2 * size, 0.8 * size, Math.abs(along(x, z)));
+      (6 +
+        13 * noise(x / 120, z / 120 + o) +
+        5 * smooth(0.2 * size, 0.8 * size, Math.abs(along(x, z)))) *
+      headlandScale;
     const high = Math.max(out, lerp(out, headland, smooth(120, 40, d)));
     const top = lerp(
       lerp(high, Math.max(1.6, out * 0.5), cove),

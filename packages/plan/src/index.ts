@@ -51,6 +51,11 @@ export {
   wonBy,
 } from "./land/index.ts";
 export { type Landform, REGION } from "./character.ts";
+export {
+  DEFAULT_OUTSKIRTS,
+  OUTSKIRTS,
+  type OutskirtsChosen,
+} from "./outskirts.ts";
 export { distances } from "./raster.ts";
 export { importanceStep } from "./steps.ts";
 export {

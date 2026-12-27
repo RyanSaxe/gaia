@@ -5,6 +5,7 @@
 
 import { lerp, noise, smooth } from "@gaia/numbers";
 import type { Field } from "../facing.ts";
+import type { OutskirtsChosen } from "../outskirts.ts";
 import { type Coast, type Outline } from "./coast.ts";
 
 /** Meters past the land's edge that the end of the walk runs, inland and by the coast. */
@@ -44,11 +45,20 @@ export interface Behind {
   readonly inland: number;
 }
 
+const CLIFF_SCALE: Readonly<Record<OutskirtsChosen["shore"], number>> = {
+  beaches: 0.82,
+  mixed: 1,
+  cliffs: 1.32,
+  estuary: 0.78,
+};
+
 export function cliffsOf(
   { size, edge }: Outline,
   coast: Coast | undefined,
   o: number,
+  shore: OutskirtsChosen["shore"] = "mixed",
 ): Cliffs {
+  const cliffScale = CLIFF_SCALE[shore];
   const toSea = coast?.toSea ?? NO_SEA;
   const middle = (x: number, z: number, d: number): number =>
     lerp(RUNS.coast, RUNS.inland, smooth(120, 270, d)) +
@@ -111,7 +121,9 @@ export function cliffsOf(
         crest;
       const gully =
         FACE.gully + 0.5 * crest + 3 * noise(x / 34 + 77, z / 34 + o);
-      const tall = lerp(face, gully, broken) + 4 * (1 - smooth(120, 270, d));
+      const tall =
+        (lerp(face, gully, broken) + 4 * (1 - smooth(120, 270, d))) *
+        cliffScale;
       return tall * smooth(-thick, thick, behind);
     },
   };

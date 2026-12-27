@@ -35,6 +35,7 @@ import {
 import type { Memory } from "./memory.ts";
 import { cents, heldIn } from "./numbers.ts";
 import { Occupied } from "./occupied.ts";
+import { outskirtsOf } from "./outskirts.ts";
 import { distances } from "./raster.ts";
 import { memoryOf } from "./remember.ts";
 import { type Remembered, rememberedBy } from "./remembered.ts";
@@ -181,13 +182,13 @@ function openGreens(
     occupied.add({ x, z, foot, reach: 0, as: "green" });
   for (const [i, h] of d.hamlets.entries()) {
     const { x, z, radius } = greens[i] as Green;
-    add(x, z, 0.85 * radius);
+    add(x, z, 0.92 * radius);
     if (!h.first) continue;
     const { lead } = d.regions[h.region] as RegionDir;
     const mark = foci.find((f) => f.entity === lead.entity) as Focus;
     const far = Math.hypot(mark.x - x, mark.z - z);
     for (let t = 0; t < far - mark.foot; t += 4) {
-      add(x + ((mark.x - x) * t) / far, z + ((mark.z - z) * t) / far, 2);
+      add(x + ((mark.x - x) * t) / far, z + ((mark.z - z) * t) / far, 4);
     }
   }
 }
@@ -332,21 +333,22 @@ function laidOut(given: Given, wider: number): Composed {
   const { graph, model, catalog, choosing, choices, stands, had } = given;
   const { seeds } = model;
   const { judge } = choosing;
+  const outskirts = outskirtsOf(model, judge);
   const d =
     had === undefined
-      ? divide(model, stands, catalog.blocks, wider)
+      ? divide(model, stands, catalog.blocks, wider, outskirts.waters)
       : divideAgain(model, stands, catalog.blocks, had, wider);
   // Whole and positive wherever 32 bits hold it.
   const seed = seeds("world") >>> 1;
   const known = had?.regions.length ?? 0;
   const settled = charactersFor(model, d, catalog, judge, known);
   const chosen = settled.map((s) => s.chosen);
-  const relief = reliefOf(d, chosen, seeds, had);
+  const relief = reliefOf(d, chosen, seeds, had, outskirts.waters);
 
   // Water comes first, then what each place centers on, then the ways between them, then everything that gathers around.
   const occupied = new Occupied();
   floodInto(occupied, d, relief);
-  const height = landOf(d, chosen, relief, seed);
+  const height = landOf(d, chosen, relief, seed, outskirts);
   const settler = new Settler({
     model,
     d,
@@ -414,7 +416,16 @@ function laidOut(given: Given, wider: number): Composed {
       stayed: new Set(stayed),
     };
   });
-  gatherCompanies(gathered, settler.greens, d, relief, occupied, toWay, seeds);
+  gatherCompanies(
+    gathered,
+    settler.greens,
+    d,
+    chosen,
+    relief,
+    occupied,
+    toWay,
+    seeds,
+  );
   const laid = { model, judge, d, relief, regions: settled, occupied, toWay };
   const regions = regionsIn(d, settled);
   const placed = placedOf(laid, gathered);
@@ -423,6 +434,7 @@ function laidOut(given: Given, wider: number): Composed {
     seed,
     size: d.size,
     ...(d.drawn === d.size ? {} : { drawn: d.drawn }),
+    outskirts,
     regions,
     placed,
     ways,
@@ -452,6 +464,7 @@ function laidOut(given: Given, wider: number): Composed {
     seeds,
     choices,
     d,
+    outskirts,
     relief,
     greens: settler.greens,
     regions,

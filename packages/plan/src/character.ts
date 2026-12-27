@@ -88,11 +88,8 @@ export type Landform = RegionChosen["landform"];
 
 /** Water that a landform cannot hold, and ground that would never lie on it. */
 const NEVER: Readonly<Record<string, readonly string[]>> = {
-  "stone-tor": ["marsh", "sedge", "moss-floor"],
-  "long-ridge": ["marsh", "sedge", "pool"],
-  "rolling-downs": ["marsh", "moss-floor"],
-  "stepped-terraces": ["marsh", "sedge"],
-  "river-flats": ["heath"],
+  "stone-tor": ["marsh", "sedge"],
+  "long-ridge": ["marsh"],
 };
 
 /** Meters each landform rises above the lake, in a world of ordinary size. */
@@ -129,14 +126,14 @@ interface Character {
 const APART =
   "The regions lie side by side in one country, and whoever walks from one into the next should know by the land alone which one they are in. So tell this one apart from the others by what its code is like and does.";
 
-/** How much a neighbor with the same answer counts against an option. Landform and woodland are what a person sees first. */
+/** How much a neighbor with the same answer counts against an option. Neighboring countries should read clearly apart in ground, woods, color and form. */
 const CONTRAST: Readonly<Record<string, number>> = {
-  landform: 0.9,
-  woodland: 1,
-  ground: 0.6,
-  palette: 0.9,
-  water: 0.5,
-  settling: 0.25,
+  landform: 1.15,
+  woodland: 1.25,
+  ground: 1.15,
+  palette: 1.25,
+  water: 0.75,
+  settling: 0.9,
 };
 
 /** What a region has to say itself against each option of a choice. */
@@ -146,6 +143,7 @@ function leaningOf(
   mine: Answers,
   beside: readonly (Answers | undefined)[],
   used: ReadonlyMap<string, number>,
+  total: number,
 ): Leaning {
   const lean: Record<string, number> = {};
   const less = (option: string, by: number): void => {
@@ -155,9 +153,12 @@ function leaningOf(
     const same = theirs?.[name];
     if (same !== undefined) less(same, CONTRAST[name] as number);
   }
-  // Across the whole world, an answer already given often is worth a little less, so every world has range.
-  for (const option of Object.keys(choice.options)) {
-    less(option, 0.22 * (used.get(`${name}:${option}`) ?? 0));
+  // Across the whole world, an answer already given often is worth less, and once it passes its share it yields more strongly so large worlds keep real range.
+  const options = Object.keys(choice.options);
+  const share = Math.max(1, Math.ceil(total / options.length));
+  for (const option of options) {
+    const count = used.get(`${name}:${option}`) ?? 0;
+    less(option, 0.32 * count + 0.55 * Math.max(0, count - share));
   }
   for (const never of Object.values(mine).flatMap((had) => NEVER[had] ?? [])) {
     less(never, 9);
@@ -205,7 +206,7 @@ export function charactersOf(
           rests: r.rests,
           guess: scoresOf(choice, { says, sway: [[r.seed, 0.7]] }),
         },
-        leaningOf(name, choice, mine, beside, used),
+        leaningOf(name, choice, mine, beside, used, regions.length),
       );
       mine[name] = answer;
       const key = `${name}:${answer}`;

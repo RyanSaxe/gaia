@@ -1,6 +1,7 @@
 import {
   type MeasuredLand,
   type YardShape,
+  isInYard,
   landOf,
   measured,
   shapesOf,
@@ -58,7 +59,9 @@ describe("nobody can begin", () => {
     const [yard] = yards as [YardShape];
     expect(wrong({ x: yard.x, z: yard.z, yaw: 0 })).toContain("yard");
     const isOutside = ({ x, z }: Placed): boolean =>
-      Math.hypot(x, z) < size / 3 && land.shore(x, z) > 3;
+      Math.hypot(x, z) < size / 3 &&
+      land.shore(x, z) > 3 &&
+      yards.every((own) => !isInYard(own, x + 1, z));
     const tree = placed.find(
       (own) => own.stature === "crown" && isOutside(own),
     ) as Placed;

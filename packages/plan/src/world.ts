@@ -4,6 +4,7 @@
 // the land is centered on the origin.
 
 import type { Seat, Stature } from "./blocks.ts";
+import type { OutskirtsChosen } from "./outskirts.ts";
 
 /** A place on the land: x and z. */
 export type Point = readonly [number, number];
@@ -189,6 +190,7 @@ export interface Plan {
   readonly size: number;
   /** The width its heights were drawn for, where it has grown since. */
   readonly drawn?: number;
+  readonly outskirts?: OutskirtsChosen;
   readonly regions: readonly Region[];
   readonly placed: readonly Placed[];
   readonly ways: readonly Way[];

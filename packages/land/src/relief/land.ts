@@ -114,10 +114,17 @@ export interface Land {
   readonly paletteSharesAt: (x: number, z: number) => PaletteShares;
 }
 
-const plannedOf = ({ seed, size, drawn, ground }: LandPlan): Planned => ({
+const plannedOf = ({
+  seed,
+  size,
+  drawn,
+  outskirts,
+  ground,
+}: LandPlan): Planned => ({
   seed,
   size,
   ...(drawn === undefined ? {} : { drawn }),
+  ...(outskirts === undefined ? {} : { outskirts }),
   n: ground.grid.n,
   step: ground.grid.step,
   min: ground.grid.min,
@@ -160,7 +167,9 @@ export function groundTables(plan: Plan, before?: Settled): GroundTables {
     NO_NOTES,
     calmFor(calm, plan, NO_NOTES),
   );
-  const floors = keep.floors(floorsOf(bare, ground.pads, placed));
+  const priorFloors =
+    before?.drawn === (plan.drawn ?? size) ? before.floors : undefined;
+  const floors = keep.floors(floorsOf(bare, ground.pads, placed, priorFloors));
   return {
     ...allShared({
       rasters,
