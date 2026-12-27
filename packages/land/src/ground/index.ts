@@ -34,16 +34,20 @@ export interface Trodden {
 /** The ground of a land with its yards and its ways. */
 export function troddenOn(land: MeasuredLand): Trodden {
   const { tracks, speakers, care, yards, yardFiles } = land.held;
+  const { notes } = land;
   const ground: Ground = {
     seed: land.plan.seed,
     height: land.height,
     rough: land.rough,
-    lie: withYards(lieOn(land, speakers, care), yardsOf(yards), yardFiles),
+    lie: withYards(
+      lieOn(land, speakers, care),
+      yardsOf(yards, notes),
+      yardFiles,
+      notes,
+    ),
+    notes,
   };
-  const walks = Array.from(
-    tracks.half,
-    (_, id) => new Walk(tracks, id, land.height),
-  );
+  const walks = Array.from(tracks.half, (_, id) => new Walk(tracks, id, land));
   return {
     ground,
     waysEach: (step) => new Ways(new Field(ground, step), tracks, walks),

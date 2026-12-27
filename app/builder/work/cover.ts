@@ -56,7 +56,6 @@ const SHAPING: Shaping = {
 function coverOf({ i, j, x, z }: CoverCell, site: Site): CoverRecord {
   const paint = site.paints.cell({ x, z, size: COVER, detail: 1 });
   const { look } = lookOf([paint], {
-    keep: site.keep,
     packing: {
       body: "thing",
       seed: ((i * 83492791) ^ (j * 297121507)) >>> 0,
@@ -72,7 +71,15 @@ function coverOf({ i, j, x, z }: CoverCell, site: Site): CoverRecord {
   return { type: "cover", i, j, x, z, colors, look };
 }
 
-export function makeCover({ i, j, cells }: CoverOrder, site: Site): CoverMade {
+export const makeCover = ({ i, j, cells }: CoverOrder, site: Site): CoverMade =>
+  site.ground(["cover", i, j, cells], () => coversOf(i, j, cells, site));
+
+function coversOf(
+  i: number,
+  j: number,
+  cells: readonly CoverCell[],
+  site: Site,
+): CoverMade {
   const covers = cells.map((cell) => coverOf(cell, site));
   const looks = covers.map(({ look }) => look);
   const { surfaces, rest } = tiled(looks);
@@ -101,7 +108,7 @@ export function makeCover({ i, j, cells }: CoverOrder, site: Site): CoverMade {
           ]
         : []),
     ],
-    parts: site.untold(site.justUsed()),
+    parts: site.justUsed(),
   };
 }
 

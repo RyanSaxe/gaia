@@ -5,6 +5,7 @@
 // Order: the broad heights of the plan, each region's landform, folds and
 // terraces, the passage into the wild, brooks and still water.
 
+import { type Notes, NO_NOTES } from "./notes.ts";
 import { streamOf } from "@gaia/numbers";
 import { pastTheEdge } from "../ground/index.ts";
 import type { Landform, RegionChosen } from "../character.ts";
@@ -19,11 +20,30 @@ import type { Cells } from "./sheet.ts";
 import { type Wild, type WildLines, isOwn, isWild, wildOf } from "./wild.ts";
 
 export type { Reach } from "./brooks.ts";
-export { type Box, type Files, boxAbout, drawerAt, filed } from "./drawers.ts";
+export {
+  type Box,
+  type Files,
+  boxAbout,
+  drawerIn,
+  drawerOf,
+  filed,
+} from "./drawers.ts";
+export {
+  type Notes,
+  type Read,
+  NO_NOTES,
+  Notebook,
+  PATCH,
+  READ,
+  Remembered,
+  cellNumber,
+  cellPlace,
+} from "./notes.ts";
 export type { LandRasters } from "./dry.ts";
 export { brimOf, isBrink, lastKept, leeway } from "./running.ts";
 export { type Cells, Sheet, softly, wonBy } from "./sheet.ts";
 export { shoresOf } from "./still.ts";
+export { stretchOf } from "./hillside.ts";
 export { ENDS, SKIRT, SPURS, type Wild, type WildLines } from "./wild.ts";
 
 /** The heights of the plan are drawn for a map. Walked at eye height they are twice too steep, so every height keeps this share of itself, water and earth alike, and nothing that ran downhill stops doing so. */
@@ -82,6 +102,7 @@ export const rastersFor = (
 export function bareLandOf(
   planned: Planned,
   rasters: LandRasters,
+  notes: Notes,
   calm?: Calm,
   known?: WildLines,
 ): BareLand {
@@ -90,8 +111,15 @@ export function bareLandOf(
   const stills = planned.waters.map(loweredWater);
   const brooks = brooksIn(planned);
   const edge: Field = (x, z) => pastTheEdge({ size }, x, z);
-  const own = dryOf(planned, rasters, o, calm);
-  const wild = wildOf({ size, edge }, own, stills[0] as Water, seed, known);
+  const own = dryOf(planned, rasters, o, notes, calm);
+  const wild = wildOf(
+    { size, edge },
+    own,
+    stills[0] as Water,
+    seed,
+    notes,
+    known,
+  );
   return {
     brooks,
     stills,
@@ -132,7 +160,7 @@ export function landOf(
     { region: d.region, base: relief.base },
     chosen.map((c) => c.landform),
   );
-  const land = bareLandOf(planned, rasters);
+  const land = bareLandOf(planned, rasters, NO_NOTES);
 
   // Each point is read at the middle of its cell, when it is first asked for.
   const known = new Float64Array(n * n).fill(NaN);

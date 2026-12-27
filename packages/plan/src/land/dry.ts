@@ -1,6 +1,7 @@
 // The land as it would lie without any water in it, if it went on for ever: the
 // broad heights of the plan with each region's landform on them, folds and terraces.
 
+import type { Notes } from "./notes.ts";
 import { lerp, noise, smooth } from "@gaia/numbers";
 import type { Landform } from "../character.ts";
 import type { Field } from "../facing.ts";
@@ -79,12 +80,13 @@ export function dryOf(
   cells: Cells & { readonly size: number },
   { base, toWater, landforms }: LandRasters,
   o: number,
+  notes: Notes,
   calm?: Calm,
 ): Field {
   const { size, drawn } = cells;
   const wide = drawn ?? size;
   const tall = tallnessOf(wide);
-  const sheet = new Sheet(cells);
+  const sheet = new Sheet(cells, notes);
   const forms = landforms.map(({ name, share }) => ({
     form: FORMS[name],
     in: share,

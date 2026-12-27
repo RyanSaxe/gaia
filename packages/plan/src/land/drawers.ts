@@ -1,6 +1,8 @@
 // Things filed by the square of ground they touch, so a point asks only what lies
 // near it. All of it is flat numbers, so threads may share it.
 
+import type { Notes } from "./notes.ts";
+
 /** The least and the most x and z that a thing reaches. */
 export type Box = readonly [x0: number, z0: number, x1: number, z1: number];
 
@@ -63,13 +65,25 @@ export function filed(size: number, boxes: readonly Box[]): Files {
   return { size, corner: [a0, b0], wide, deep, starts, things };
 }
 
-/** The drawer of a point. What is in it lies in `things` from `starts[drawer]` up to `starts[drawer + 1]`. */
-export function drawerAt(
-  { size, corner, wide, deep }: Files,
-  x: number,
-  z: number,
+/** The drawer in a column and a row, counted from the middle of the land. */
+export function drawerIn(
+  { corner, wide, deep }: Files,
+  column: number,
+  row: number,
 ): number {
-  const a = Math.floor(x / size) - corner[0];
-  const b = Math.floor(z / size) - corner[1];
+  const a = column - corner[0];
+  const b = row - corner[1];
   return a < 0 || b < 0 || a >= wide || b >= deep ? 0 : b * wide + a + 1;
 }
+
+/** Finds the drawer of a point. What is in it lies in `things` from `starts[drawer]` up to `starts[drawer + 1]`. */
+export const drawerOf =
+  (files: Files, notes: Notes): ((x: number, z: number) => number) =>
+  (x, z) => {
+    notes.at(x, z);
+    return drawerIn(
+      files,
+      Math.floor(x / files.size),
+      Math.floor(z / files.size),
+    );
+  };

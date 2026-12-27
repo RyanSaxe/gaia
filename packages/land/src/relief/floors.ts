@@ -6,9 +6,11 @@ import { TAU, clamp, lerp, smooth, totalOf } from "@gaia/numbers";
 import {
   type BareLand,
   type Box,
+  type Files,
+  type Notes,
   type Plan,
   type Placed,
-  drawerAt,
+  drawerOf,
   filed,
   leeway,
 } from "@gaia/plan";
@@ -169,23 +171,32 @@ export interface Floored {
   isOn(x: number, z: number): boolean;
 }
 
-export function flooredOf(bare: BareLand, all: readonly Floor[]): Floored {
-  const { run, shore, wetted } = bare.waters;
-  const files = filed(
+/** Which floors have a say about the ground near a place. */
+export const floorFiles = (all: readonly Floor[]): Files =>
+  filed(
     24,
     all.map((f): Box => {
       const reach = reachOf(f);
       return [f.x - reach, f.z - reach, f.x + reach, f.z + reach];
     }),
   );
+
+export function flooredOf(
+  bare: BareLand,
+  all: readonly Floor[],
+  notes: Notes,
+): Floored {
+  const { run, shore, wetted } = bare.waters;
+  const files = floorFiles(all);
   const lists = Array.from({ length: files.starts.length - 1 }, (_, drawer) =>
     Array.from(
       files.things.subarray(files.starts[drawer], files.starts[drawer + 1]),
       (i) => all[i] as Floor,
     ),
   );
+  const drawerAt = drawerOf(files, notes);
   const near = (x: number, z: number): readonly Floor[] =>
-    lists[drawerAt(files, x, z)] as readonly Floor[];
+    lists[drawerAt(x, z)] as readonly Floor[];
   /** Below a home the land falls away steep at the garden's edge and easy at its foot, never in the round back of a mound. It only takes land away, and only where the land goes down. */
   const hollowed = (
     f: Floor,

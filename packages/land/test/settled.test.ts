@@ -1,5 +1,5 @@
 import { careFrom, landOf, measured, settledOf } from "@gaia/land";
-import type { Plan } from "@gaia/plan";
+import { NO_NOTES, type Plan } from "@gaia/plan";
 import { describe, expect, it } from "vitest";
 import { grownBy, planOf } from "./world.ts";
 
@@ -18,7 +18,7 @@ function askedOf(
   held: ReturnType<typeof measured>,
 ): (x: number, z: number) => string {
   const land = landOf(plan, held);
-  const { quality, dryness } = careFrom(plan, held.care);
+  const { quality, dryness } = careFrom(plan, held.care, NO_NOTES);
   return (x, z) =>
     [
       land.height(x, z),

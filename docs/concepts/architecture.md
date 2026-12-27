@@ -106,13 +106,21 @@ of which the page can't read a file.
 When code has changed, only what is new has to be made. Every thread keeps the
 pieces it finishes ([`keep.ts`](../../app/builder/keep.ts)) under a name of all
 they were made of: a thing under its kind, choices, seed and age, a view from
-afar under all that stands there, the shapes of a square, yard or patch of cover
-under its painted surfaces. So nobody has to know which piece depends on which
-other. A house also asks how high the ground under it lies. Its questions are
-kept with the answers, and it is used again only where all would be answered in
-the same way. The paint of the land itself is not kept, since what a piece of it
-depends on reaches far. A world put together from kept pieces has the same
-files, byte for byte, as one built from nothing.
+afar under all that stands there. So nobody has to know which piece depends on
+which other. A house also asks how high the ground under it lies. Its questions
+are kept with the answers, and it is used again only where all would be answered
+in the same way.
+
+A square of ground, a yard and a patch of cover ask far too much for that. While
+one is made, everything that is read of the measured land is noted by the patch
+of 16 meters it lies in ([`notes.ts`](../../packages/plan/src/land/notes.ts)),
+and a checksum of all that is known about each of those patches is kept with the
+piece ([`readings.ts`](../../packages/land/src/readings.ts)). It is used again
+where all of them say the same. Whatever reads a table of the land has to be
+given the notes, and a new table has to be told of in the readings.
+
+A world put together from kept pieces has the same files, byte for byte, as one
+built from nothing.
 
 What is only read from close by is not kept twice. It lies beside its piece only
 until its world is finished. The project's next world then copies it from the

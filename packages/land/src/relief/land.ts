@@ -11,6 +11,8 @@ import {
   type Cells,
   type LandRasters,
   type Landform,
+  type Notes,
+  NO_NOTES,
   type Plan,
   type Planned,
   type Reach,
@@ -32,7 +34,12 @@ import {
 } from "./regions.ts";
 import { allShared } from "./shared.ts";
 import { type Settled, settledIn } from "../settled.ts";
-import { type SquareMemory, Squares, squareMemoryFor } from "./squares.ts";
+import {
+  type Found,
+  type SquareMemory,
+  Squares,
+  squareMemoryFor,
+} from "./squares.ts";
 import { type Treads, treadsOf, troddenOn, walked } from "./treads.ts";
 
 /** The plan as a thread needs it: once the land is measured nobody reads the raster of the plan. */
@@ -61,6 +68,8 @@ export interface WaterAt {
 
 export interface Land {
   readonly plan: LandPlan;
+  /** Where it is noted what is read of all that was measured. */
+  readonly notes: Notes;
   readonly brooks: readonly (readonly Reach[])[];
   /** Lakes and ponds at the heights one walks by them, the lake first. */
   readonly stills: BareLand["stills"];
@@ -74,6 +83,8 @@ export interface Land {
   readonly rough: (x: number, z: number) => number;
   /** The heights of the square (i, j) with a point every `cell` meters and one row more on every side. */
   readonly grid: (i: number, j: number, cell: number) => Float32Array;
+  /** The finest heights of a square, and its cliffs if it has any. */
+  readonly laid: (i: number, j: number) => Found;
   /** How light the lawn is, about zero: slow swells of value that follow the form. */
   readonly tone: (x: number, z: number) => number;
   /** How trodden a point is, 0 to 1. */
@@ -124,9 +135,10 @@ const lip = (d: number): number => 0.2 * (1 - Math.exp(-2 * d));
 const calmFor = (
   { near, feet }: CalmMaps,
   plan: Pick<LandPlan, "size" | "drawn">,
-): Parameters<typeof bareLandOf>[2] => ({
-  near: calmIn(near, plan),
-  feet: calmIn(feet, plan),
+  notes: Notes,
+): Parameters<typeof bareLandOf>[3] => ({
+  near: calmIn(near, plan, notes),
+  feet: calmIn(feet, plan, notes),
 });
 
 /** Measures the ground of a plan, all but its squares, which fill as they are asked for. `before` is what was measured of the same land last time. */
@@ -142,7 +154,12 @@ export function groundTables(plan: Plan, before?: Settled): GroundTables {
     ),
   );
   const calm = keep.calm(calmOf(plan));
-  const bare = bareLandOf(planned, rasters, calmFor(calm, plan));
+  const bare = bareLandOf(
+    planned,
+    rasters,
+    NO_NOTES,
+    calmFor(calm, plan, NO_NOTES),
+  );
   const floors = keep.floors(floorsOf(bare, ground.pads, placed));
   return {
     ...allShared({
@@ -159,27 +176,37 @@ export function groundTables(plan: Plan, before?: Settled): GroundTables {
       ),
       wild: bare.wild.lines,
       treads: keep.treads(
-        treadsOf(bare, flooredOf(bare, floors), ways, ground.crossings),
+        treadsOf(
+          bare,
+          flooredOf(bare, floors, NO_NOTES),
+          ways,
+          ground.crossings,
+        ),
       ),
     }),
     squares: squareMemoryFor(size),
   };
 }
 
-/** The land of a plan as any thread that is given its tables has it at once. */
-export function landFrom(plan: LandPlan, held: GroundTables): Land {
+/** The land of a plan as any thread that is given its tables has it at once. What is read of them goes into `notes`. */
+export function landFrom(
+  plan: LandPlan,
+  held: GroundTables,
+  notes: Notes,
+): Land {
   const { regions: areas } = plan;
   const planned = plannedOf(plan);
   const bare = bareLandOf(
     planned,
     held.rasters,
-    calmFor(held.calm, plan),
+    notes,
+    calmFor(held.calm, plan, notes),
     held.wild,
   );
   const { waters, wild, edge, o, dry } = bare;
   const { run, shore: still, brinks } = waters;
-  const floored = flooredOf(bare, held.floors);
-  const trodden = troddenOn(held.treads);
+  const floored = flooredOf(bare, held.floors, notes);
+  const trodden = troddenOn(held.treads, notes);
   const isBuilt = (x: number, z: number): boolean =>
     floored.isOn(x, z) || trodden(x, z).bare > 0.5;
   /** Floors and ways lift the land far about them. By still water they may do so only as fast as a bank of turf climbs from its shore, or a home beside a pond would fill it up. */
@@ -212,7 +239,7 @@ export function landFrom(plan: LandPlan, held: GroundTables): Land {
       );
     },
   };
-  const squares = new Squares(held.squares, beside);
+  const squares = new Squares(held.squares, beside, notes);
   const height = (x: number, z: number): number => squares.height(x, z);
   const cliff = (x: number, z: number): number => squares.cliff(x, z);
   const face = (x: number, z: number): number => {
@@ -245,9 +272,11 @@ export function landFrom(plan: LandPlan, held: GroundTables): Land {
     held.palettes,
     areas.map((r) => r.palette),
     o,
+    notes,
   );
   return {
     plan,
+    notes,
     brooks: bare.brooks,
     stills: bare.stills,
     wild,
@@ -256,6 +285,7 @@ export function landFrom(plan: LandPlan, held: GroundTables): Land {
     normal,
     rough,
     grid: (i, j, cell) => squares.grid(i, j, cell),
+    laid: (i, j) => squares.laid(i, j),
     tone: (x, z): number => {
       const w = 3;
       const hollow =
@@ -317,7 +347,8 @@ export function landFrom(plan: LandPlan, held: GroundTables): Land {
 
 /** The land of a plan for a single thread, which works out for itself the squares it asks for. */
 export const landWith = (plan: LandPlan, tables: LandTables): Land =>
-  landFrom(plan, {
-    ...tables,
-    squares: squareMemoryFor(plan.size, ArrayBuffer),
-  });
+  landFrom(
+    plan,
+    { ...tables, squares: squareMemoryFor(plan.size, ArrayBuffer) },
+    NO_NOTES,
+  );

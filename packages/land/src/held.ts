@@ -1,6 +1,6 @@
 // What is measured of a painted land once, for all threads.
 
-import type { Files, Plan } from "@gaia/plan";
+import { type Files, NO_NOTES, type Plan } from "@gaia/plan";
 import { type CareMap, careOf } from "./care.ts";
 import { type Settled, settledIn } from "./settled.ts";
 import { speakersOf } from "./ground/lie.ts";
@@ -42,7 +42,7 @@ export interface MeasuredLand extends Land {
 export function measured(plan: Plan, before?: Settled): Measured {
   const keep = settledIn(plan, before);
   const tables = groundTables(plan, before);
-  const land = landFrom(plan, tables);
+  const land = landFrom(plan, tables, NO_NOTES);
   const yards = plotsOf(land);
   return {
     ...tables,
@@ -57,8 +57,9 @@ export function measured(plan: Plan, before?: Settled): Measured {
   };
 }
 
-/** The land of a plan, as any thread has it at once. */
-export const landOf = (plan: LandPlan, held: Measured): MeasuredLand => ({
-  ...landFrom(plan, held),
-  held,
-});
+/** The land of a plan, as any thread has it at once. Whoever makes pieces that are kept gives the notes. */
+export const landOf = (
+  plan: LandPlan,
+  held: Measured,
+  notes = NO_NOTES,
+): MeasuredLand => ({ ...landFrom(plan, held, notes), held });

@@ -14,6 +14,7 @@ import {
   farther,
   indexOf,
 } from "@gaia/pieces";
+import type { Keep } from "../keep.ts";
 import { type LaidRecord, laid } from "../laid.ts";
 import { HEIGHTS } from "../records.ts";
 import { farUses } from "./afar.ts";
@@ -44,9 +45,10 @@ const landLook = (
   paint: Paint,
   seed: number,
   shaping: Shaping,
+  keep?: Keep,
 ): Look =>
   lookOf([paint], {
-    keep: site.keep,
+    ...(keep && { keep }),
     packing: {
       body: "thing",
       seed,
@@ -74,7 +76,10 @@ function heightsOf(site: Site, i: number, j: number): Float32Array {
 const WIDE = 440;
 const STEP = 0.25;
 
-export function makeSquare({ i, j }: SquareOrder, site: Site): SquareMade {
+export const makeSquare = ({ i, j }: SquareOrder, site: Site): SquareMade =>
+  site.ground(["square", i, j], () => squareOf(i, j, site));
+
+function squareOf(i: number, j: number, site: Site): SquareMade {
   const seed = ((i * 73856093) ^ (j * 19349663)) >>> 0;
   const paint = site.paints.square(i, j, 0);
   const near = landLook(site, paint, seed, {
@@ -88,7 +93,7 @@ export function makeSquare({ i, j }: SquareOrder, site: Site): SquareMade {
       laid({ type: "square", i, j, look, heights: heightsOf(site, i, j) }),
     ],
     uses: farUses(paint.placed),
-    parts: site.untold(site.justUsed()),
+    parts: site.justUsed(),
   };
 }
 
@@ -133,7 +138,7 @@ export function makeWater({ number }: WaterOrder, site: Site): WaterMade {
   if (body === undefined) throw new Error(`There is no water ${number}.`);
   const { water, paint } = body.paint();
   const sheet = sheetOf(water.filter(({ mesh }) => mesh.index.length > 0));
-  const look = landLook(site, paint, 400 + number, {});
+  const look = landLook(site, paint, 400 + number, {}, site.keep);
   const { low, high } = sheet;
   const record = laid({
     type: "water",
@@ -151,5 +156,5 @@ export interface HillsOrder {
 export const makeHills = (_: HillsOrder, site: Site): LaidRecord =>
   laid({
     type: "hills",
-    look: landLook(site, site.paints.hills(), hashOf("hills"), {}),
+    look: landLook(site, site.paints.hills(), hashOf("hills"), {}, site.keep),
   });

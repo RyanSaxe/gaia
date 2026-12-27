@@ -28,7 +28,7 @@ export interface Paints extends Relief {
 export function paintsOf(land: MeasuredLand, parts: Parts): Paints {
   const cover = coverOn(land, parts);
   const { yards } = land.held;
-  const yardAt = yardsOf(yards);
+  const yardAt = yardsOf(yards, land.notes);
   const numbers = new Map(yards.places.map(({ id }, i) => [id, i]));
   const yardOf = (id: string): Yard => {
     const i = numbers.get(id);

@@ -8,6 +8,7 @@ import { TAU, clamp, lerp, noise, smooth } from "@gaia/numbers";
 import type { Field } from "../facing.ts";
 import { type Cliffs, inlandAt } from "./cliffs.ts";
 import type { Outline } from "./coast.ts";
+import type { Notes } from "./notes.ts";
 import { lastKept } from "./running.ts";
 
 /** Meters from one point of the hillside's line to the next. */
@@ -203,12 +204,26 @@ const over = (u: number): number => {
   return u > EASE ? u : (u + EASE) ** 2 / (4 * EASE);
 };
 
-export function hillsideOf(line: HillLine, o: number): Hillside {
+/** Points of the line that are noted together. */
+const STRETCH = 8;
+/** All that the line says over one such stretch. */
+export const stretchOf = (line: HillLine, number: number): unknown =>
+  Object.values(line).map((of: ArrayLike<number>) =>
+    Array.from(
+      { length: STRETCH },
+      (_, k) => of[(number * STRETCH + k) % of.length],
+    ),
+  );
+
+export function hillsideOf(line: HillLine, o: number, notes: Notes): Hillside {
   const { px, pz } = line;
   const n = px.length;
+  const noteAt = (k: number): void =>
+    notes.whole("hill", Math.floor(k / STRETCH));
   const nearest = (x: number, z: number): OnHill => {
     const k0 = Math.round((Math.atan2(x, z) / TAU) * n);
     const i0 = ((k0 % n) + n) % n;
+    noteAt(i0);
     const off =
       Math.hypot(x, z) - Math.hypot(px[i0] as number, pz[i0] as number);
     if (Math.abs(off) > 64) return { up: off, t: i0 };
@@ -219,6 +234,8 @@ export function hillsideOf(line: HillLine, o: number): Hillside {
     for (let k = k0 - wide; k < k0 + wide; k++) {
       const a = ((k % n) + n) % n;
       const b = (a + 1) % n;
+      if (k === k0 - wide || a % STRETCH === 0) noteAt(a);
+      if (b % STRETCH === 0) noteAt(b);
       const ax = px[a] as number;
       const az = pz[a] as number;
       const ux = (px[b] as number) - ax;
@@ -235,11 +252,13 @@ export function hillsideOf(line: HillLine, o: number): Hillside {
   const along = (what: keyof HillLine, t: number): number => {
     const of = line[what];
     const k = Math.floor(t);
+    noteAt(k % n);
+    noteAt((k + 1) % n);
     return lerp(of[k % n] as number, of[(k + 1) % n] as number, t - k);
   };
   return {
     along,
-    at: lastKept(nearest),
+    at: lastKept(notes, nearest),
     rise: ({ up, t }, past): number => {
       const pitch = along("pitch", t);
       const ridge = along("ridge", t);

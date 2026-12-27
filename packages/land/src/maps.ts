@@ -2,6 +2,7 @@
 // place shows, and how dry it looks.
 
 import { clamp } from "@gaia/numbers";
+import { NO_NOTES } from "@gaia/plan";
 import { careFrom } from "./care.ts";
 import type { MeasuredLand } from "./held.ts";
 
@@ -42,7 +43,7 @@ function eachPoint(
 
 function dryMapOf({ plan, held }: MeasuredLand): DryMap {
   const map = { n: 512, span: plan.size + 80 };
-  const { dryness } = careFrom(plan, held.care);
+  const { dryness } = careFrom(plan, held.care, NO_NOTES);
   const data = new Uint8Array(map.n * map.n);
   eachPoint(map, (x, z, point) => {
     data[point] = byteOf(dryness(x, z));

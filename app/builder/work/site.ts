@@ -1,8 +1,16 @@
 // What one thread knows of the world it helps to build.
 
 import { Parts } from "@gaia/forms";
-import { type MeasuredLand, type Paints, landOf, paintsOf } from "@gaia/land";
+import {
+  type MeasuredLand,
+  type Paints,
+  type Readings,
+  landOf,
+  paintsOf,
+  readingsOf,
+} from "@gaia/land";
 import { type Country, RAMPS, rampsAt } from "@gaia/palettes";
+import { Notebook, READ, type Read } from "@gaia/plan";
 import {
   type Blend,
   type Library,
@@ -13,9 +21,10 @@ import {
   factsOf,
   packLibrary,
 } from "@gaia/pieces";
+import { digestOf } from "../digest.ts";
 import { shared } from "./memory.ts";
 import { paletteNumber } from "./palettes.ts";
-import type { Keep } from "../keep.ts";
+import type { Ask, Keep } from "../keep.ts";
 import type { WorldData } from "../world.ts";
 
 /** Marks of a shared part, as painted. */
@@ -69,6 +78,11 @@ export class Site {
   /** The pieces that were made before. */
   readonly keep: Keep;
   #paints: Paints | undefined;
+  readonly #notes = new Notebook();
+  readonly #readings: Readings;
+  /** Names what every piece of the ground is made from. */
+  readonly #all: string;
+  readonly #said = new Map<number, number>();
   readonly #told = new Set<string>();
   readonly #learned = new Map<string, ArrayLike<number>>();
   readonly #facts = new Map<string, PartFacts>();
@@ -76,8 +90,38 @@ export class Site {
   constructor({ plan, held }: WorldData, keep: Keep) {
     this.keep = keep;
     this.plan = plan;
-    this.land = landOf(plan, held);
+    this.land = landOf(plan, held, this.#notes);
+    this.#readings = readingsOf(landOf(plan, held));
+    this.#all = digestOf(this.#readings.all);
   }
+
+  /** A piece of the ground. It is kept with a checksum of everything that it has read of the land, and is used again where all of that says the same. `from` is what else it depends on. */
+  ground<Made extends { readonly parts: readonly NewPart[] }>(
+    from: readonly unknown[],
+    make: () => Made,
+  ): Made {
+    const made = this.keep.piece(
+      ["ground", this.#all, ...from],
+      (ask) =>
+        this.#notes.of(
+          (what, number) => void ask(READ.indexOf(what), number),
+          make,
+        ),
+      this.#checksum,
+    );
+    return { ...made, parts: this.untold(made.parts) };
+  }
+
+  /** Tells what can be read of the land by a number, which is another one if any of it changes. */
+  readonly #checksum: Ask = (what, number) => {
+    const key = number * READ.length + what;
+    const had = this.#said.get(key);
+    if (had !== undefined) return had;
+    const told = this.#readings.of(READ[what] as Read, number);
+    const own = Number.parseInt(digestOf(told).slice(0, 12), 16);
+    this.#said.set(key, own);
+    return own;
+  };
 
   /** Paints the land. */
   get paints(): Paints {

@@ -1,7 +1,7 @@
 // The finished ground of every square near the land, shared by all threads. A
 // square is worked out when a thread first asks for it.
 
-import { SKIRT, SPURS } from "@gaia/plan";
+import { type Notes, SKIRT, SPURS, cellNumber } from "@gaia/plan";
 import { CHUNK, type Laid, type Rough, laidBack } from "./laid.ts";
 
 /** Meters between two points of the ground as it is kept. */
@@ -49,7 +49,7 @@ export function squareMemoryFor(
 }
 
 /** A grid of one square: where its numbers lie. `cliffs` is absent where there is none. */
-interface Found {
+export interface Found {
   readonly heights: Float32Array;
   readonly cliffs: Float32Array | undefined;
 }
@@ -57,18 +57,22 @@ interface Found {
 export class Squares {
   readonly #memory: SquareMemory;
   readonly #rough: Rough;
+  readonly #notes: Notes;
   /** The squares that this thread has seen finished. */
   readonly #found: (Found | undefined)[];
   readonly #outside = new Map<string, Found>();
 
-  constructor(memory: SquareMemory, rough: Rough) {
+  constructor(memory: SquareMemory, rough: Rough, notes: Notes) {
+    this.#notes = notes;
     this.#memory = memory;
     this.#rough = rough;
     this.#found = Array.from({ length: memory.states.length });
   }
 
   #laid(i: number, j: number): Laid {
-    return laidBack(this.#rough, i * CHUNK, j * CHUNK, CELL);
+    return this.#notes.aside(() =>
+      laidBack(this.#rough, i * CHUNK, j * CHUNK, CELL),
+    );
   }
 
   /**
@@ -108,6 +112,7 @@ export class Squares {
   }
 
   #at(i: number, j: number): Found {
+    this.#notes.whole("square", cellNumber(i, j));
     const { half } = this.#memory;
     if (i < -half || j < -half || i >= half || j >= half) {
       return this.#beyond(i, j);
@@ -147,6 +152,11 @@ export class Squares {
     const { cliffs } = this.#at(i, j);
     if (cliffs === undefined) return 0;
     return this.#read(cliffs, (x - i * CHUNK) / CELL, (z - j * CHUNK) / CELL);
+  }
+
+  /** Everything that was worked out for a square. */
+  laid(i: number, j: number): Found {
+    return this.#at(i, j);
   }
 
   /** The heights of a square with a point every `cell` meters and one row more on every side. Only the finest are kept. */

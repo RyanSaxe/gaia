@@ -9,7 +9,8 @@ import {
   type Plan,
   type Placed,
   boxAbout,
-  drawerAt,
+  type Notes,
+  drawerOf,
   filed,
   wholeness,
 } from "@gaia/plan";
@@ -165,8 +166,9 @@ export function careOf(
 
 const yardBox = ({ x, z, foot }: Placed): Box => boxAbout(x, z, foot + HOME);
 
+export const isHouse = ({ stature }: Placed): boolean => stature === "walls";
 const housesOf = ({ placed }: Pick<Plan, "placed">): Placed[] =>
-  placed.filter((p) => p.stature === "walls");
+  placed.filter(isHouse);
 
 /** 0 fresh green, 0.5 a dry summer, 1 land that has failed. Only good code stands on fresh green. The green of ordinary code has some straw in it, and near ruin the land fails. `broad` and `fine` are two noises from 0 to 1 that break the edge into tongues and tufts. */
 function drynessOf(quality: number, broad = 0.5, fine = 0.5): number {
@@ -193,14 +195,17 @@ interface Care {
 export function careFrom(
   plan: Pick<LandPlan, "placed" | "size" | "seed">,
   { n, first, span, quality: map, houses: files }: CareMap,
+  notes: Notes,
 ): Care {
   const { size } = plan;
   const s = plan.seed % 911;
   const houses = housesOf(plan);
+  const drawerAt = drawerOf(files, notes);
   const won = (n - first) / 2;
   const inside = (v: number): number =>
     clamp((v / span + 0.5) * first - 0.5, -won, n - won - 1.001);
   const quality = (x: number, z: number): number => {
+    notes.at(x, z);
     const u = inside(x);
     const v = inside(z);
     const i = Math.floor(u);
@@ -216,7 +221,7 @@ export function careFrom(
   };
   /** A house weathers as a whole, by its own quality. The land's tufts and tongues begin at the edge of its yard. */
   const settled = (dry: number, x: number, z: number): number => {
-    const drawer = drawerAt(files, x, z);
+    const drawer = drawerAt(x, z);
     let out = dry;
     for (
       let k = files.starts[drawer] as number;
