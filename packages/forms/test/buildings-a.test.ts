@@ -248,4 +248,30 @@ describe("working buildings", () => {
     },
     SLOW,
   );
+
+  it(
+    "composes unmistakably distinct workshops and greenhouses across independent seeds",
+    () => {
+      const parts = new Parts();
+      const workshops = [1, 2, 3, 4, 5, 6].map((i) =>
+        workshop({ weight: 2, age: 0, rand: streamOf(`comp-ws-${i}`) }, parts),
+      );
+      const heights = new Set(workshops.map((f) => Math.round(f.height * 10)));
+      const radii = new Set(workshops.map((f) => Math.round(f.radius * 10)));
+      expect(heights.size).toBeGreaterThanOrEqual(3);
+      expect(radii.size).toBeGreaterThanOrEqual(3);
+
+      const greenhouses = [1, 2, 3, 4].map((i) =>
+        greenhouse(
+          { weight: 2, age: 0, rand: streamOf(`comp-gh-${i}`) },
+          parts,
+        ),
+      );
+      const ghHeights = new Set(
+        greenhouses.map((f) => Math.round(f.height * 10)),
+      );
+      expect(ghHeights.size).toBeGreaterThanOrEqual(2);
+    },
+    SLOW,
+  );
 });

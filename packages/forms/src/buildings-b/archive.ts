@@ -3,10 +3,14 @@
 // warm library glow at night, deep bracketed eaves, hipped slate roof with ridge
 // lantern/cupola, and a welcoming `lantern-post` beside the steps.
 
-import { TAU, type Vec3, clamp, lerp } from "@gaia/numbers";
+import { TAU, type Vec3, clamp, lerp, oneOf } from "@gaia/numbers";
 import { type Draw, wobble } from "../beds/chance.ts";
 import { boxOf } from "../bodies.ts";
 import type { Age, Form } from "../form.ts";
+import {
+  addStoneChimneyStack,
+  pickBuildingDefaults,
+} from "../buildings-a/kit.ts";
 import { frameAt, within } from "../home/space.ts";
 import { SIDES, flared } from "../home/volumes.ts";
 import { footBeds } from "../landmark/beds.ts";
@@ -14,7 +18,7 @@ import { ring } from "../landmark/courses.ts";
 import { garland } from "../landmark/garland.ts";
 import { rubble, steps } from "../landmark/ground.ts";
 import { door } from "../landmark/openings.ts";
-import { ROOFS, roofOver, tornIn } from "../landmark/roofs.ts";
+import { ROOFS, type RoundShape, roofOver, tornIn } from "../landmark/roofs.ts";
 import { type Opening, flatOf, sheetOf } from "../landmark/sheet.ts";
 import { type Site, at5, range, seedOf } from "../landmark/site.ts";
 import { column } from "../landmark/things.ts";
@@ -53,6 +57,8 @@ class ArchivePavilion {
   readonly #wallH: number;
   readonly #roofH: number;
   readonly #over: number;
+  readonly #cupolaShape: RoundShape;
+  readonly #hasChimneys: boolean;
 
   constructor(site: Site, age: Age, stone: StoneHue) {
     const { rank, isSlender } = site;
@@ -64,17 +70,20 @@ class ArchivePavilion {
     this.#seed = seedOf(draw);
     this.#w =
       at5([5.0, 5.9, 7.0, 8.2, 9.5], rank) *
-      (isSlender ? 0.94 : 1.06) *
-      range(draw, 0.96, 1.04);
+      (isSlender ? 0.92 : 1.07) *
+      range(draw, 0.94, 1.06);
     this.#l =
       at5([4.2, 4.9, 5.8, 6.8, 7.8], rank) *
-      (isSlender ? 0.94 : 1.06) *
-      range(draw, 0.96, 1.04);
+      (isSlender ? 0.92 : 1.07) *
+      range(draw, 0.94, 1.06);
     this.#plinthH = at5([0.66, 0.74, 0.84, 0.94, 1.06], rank);
     this.#wallH =
-      at5([3.65, 4.25, 4.95, 5.7, 6.5], rank) * (isSlender ? 1.06 : 0.96);
-    this.#roofH = at5([1.9, 2.3, 2.75, 3.25, 3.8], rank);
-    this.#over = 0.76 + rank * 0.05;
+      at5([3.65, 4.25, 4.95, 5.7, 6.5], rank) * (isSlender ? 1.08 : 0.94);
+    this.#roofH =
+      at5([1.9, 2.3, 2.75, 3.25, 3.8], rank) * range(draw, 0.88, 1.18);
+    this.#over = 0.78 + rank * 0.05;
+    this.#cupolaShape = oneOf(["dome", "witch", "onion"] as const, draw);
+    this.#hasChimneys = draw() < 0.65;
   }
 
   get #eaveY(): number {
@@ -278,7 +287,7 @@ class ArchivePavilion {
         hasInside: site.isDerelict,
         skin: "plaster",
         ledges: [yTop, y0 + 0.85],
-        ivy: at5([0.56, 0.42, 0.26, 0.14, 0.18], site.care),
+        ivy: at5([0.58, 0.46, 0.34, 0.24, 0.26], site.care),
         course: 0.3,
         long: 0.58,
         base: y0,
@@ -627,7 +636,7 @@ class ArchivePavilion {
     });
   }
 
-  /** Scholarly ridge lantern cupola crowning the hipped slate roof. */
+  /** Scholarly ridge lantern cupola & optional reading-room stone chimneys. */
   #ridgeLanternCupola(): void {
     const site = this.#site;
     const r = clamp(Math.min(this.#w, this.#l) * 0.15, 0.56, 1.05);
@@ -636,9 +645,24 @@ class ArchivePavilion {
       radius: r,
       tall,
       seed: this.#seed + 260,
-      shape: "dome",
+      shape: this.#cupolaShape,
       kind: site.roof,
     });
+    if (this.#hasChimneys) {
+      for (const s of SIDES) {
+        addStoneChimneyStack(
+          site,
+          frameAt(s * (this.#w * 0.34), 0, -this.#l * 0.32, 0),
+          {
+            width: 0.68,
+            topY: this.#ridgeY + 0.75,
+            pots: 2,
+            seed: this.#seed + 280 + s,
+            hasBreast: false,
+          },
+        );
+      }
+    }
     if (!site.isRuined && this.#age <= 2) {
       addNightLamp(site, [0, this.#ridgeY + tall * 0.5, 0], 5.4, this.#age);
     }
@@ -735,18 +759,15 @@ class ArchivePavilion {
   }
 }
 
-/** Builds a tall scholarly Archive Pavilion with stepped porch, glass-arch bays, cupola and lantern post. */
+/** Builds a compositional Archive Pavilion with varied cupola crowns, stone palettes, chimneys & ivy. */
 export function archivePavilion(
   asked: ArchivePavilionAsked,
   parts: Parts,
 ): Form {
-  const stone = asked.stone ?? "silver";
-  const site = openSite(
-    asked,
-    "archive-pavilion",
-    { stone, roof: "slate", build: "stout" },
-    parts,
-  );
-  const frontZ = new ArchivePavilion(site, asked.age, stone).build();
+  const defaults = pickBuildingDefaults("archive-pavilion", asked, {
+    roofs: ["slate", "tile"],
+  });
+  const site = openSite(asked, "archive-pavilion", defaults, parts);
+  const frontZ = new ArchivePavilion(site, asked.age, defaults.stone).build();
   return finishBuilding(site, frontZ, asked.weight);
 }

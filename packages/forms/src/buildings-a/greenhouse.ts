@@ -32,17 +32,19 @@ import {
   scatterBaseWeeds,
   unlitFace,
 } from "./common.ts";
+import { addStoneChimneyStack, pickBuildingDefaults } from "./kit.ts";
 
 export interface GreenhouseAsked extends BuildingAsked {
   /** Rib material for the conservatory arches. */
   readonly frame?: "iron" | "timber";
 }
 
-const DEFAULTS = {
-  stone: "honey",
-  roof: "slate",
-  build: "stout",
-} as const;
+type GreenhouseRoof = "vault" | "gable" | "clerestory";
+const GREENHOUSE_ROOFS: readonly GreenhouseRoof[] = [
+  "vault",
+  "gable",
+  "clerestory",
+];
 
 class GreenhouseBuilder {
   readonly #site: Site;
@@ -55,12 +57,15 @@ class GreenhouseBuilder {
   readonly #vaultR: number;
   readonly #frameKind: "iron" | "timber";
   readonly #ribRow: number;
+  readonly #roofStyle: GreenhouseRoof;
+  readonly #chimneySide: -1 | 1;
+  readonly #hasColdFrameWing: boolean;
 
   constructor(
     site: Site,
     draw: Draw,
     seed: number,
-    frameKind: "iron" | "timber",
+    frameKind: "iron" | "timber" | undefined,
   ) {
     const { rank, isSlender } = site;
     this.#site = site;
@@ -68,17 +73,25 @@ class GreenhouseBuilder {
     this.#bays = at5([2, 3, 4, 5, 6], rank);
     this.#w =
       at5([3.4, 4.0, 4.6, 5.2, 5.8], rank) *
-      (isSlender ? 0.92 : 1.05) *
-      range(draw, 0.96, 1.04);
+      (isSlender ? 0.9 : 1.07) *
+      range(draw, 0.94, 1.06);
     this.#l = this.#bays * at5([1.85, 1.9, 1.95, 2.0, 2.05], rank);
     this.#sillH = 0.72 + rank * 0.04;
-    this.#wallH = at5([2.45, 2.7, 2.95, 3.25, 3.55], rank);
+    this.#wallH =
+      at5([2.45, 2.7, 2.95, 3.25, 3.55], rank) * (isSlender ? 1.06 : 0.95);
     this.#vaultR = this.#w * 0.5;
-    this.#frameKind = frameKind;
-    this.#ribRow = frameKind === "iron" ? R.dark : R.timber;
+    this.#frameKind = frameKind ?? (draw() < 0.52 ? "iron" : "timber");
+    this.#ribRow = this.#frameKind === "iron" ? R.dark : R.timber;
+    this.#roofStyle = oneOf(GREENHOUSE_ROOFS, draw);
+    this.#chimneySide = draw() < 0.5 ? -1 : 1;
+    this.#hasColdFrameWing = draw() < 0.72;
   }
 
   get #crownY(): number {
+    if (this.#roofStyle === "gable") return this.#wallH + this.#vaultR * 1.02;
+    if (this.#roofStyle === "clerestory") {
+      return this.#wallH + this.#vaultR * 0.92;
+    }
     return this.#wallH + this.#vaultR * 0.84;
   }
 
@@ -92,7 +105,10 @@ class GreenhouseBuilder {
     this.#sideGlassArches();
     this.#endGables();
     this.#vaultedRoof();
+    if (this.#roofStyle === "clerestory") this.#clerestoryLantern();
     if (site.rank >= 3) this.#centralAtrium();
+    this.#boilerChimney();
+    if (this.#hasColdFrameWing) this.#coldFrameWing();
     this.#entryVestibule();
     this.#interiorBotanicals();
     this.#exteriorGarden();
@@ -101,7 +117,127 @@ class GreenhouseBuilder {
       half: [this.#w * 0.54, this.#crownY * 0.45, this.#l * 0.54],
       turn: 0,
     });
-    return this.#l * 0.5 + 3.2;
+    return this.#l * 0.5 + 3.4;
+  }
+
+  /** Raised glass clerestory ridge monitor on clerestory-style greenhouses. */
+  #clerestoryLantern(): void {
+    const site = this.#site;
+    const lw = this.#w * 0.34;
+    const ll = this.#l * 0.72;
+    const lh = 0.62;
+    const y0 = this.#crownY - 0.12;
+    const j = site.joiner();
+    const posts = Math.max(4, this.#bays + 1);
+    for (const sx of SIDES) {
+      for (let i = 0; i < posts; i++) {
+        const z = lerp(-ll * 0.48, ll * 0.48, i / (posts - 1));
+        j.bar(
+          [sx * lw * 0.5, y0 - 0.14, z],
+          [sx * lw * 0.5, y0 + lh, z],
+          0.06,
+          this.#ribRow,
+          0.04,
+        );
+      }
+      j.bar(
+        [sx * lw * 0.5, y0 + lh, -ll * 0.5],
+        [sx * lw * 0.5, y0 + lh, ll * 0.5],
+        0.065,
+        this.#ribRow,
+        0.04,
+      );
+      if (!site.isRuined) {
+        const pane = planeOf(ll * 0.96, lh, 2, 2)
+          .turnedY((sx * Math.PI) / 2)
+          .shifted(sx * lw * 0.48, y0 + lh * 0.5, 0);
+        site.paint.wood.add(pane, R.glass, 0.02);
+      }
+      const cap = gridOf(
+        (u, v) => [
+          sx * lerp(0, lw * 0.62, u),
+          lerp(y0 + lh + lw * 0.36, y0 + lh - 0.04, u),
+          lerp(-ll * 0.54, ll * 0.54, sx > 0 ? 1 - v : v),
+        ],
+        2,
+        2,
+      );
+      site.paint.washes.push({
+        mesh: cap,
+        row: site.isRuined ? R.slate : R.mist,
+        shift: site.isRuined ? -0.14 : 0.02,
+        patch: 1.0,
+        rough: 0.05,
+        cast: false,
+      });
+    }
+  }
+
+  /** Stepped stone conservatory stove chimney rising cleanly beside one rear corner. */
+  #boilerChimney(): void {
+    const sx = this.#chimneySide;
+    const cx = sx * (this.#w * 0.5 + 0.42);
+    const cz = -this.#l * 0.32;
+    addStoneChimneyStack(this.#site, frameAt(cx, 0, cz, 0), {
+      width: 0.72,
+      topY: this.#crownY + 1.05,
+      pots: 1,
+      seed: this.#seed + 820,
+      hasBreast: true,
+    });
+    this.#site.solids.push({
+      at: [cx, 1.2, cz],
+      half: [0.58, 1.4, 0.58],
+      turn: 0,
+    });
+  }
+
+  /** Glazed stone-walled cold-frame propagating wing tucked along the sunny flank. */
+  #coldFrameWing(): void {
+    const site = this.#site;
+    const sx = -this.#chimneySide;
+    const cw = 1.25;
+    const cl = Math.min(3.6, this.#l * 0.58);
+    const cx = sx * (this.#w * 0.5 + cw * 0.5 + 0.06);
+    const j = site.joiner();
+    j.box(
+      [cx, -0.32, 0.15],
+      [cw + 0.14, 1.42, cl + 0.14],
+      site.hue.main,
+      -0.06,
+    );
+    const lid = gridOf(
+      (u, v) => [
+        cx + sx * lerp(-cw * 0.52, cw * 0.52, u),
+        lerp(0.92, 0.44, u),
+        0.15 + lerp(-cl * 0.5, cl * 0.5, sx > 0 ? 1 - v : v),
+      ],
+      2,
+      3,
+    );
+    site.paint.washes.push({
+      mesh: lid,
+      row: site.isRuined ? R.slate : R.mist,
+      shift: site.isRuined ? -0.16 : 0.04,
+      patch: 0.8,
+      rough: 0.05,
+      cast: false,
+    });
+    for (let i = 0; i <= 3; i++) {
+      const z = 0.15 + lerp(-cl * 0.48, cl * 0.48, i / 3);
+      j.bar(
+        [cx - sx * cw * 0.5, 0.94, z],
+        [cx + sx * cw * 0.52, 0.46, z],
+        0.045,
+        this.#ribRow,
+        0.04,
+      );
+    }
+    site.solids.push({
+      at: [cx, 0.48, 0.15],
+      half: [cw * 0.52, 0.52, cl * 0.52],
+      turn: 0,
+    });
   }
 
   /** Dressed-stone dwarf wall grounded to y = -1.4 (sink: 1.2) with pale coping sill. */
@@ -141,7 +277,7 @@ class GreenhouseBuilder {
         hasInside: true,
         isClean: true,
         skin: "stone",
-        ivy: k === 0 && !site.isRuined ? 0.04 : 0.12 + 0.34 * site.wild,
+        ivy: k === 0 && !site.isRuined ? 0.08 : 0.24 + 0.38 * site.wild,
         course: 0.24,
         long: 0.52,
         cell: 0.28,
@@ -369,11 +505,15 @@ class GreenhouseBuilder {
     const draw = drawsFrom(this.#seed + 221);
     const [l, wh, vr] = [this.#l, this.#wallH, this.#vaultR];
     const j = site.joiner();
-    const archPoint = (a: number, z: number): Vec3 => [
-      Math.cos(a) * vr,
-      wh + Math.sin(a) * vr * 0.84,
-      z,
-    ];
+    const archPoint = (a: number, z: number): Vec3 => {
+      if (this.#roofStyle === "gable") {
+        const u = a / Math.PI;
+        const x = lerp(vr, -vr, u);
+        const y = wh + (1 - Math.abs(u * 2 - 1)) * vr * 1.02;
+        return [x, y, z];
+      }
+      return [Math.cos(a) * vr, wh + Math.sin(a) * vr * 0.84, z];
+    };
     // Curved structural ribs between every bay.
     for (let b = 0; b <= this.#bays; b++) {
       const z = lerp(-l * 0.5, l * 0.5, b / this.#bays);
@@ -831,8 +971,8 @@ class GreenhouseBuilder {
         },
       );
     }
-    footBeds(site, site.draws("beds"), Math.max(this.#w, this.#l) * 0.56, {
-      n: 10 + site.rank * 2,
+    footBeds(site, site.draws("beds"), Math.max(this.#w, this.#l) * 0.58, {
+      n: 14 + site.rank * 2,
       clear: 0.62,
     });
     if (site.isDerelict) {
@@ -877,19 +1017,17 @@ class GreenhouseBuilder {
   }
 }
 
-/** Builds a vaulted Victorian Greenhouse with `glass-arch` bays and interior botanicals. */
+/** Builds a compositional Greenhouse with vaulted/gabled/clerestory roof, stove chimney & cold-frame wing. */
 export function greenhouse(asked: GreenhouseAsked, parts: Parts): Form {
+  const defaults = pickBuildingDefaults("greenhouse", asked, {
+    roofs: ["slate", "tile"],
+  });
   const { site, draw, seed } = openBuilding(
     "greenhouse",
     asked,
-    DEFAULTS,
+    defaults,
     parts,
   );
-  const frontZ = new GreenhouseBuilder(
-    site,
-    draw,
-    seed,
-    asked.frame ?? "iron",
-  ).build();
+  const frontZ = new GreenhouseBuilder(site, draw, seed, asked.frame).build();
   return finishBuilding(site, frontZ);
 }

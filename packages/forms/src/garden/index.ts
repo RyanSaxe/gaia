@@ -174,7 +174,7 @@ export function garden(
     paints: [firm.paint, loose.paint],
     radius,
     height: actualHeight,
-    sink: 0.05,
+    sink: thing === "vegetables" ? 0.35 : 0.15,
     solids: [{ at: [0, 0, 0], radius: stops, height: 1 }],
   };
 }

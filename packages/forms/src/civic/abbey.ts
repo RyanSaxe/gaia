@@ -41,6 +41,8 @@ interface AbbeySpec {
   readonly archSpan: number;
   readonly springY: number;
   readonly apexY: number;
+  readonly hand: -1 | 1;
+  readonly traceryStyle: "rose" | "lancet";
   readonly palette: StonePalette;
   readonly roseRow: number;
   readonly decay: number;
@@ -306,8 +308,8 @@ function buildTracery(spec: AbbeySpec, zBack: number): void {
       palette.tone + 0.03,
     );
   }
-  // Carved Gothic rose / quatrefoil oculus ring nestled inside the pointed crown.
-  if (age <= 2) {
+  // Carved Gothic rose oculus or soaring lancet trefoil crown inside the pointed arch.
+  if (age <= 2 && spec.traceryStyle === "rose") {
     const ring = torusOf(oculusR, 0.068, 7, 16).shifted(0, oculusY, zBack);
     paint.wood.add(ring, palette.trim, palette.tone + 0.06);
     for (let s = 0; s < 6; s++) {
@@ -320,32 +322,52 @@ function buildTracery(spec: AbbeySpec, zBack: number): void {
         palette.tone + 0.04,
       );
     }
+  } else if (age <= 2) {
+    paint.wood.add(
+      cylinderOf(0.06, 0.07, apexY - sillY - 0.35, 8).shifted(
+        0,
+        (sillY + apexY - 0.35) * 0.5,
+        zBack,
+      ),
+      palette.trim,
+      palette.tone + 0.04,
+    );
   }
 }
 
 /** Broken clerestory nave side wall with pointed lancet arches & toothed ruin crest + low stub opposite wall. */
 function buildClerestoryWalls(spec: AbbeySpec): void {
-  const { paint, draw, width, depth, wallH, palette, decay, age, solids } =
-    spec;
-  const xLeft = -width * 0.47;
+  const {
+    paint,
+    draw,
+    width,
+    depth,
+    wallH,
+    hand,
+    palette,
+    decay,
+    age,
+    solids,
+  } = spec;
+  const xTall = -hand * width * 0.47;
   const zBack = -depth * 0.34;
   const zFront = depth * 0.46;
   const wallLen = zFront - zBack;
   const bays = wallLen > 3.6 ? 3 : 2;
   const bayL = wallLen / bays;
   const collapsedFactor = age >= 4 ? 0.62 : 1;
-  // Stepped broken clerestory piers & pointed lancet arches along the left nave flank.
+  // Stepped broken clerestory piers & pointed lancet arches along the tall nave flank.
   for (let i = 0; i <= bays; i++) {
     const pz = zBack + i * bayL;
     const h = wallH * lerp(0.92, 0.46, i / bays) * collapsedFactor;
-    buildPierStack(spec, xLeft, pz, 0.52, h, 0.52);
+    buildPierStack(spec, xTall, pz, 0.52, h, 0.52);
     if (i < bays) {
       const midZ = pz + bayL * 0.5;
       // Low dwarf nave parapet under the lancet opening.
       dressedBlock(
         paint,
         draw,
-        new Matrix4().makeTranslation(xLeft, 0.36, midZ),
+        new Matrix4().makeTranslation(xTall, 0.36, midZ),
         [0.46, 0.72, bayL * 0.75],
         palette.main,
         palette.tone - 0.05,
@@ -357,8 +379,8 @@ function buildClerestoryWalls(spec: AbbeySpec): void {
         const lintelY = wallH * lerp(0.76, 0.58, i / bays);
         for (const end of [-1, 1]) {
           paint.wood.bar(
-            [xLeft, lintelY - 0.36, midZ + end * bayL * 0.38],
-            [xLeft, lintelY + 0.12, midZ],
+            [xTall, lintelY - 0.36, midZ + end * bayL * 0.38],
+            [xTall, lintelY + 0.12, midZ],
             [0.44, 0.24],
             palette.trim,
             palette.tone + 0.02,
@@ -367,7 +389,7 @@ function buildClerestoryWalls(spec: AbbeySpec): void {
         dressedBlock(
           paint,
           draw,
-          new Matrix4().makeTranslation(xLeft, lintelY + 0.38, midZ),
+          new Matrix4().makeTranslation(xTall, lintelY + 0.38, midZ),
           [0.48, 0.46, bayL * 0.88],
           palette.main,
           palette.tone - 0.03,
@@ -378,19 +400,19 @@ function buildClerestoryWalls(spec: AbbeySpec): void {
     }
   }
   solids.push({
-    at: [xLeft, wallH * 0.35, (zBack + zFront) * 0.5],
+    at: [xTall, wallH * 0.35, (zBack + zFront) * 0.5],
     half: [0.32, wallH * 0.4, wallLen * 0.5],
     turn: 0,
   });
   // Opposite side: low romantic ruined stub wall framing the open courtyard.
-  const xRight = width * 0.47;
+  const xLow = hand * width * 0.47;
   for (let i = 0; i < 4; i++) {
     const sz = zBack + (i + 0.5) * (wallLen * 0.24);
     const sh = lerp(1.55, 0.42, i / 3) * (age >= 4 ? 0.65 : 1);
     dressedBlock(
       paint,
       draw,
-      new Matrix4().makeTranslation(xRight, sh * 0.5, sz),
+      new Matrix4().makeTranslation(xLow, sh * 0.5, sz),
       [0.5, sh, wallLen * 0.23],
       palette.main,
       palette.tone - 0.04 + wobble(draw, 0.07),
@@ -399,7 +421,7 @@ function buildClerestoryWalls(spec: AbbeySpec): void {
     );
   }
   solids.push({
-    at: [xRight, 0.65, zBack + wallLen * 0.42],
+    at: [xLow, 0.65, zBack + wallLen * 0.42],
     half: [0.3, 0.7, wallLen * 0.42],
     turn: 0,
   });
@@ -491,7 +513,7 @@ function buildAbbeyIvy(spec: AbbeySpec, zBack: number): void {
           lerp(0.55, archTop, draw()),
           zBack + zOff,
         ]
-      : [-width * 0.47 + xOff, lerp(0.4, localSideH, draw()), zPos];
+      : [-spec.hand * width * 0.47 + xOff, lerp(0.4, localSideH, draw()), zPos];
     paint.part("civic/ivy", i % 6, civicIvy, {
       bag: "leaves",
       p,
@@ -575,13 +597,15 @@ function buildFoliageAndRubble(spec: AbbeySpec): void {
 export function abbey(asked: AbbeyAsked, parts: Parts): Form {
   const { weight, age, rand } = asked;
   const { draw } = civicStream(rand, "abbey");
-  const { palette } = resolveStone(asked.stone ?? "silver", draw);
+  const { palette } = resolveStone(asked.stone, draw);
   const width = byWeight([4.4, 4.95, 5.5, 6.15, 6.8], weight);
   const depth = byWeight([3.7, 4.1, 4.55, 5.0, 5.5], weight);
   const archSpan = width * 0.56;
   const springY = byWeight([2.65, 2.95, 3.3, 3.68, 4.05], weight);
   const apexY = springY + archSpan * 0.866;
   const wallH = springY + byWeight([1.3, 1.55, 1.8, 2.05, 2.3], weight);
+  const hand: -1 | 1 = draw() < 0.5 ? 1 : -1;
+  const traceryStyle = draw() < 0.58 ? "rose" : "lancet";
   const paint = new Paint(parts);
   const solids: (Post | Block)[] = [];
   const lamps: Lamp[] = [];
@@ -594,6 +618,8 @@ export function abbey(asked: AbbeyAsked, parts: Parts): Form {
     archSpan,
     springY,
     apexY,
+    hand,
+    traceryStyle,
     palette,
     roseRow: oneOf([R.rose, R.coral, R.blossom], draw),
     decay: CIVIC_DECAY[age],

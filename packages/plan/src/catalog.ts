@@ -196,7 +196,7 @@ const BLOCKS: readonly Block[] = [
       shapes: 0.8,
       weight: 1.8,
     },
-    copies: 3,
+    copies: 0,
     body: {
       stature: "walls",
       foot: [3.0, 3.6, 4.4, 5.4, 6.4],
@@ -338,7 +338,7 @@ const BLOCKS: readonly Block[] = [
       checks: 0.6,
     },
     most: 1,
-    copies: 3,
+    copies: 6,
     body: {
       stature: "hard",
       foot: [1.5, 1.8, 2.1, 2.4, 2.8],
@@ -376,7 +376,7 @@ const BLOCKS: readonly Block[] = [
       keeps: 0.7,
       weight: -0.4,
     },
-    copies: 4,
+    copies: 6,
     body: {
       stature: "full",
       foot: [1.3, 1.6, 2.0, 2.5, 3.0],

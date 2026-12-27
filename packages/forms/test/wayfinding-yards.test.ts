@@ -274,4 +274,27 @@ describe("8 existing garden props: default backwards parity + 3 visual styles ea
     );
     expect(arbor.height).toBeGreaterThanOrEqual(2);
   });
+
+  it("grounds organic garden borders deeply and composes distinct archetypes across seeds", () => {
+    const parts = new Parts();
+    const borders = [1, 2, 3, 4, 5, 6].map((i) =>
+      yardNature(
+        {
+          form: "sunflower-scarecrow",
+          weight: 2,
+          age: 0,
+          rand: streamOf(`border-var-${i}`),
+        },
+        parts,
+      ),
+    );
+    for (const form of borders) {
+      expect(form.sink).toBeGreaterThanOrEqual(0.4);
+      assertValidForm(form, parts);
+    }
+    const distinctHeights = new Set(
+      borders.map((f) => Math.round(f.height * 10)),
+    );
+    expect(distinctHeights.size).toBeGreaterThanOrEqual(3);
+  });
 });
