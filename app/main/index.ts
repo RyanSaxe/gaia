@@ -22,7 +22,7 @@ import { EXAMPLE_NAME, EXAMPLE_ROOT } from "../example/named.ts";
 import { keysToldOf } from "../keys.ts";
 import type { FromMain, ToMain } from "../world-service/protocol.ts";
 import { startBuilder } from "./builder.ts";
-import { resolveEnginePath } from "./engine-path.ts";
+import { resolveEnginePath, resolveHastePath } from "./engine-path.ts";
 import { superviseEngine } from "./engine.ts";
 import { createJevKeyStore } from "./jev-key.ts";
 import { registerWorldScheme, serveWorlds } from "./world-scheme.ts";
@@ -72,16 +72,20 @@ void app.whenReady().then(() => {
   const toService = (message: FromMain, ports?: MessagePortMain[]): void =>
     service.postMessage(message, ports);
 
-  const builder = startBuilder(here, toService);
+  const places = {
+    isPackaged: app.isPackaged,
+    resourcesPath: process.resourcesPath,
+    repoRoot,
+    platform: process.platform,
+  };
+  const haste = resolveHastePath(places);
+  const builder = startBuilder(here, toService, haste);
   serveWorlds([dataDir, exampleDir]);
 
   const engine = superviseEngine(
     resolveEnginePath({
       envPath: process.env.GAIA_ENGINE,
-      isPackaged: app.isPackaged,
-      resourcesPath: process.resourcesPath,
-      repoRoot,
-      platform: process.platform,
+      ...places,
     }),
     ["rpc"],
     {

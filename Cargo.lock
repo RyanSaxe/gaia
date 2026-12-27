@@ -341,6 +341,7 @@ checksum = "d9c4f5dac5e15c24eb999c26181a6ca40b39fe946cbe4c263c7209467bc83af2"
 name = "gaia-engine"
 version = "0.1.0"
 dependencies = [
+ "gaia-haste",
  "globset",
  "ignore",
  "serde",
@@ -370,6 +371,10 @@ dependencies = [
  "tree-sitter-typescript",
  "tree-sitter-yaml",
 ]
+
+[[package]]
+name = "gaia-haste"
+version = "0.1.0"
 
 [[package]]
 name = "gimli"

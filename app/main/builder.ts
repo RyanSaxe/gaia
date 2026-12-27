@@ -11,9 +11,11 @@ import { BUILDER_FLAGS } from "../builder/flags.ts";
 import type { FromMain } from "../world-service/protocol.ts";
 import { backoff } from "./backoff.ts";
 
+/** `haste` is the library by which its threads ask for speed, where there is one. */
 export function startBuilder(
   here: string,
   toService: (message: FromMain, ports?: MessagePortMain[]) => void,
+  haste: string | undefined,
 ): { stop(): void } {
   const delayAfter = backoff();
   let stopped = false;
@@ -24,6 +26,7 @@ export function startBuilder(
       serviceName: "Gaia builder",
       stdio: "inherit",
       execArgv: BUILDER_FLAGS,
+      env: { ...(haste && { GAIA_HASTE: haste }), ...process.env },
     });
     const { port1, port2 } = new MessageChannelMain();
     started.postMessage(null, [port1]);

@@ -9,7 +9,7 @@
     "format": "oxfmt",
     "test": "vitest run",
     "check": "tsc --noEmit -p . && oxlint --type-aware --type-check --deny-warnings . && vitest run",
-    "engine": "tsx tools/cargo.ts build -p gaia-engine",
+    "engine": "tsx tools/cargo.ts build -p gaia-engine -p gaia-haste",
     "openrouter-stand-in": "tsx tools/openrouter-stand-in.ts",
     "showcase": "tsx tools/showcase.ts",
     "app-opens": "tsx tools/app-opens.ts",

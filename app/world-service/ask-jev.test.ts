@@ -105,12 +105,13 @@ const judged = async (
       planner,
       memory,
       mayAsk,
+      isAwaited: true,
       ready: () => Promise.resolve(),
       check,
       asked,
       progress: () => {},
     },
-    await readGraph(engine, root),
+    await readGraph(engine, root, true),
   );
 
 /** Which files and folders Jev was asked to judge from the given request on, as often as he was. */
@@ -243,7 +244,7 @@ describe("judging a codebase for the painted world", () => {
         "src/keep/helpers.py": helper("keep"),
         "src/app/main.py": `"""Lends things out."""\nimport helpers\nfrom helpers import lend\n\n\ndef run(item):\n    return lend(item) + helpers.lend(item)\n`,
       });
-      const unasked = await readGraph(engines.start(data), root);
+      const unasked = await readGraph(engines.start(data), root, true);
       const first = await judged(engines.start(data, standIn.endpoint), root);
       expect(importsOf(first)).toBeGreaterThan(
         importsOf({ ...first, graph: unasked }),
@@ -471,7 +472,7 @@ it.each([
   "a folder with %s gets a land where each of its files stands",
   async (what, files) => {
     const { root, data } = folderOf(what.replace(" ", "-"), files);
-    const graph = await readGraph(engines.start(data), root);
+    const graph = await readGraph(engines.start(data), root, true);
     const { plan } = compose(graph, CATALOG);
     const stands = new Set(plan.placed.map(({ entity }) => entity.id));
     for (const path of Object.keys(files)) {

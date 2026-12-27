@@ -203,6 +203,15 @@ Jev's answers the builder paints them already, and keeps them like all other
 pieces. The build stops that as soon as it can begin, and paints at its end what
 is still missing ([`builds.ts`](../../app/builder/builds.ts)).
 
+A busy Mac shares its fast cores out by what each thread asks for, and leaves
+next to nothing to one that asks for nothing. While somebody waits for a world
+its threads therefore ask, through a small library of ours
+([`haste.ts`](../../app/builder/haste.ts),
+[`haste/src/lib.rs`](../../haste/src/lib.rs)). Then fewer of them work, and they
+take the lowest place among all that ask, so the page and what draws it stay
+smooth. The engine does the same for a call that says `isAwaited`. What is read
+or built during a walk never asks.
+
 A first build takes minutes, and the page has something to paint meanwhile. As
 soon as the land is measured it gets the plan, the heights and colors as they
 look from high above, and when each cell will be done

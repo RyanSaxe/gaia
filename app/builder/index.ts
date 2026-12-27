@@ -6,6 +6,7 @@ import { join } from "node:path";
 import type { MessagePortMain } from "electron";
 import { buildWorld, findWorld, lastWorld, paintAhead, tidy } from "./build.ts";
 import { Builds } from "./builds.ts";
+import { hasteBy } from "./haste.ts";
 import { codeVersion } from "./names.ts";
 import type { BuiltWorld, Finding, ToBuilder } from "./protocol.ts";
 import { clearLeftovers } from "./scratch.ts";
@@ -16,7 +17,7 @@ const NICE = 10;
 // A process may only make itself nicer, and Electron or whoever started the app may already have made it so.
 if (getPriority() < NICE) setPriority(NICE);
 
-/** Two cores stay free for the page and the rest of the computer. A build takes fewer if its memory asks for it (`limits.ts`). */
+/** Two cores stay free for the page and the rest of the computer, and more where threads ask for speed (`haste.ts`). A build takes fewer if its memory asks for it (`limits.ts`). */
 const THREADS = Math.max(1, availableParallelism() - 2);
 /** While a person walks. */
 const FEW = Math.max(1, Math.floor(availableParallelism() / 4));
@@ -28,16 +29,20 @@ if (dataDir === undefined) {
 const shown = new Shown();
 const version = codeVersion(new URL(import.meta.url));
 const module = new URL("./builder-thread.js", import.meta.url);
+const haste = hasteBy(process.env.GAIA_HASTE);
 
 const builds = new Builds(
   async ({ world, worlds, broken, inBackground }, signal, telling) => {
+    const isAwaited = inBackground !== true;
+    const asking = isAwaited ? await haste : undefined;
     const built = await buildWorld(world, {
       worlds,
       ...(broken !== undefined && { broken }),
       dataDir,
       version: await version,
       module,
-      threads: inBackground === true ? FEW : THREADS,
+      threads: asking?.threads ?? (isAwaited ? THREADS : FEW),
+      ...(asking && { haste: asking.library }),
       signal,
       ...telling,
     });

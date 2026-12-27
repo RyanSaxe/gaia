@@ -58,6 +58,8 @@ export interface BuildOptions extends Offered {
   readonly broken?: string;
   /** Gaia's app data, with the worlds of all projects. The new one is made there until then. */
   readonly dataDir: string;
+  /** The library by which the threads ask for speed (`haste.ts`), if they do. */
+  readonly haste?: string;
   /** Names the code that builds (`codeVersion`). A world that other code has built is not used again. */
   readonly version: string;
   readonly progress: (done: number, total: number) => void;
@@ -287,6 +289,7 @@ export async function buildWorld(
     worlds,
     dataDir,
     version,
+    haste,
     broken,
     progress,
     laid,
@@ -315,6 +318,7 @@ export async function buildWorld(
     ...offered,
     data: {
       keep: { folder: pieces, version, last: lending },
+      haste,
     },
   };
   const next = await answered<Composed>(

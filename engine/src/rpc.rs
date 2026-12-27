@@ -45,6 +45,9 @@ pub fn handle(line: &str, note: &mut dyn FnMut(&Value)) -> Value {
         }
     };
     let id = request.id;
+    // Somebody waits for the answer, so it may take the fast cores.
+    let is_awaited = request.params["isAwaited"].as_bool() == Some(true);
+    let _haste = is_awaited.then(gaia_haste::Haste::begin);
     let outcome = dispatch(request.method.as_str(), &request.params, note);
     match outcome {
         Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),

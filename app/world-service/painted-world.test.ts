@@ -75,6 +75,8 @@ function pageOf({
   readonly skies: number[];
   /** How often the code was read. */
   readonly reads: () => number;
+  /** Whether somebody waited for the code, each time it was read. */
+  readonly awaited: unknown[];
   readonly opened: (string | undefined)[];
   readonly failed: Why[];
   /** How often Jev was asked to judge something. */
@@ -96,6 +98,7 @@ function pageOf({
   const nodes = isEmpty ? [] : [file];
   const graph = { projectId: owner, name: "code", nodes, edges: [] };
   let reads = 0;
+  const awaited: unknown[] = [];
   /** An engine with an answer to everything about each commit, or without a key for Jev. */
   const answers: Readonly<Record<string, () => unknown>> = {
     "project.graph": () => {
@@ -126,7 +129,10 @@ function pageOf({
     },
   };
   const engine = {
-    call: async (method: string): Promise<unknown> => answers[method]?.(),
+    call: async (method: string, params: object): Promise<unknown> => {
+      if ("isAwaited" in params) awaited.push(params.isAwaited);
+      return answers[method]?.();
+    },
   } as unknown as EngineClient;
   const files = { sky: "sky.bin.gz", land: ["land.0.bin.gz"] };
   const builder = createBuilderClient();
@@ -197,6 +203,7 @@ function pageOf({
     ordered,
     skies,
     reads: (): number => reads,
+    awaited,
     opened,
     failed,
     commit: commits,
@@ -530,6 +537,16 @@ it("a known world opens before its code is read, and the next one comes from beh
   expect(ordered.at(-1)).toMatchObject({ type: "build", inBackground: true });
   expect(told.map(({ type }) => type)).not.toContain("world.progress");
   await vi.waitFor(() => expect(codeIn(told)).toEqual(["old", "as of w1"]));
+});
+
+it("the engine is asked for speed only while somebody waits for a world", async () => {
+  const { page, told, awaited, commit } = pageOf();
+  await page.open();
+  expect(awaited).toEqual([true]);
+  await page.hear({ type: "world.shown", world: "w1" });
+  await commit("w2");
+  await arrival(told, "w2");
+  expect(awaited).toEqual([true, false]);
 });
 
 it("a known world comes only once when its limit for Jev can't be read", async () => {

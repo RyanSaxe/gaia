@@ -32,12 +32,15 @@ import {
 import type { ThingOrder } from "./work/form.ts";
 import { makeThing } from "./work/thing.ts";
 import { type YardOrder, makeYard } from "./work/yard.ts";
+import { hurry } from "./haste.ts";
 import { Keep, type KeepOptions } from "./keep.ts";
 import type { WorldData } from "./world.ts";
 
 /** What every thread is given when it starts. */
 export interface ThreadData {
   readonly keep: KeepOptions;
+  /** The library by which it asks for speed (`haste.ts`), if somebody waits for the world. */
+  readonly haste?: string | undefined;
   /** The world whose pieces it makes. It isn't there before the land is measured. */
   readonly world?: WorldData;
 }
@@ -58,6 +61,7 @@ type Order =
   | YardOrder;
 
 const data = workerData as ThreadData;
+if (data.haste !== undefined) hurry(data.haste);
 const keep = new Keep(data.keep);
 let site: Site | undefined;
 /** The world that all threads of a run share. */

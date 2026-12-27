@@ -500,6 +500,7 @@ export class PaintedPage {
         planner,
         memory,
         mayAsk: wait === 0,
+        isAwaited: !inBackground,
         check,
         // Another commit may break off what is asked here, and it counts all the same.
         asked: (requests): void => {
@@ -564,7 +565,7 @@ export class PaintedPage {
         throw new Error("Nobody waits for this world any more.");
       }
     };
-    const read = await this.#read();
+    const read = await this.#read(how.inBackground !== true);
     check();
     const { projectId, name } = read;
     this.#projectId = projectId;
@@ -587,11 +588,13 @@ export class PaintedPage {
     return { world: await this.#pageWorld(name, built), graph };
   }
 
-  async #read(): Promise<CodeGraph> {
+  async #read(isAwaited: boolean): Promise<CodeGraph> {
     const { engine, root } = this.#options;
-    const graph = await readGraph(engine, root).catch((error: Error) => {
-      throw new Unbuilt("read", error.message);
-    });
+    const graph = await readGraph(engine, root, isAwaited).catch(
+      (error: Error) => {
+        throw new Unbuilt("read", error.message);
+      },
+    );
     if (graph.nodes.some(({ kind }) => kind === "file")) return graph;
     throw new Unbuilt("empty", "There is no code in it.");
   }
