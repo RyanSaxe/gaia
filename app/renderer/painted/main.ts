@@ -35,6 +35,7 @@ import { HeldKeys } from "./easel/held.ts";
 import { Owner, type Place as EaselPlace } from "./easel/owner.ts";
 import { WoodenEasel } from "./easel/wood/easel.ts";
 import type { Place } from "./person/person.ts";
+import { clearLeftBehind } from "./left-behind.ts";
 import { LENS, Stroll, hourOf } from "./stroll.ts";
 import { Obstacles, Underfoot } from "./walk/underfoot.ts";
 import { BrokenWorld, type Pace, pausing } from "./world/opening.ts";
@@ -344,6 +345,7 @@ async function entered(
   return { gl, painter, stroll, owner, ground };
 }
 
+clearLeftBehind();
 const canvas = document.querySelector("canvas") as HTMLCanvasElement;
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const isCalm = (): boolean => calm.matches;
