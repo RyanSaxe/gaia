@@ -42,8 +42,10 @@ pnpm dev
 ```
 
 Choose a folder on your computer or a public repository on GitHub, and walk in.
-The first opening takes many minutes, because Gaia paints the whole world. Later
-ones only paint what is new.
+The first opening takes about 5 to 15 minutes for a small project and about half
+an hour for one of 500 files, because Gaia paints the whole world. From then on
+it takes a few seconds. A world takes a few hundred megabytes on your disk, and
+all of Gaia's worlds and kept pieces together no more than 8 GB.
 
 The first visit costs about 20 cents for a project of 100 files and about a
 dollar for one of 500. You can
@@ -55,6 +57,7 @@ project. Gaia reuses Jev's answers on later openings.
 Click the land or a thing to go there, and double-click a thing to read its
 code. Drag to look around, walk with W A S D, and hurry with Shift. Press M for
 the map, / to search the code, N to turn the sound off, and Escape to go back.
+**Help > Keys** lists them all.
 
 <p>
   <img src="docs/images/journal.jpg" width="49%" alt="The journal open at a function's page: a painting of its rotted maple beside its code and scores">
