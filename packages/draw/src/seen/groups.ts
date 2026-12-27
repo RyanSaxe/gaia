@@ -11,7 +11,7 @@ class Gathered implements Group {
   count = 0;
   readonly things: number[] = [];
   readonly shared: number[] = [];
-  nearest = 0;
+  nearest = Infinity;
   farthest = 0;
   largest = 0;
 
@@ -27,10 +27,13 @@ class Gathered implements Group {
     this.largest = 0;
   }
 
-  add(thing: number, off: number, scale: number, isShared: boolean): void {
+  add(thing: number, isShared: boolean): void {
     this.things[this.count] = thing;
     this.shared[this.count] = isShared ? 1 : 0;
     this.count++;
+  }
+
+  reckon(off: number, scale: number): void {
     this.nearest = Math.min(this.nearest, off);
     this.farthest = Math.max(this.farthest, off);
     this.largest = Math.max(this.largest, scale);
@@ -40,7 +43,8 @@ class Gathered implements Group {
 export class Groups {
   readonly #builds: readonly BuildFacts[];
   readonly #all: (Gathered | undefined)[];
-  /** The groups of this picture. */
+  /** Those that have something in view, and those of them that have something to draw. */
+  readonly #inView: Gathered[] = [];
   readonly list: Gathered[] = [];
 
   constructor(builds: readonly BuildFacts[]) {
@@ -49,26 +53,27 @@ export class Groups {
   }
 
   begin(): void {
-    for (const group of this.list) group.begin();
+    for (const group of this.#inView) group.begin();
+    this.#inView.length = 0;
     this.list.length = 0;
   }
 
-  /** Puts a thing into the group of its build, which is given by its number. `off` is how many meters it is from the eye. */
-  add(
-    build: number,
-    thing: number,
-    off: number,
-    scale: number,
-    isShared: boolean,
-  ): void {
-    const group = (this.#all[build] ??= new Gathered(
-      this.#builds[build] as BuildFacts,
-    ));
-    if (group.count === 0) {
-      group.begin();
-      this.list.push(group);
+  /** Has a thing that is in view count for the group of its build, which is given by its number. `off` is how many meters it is from the eye. */
+  reckon(build: number, off: number, scale: number): void {
+    let group = this.#all[build];
+    if (group === undefined) {
+      group = new Gathered(this.#builds[build] as BuildFacts);
+      this.#all[build] = group;
     }
-    group.add(thing, off, scale, isShared);
+    if (group.nearest === Infinity) this.#inView.push(group);
+    group.reckon(off, scale);
+  }
+
+  /** Has a thing drawn that was just reckoned with. */
+  add(build: number, thing: number, isShared: boolean): void {
+    const group = this.#all[build] as Gathered;
+    if (group.count === 0) this.list.push(group);
+    group.add(thing, isShared);
   }
 
   /** Puts the nearest first. */

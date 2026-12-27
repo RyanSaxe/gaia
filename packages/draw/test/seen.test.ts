@@ -43,6 +43,8 @@ const HOUSE = build("house", {
 });
 const DAISIES = build("daisies", { kind: "flowers", radius: 1, height: 0.4 });
 
+/** Land with a hill all across, 60 to 120 meters ahead. */
+const hill = (_: number, z: number): number => (z < -60 && z > -120 ? 10 : 0);
 /** Land without a hill. */
 const level = (): number => 0;
 
@@ -120,7 +122,7 @@ describe("what is seen", () => {
 
   it("is not what a hill hides, unless it is higher than the hill", () => {
     const over = lookoutOver({
-      height: (_, z) => (z < -60 && z > -120 ? 10 : 0),
+      height: hill,
       things: [
         { build: "oak", stand: at(0, 0, -200) },
         { build: "house", stand: at(0, 45, -210) },
@@ -128,6 +130,20 @@ describe("what is seen", () => {
     });
     expect(names(over.see(looking()).near)).toEqual(["house"]);
     expect(names(over.see(looking(0, 30)).near)).toEqual(["oak", "house"]);
+  });
+
+  it("keeps its form when others of its build are hidden", () => {
+    const oaks = [-150, -200, -260].map((z) => ({
+      build: "oak",
+      stand: { ...at(0, z === -260 ? 60 : 0, z), scale: z === -200 ? 2 : 1 },
+    }));
+    const asked = { things: oaks, builds: [OAK] };
+    const [all] = lookoutOver(asked).see(looking()).near;
+    const [seen] = lookoutOver({ ...asked, height: hill }).see(looking()).near;
+    expect([all?.count, seen?.count]).toEqual([3, 1]);
+    expect(seen?.nearest).toBe(all?.nearest);
+    expect(seen?.farthest).toBe(all?.farthest);
+    expect(seen?.largest).toBe(all?.largest);
   });
 
   it("is not what a house hides, unless it stands to its side", () => {
