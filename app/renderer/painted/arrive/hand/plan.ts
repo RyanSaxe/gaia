@@ -16,8 +16,10 @@ import type { Stage, Step, Stroke } from "./stroke.ts";
 /** The canvas all brushes are measured for, in pixels. */
 const USUAL = 1984 * 1116;
 const SEED = 4;
+/** Searching graphite lines put down first on bare linen. */
+const PENCIL = 52;
 /** Windows that are painted for themselves. */
-const WINDOWS = 18;
+const WINDOWS = 16;
 /** Rounds he goes on for a world that takes its time. */
 const ROUNDS = 16;
 
@@ -30,23 +32,24 @@ const amount = (
   ...load: [least: number, most: number]
 ): Amount => ({ strokes, from, to, load });
 
-const WET = { wet: 0.55, pick: 0.16, load: 1.5, dry: 0.06, body: 0.22 };
+const CRISP_WET = { wet: 0.2, pick: 0.06, load: 1.4, dry: 0.2, body: 0.36 };
 const LINE = {
   long: 9,
   stop: 0.12,
   pick: 0.04,
-  body: 0.4,
-  load: 1.3,
-  dry: 0.16,
+  body: 0.46,
+  load: 1.38,
+  dry: 0.15,
 };
-const LIGHT = {
-  reach: 0.14,
-  long: 7,
-  stop: 0.055,
-  ...WET,
-  wet: 0.5,
+const LIGHT: How = {
+  reach: 0.13,
+  long: 6.5,
+  stop: 0.06,
+  wet: 0.32,
   pick: 0.06,
-  load: 1.35,
+  load: 1.38,
+  dry: 0.14,
+  body: 0.28,
 };
 
 /** Over a picture that hangs there: the biggest shapes with the widest brush, so that nothing of it shines through. */
@@ -83,7 +86,7 @@ const FIRST: Work = [
     load: 1.5,
   },
 ];
-/** Thin and broad: everything gets its color. */
+/** Thin and broad over another picture: everything gets its color. */
 const COAT_OVER: Work = [
   "first",
   amount(150, 130, 56, 3, 6),
@@ -100,157 +103,145 @@ const COAT_OVER: Work = [
     load: 1.45,
   },
 ];
+/** Crisp dry-brush block-in on bare linen: color masses sit quickly without a muddy undercoat. */
 const COAT: Work = [
   "cover",
-  amount(150, 150, 64, 4, 10),
+  amount(64, 102, 46, 4, 8),
   {
-    reach: 0.16,
+    reach: 0.15,
     long: 4.5,
-    stop: 0.2,
-    down: 0.8,
-    wet: 0.2,
-    pick: 0.14,
-    body: 0.14,
-    dry: 0.4,
-    load: 1.06,
+    stop: 0.15,
+    down: 0.65,
+    wet: 0.16,
+    pick: 0.07,
+    body: 0.28,
+    dry: 0.44,
+    load: 1.3,
   },
 ];
-/** Over it a wet coat that covers. What stays dry after this is meant. */
-const CLOSE: Work = [
-  "land",
-  amount(150, 100, 46, 6, 12),
-  { reach: 0.15, long: 6, stop: 0.085, ...WET },
-];
 
-/** The house as it is built: its planes, the ground it stands on, its beams, its windows and their bars. */
-const PLANES: Work = [
-  "planes",
-  amount(80, 66, 36, 5, 11),
-  { reach: 0.12, long: 8, stop: 0.13, ...WET },
-];
+/** Immediate focal shapes: roofs, plaster walls, sky and land, trees, windows and crisp early forms. */
 const ROOF: Work = [
   "roof",
-  amount(60, 58, 32, 4, 9),
-  { reach: 0.12, long: 7, stop: 0.14, ...WET },
+  amount(72, 42, 20, 4, 8),
+  { reach: 0.11, long: 6, stop: 0.11, ...CRISP_WET },
 ];
-const FOOT: Work = [
-  "foot",
-  amount(26, 26, 16, 4, 8),
-  {
-    reach: 0.1,
-    long: 6,
-    stop: 0.12,
-    pick: 0.08,
-    body: 0.32,
-    wet: 0.2,
-    load: 1.3,
-    dry: 0.12,
-  },
+const PLANES: Work = [
+  "planes",
+  amount(72, 46, 22, 5, 9),
+  { reach: 0.11, long: 7, stop: 0.1, ...CRISP_WET },
 ];
-const BEAMS: Work = [
-  "beam",
-  amount(110, 11, 8, 6, 12),
-  { reach: 0.1, ...LINE },
+const LAND: Work = [
+  "land",
+  amount(56, 68, 32, 5, 9),
+  { reach: 0.14, long: 5.5, stop: 0.08, ...CRISP_WET },
 ];
-const DOOR: Work = [
-  "door",
-  amount(8, 16, 9, 3, 5),
-  { reach: 0.05, long: 5, stop: 0.12, pick: 0.04, body: 0.4 },
-];
-const FRAMES: Work = [
-  "frame",
-  amount(56, 6, 4.6, 4, 9),
-  { reach: 0.05, ...LINE },
-];
-
-/** The light on meadow and path, and the flowers. */
-const MEADOW: Work = ["meadow", amount(40, 60, 40, 4, 9), LIGHT];
-const FLOWERS: Work = [
-  "bloom",
-  amount(64, 14, 8, 7, 15),
-  {
-    reach: 0.12,
-    near: 0.2,
-    long: 1.2,
-    stop: 0.2,
-    pick: 0.02,
-    body: 0.6,
-    load: 1.35,
-    dry: 0.15,
-  },
-];
-/** Trees, what stands about, and the stones of a wall. */
 const THINGS: Work = [
   "things",
-  amount(50, 58, 30, 4, 9),
-  { reach: 0.12, long: 5, stop: 0.1, ...WET },
+  amount(52, 40, 19, 4, 9),
+  { reach: 0.11, long: 4.5, stop: 0.095, ...CRISP_WET },
 ];
-const POSTS: Work = [
-  "post",
-  amount(70, 11, 6, 6, 13),
-  { reach: 0.1, near: 0.2, ...LINE },
-];
-const STONES: Work = [
-  "stone",
-  amount(34, 26, 14, 4, 9),
-  {
-    reach: 0.1,
-    long: 4,
-    stop: 0.1,
-    pick: 0.06,
-    body: 0.4,
-    load: 1.3,
-    dry: 0.18,
-  },
-];
-const LAST_LIGHT: Work = ["meadow", amount(40, 44, 26, 4, 9), LIGHT];
-
-/** What is not right yet, and a few light edges. */
 const FORMS: Work = [
   "form",
-  amount(150, 34, 15, 5, 11),
+  amount(85, 28, 15, 5, 9),
+  {
+    reach: 0.09,
+    long: 5,
+    stop: 0.085,
+    pick: 0.06,
+    body: 0.38,
+    wet: 0.12,
+    load: 1.36,
+    dry: 0.16,
+  },
+];
+
+/** Structure, light and foreground marks: foundations, beams, doors, window frames, sunlit meadow, flowers, posts, stones and crisp contours. */
+const FOOT: Work = [
+  "foot",
+  amount(22, 20, 12, 4, 8),
   {
     reach: 0.09,
     long: 5.5,
-    stop: 0.085,
-    pick: 0.08,
-    body: 0.32,
-    wet: 0.15,
-    load: 1.3,
+    stop: 0.11,
+    pick: 0.06,
+    body: 0.36,
+    wet: 0.14,
+    load: 1.34,
     dry: 0.14,
+  },
+];
+const BEAMS: Work = ["beam", amount(90, 9, 6, 6, 11), { reach: 0.09, ...LINE }];
+const DOOR: Work = [
+  "door",
+  amount(8, 14, 8, 3, 5),
+  { reach: 0.05, long: 5, stop: 0.11, pick: 0.04, body: 0.45 },
+];
+const FRAMES: Work = [
+  "frame",
+  amount(54, 5.2, 3.6, 4, 9),
+  { reach: 0.05, ...LINE },
+];
+const MEADOW: Work = ["meadow", amount(30, 44, 24, 4, 8), LIGHT];
+const FLOWERS: Work = [
+  "bloom",
+  amount(58, 11.5, 6.5, 7, 14),
+  {
+    reach: 0.11,
+    near: 0.2,
+    long: 1.2,
+    stop: 0.18,
+    pick: 0.02,
+    body: 0.64,
+    load: 1.4,
+    dry: 0.14,
+  },
+];
+const POSTS: Work = [
+  "post",
+  amount(58, 9, 5.2, 6, 12),
+  { reach: 0.09, near: 0.2, ...LINE },
+];
+const STONES: Work = [
+  "stone",
+  amount(28, 20, 11, 4, 8),
+  {
+    reach: 0.09,
+    long: 4,
+    stop: 0.1,
+    pick: 0.05,
+    body: 0.44,
+    load: 1.34,
+    dry: 0.16,
   },
 ];
 const AROUND: Work = [
   "around",
-  amount(60, 18, 9, 4, 9),
-  { reach: 0.07, long: 4, stop: 0.1, pick: 0.05, body: 0.5 },
+  amount(52, 16, 8, 4, 9),
+  { reach: 0.065, long: 4, stop: 0.09, pick: 0.04, body: 0.52 },
 ];
 const ACCENTS: Work = [
   "accent",
-  amount(40, 8, 5.5, 3, 7),
-  { reach: 0.045, long: 7, stop: 0.1, pick: 0.04, body: 0.45 },
+  amount(40, 7.2, 4.4, 3, 7),
+  { reach: 0.045, long: 6.5, stop: 0.095, pick: 0.03, body: 0.5 },
 ];
 
-/** While somebody still waits he goes over all of it with ever thinner brushes: he closes what is still open, puts the forms right, and then sets the blades and twigs. */
+/** While somebody still waits he goes over all of it with ever thinner brushes: putting forms right and setting blades, twigs and highlights. */
 const FINER = [
-  ["land", 60, 58],
-  ["form", 100, 34],
-  ["form", 120, 22],
-  ["small", 220, 15],
-  ["small", 260, 11],
-  ["small", 260, 9],
-  ["small", 260, 7.5],
-  ["small", 260, 6.5],
+  ["form", 110, 20, 12, 5, 10],
+  ["small", 190, 11.5, 8.5, 5, 10],
+  ["small", 210, 8, 5.8, 5, 10],
+  ["small", 150, 6.5, 5, 5, 9],
 ] as const;
 const THIN: How = {
-  reach: 0.1,
+  reach: 0.09,
   near: 0.1,
-  long: 9,
-  stop: 0.13,
+  long: 8,
+  stop: 0.12,
   pick: 0.03,
-  body: 0.4,
-  load: 1.3,
-  dry: 0.1,
+  body: 0.45,
+  load: 1.34,
+  dry: 0.12,
 };
 
 /** Now light over something large, now a form put right, now something small and some blades. */
@@ -314,29 +305,33 @@ class Plan {
   }
 
   *steps(): Generator<Step> {
-    if (!this.#isOver) yield* this.#strokes(this.#sketched());
+    if (!this.#isOver) yield* this.#strokes(this.#pencil());
     yield reached("sketched");
     if (this.#isOver) yield* this.#strokes(this.#washes());
     yield reached("washed");
     yield* this.#work(this.#isOver ? COAT_OVER : COAT);
     yield reached("covered");
-    this.#canvas.bare.fill(0.22);
-    yield* this.#work(CLOSE);
-    yield reached("closed");
-    yield* this.#strokes(this.#built());
-    yield* this.#strokes(this.#grown());
     this.#canvas.look();
-    yield* this.#work(FORMS, AROUND, ACCENTS);
+    yield* this.#strokes(this.#focal());
+    yield reached("closed");
+    yield* this.#strokes(this.#structure());
     yield reached("painted");
-    for (const [name, strokes, width] of FINER) {
-      const some = amount(strokes, width, width * 0.8, 5, 11);
-      yield* this.#work([name, some, THIN]);
+    this.#canvas.look();
+    for (const [name, strokes, from, to, least, most] of FINER) {
+      yield* this.#work([name, amount(strokes, from, to, least, most), THIN]);
     }
     yield reached("refined");
     yield* this.#onward();
     yield reached("ended");
   }
 
+  *#pencil(): Generator<Stroke> {
+    let count = 0;
+    for (const stroke of this.#sketched()) {
+      yield stroke;
+      if (++count >= PENCIL) return;
+    }
+  }
   *#strokes(some: Iterable<Stroke>): Generator<Step> {
     for (const stroke of some) yield { is: "stroke", stroke };
   }
@@ -350,28 +345,34 @@ class Plan {
     yield* this.#hand.mend();
     yield* this.#hand.work(...FIRST);
   }
-  *#built(): Generator<Stroke> {
+  *#focal(): Generator<Stroke> {
     const { parts, panes } = this.#eyes.house;
-    yield* this.#hand.work(...PLANES);
     if (parts !== undefined) yield* this.#hand.work(...ROOF);
-    yield* this.#hand.work(...FOOT);
-    if (parts === undefined) return;
-    yield* this.#hand.work(...BEAMS);
-    yield* this.#hand.windows(panes.slice(0, WINDOWS));
-    yield* this.#hand.work(...DOOR);
-    yield* this.#hand.work(...FRAMES);
-  }
-  *#grown(): Generator<Stroke> {
-    const { parts } = this.#eyes.house;
-    yield* this.#hand.work(...MEADOW);
-    if (parts !== undefined) yield* this.#hand.work(...FLOWERS);
+    yield* this.#hand.work(...PLANES);
+    yield* this.#hand.work(...LAND);
     yield* this.#hand.work(...THINGS);
     if (parts !== undefined) {
+      yield* this.#hand.windows(panes.slice(0, WINDOWS));
+    }
+    yield* this.#hand.work(...FORMS);
+  }
+  *#structure(): Generator<Stroke> {
+    const { parts } = this.#eyes.house;
+    yield* this.#hand.work(...FOOT);
+    if (parts !== undefined) {
+      yield* this.#hand.work(...BEAMS);
+      yield* this.#hand.work(...DOOR);
+      yield* this.#hand.work(...FRAMES);
+    }
+    yield* this.#hand.work(...MEADOW);
+    if (parts !== undefined) {
+      yield* this.#hand.work(...FLOWERS);
       yield* this.#hand.work(...POSTS);
       yield* this.#hand.work(...STONES);
-      this.#spare(parts.bloom);
     }
-    yield* this.#hand.work(...LAST_LIGHT);
+    yield* this.#hand.work(...AROUND);
+    yield* this.#hand.work(...ACCENTS);
+    if (parts !== undefined) this.#spare(parts.bloom);
   }
   /** Nobody paints over his flowers. */
   #spare(flowers: Uint8Array): void {

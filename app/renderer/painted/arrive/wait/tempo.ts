@@ -5,16 +5,16 @@
 import { clamp } from "@gaia/numbers";
 
 /** Seconds in which he would like to be through with what waits: with the land before anything stands on it, and with the rest at least and at most. */
-const LAND = 10;
-const REST = { least: 7, most: 60 } as const;
+const LAND = 2.4;
+const REST = { least: 2.8, most: 60 } as const;
 /** At first nobody knows yet how long it will take, and somebody waits for the first village. So he gets slower only little by little, by such a share of the time that has passed. */
 const SLOWER = 0.25;
 /** He may be behind by so much of the time that the build will still take. */
 const BEHIND = 0.1;
 /** Seconds in which he changes his pace. */
-const CHANGING = 1.2;
+const CHANGING = 0.7;
 /** How much slower or faster than its own rhythm the hand may go. The land it lays broadly and never slowly. */
-const RATE = { land: 2, least: 0.3, most: 9 } as const;
+const RATE = { land: 3.5, least: 0.3, most: 11 } as const;
 
 /** What there is to do. */
 export interface Work {
@@ -27,7 +27,7 @@ export interface Work {
 }
 
 export class WaitTempo {
-  rate = 1;
+  rate = 2.5;
   /** Seconds since something was built. */
   #age = 0;
 

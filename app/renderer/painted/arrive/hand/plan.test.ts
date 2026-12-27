@@ -120,6 +120,21 @@ describe("what the painter does with a place", () => {
     const [first] = strokesUntil("covered");
     expect(first?.tool).toBe("pencil");
   });
+  it("begins with brisk searching pencil lines and crisp dry-brush block-in on bare linen", () => {
+    const pencil = strokesUntil("sketched");
+    expect(pencil.length).toBeGreaterThan(0);
+    expect(pencil.length).toBeLessThanOrEqual(52);
+    expect(pencil.every(({ tool }) => tool === "pencil")).toBe(true);
+    const block = strokesUntil("covered").slice(pencil.length);
+    expect(block.length).toBeGreaterThan(10);
+    const meanDry = block.reduce((sum, { dry }) => sum + dry, 0) / block.length;
+    expect(meanDry).toBeGreaterThan(0.3);
+    expect(block.some(({ dry }) => dry >= 0.4)).toBe(true);
+    const closed = strokesUntil("closed").slice(pencil.length + block.length);
+    expect(closed.some(({ on }) => on === "house")).toBe(true);
+    expect(closed.some(({ on }) => on === "ground")).toBe(true);
+    expect(closed.some(({ on }) => on === "tree")).toBe(true);
+  });
   it("begins with his widest brush over another picture, and without a pencil", () => {
     const strokes = strokesUntil("covered", true);
     expect(strokes.every(({ tool }) => tool === "brush")).toBe(true);

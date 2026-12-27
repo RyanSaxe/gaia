@@ -62,6 +62,7 @@ export class Notes {
   readonly points = new Changed(ROWS.points);
   readonly #begins = new Float64Array(MOST);
   readonly #ends = new Float64Array(MOST);
+  readonly #dips = new Int32Array(MOST);
   /** How many strokes there were by now, laid ones included. */
   count = 0;
   /** The first of them that still has its place in the ring. */
@@ -76,6 +77,10 @@ export class Notes {
   /** Every stroke ends after the one before it. */
   ends(stroke: number): number {
     return stroke < 0 ? 0 : (this.#ends[stroke % MOST] as number);
+  }
+  /** Which brush load a stroke belongs to (0 for pencil or ungrouped ground). */
+  dip(stroke: number): number {
+    return stroke < 0 ? 0 : (this.#dips[stroke % MOST] as number);
   }
 
   /** Writes a stroke down. The oldest one is forgotten for it if the ring is full. */
@@ -115,6 +120,7 @@ export class Notes {
     ]);
     this.#begins[slot] = begins;
     this.#ends[slot] = ends;
+    this.#dips[slot] = stroke.dip;
     this.#longest = Math.max(this.#longest, ends - begins);
     this.count++;
     this.#oldest = Math.max(this.#oldest, this.count - MOST);

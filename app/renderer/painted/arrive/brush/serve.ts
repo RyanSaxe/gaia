@@ -5,9 +5,8 @@
 import { drawsFrom } from "@gaia/numbers";
 import type { Grid } from "../hand/raster.ts";
 import { plan } from "../hand/plan.ts";
-import type { Color, Step, Stroke } from "../hand/stroke.ts";
+import type { Color, Step } from "../hand/stroke.ts";
 import type { Seen } from "../seen.ts";
-import { groundOf } from "./ground.ts";
 import { Notes } from "./notes.ts";
 import { Rhythm } from "./rhythm.ts";
 import type { Glow } from "../room/form.ts";
@@ -37,7 +36,7 @@ export interface MapOrder extends AnyOrder {
 }
 export type PaintOrder = PlaceOrder | MapOrder;
 /** What he is told while he paints. */
-export type Told = Partial<Omit<Going, "since">>;
+export type Told = Partial<Omit<Going, "since" | "loadEnd">>;
 
 export type ToPainter =
   | { readonly type: "canvas"; readonly canvas: OffscreenCanvas }
@@ -82,17 +81,14 @@ export interface Port {
 const AHEAD = [1.2, 7.2] as const;
 const THINKING = [11, 7] as const;
 /** Strokes that are planned before the first one is laid. */
-const FIRST = { over: 8, empty: 40 } as const;
+const FIRST = { over: 8, empty: 52 } as const;
 /** Milliseconds between two pictures of him while one waits in his room. The world needs the chip and the threads more than he does. */
 const CALM = 32;
 /** The longest step of the brush, in seconds, however long a frame took. */
 const LONGEST = 0.05;
 /** How fast at least the strokes in hand are finished once the brush is dry. */
 const FINISHING = 5;
-const USUAL = 1984 * 1116;
 const SEED = 9;
-/** Seconds in which he primes a bare canvas for a place. The clock of the picture begins after it. */
-const PRIMING = 0.5;
 
 /** One picture, however it is painted. */
 interface Painting {
@@ -148,47 +144,27 @@ class PlacePainting implements Painting {
   readonly #tempo: Tempo;
   readonly #notes = new Notes();
   readonly #since = performance.now();
+  readonly #isOver: boolean;
   #isPlanned = false;
-  /** How much of the ground is laid, from -1 to 0. */
-  #ground = 0;
   /** Up to where the strokes are laid, in seconds of the clock. */
   #clock = 0;
   /** The number of strokes that are still finished once the brush is dry. */
   #most: number | undefined;
 
   constructor(sheet: Sheet, order: PlaceOrder) {
-    const { canvas, seen, onto, tint } = order;
+    const { canvas, seen, onto } = order;
     const isOver = onto !== "linen";
     const draw = drawsFrom(SEED);
     this.#sheet = sheet;
+    this.#isOver = isOver;
     this.#rhythm = new Rhythm(canvas.width, isOver, draw);
     this.#tempo = new Tempo(this.#rhythm, isOver);
     sheet.stretch(order);
-    if (!isOver) {
-      const unit = Math.sqrt((canvas.height * canvas.width) / USUAL);
-      this.#prime([...groundOf(canvas, { unit, tint, draw })]);
-    }
     this.#steps = plan(seen, { canvas, isOver });
     const first = this.#notes.count + (isOver ? FIRST.over : FIRST.empty);
     while (!this.#isPlanned && this.#notes.count < first) this.#think(20);
   }
 
-  /** The ground is laid before the first moment, one stroke into the other. */
-  #prime(strokes: readonly Stroke[]): void {
-    const beat = 1 / (strokes.length + 1);
-    strokes.forEach((stroke, i) => {
-      const begins = i * beat - 1;
-      this.#notes.add(stroke, { begins, ends: begins + 2 * beat });
-    });
-    this.#sheet.take(this.#notes);
-    this.#ground = -1;
-  }
-  #goOnPriming(passed: number, { isReady }: Required<Told>): void {
-    const to = isReady ? 0 : Math.min(0, this.#ground + passed / PRIMING);
-    this.#lay(this.#ground, to);
-    this.#ground = to;
-    this.#sheet.show();
-  }
   #think(milliseconds: number): void {
     const until = performance.now() + milliseconds;
     while (!this.#isPlanned && performance.now() < until) {
@@ -211,23 +187,12 @@ class PlacePainting implements Painting {
 
   /** Goes on by so many seconds. Says whether the brush is still in his hand. */
   step(passed: number, told: Required<Told>): boolean {
-    if (this.#ground < 0) {
-      this.#goOnPriming(passed, told);
-      return true;
-    }
     const [soon, far] = AHEAD;
     const ahead = this.#rhythm.time - this.#clock;
     if (ahead < far) this.#think(ahead < soon ? THINKING[0] : THINKING[1]);
     const tempo = this.#tempo;
-    if (this.#most === undefined) {
-      const since = (performance.now() - this.#since) / 1000;
-      tempo.step(passed, { since, ...told });
-      // Never past what is planned.
-      if (!this.#isPlanned) {
-        tempo.clock = Math.min(tempo.clock, this.#rhythm.time);
-      }
-      if (tempo.isDry) this.#most = this.#begunBy(this.#clock);
-    } else tempo.clock += Math.max(FINISHING, tempo.rate) * passed;
+    if (this.#most === undefined) this.#advance(passed, told);
+    else tempo.clock += Math.max(FINISHING, tempo.rate) * passed;
     if (tempo.clock > this.#clock) {
       this.#lay(this.#clock, tempo.clock);
       this.#clock = tempo.clock;
@@ -235,7 +200,43 @@ class PlacePainting implements Painting {
     const { again } = tempo;
     if (again !== undefined) this.#lay(again.from, again.to, again.turn);
     this.#sheet.show();
+    if (tempo.isDry && told.isEager) return false;
     return this.#most === undefined || this.#clock < this.#lastEnd(this.#most);
+  }
+  #advance(passed: number, told: Required<Told>): void {
+    const tempo = this.#tempo;
+    const since = (performance.now() - this.#since) / 1000;
+    const loadEnd = this.#loadEnd(told);
+    tempo.step(passed, {
+      since,
+      ...told,
+      ...(loadEnd !== undefined && { loadEnd }),
+    });
+    // Never past what is planned.
+    if (!this.#isPlanned) {
+      tempo.clock = Math.min(tempo.clock, this.#rhythm.time);
+    }
+    if (tempo.isDry) this.#most = this.#begunBy(this.#clock);
+  }
+  /** End on the stroke clock of the brush load currently in hand, so a ready transition does not cut off half a roof or corner. */
+  #loadEnd({ isReady, isEager }: Required<Told>): number | undefined {
+    if (!isReady || isEager || this.#isOver) return undefined;
+    const begun = this.#begunBy(this.#clock);
+    const dip = begun > 0 ? this.#notes.dip(begun - 1) : 0;
+    if (dip <= 0) return undefined;
+    this.#planDip(dip);
+    let end = begun;
+    while (end < this.#notes.count && this.#notes.dip(end) === dip) end++;
+    return this.#lastEnd(end);
+  }
+  #planDip(dip: number): void {
+    while (
+      !this.#isPlanned &&
+      this.#notes.count > 0 &&
+      this.#notes.dip(this.#notes.count - 1) === dip
+    ) {
+      this.#think(5);
+    }
   }
   #lastEnd(most: number): number {
     return Math.max(0, this.#notes.ends(most - 1));

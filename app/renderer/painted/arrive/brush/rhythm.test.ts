@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Stroke } from "../hand/stroke.ts";
-import { Rhythm } from "./rhythm.ts";
+import { MAP_PACES, Rhythm } from "./rhythm.ts";
 
 const WIDTH = 1984;
 /** A wide one through the whole picture, like the first ones over another picture. */
@@ -38,4 +38,15 @@ describe("a stage of the picture", () => {
       expect(rhythm.marks.closed).toBeGreaterThan(rhythm.time);
     },
   );
+  it("paces an alla-prima opening on bare linen to reach closed by three seconds and painted by five", () => {
+    const rhythm = new Rhythm(WIDTH, false, () => 0.5);
+    expect(rhythm.marks.sketched).toBeCloseTo(0.42, 2);
+    expect(rhythm.marks.covered).toBeCloseTo(1.2, 2);
+    expect(rhythm.marks.closed).toBeCloseTo(3, 2);
+    expect(rhythm.marks.painted).toBeCloseTo(5, 2);
+  });
+  it("keeps cold-map ground priming brisk rather than stalling for many seconds", () => {
+    expect(MAP_PACES.prime.seconds).toBeLessThan(5);
+    expect(MAP_PACES.land.seconds).toBeLessThan(MAP_PACES.due.seconds);
+  });
 });

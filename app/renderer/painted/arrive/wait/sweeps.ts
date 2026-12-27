@@ -16,9 +16,9 @@ export interface Sweep {
 }
 
 /** A plane goes a little over the next one, so that no gap is left between them. In spots, as all lengths here. */
-const OVER = 2.4;
+const OVER = 1.8;
 /** Walls and eaves are straight: what bends less than `slack` is one side. */
-const OUTLINE = { soft: 0.6, slack: 1.25 } as const;
+const OUTLINE = { soft: 0.5, slack: 1.0 } as const;
 /** How deep the first color of the whole shape is beside the mean of its planes. */
 const FIRST = 0.8;
 

@@ -13,6 +13,11 @@ import type { ReadyMap } from "./ready.ts";
 const SEED = 11;
 /** Every other coat of ground is a little warmer and deeper, or nobody would see it on the last one. */
 const DEEPER: Color = [0.9, 0.82, 0.74];
+const lightGround = (stroke: Stroke): Stroke => ({
+  ...stroke,
+  load: 0.9,
+  dry: 0.42,
+});
 
 export class WaitCourse {
   readonly #canvas: Grid;
@@ -59,7 +64,7 @@ export class WaitCourse {
     );
   }
 
-  /** Coat after coat of ground. */
+  /** Coat after coat of light dry-brush ground until the land arrives. */
   *#coats(tint: Color): Generator<Stroke, never> {
     const { width, height } = this.#canvas;
     const unit = Math.sqrt((width * height) / USUAL);
@@ -70,8 +75,16 @@ export class WaitCourse {
       tint[2] * DEEPER[2],
     ];
     for (;;) {
-      yield* groundOf(this.#canvas, { unit, tint, draw });
-      yield* groundOf(this.#canvas, { unit, tint: deeper, draw });
+      for (const stroke of groundOf(this.#canvas, { unit, tint, draw })) {
+        yield lightGround(stroke);
+      }
+      for (const stroke of groundOf(this.#canvas, {
+        unit,
+        tint: deeper,
+        draw,
+      })) {
+        yield lightGround(stroke);
+      }
     }
   }
 }

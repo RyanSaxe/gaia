@@ -12,15 +12,15 @@ const BEAT = 1 / 20;
 const KNOWN = 10;
 
 /** All strokes of a build that takes so many seconds, and of some seconds after it. */
-function paintedIn(seconds: number, after = 0): Placed[] {
+function paintedIn(seconds: number, after = 0, known = KNOWN): Placed[] {
   const course = new WaitCourse(CANVAS, [1, 1, 1]);
   const rhythm = new Rhythm(CANVAS.width, true, drawsFrom(3));
   const turns = new Turns(course, rhythm, CANVAS);
   const placed: Placed[] = [];
   let isKnown = false;
   for (let clock = 0; clock < seconds + after; clock += BEAT) {
-    if (!isKnown && clock >= KNOWN) course.bring(mapOf(), []);
-    isKnown ||= clock >= KNOWN;
+    if (!isKnown && clock >= known) course.bring(mapOf(), []);
+    isKnown ||= clock >= known;
     const share = isKnown ? Math.min(1, clock / seconds) : 0;
     course.share = share;
     turns.think(() => true);
@@ -59,5 +59,11 @@ describe("a build of half a minute", () => {
       .map(({ stroke }) => (stroke.way[0]?.[0] ?? 0) / CANVAS.width);
     expect(Math.min(...houses)).toBeLessThan(0.4);
     expect(Math.max(...houses)).toBeGreaterThan(0.7);
+  });
+  it("reaches land strokes promptly in the first few seconds once the map arrives", () => {
+    const early = paintedIn(20, 0, 0.5).filter(
+      ({ stroke, moment }) => stroke.on === "ground" && moment.begins <= 3.5,
+    );
+    expect(early.length).toBeGreaterThan(40);
   });
 });

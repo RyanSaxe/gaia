@@ -20,20 +20,27 @@ interface Layer {
   readonly long: number;
   readonly short: number;
 }
-/** Brushes for the land. */
+/** Brushes for the land: brisker and crisper so coastlines and hills read early without a chunky block stage. */
 export const LAND = {
   ground: {
-    width: 100,
-    flat: 14,
+    width: 72,
+    flat: 8,
     wrong: 0.05,
     better: 0.03,
     long: 10,
-    short: 6,
+    short: 5.5,
   },
-  land: { width: 38, flat: 9, wrong: 0.05, better: 0.03, long: 12, short: 4.5 },
+  land: {
+    width: 34,
+    flat: 6,
+    wrong: 0.05,
+    better: 0.03,
+    long: 12,
+    short: 4.5,
+  },
   shapes: {
-    width: 20,
-    flat: 4,
+    width: 18,
+    flat: 3,
     wrong: 0.07,
     better: 0.04,
     long: 14,
@@ -196,11 +203,11 @@ export class Fine {
       seed: this.#draw() * 90,
       dip: ++this.dip,
       on: "ground",
-      load: 1.45,
-      dry: 0.14,
-      pick: 0.03,
-      body: 0.3,
-      wet: 0.24,
+      load: 1.42,
+      dry: 0.18,
+      pick: 0.04,
+      body: 0.34,
+      wet: 0.18,
     };
   }
 

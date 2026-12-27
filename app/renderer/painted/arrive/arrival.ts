@@ -55,6 +55,7 @@ export class Arrival {
   #isMap = false;
   #ending: Ending | undefined;
   #isEager = false;
+  #onEager: (() => void) | undefined;
   /** Whether the canvas is on its way or gone. Whatever was still being prepared for it comes too late: he may be at a picture elsewhere by then. */
   #isLate = false;
 
@@ -145,7 +146,14 @@ export class Arrival {
       }
       const { painter } = this.#order;
       painter.tell({ isReady: true, isEager: this.#isEager });
-      await this.#picture?.dry;
+      if (this.#isEager || this.#picture === undefined) return;
+      await Promise.race([
+        this.#picture.dry,
+        new Promise<void>((resolve) => {
+          this.#onEager = resolve;
+        }),
+      ]);
+      this.#onEager = undefined;
     };
     const finished = finish().catch((error: Error) => {
       // A painter who can't go on lets one through all the same.
@@ -221,6 +229,7 @@ export class Arrival {
       if (this.#isEager) return;
       this.#isEager = true;
       this.#order.painter.tell({ isEager: true });
+      this.#onEager?.();
       this.#ending?.hurry();
     };
     const press = (event: KeyboardEvent): void => {
