@@ -10,6 +10,5 @@
       a small, local change to the existing world.
 - [ ] Reduce memory use and improve speed so Gaia runs well on less powerful
   machines.
-- [ ] Split oversized source files (>1,000 lines, e.g. `marks.ts`,
-      `app/renderer/terrain/world.ts`, `foliage.ts`, `yard.ts`) and enable
-      `max-file-lines` once split.
+- [ ] Split oversized source files (>1,000 lines, `engine/src/jev/runner.rs`
+      first) and enable `max-file-lines` once split.

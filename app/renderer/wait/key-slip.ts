@@ -1,6 +1,5 @@
 // A warm paper slip for configuring the user's OpenRouter API key inside the
-// desktop app (`File > OpenRouter Key…` or from a missing-key failure slip).
-// Matches `.wait-slip` styling and stores keys encrypted via main-process IPC.
+// desktop app (`File > OpenRouter Key…`). The main process keeps it encrypted.
 
 import type { JevKeyStatus } from "../service.ts";
 
