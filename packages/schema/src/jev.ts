@@ -1,5 +1,4 @@
-// Jev's wire format on OpenRouter's Decisions API, and the client contract.
-// The client is in the Rust engine, which holds the key.
+// Jev's wire format on OpenRouter's Decisions API. The client is in the Rust engine, which holds the key.
 
 export type JevQuestion =
   | {
@@ -47,8 +46,4 @@ export interface JevResponse {
   /** Input tokens OpenRouter billed (`usage.input_tokens`). Absent from answers stored before Gaia recorded it. */
   readonly inputTokens?: number;
   readonly ms: number;
-}
-
-export interface JevClient {
-  ask(request: JevRequest): Promise<JevResponse>;
 }
