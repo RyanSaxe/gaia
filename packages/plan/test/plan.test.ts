@@ -199,4 +199,30 @@ describe("the plan of a painted world", () => {
     },
     SLOW,
   );
+
+  it(
+    "only places waterfront pieces near a lake, pond or brook",
+    () => {
+      const distanceToWater = (x: number, z: number): number => {
+        let nearest = Infinity;
+        for (const water of plan.ground.waters) {
+          for (const [sx, sz] of water.shore) {
+            nearest = Math.min(nearest, Math.hypot(x - sx, z - sz));
+          }
+        }
+        for (const stream of plan.ground.streams) {
+          for (const [px, pz] of stream.points) {
+            nearest = Math.min(nearest, Math.hypot(x - px, z - pz));
+          }
+        }
+        return nearest;
+      };
+      const waterfront = plan.placed.filter((p) => p.kind === "waterfront");
+      expect(waterfront.length).toBeGreaterThan(0);
+      for (const piece of waterfront) {
+        expect(distanceToWater(piece.x, piece.z)).toBeLessThanOrEqual(25);
+      }
+    },
+    SLOW,
+  );
 });

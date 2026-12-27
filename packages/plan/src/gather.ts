@@ -2,7 +2,7 @@
 // garden, a grove, a hedge, a rock group, an orchard or a drift of flowers, in odd
 // groups of mixed size, with one side left open.
 
-import type { Block, Seat, Stature } from "./blocks.ts";
+import type { Block, Near, Seat, Stature } from "./blocks.ts";
 import type { RegionChosen } from "./character.ts";
 import type { Choosing } from "./choosing.ts";
 import { type Divided, type Plot, cellAt } from "./divide.ts";
@@ -87,10 +87,16 @@ export function quietOf(
   return { x: cents(x), z: cents(z), radius: cents(radius) };
 }
 
+/** Maximum distance in meters from a focus to water for waterfront pieces to be offered there. */
+const WATER_REACH = 14;
+const NEAR_WATER: ReadonlySet<Near> = new Set(["water"]);
+
 export interface Gathers {
   readonly focus: Focus & { readonly file: CodeFile };
   readonly quiet: Quiet;
   readonly woodland: RegionChosen["woodland"];
+  /** Meters from any point to the nearest lake, pond or brook. */
+  readonly toWater: Field;
   /** How many of each block the focus keeps for other files already. */
   readonly kept: ReadonlyMap<string, number>;
   /** What of the file stands already, where it stood before. */
@@ -163,12 +169,19 @@ class Gatherer {
     const inGarden = stood.filter((s) => s.seat === "garden").length;
     const shown = byRank.slice(0, Math.max(0, this.#room() - inGarden));
     const lean = tallIn(gathering, this.#gathers.woodland);
+    const near =
+      this.#gathers.toWater(this.#f.x, this.#f.z) <= WATER_REACH
+        ? NEAR_WATER
+        : undefined;
     // Also chosen for what the garden may have no room for. Whoever judges over a network can then answer all of it at once.
     const company = byRank.map((def) =>
       this.#member(
         def,
         "company",
-        this.#choosing.block(def, "company", { lean }),
+        this.#choosing.block(def, "company", {
+          lean,
+          ...(near !== undefined && { near }),
+        }),
       ),
     );
     const crowded = this.#keepHouse(shown);
@@ -271,6 +284,11 @@ class Gatherer {
     return best;
   }
 
+  #worthFor(m: Member, worth: Worth): Worth {
+    if (m.block.requires?.includes("water") !== true) return worth;
+    return (x, z): number => worth(x, z) - 1.5 * this.#gathers.toWater(x, z);
+  }
+
   /**
    * Stands a member as near to a point as it fits, from `start` meters out, at the
    * best spot of the first ring with room. Returns whether there was one `within`
@@ -289,7 +307,8 @@ class Gatherer {
       readonly within?: number;
     } = {},
   ): boolean {
-    if (within > CLOSE && this.#standClose(m, at, { start, worth })) {
+    const score = this.#worthFor(m, worth);
+    if (within > CLOSE && this.#standClose(m, at, { start, worth: score })) {
       return true;
     }
     const r = rand(this.#seeds(m.entity.id)).fork("stand");
@@ -300,7 +319,7 @@ class Gatherer {
       ring += 0.35 + 0.35 * m.foot + 0.02 * ring
     ) {
       const keepsToOwn = ring < start + this.#limit;
-      const spot = this.#onRing(m, at, ring, keepsToOwn, worth, r);
+      const spot = this.#onRing(m, at, ring, keepsToOwn, score, r);
       if (spot === undefined) continue;
       const [x, z] = spot;
       this.#occupied.add(discOf(m, x, z));
