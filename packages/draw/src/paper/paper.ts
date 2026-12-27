@@ -67,7 +67,8 @@ void main() {
   c = 1. - (1. - c)*(1. - bl*.5*vec3(.21, .18, .10));
   float l = dot(c, vec3(.3, .59, .11));
   c = toned(c);
-  vec2 a = u*vec2(1.85, 1.), px = floor(u/uTexel/uGrain);
+  // The grain is as wide as it is high, whatever shape the sheet has.
+  vec2 a = u*vec2(uTexel.y/uTexel.x, 1.)*1.05, px = floor(u/uTexel/uGrain);
   float m = (texture(uNoise, a*2.1).g - .5)*.050 + (texture(uNoise, a*7.3 + .37).b - .5)*.040;
   float g = (h(px) - .5)*.024 + (h(floor(px*.5) + 7.) - .5)*.016;
   c *= 1. + (m + g)*mix(1., .55, smoothstep(.5, .8, l));
