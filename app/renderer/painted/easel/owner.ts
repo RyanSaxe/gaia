@@ -5,6 +5,7 @@
 // The map and a board are a pair: one of them hangs on the easel, the other leans in
 // the grass beside it, and a click on that one swaps them.
 
+import { KEYS } from "../../../keys.ts";
 import type { Seen } from "../arrive/seen.ts";
 import type { Ground } from "./furniture.ts";
 import { type HeldKey, HeldKeys } from "./held.ts";
@@ -139,7 +140,6 @@ const NEXT: Readonly<Record<State, readonly (PieceName | "stepping")[]>> = {
   stepping: [],
 };
 
-const OPENS = new Set([" ", "Enter"]);
 /** Without a pointer one opens what stands in the middle of the picture, or else what is nearest to it: a little below first, since the eye looks out over low things. */
 const MIDDLE = [
   [0.5, 0.5],
@@ -391,7 +391,7 @@ export class Owner implements Hand {
     const isHeldOn = repeat && code !== "" && code === this.#opener;
     if (isHeldOn) return true;
     this.#opener = undefined;
-    if (key === "Escape" && !isComposing) return this.#escape(repeat);
+    if (isOneOf(KEYS.leave, key) && !isComposing) return this.#escape(repeat);
     if (this.#stepping === undefined) {
       return this.#openPieceKey(event) || this.is !== "walking";
     }
@@ -404,10 +404,10 @@ export class Owner implements Hand {
   /** Tab is asked before the piece that hangs there, and all others only if that has no use for them. */
   #openPieceKey(event: KeyboardEvent): boolean {
     return (
-      this.#turnKey(event, "tab") ||
+      this.#turnKey(event, KEYS.map[1]) ||
       this.#front?.key(event) === true ||
       this.#findKey(event) ||
-      this.#turnKey(event, "m") ||
+      this.#turnKey(event, KEYS.map[0]) ||
       this.#openKey(event) ||
       this.#soundKey(event)
     );
@@ -598,7 +598,7 @@ export class Owner implements Hand {
     if (!isWithin) this.back();
   }
   /** M turns to the map, and Tab does so too where M is a letter. */
-  #turnKey(event: KeyboardEvent, name: "m" | "tab"): boolean {
+  #turnKey(event: KeyboardEvent, name: (typeof KEYS.map)[number]): boolean {
     if (!isPlain(event) || event.key.toLowerCase() !== name) return false;
     event.preventDefault();
     this.turn();
@@ -608,7 +608,9 @@ export class Owner implements Hand {
   #findKey(event: KeyboardEvent): boolean {
     const isCommand = (event.metaKey || event.ctrlKey) && !event.altKey;
     const isFind = isCommand && event.key.toLowerCase() === "f";
-    if (!isFind && !(isPlain(event) && event.key === "/")) return false;
+    if (!isFind && !(isPlain(event) && isOneOf(KEYS.search, event.key))) {
+      return false;
+    }
     if (this.#pieces.search === undefined) return false;
     event.preventDefault();
     this.show("search", this.#newSearch());
@@ -624,7 +626,7 @@ export class Owner implements Hand {
     return {};
   }
   #openKey(event: KeyboardEvent): boolean {
-    const isMeant = isPlain(event) && OPENS.has(event.key);
+    const isMeant = isPlain(event) && isOneOf(KEYS.open, event.key);
     if (!isMeant || this.is !== "walking") return false;
     if (this.#pieces.code === undefined) return false;
     event.preventDefault();
@@ -640,7 +642,7 @@ export class Owner implements Hand {
     return true;
   }
   #soundKey(event: KeyboardEvent): boolean {
-    if (!isPlain(event) || event.key.toLowerCase() !== "n") return false;
+    if (!isPlain(event) || !isOneOf(KEYS.sound, event.key)) return false;
     this.#land.silence();
     return true;
   }
@@ -795,6 +797,8 @@ function showHand({ target }: PointerEvent | WheelEvent): void {
 }
 const isFinger = (event: PointerEvent | WheelEvent): boolean =>
   "pointerType" in event && event.pointerType === "touch";
+const isOneOf = (names: readonly string[], key: string): boolean =>
+  names.includes(key.toLowerCase());
 /** Whether a key was pressed once and alone. */
 const isPlain = ({
   repeat,

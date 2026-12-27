@@ -19,6 +19,7 @@ import {
   utilityProcess,
 } from "electron";
 import { EXAMPLE_NAME, EXAMPLE_ROOT } from "../example/named.ts";
+import { keysToldOf } from "../keys.ts";
 import type { FromMain, ToMain } from "../world-service/protocol.ts";
 import { startBuilder } from "./builder.ts";
 import { resolveEnginePath } from "./engine-path.ts";
@@ -177,6 +178,13 @@ void app.whenReady().then(() => {
     root = EXAMPLE_ROOT;
     void load();
   };
+  const tellKeys = (): void => {
+    void dialog.showMessageBox(window, {
+      message: "Keys",
+      detail: keysToldOf(),
+      buttons: ["OK"],
+    });
+  };
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       { role: "appMenu" },
@@ -211,6 +219,10 @@ void app.whenReady().then(() => {
       { role: "editMenu" },
       { role: "viewMenu" },
       { role: "windowMenu" },
+      {
+        role: "help",
+        submenu: [{ label: "Keys", click: tellKeys }],
+      },
     ]),
   );
 
