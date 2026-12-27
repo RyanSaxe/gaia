@@ -6,9 +6,7 @@ Gaia turns a codebase into a world you walk through. Folders become lands, and
 files and functions stand on them as things whose size follows their importance
 and whose health follows their quality.
 
-<!-- GitHub requires a bare URL on its own line to auto-embed the demo video. -->
-<!-- rumdl-disable-next-line MD034 -->
-https://github.com/user-attachments/assets/55116856-4b34-4a41-861d-c1e5e2b5b237
+![The example world in late afternoon light, looking across the bridge toward the dome](docs/images/world.jpg)
 
 ## Get started
 
@@ -26,6 +24,8 @@ your [OpenRouter key](docs/getting-started/connect-jev.md) (stored encrypted on
 your computer), then choose a local folder or a public GitHub repository.
 Without a key nobody judges your code, and Gaia guesses what stands for it. The
 example on the start page needs neither a key nor code of your own.
+
+![The painter's room: the bundled example on the wall beside a slate for a GitHub repository and a canvas to open a folder](docs/images/room.jpg)
 
 ### Run from source
 
@@ -60,8 +60,8 @@ the map, / to search the code, N to turn the sound off, and Escape to go back.
 **Help > Keys** lists them all.
 
 <p>
-  <img src="docs/images/journal.jpg" width="49%" alt="The journal open at a function's page: a painting of its rotted maple beside its code and scores">
-  <img src="docs/images/map.jpg" width="49%" alt="The journal open at the map of the whole world, a pencilled route leading to the ruin">
+  <img src="docs/images/board.jpg" width="49%" alt="A file's code on the chalkboard easel, with its quality, importance, and how many files use it">
+  <img src="docs/images/map.jpg" width="49%" alt="The painted map of the whole world on the easel, with village names and roads">
 </p>
 
 ## How it works
@@ -79,8 +79,6 @@ package boundaries.
 
 After a commit, Gaia paints what is new in the background, and the land changes
 where you don't see it.
-
-![A village of timber houses by a brook in late afternoon light](docs/images/world.jpg)
 
 ## Documentation
 
