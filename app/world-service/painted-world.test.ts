@@ -385,7 +385,7 @@ it("a page whose older world is broken as well goes back to the start", async ()
 it("a page that is gone stops its build and hears nothing more", async () => {
   const { page, told, ordered, opened } = pageOf({ isSlow: true });
   const opening = page.open();
-  await sleep(10);
+  await vi.waitFor(() => expect(ordered).toHaveLength(1), { timeout: 10_000 });
   page.close();
   await opening;
   expect(opened).toEqual([]);
