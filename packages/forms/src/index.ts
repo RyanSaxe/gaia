@@ -11,6 +11,19 @@ export {
   turnedOf,
 } from "./bodies.ts";
 export {
+  type BuildingAsked,
+  type GreenhouseAsked,
+  type LighthouseAsked,
+  type ObservatoryAsked,
+  type WatermillAsked,
+  type WorkshopAsked,
+  greenhouse,
+  lighthouse,
+  observatory,
+  watermill,
+  workshop,
+} from "./buildings-a/index.ts";
+export {
   type AbbeyAsked,
   type AqueductArchAsked,
   CIVIC_FORMS,
