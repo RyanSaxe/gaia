@@ -14,34 +14,41 @@ export interface Pace {
   readonly gap: number;
   readonly rest: number;
 }
-const COATING: Pace = { seconds: 6, many: 150, seen: 2.6, gap: 0, rest: 1.6 };
 const PACES: Readonly<Record<Stage, Pace>> = {
-  sketched: { seconds: 1.6, many: 90, seen: 1, gap: 0, rest: 0 },
-  washed: { seconds: 2.9, many: 95, seen: 2.2, gap: 0, rest: 0.6 },
-  covered: COATING,
-  closed: COATING,
-  painted: { seconds: 48, many: 950, seen: 2, gap: 0.25, rest: 3.2 },
-  refined: { seconds: 130, many: 1540, seen: 2, gap: 0.25, rest: 3.2 },
+  sketched: { seconds: 0.42, many: 52, seen: 1, gap: 0, rest: 0 },
+  washed: { seconds: 2.2, many: 95, seen: 2.2, gap: 0, rest: 0.6 },
+  covered: { seconds: 0.78, many: 64, seen: 1.9, gap: 0.02, rest: 0.8 },
+  closed: { seconds: 1.8, many: 340, seen: 1.8, gap: 0.06, rest: 1.2 },
+  painted: { seconds: 2.0, many: 430, seen: 1.7, gap: 0.1, rest: 1.6 },
+  refined: { seconds: 5.0, many: 660, seen: 1.6, gap: 0.16, rest: 2.0 },
   ended: { seconds: 200, many: 480, seen: 1.6, gap: 0.9, rest: 1.4 },
 };
 /** While he paints a map: the ground of the canvas, the land, what is done of the world, and what he does while nothing new can be seen. */
 export const MAP_PACES = {
-  prime: { seconds: 16, many: 40, seen: 1.6, gap: 0.2, rest: 0.6 },
-  land: PACES.painted,
-  due: PACES.painted,
+  prime: { seconds: 3.2, many: 40, seen: 1.5, gap: 0.08, rest: 0.35 },
+  land: { seconds: 10, many: 950, seen: 1.9, gap: 0.08, rest: 0.9 },
+  due: { seconds: 26, many: 950, seen: 1.9, gap: 0.16, rest: 1.8 },
   calm: { seconds: 135, many: 300, seen: 1.6, gap: 0.9, rest: 0.4 },
   leaves: { seconds: 6, many: 110, seen: 2, gap: 0.3, rest: 0 },
 } as const satisfies Record<string, Pace>;
 /** What to expect of a stage before it is planned, in seconds. */
 const EXPECTED = {
-  washed: 2.9,
-  covered: 7.6,
-  closed: 13.6,
-  painted: 61.6,
-  refined: 191.6,
-  ended: 400,
+  washed: 0.42,
+  covered: 1.2,
+  closed: 3.0,
+  painted: 5.0,
+  refined: 10.0,
+  ended: 210,
 } as const;
-const SKETCHING = 1.6;
+const EXPECTED_OVER = {
+  washed: 2.2,
+  covered: 4.0,
+  closed: 5.8,
+  painted: 7.8,
+  refined: 12.8,
+  ended: 212.8,
+} as const;
+const SKETCHING = 0.42;
 /** Seconds by which a stage that isn't planned to its end lies beyond what is. */
 const BEYOND = 0.01;
 
@@ -57,7 +64,9 @@ export class Rhythm implements Planned {
 
   /** `width` is that of the canvas. */
   constructor(width: number, isOver: boolean, draw: () => number) {
-    this.marks = { ...EXPECTED, sketched: isOver ? 0 : SKETCHING };
+    this.marks = isOver
+      ? { ...EXPECTED_OVER, sketched: 0 }
+      : { ...EXPECTED, sketched: SKETCHING };
     this.#width = width;
     this.#draw = draw;
   }

@@ -46,8 +46,8 @@ const CHANGED = { share: 0.3, few: 5 } as const;
 const PLACE = { across: 44, down: 30 } as const;
 /** The strokes for a place, on land that is still laid broadly, on finished land and on water: in pixels of a usual canvas, how many there are, how far they lie apart beside their width, and how small they may get where there is little room. */
 const BROAD = {
-  width: 60,
-  long: 240,
+  width: 48,
+  long: 190,
   count: 3,
   beside: 0.75,
   least: 0.55,

@@ -68,4 +68,14 @@ describe("what the chip has not got yet", () => {
     expect(rows?.from).toBeGreaterThan(0);
     expect(rows?.values.length).toBeLessThan(2 * 1024 * 4 + 1);
   });
+  it("remembers which brush load each stroke belongs to", () => {
+    const notes = new Notes();
+    notes.add({ ...STROKE, dip: 0 }, { begins: 0, ends: 0.1 });
+    notes.add({ ...STROKE, dip: 7 }, { begins: 0.1, ends: 0.2 });
+    notes.add({ ...STROKE, dip: 7 }, { begins: 0.2, ends: 0.3 });
+    expect(notes.dip(-1)).toBe(0);
+    expect(notes.dip(0)).toBe(0);
+    expect(notes.dip(1)).toBe(7);
+    expect(notes.dip(2)).toBe(7);
+  });
 });

@@ -21,12 +21,14 @@ afterEach(() => vi.useRealTimers());
 function kept(
   place: { now: Standpoint | undefined },
   take: KeepingOrder["take"] = async () => SEEN,
+  hasKept = true,
 ): Standpoint[] {
   const places: Standpoint[] = [];
   keepLastView({
     where: () => place.now,
     take,
     keep: (bytes) => places.push(viewIn(bytes).from),
+    hasKept,
   });
   return places;
 }
@@ -107,5 +109,37 @@ it("breaks off when somebody walks on, and begins anew where they stop", async (
   expect(steps.mock.calls.length).toBe(before);
   expect(places).toEqual([]);
   await vi.advanceTimersByTimeAsync(30_000);
+  expect(places).toEqual([place.now]);
+});
+
+it("keeps an initial arrival view immediately when none exists yet, then returns to stillness updates", async () => {
+  const place = { now: HERE };
+  const places = kept(place, async () => SEEN, false);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(places).toEqual([HERE]);
+  // Subsequent moves still wait for stillness rather than saving on every pause.
+  place.now = { ...HERE, yaw: 2 };
+  await vi.advanceTimersByTimeAsync(3_000);
+  expect(places).toEqual([HERE]);
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(places).toEqual([HERE, place.now]);
+});
+
+it("retries the initial view after a brief pause if somebody walks away on landing", async () => {
+  const place = { now: HERE };
+  const places = kept(
+    place,
+    async (isStill) => {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      if (!isStill()) throw new Error("Walked away.");
+      return SEEN;
+    },
+    false,
+  );
+  place.now = { ...HERE, x: 5 };
+  await vi.advanceTimersByTimeAsync(200);
+  expect(places).toEqual([]);
+  // Stops at the new spot: saved after a brief pause rather than waiting for full stillness.
+  await vi.advanceTimersByTimeAsync(2500);
   expect(places).toEqual([place.now]);
 });

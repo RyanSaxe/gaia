@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Planned, Tempo } from "./tempo.ts";
+import { LOAD_BEAT, type Planned, Tempo } from "./tempo.ts";
 
 const BEAT = 1 / 60;
 const LOADING = {
@@ -154,5 +154,86 @@ describe("over another picture", () => {
   });
   it.each([0.7, 1.2, 4])("stops as soon as the place is ready: %d", (there) => {
     expect(waitOf({ there, isOver: true })).toBeLessThan(0.25);
+  });
+});
+
+describe("finishing the brush load in hand", () => {
+  it("begins searching graphite lines immediately and finishes them within half a second", () => {
+    const seen = play({ there: 10 });
+    expect(seen[0]?.clock).toBeGreaterThan(0);
+    const sketched = seen.find(({ clock }) => clock >= LOADING.sketched);
+    expect(sketched?.since).toBeLessThan(0.5);
+  });
+  it("completes the current brush load within the finish beat when the world is ready", () => {
+    const tempo = new Tempo({ marks: LOADING }, false);
+    let since = 0;
+    while (since < 2) {
+      tempo.step(BEAT, { since, share: 0.5, isReady: false, isEager: false });
+      since += BEAT;
+    }
+    const target = tempo.clock + 0.9;
+    const readyAt = since;
+    while (!tempo.isDry && since < 5) {
+      tempo.step(BEAT, {
+        since,
+        share: 1,
+        isReady: true,
+        isEager: false,
+        loadEnd: target,
+      });
+      since += BEAT;
+    }
+    expect(tempo.isDry).toBe(true);
+    expect(tempo.clock).toBeCloseTo(target, 2);
+    expect(since - readyAt).toBeLessThanOrEqual(LOAD_BEAT + BEAT * 2);
+  });
+  it("caps the finish beat even when a brush load would run longer", () => {
+    const tempo = new Tempo({ marks: LOADING }, false);
+    let since = 0;
+    while (since < 2) {
+      tempo.step(BEAT, { since, share: 0.5, isReady: false, isEager: false });
+      since += BEAT;
+    }
+    const readyAt = since;
+    const target = tempo.clock + 20;
+    while (!tempo.isDry && since < 5) {
+      tempo.step(BEAT, {
+        since,
+        share: 1,
+        isReady: true,
+        isEager: false,
+        loadEnd: target,
+      });
+      since += BEAT;
+    }
+    expect(tempo.isDry).toBe(true);
+    expect(since - readyAt).toBeLessThan(0.7);
+  });
+  it("skips the finish beat immediately on any key press or click", () => {
+    const tempo = new Tempo({ marks: LOADING }, false);
+    let since = 0;
+    while (since < 2) {
+      tempo.step(BEAT, { since, share: 0.5, isReady: false, isEager: false });
+      since += BEAT;
+    }
+    const target = tempo.clock + 1.5;
+    // Enter the finish beat, then interrupt it with eager input on the next beat.
+    tempo.step(BEAT, {
+      since,
+      share: 1,
+      isReady: true,
+      isEager: false,
+      loadEnd: target,
+    });
+    expect(tempo.isDry).toBe(false);
+    since += BEAT;
+    tempo.step(BEAT, {
+      since,
+      share: 1,
+      isReady: true,
+      isEager: true,
+      loadEnd: target,
+    });
+    expect(tempo.isDry).toBe(true);
   });
 });

@@ -22,18 +22,34 @@ export interface KeepingOrder {
   /** What one sees from there. It fails if somebody walks on meanwhile, which `isStill` tells. */
   readonly take: (isStill: () => boolean) => Promise<Remembered>;
   readonly keep: (bytes: Uint8Array) => void;
+  /** Whether a view already exists for this world. When false, the arrival view is kept at once so the next visit paints from it. */
+  readonly hasKept?: boolean;
 }
 
-export function keepLastView({ where, take, keep }: KeepingOrder): void {
+export function keepLastView({
+  where,
+  take,
+  keep,
+  hasKept = true,
+}: KeepingOrder): void {
   let before: Standpoint | undefined;
   let kept: Standpoint | undefined;
   let isTaking = false;
+  let hasAny = hasKept;
+  let triedInitial = false;
   let still = 0;
-  /** Where somebody has stood for long, if they do. */
+  /** Where somebody has stood for long, or at once on arrival when no view has been kept yet. */
   const rested = (): Standpoint | undefined => {
     const from = where();
     still = from && before && isSame(from, before) ? still + 1 : 0;
     before = from;
+    if (from !== undefined && !hasAny) {
+      if (!triedInitial || still >= 1) {
+        triedInitial = true;
+        return from;
+      }
+      return undefined;
+    }
     return still < LONG ? undefined : from;
   };
   const look = async (): Promise<void> => {
@@ -48,6 +64,7 @@ export function keepLastView({ where, take, keep }: KeepingOrder): void {
     };
     try {
       keep(bytesOf({ from, ...(await take(stays)) }));
+      hasAny = true;
     } catch (error) {
       if (stays()) {
         // The painter begins with an empty canvas then.
@@ -58,5 +75,6 @@ export function keepLastView({ where, take, keep }: KeepingOrder): void {
       isTaking = false;
     }
   };
+  if (!hasAny) void look();
   setInterval(() => void look(), EVERY);
 }

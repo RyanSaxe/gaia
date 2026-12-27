@@ -19,6 +19,14 @@ describe("the pace at which a map is painted", () => {
     const left = go(tempo, 25, { waits: 80, isLand: true, share: 0.001 });
     expect(left).toBeLessThan(10);
   });
+  it("opens the initial coastline and hills within the first few seconds", () => {
+    const left = go(new WaitTempo(), 3.5, {
+      waits: 12,
+      isLand: true,
+      share: 0,
+    });
+    expect(left).toBeLessThan(1);
+  });
   it("catches up soon with a build that is nearly through", () => {
     const work = { waits: 60, isLand: false, share: 0.98 };
     expect(go(new WaitTempo(), 25, work)).toBeLessThan(5);

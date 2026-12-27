@@ -1,18 +1,17 @@
 // How the painter's hand spends its time, and when it may stop.
 //
 // The strokes lie on a clock in seconds, in the rhythm of a hand. While a world loads
-// the coats follow its pace. As soon as one can go there he stops, however far he is:
-// nobody waits for a painting. Only over a picture that hangs there already he finishes
-// the first big shapes, if that takes but a moment, so that nothing old is left between
-// them.
+// the coats follow its pace. Once the world is ready, he finishes the brush load already
+// in hand within a brief beat so a roof or wall is never cut off mid-stroke — unless the
+// person presses a key or clicks, which skips that beat at once. Over a picture that
+// hangs there already he finishes the first big shapes, if that takes but a moment, so
+// that nothing old is left between them.
 
 import { clamp } from "@gaia/numbers";
 import type { Stage } from "../hand/stroke.ts";
 
-/** Seconds in which the canvas stands empty. */
-const EMPTY = 0.35;
-/** Seconds for the drawing. */
-const PENCIL = 1.5;
+/** Seconds for the searching graphite placement lines. */
+const PENCIL = 0.42;
 /** The shortest and the longest loading to prepare for, in seconds. */
 const LOADING = [3.4, 60] as const;
 /** As long as nothing is loaded he expects so many seconds, or so many times what has passed. */
@@ -27,6 +26,8 @@ const AFTER_COATS = 3.8;
 const AT_ONCE = 7;
 /** Seconds that he may take for the first big shapes once one can go there, in peace and in a hurry. */
 const SHAPES = [0.5, 0.15] as const;
+/** Seconds at most that he takes to finish the brush load already in hand once the world is ready. */
+export const LOAD_BEAT = 0.6;
 /** Seconds in which the hand changes its pace. */
 const CHANGING = { coats: 0.25, after: 0.6 } as const;
 
@@ -40,6 +41,8 @@ export interface Going {
   readonly isReady: boolean;
   /** Whether somebody wants to. */
   readonly isEager: boolean;
+  /** When the brush load currently in hand ends on the stroke clock, if one is active. */
+  readonly loadEnd?: number;
 }
 
 /** What was planned so far. Both still grow while the hand works. */
@@ -66,6 +69,8 @@ export class Tempo {
   again: Again | undefined;
   /** When one could go there, in seconds since the canvas is seen. */
   #readyAt: number | undefined;
+  /** The stroke-clock end of the brush load that was in hand when the world became ready. */
+  #finishAt: number | undefined;
 
   constructor(planned: Planned, isOver: boolean) {
     this.#planned = planned;
@@ -78,8 +83,9 @@ export class Tempo {
     const { drawn, closed } = this.#stages;
     this.again = undefined;
     if (going.isReady && this.#mayStop(going)) this.isDry = true;
-    else if (this.#isOver) this.#stepOver(passed);
-    else if (going.since < EMPTY) return;
+    else if (going.isReady && !this.#isOver && this.#finishAt !== undefined) {
+      this.#finishLoad(passed, going);
+    } else if (this.#isOver) this.#stepOver(passed);
     else if (this.clock < drawn) this.#draw(passed);
     else if (this.clock < closed) this.#coat(passed, going);
     else this.#refine(passed, going);
@@ -89,12 +95,29 @@ export class Tempo {
     const { sketched, closed } = this.#planned.marks;
     return { drawn: sketched, closed };
   }
-  /** Whether nothing old is left, or it would take too long. */
-  #mayStop({ since, isEager }: Going): boolean {
+  /** Whether the painting may stop now: eager input skips any finish beat at once. */
+  #mayStop({ since, isEager, loadEnd }: Going): boolean {
     this.#readyAt ??= since;
     const late = since - this.#readyAt;
-    const isShut = this.clock >= this.#planned.marks.washed;
-    return !this.#isOver || isShut || late >= SHAPES[isEager ? 1 : 0];
+    if (this.#isOver) {
+      const isShut = this.clock >= this.#planned.marks.washed;
+      return isShut || late >= SHAPES[isEager ? 1 : 0];
+    }
+    if (isEager) return true;
+    if (loadEnd === undefined) return true;
+    this.#finishAt ??= loadEnd;
+    return this.clock >= this.#finishAt || late >= LOAD_BEAT;
+  }
+  #finishLoad(passed: number, { since }: Going): void {
+    const target = this.#finishAt ?? this.clock;
+    const left = Math.max(0, target - this.clock);
+    const remaining = Math.max(
+      0.12,
+      LOAD_BEAT - (since - (this.#readyAt ?? since)),
+    );
+    this.rate = clamp(left / remaining, Math.max(1.5, this.rate), IN_COATS);
+    this.clock = Math.min(target, this.clock + this.rate * passed);
+    if (this.clock >= target) this.isDry = true;
   }
   /** Seconds the whole loading will take, as far as one can tell. */
   #loading({ since, share }: Going): number {
