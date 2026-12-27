@@ -1,0 +1,339 @@
+// Striped canvas awning: timber posts, diagonal knee brackets, gently sagging
+// striped canopy with scalloped valance and crisp brush marks. Torn edges and
+// faded stripes appear at high age.
+
+import {
+  TAU,
+  type Vec3,
+  drawsFrom,
+  fbm,
+  lerp,
+  noise,
+  oneOf,
+} from "@gaia/numbers";
+import { type Draw, UP, wobble } from "../beds/chance.ts";
+import type { Age, Form, Post } from "../form.ts";
+import { R } from "../paint/light.ts";
+import { MARK, type Marks } from "../paint/marks.ts";
+import { Paint, type Parts, TINT } from "../paint/paint.ts";
+import { normalized } from "../paint/turns.ts";
+import { Surface, gridOf } from "../surface.ts";
+import { measureForm } from "./budget.ts";
+
+const STRIPE_RAMPS = {
+  coral: R.coral,
+  blue: R.sky,
+  ochre: R.ochre,
+  rose: R.rose,
+} as const;
+
+export type AwningStripe = keyof typeof STRIPE_RAMPS;
+
+export interface AwningAsked {
+  readonly age: Age;
+  readonly seed: number;
+  /** Canopy width along x in meters. */
+  readonly width?: number;
+  /** Canopy projection depth along z in meters. */
+  readonly depth?: number;
+  /** Back eaves height in meters. */
+  readonly height?: number;
+  /** Colored stripe ramp alternating with cream canvas. */
+  readonly stripe?: AwningStripe;
+  /** Freestanding 4-post market canopy vs wall-mounted 2-front-post porch awning. */
+  readonly hasBackPosts?: boolean;
+}
+
+const DECAY = [0, 0.14, 0.4, 0.72, 1] as const;
+
+/** Shared woven canvas brushstroke part (18 marks <= 64). */
+function clothWeave(marks: Marks, draw: Draw): void {
+  for (let i = 0; i < 18; i++) {
+    const along = i < 12;
+    marks.add({
+      p: [wobble(draw, 0.85), 0.012, wobble(draw, 1.45)],
+      n: UP,
+      dir: along ? [0, 0, 1] : [1, 0, 0],
+      w: lerp(0.24, 0.52, draw()),
+      h: lerp(0.025, 0.06, draw()),
+      mark: oneOf([MARK.streak, MARK.flat], draw),
+      row: TINT,
+      tone: wobble(draw, 0.06) - 0.02,
+      face: 0,
+      lift: 0.01,
+      seed: draw(),
+    });
+  }
+}
+
+interface AwningSpec {
+  readonly paint: Paint;
+  readonly draw: Draw;
+  readonly width: number;
+  readonly depth: number;
+  readonly backH: number;
+  readonly frontH: number;
+  readonly decay: number;
+  readonly age: Age;
+  readonly stripeRow: number;
+  readonly clothSeed: number;
+  readonly solids: Post[];
+}
+
+/** Timber posts, eaves beams, rafters and diagonal knee brackets. */
+function buildFrame(spec: AwningSpec, hasBackPosts: boolean): void {
+  const { paint, draw, width, depth, backH, frontH, decay, solids } = spec;
+  const hx = width * 0.48;
+  const hz = depth * 0.48;
+  const rows: readonly (readonly [z: number, h: number])[] = hasBackPosts
+    ? [
+        [-hz, backH],
+        [hz, frontH],
+      ]
+    : [[hz, frontH]];
+  for (const [z, topH] of rows) {
+    for (const side of [-1, 1]) {
+      const x = side * hx;
+      const leanX = decay * wobble(draw, 0.09);
+      const leanZ = decay * wobble(draw, 0.09);
+      paint.built.bar(
+        [x, -0.4, z],
+        [x + leanX, topH, z + leanZ],
+        [0.11, 0.11],
+        R.timber,
+        -0.05 + wobble(draw, 0.06),
+      );
+      solids.push({ at: [x, 0, z], radius: 0.14, height: topH });
+      // Diagonal knee bracket bracing post to eaves beam.
+      if (decay < 0.85 || draw() > 0.3) {
+        paint.built.bar(
+          [x, topH - 0.46, z],
+          [x - side * 0.44, topH - 0.04, z],
+          [0.07, 0.07],
+          R.timber,
+          -0.02,
+        );
+      }
+    }
+    paint.built.bar(
+      [-hx - 0.12, topH, z],
+      [hx + 0.12, topH, z],
+      [0.1, 0.1],
+      R.timber,
+      -0.04,
+    );
+  }
+  // Sloping side rafters + ridge purlin.
+  for (const side of [-1, 0, 1]) {
+    paint.built.bar(
+      [side * hx, backH, -hz],
+      [side * hx, frontH, hz],
+      [0.08, 0.08],
+      R.timber,
+      -0.05,
+    );
+  }
+}
+
+/** Canopy surface height with natural catenary sag between rafters. */
+function canopyPoint(spec: AwningSpec, u: number, v: number): Vec3 {
+  const { width, depth, backH, frontH, decay, clothSeed } = spec;
+  const x = lerp(-width * 0.52, width * 0.52, u);
+  const z = lerp(-depth * 0.5, depth * 0.54, v);
+  const baseY = lerp(backH + 0.04, frontH + 0.04, v);
+  const bayWave = Math.sin(u * Math.PI * 2) ** 2;
+  const sag =
+    (0.08 + decay * 0.1) * Math.sin(v * Math.PI) * (0.45 + 0.55 * bayWave);
+  const flutter = 0.025 * (noise(u * 5 + clothSeed, v * 5) - 0.5);
+  return [x, baseY - sag + flutter, z];
+}
+
+/** Builds one striped canvas ribbon (either colored or cream) with torn cutouts at high age. */
+function buildStripeRibbon(
+  spec: AwningSpec,
+  stripeIndex: number,
+  stripes: number,
+): void {
+  const { paint, draw, decay, age, stripeRow, clothSeed } = spec;
+  const u0 = stripeIndex / stripes;
+  const u1 = (stripeIndex + 1) / stripes;
+  const isColored = stripeIndex % 2 === 0;
+  const row = resolveStripeRow(isColored, stripeRow, age);
+  // Traverse v from 1 -> 0 so gridOf triangle normals point upward (+Y).
+  const mesh = gridOf(
+    (su, sv) => canopyPoint(spec, lerp(u0, u1, su), 1 - sv),
+    2,
+    8,
+  );
+  const ripCut = lerp(0.88, 0.57, decay);
+  const tornAt = (su: number, sv: number): number =>
+    fbm(lerp(u0, u1, su) * 3.8 + clothSeed, sv * 3.4 + clothSeed * 0.5, 2);
+  const keepIndex = filterTornTriangles(mesh.index, decay > 0.25, (vIdx) => {
+    const su = (vIdx % 3) / 2;
+    const sv = 1 - Math.floor(vIdx / 3) / 8;
+    const edgeBias = sv > 0.78 ? 0.07 : 0;
+    return tornAt(su, sv) + edgeBias < ripCut;
+  });
+  if (keepIndex.length === 0) return;
+  const tones = Float32Array.from({ length: mesh.count }, (_, i) => {
+    const sv = 1 - Math.floor(i / 3) / 8;
+    const stain = decay * 0.16 * noise(i * 0.4 + stripeIndex, clothSeed);
+    const fade = isColored ? -decay * 0.08 : -decay * 0.12;
+    return lerp(0.06, -0.04, sv) + fade - stain;
+  });
+  const cloth = new Surface(mesh.positions, mesh.normals, keepIndex, tones);
+  paint.washes.push({
+    mesh: cloth,
+    row,
+    patch: 0.75,
+    rough: 0.08,
+  });
+  // Crisp painterly weave strokes distributed across intact parts of the stripe.
+  for (const vFrac of [0.28, 0.72]) {
+    if (decay > 0.25 && tornAt(0.5, vFrac) >= ripCut - 0.04) continue;
+    const pt = canopyPoint(spec, (u0 + u1) * 0.5, vFrac);
+    paint.part(
+      "parts/awning-weave",
+      (stripeIndex + (vFrac > 0.5 ? 3 : 0)) % 6,
+      clothWeave,
+      {
+        bag: "solids",
+        p: [pt[0], pt[1] + 0.015, pt[2]],
+        turn: wobble(draw, 0.08),
+        size: spec.depth * 0.26,
+        mark: 0.28,
+        full: lerp(0.7, 0.4, decay),
+        row,
+        tone: -0.02 - decay * 0.08,
+      },
+    );
+  }
+}
+
+function resolveStripeRow(
+  isColored: boolean,
+  stripeRow: number,
+  age: Age,
+): number {
+  if (age >= 4) return isColored ? R.earth : R.bone;
+  return isColored ? stripeRow : R.cream;
+}
+
+function filterTornTriangles(
+  index: readonly number[],
+  shouldTear: boolean,
+  keepVertex: (vertex: number) => boolean,
+): number[] {
+  if (!shouldTear) return [...index];
+  const kept: number[] = [];
+  for (let i = 0; i < index.length; i += 3) {
+    const a = index[i] as number;
+    const b = index[i + 1] as number;
+    const c = index[i + 2] as number;
+    if (keepVertex(a) && keepVertex(b) && keepVertex(c)) {
+      kept.push(a, b, c);
+    }
+  }
+  return kept;
+}
+
+/** Scalloped hanging front valance skirt, ragged and missing tabs at high age. */
+function buildValance(spec: AwningSpec, stripes: number): void {
+  const { paint, draw, decay, age, stripeRow } = spec;
+  const drop = 0.28;
+  for (let i = 0; i < stripes; i++) {
+    if (age >= 4 && draw() < 0.42) continue;
+    const u0 = i / stripes;
+    const u1 = (i + 1) / stripes;
+    const left = canopyPoint(spec, u0, 1);
+    const right = canopyPoint(spec, u1, 1);
+    const mid = canopyPoint(spec, (u0 + u1) * 0.5, 1);
+    const tabDrop = drop * (age >= 3 ? lerp(0.45, 1.15, draw()) : 1);
+    const sway = wobble(draw, 0.04 + decay * 0.06);
+    const corners: Vec3[] = [
+      left,
+      right,
+      [right[0], right[1] - tabDrop * 0.62, right[2] + sway],
+      [mid[0], mid[1] - tabDrop, mid[2] + sway * 1.4],
+      [left[0], left[1] - tabDrop * 0.62, left[2] + sway],
+    ];
+    const index = [0, 4, 3, 0, 3, 1, 1, 3, 2];
+    const row = resolveStripeRow(i % 2 === 0, stripeRow, age);
+    paint.wood.add(Surface.of(corners, index), row, -0.06 - decay * 0.1);
+    // Ragged fringe dabs when weathered.
+    if (decay > 0.35) {
+      paint.bags.solids.add({
+        p: [mid[0], mid[1] - tabDrop * 0.9, mid[2] + 0.02],
+        n: normalized([0, -0.1, 1]),
+        dir: [wobble(draw, 0.3), -1, 0],
+        w: lerp(0.08, 0.16, draw()),
+        h: lerp(0.03, 0.06, draw()),
+        mark: MARK.ragged,
+        row,
+        tone: -0.14,
+        face: 0.25,
+        seed: draw(),
+      });
+    }
+  }
+  // Rain stains over worn canvas.
+  for (let i = 0; i < Math.round(decay * 14); i++) {
+    const pt = canopyPoint(spec, draw(), draw());
+    paint.bags.stains.add({
+      p: [pt[0], pt[1] + 0.02, pt[2]],
+      n: UP,
+      dir: [Math.cos(draw() * TAU), 0, Math.sin(draw() * TAU)],
+      w: lerp(0.18, 0.38, draw()),
+      h: lerp(0.14, 0.28, draw()),
+      mark: MARK.puff,
+      row: R.earth,
+      tone: -0.16,
+      face: 0,
+      lift: 0.015,
+      seed: draw(),
+    });
+  }
+}
+
+/** Builds a striped canvas awning sub-part with timber posts and knee brackets. */
+export function awning(asked: AwningAsked, parts: Parts): Form {
+  const {
+    age,
+    seed,
+    width = 3.2,
+    depth = 2.1,
+    height = 2.45,
+    stripe = "coral",
+    hasBackPosts = true,
+  } = asked;
+  const draw = drawsFrom(seed * 173 + 31);
+  const paint = new Paint(parts);
+  const decay = DECAY[age];
+  const solids: Post[] = [];
+  const spec: AwningSpec = {
+    paint,
+    draw,
+    width,
+    depth,
+    backH: height,
+    frontH: height - 0.42,
+    decay,
+    age,
+    stripeRow: STRIPE_RAMPS[stripe],
+    clothSeed: draw() * 40 + seed * 0.7,
+    solids,
+  };
+  buildFrame(spec, hasBackPosts);
+  const stripes = Math.max(5, Math.round(width / 0.38) | 1);
+  for (let i = 0; i < stripes; i++) buildStripeRibbon(spec, i, stripes);
+  buildValance(spec, stripes);
+  const size = measureForm([paint]);
+  return {
+    paints: [paint],
+    ...size,
+    sink: 0.4,
+    solids,
+    lamps: [],
+    front: { at: [0, 0, depth * 0.5 + 1.2], turn: 0 },
+  };
+}

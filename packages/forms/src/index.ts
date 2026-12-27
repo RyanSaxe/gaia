@@ -46,6 +46,37 @@ export { type HomePlan, planHome } from "./home/plan.ts";
 export { TRADITIONS, type Tradition } from "./home/traditions.ts";
 export type { Volume } from "./home/volumes.ts";
 export { type LandmarkAsked, landmark } from "./landmark/index.ts";
+export {
+  type AwningAsked,
+  type AwningStripe,
+  CLUMP_ROOM,
+  type GlassArchAsked,
+  type LanternPostAsked,
+  MarkBudget,
+  type PartPlacement,
+  type PartTarget,
+  type PierAsked,
+  STONE_HUES,
+  type StoneHue,
+  type StonePalette,
+  type StonePlinthAsked,
+  TIER_BUDGETS,
+  type ThinUse,
+  type Tier,
+  type WaterwheelAsked,
+  awning,
+  budgetFor,
+  composeParts,
+  glassArch,
+  keepBudget,
+  lanternPost,
+  marksOf,
+  measureForm,
+  mountPart,
+  pier,
+  stonePlinth,
+  waterwheel,
+} from "./parts/index.ts";
 export { type Limb, type Skin, bounce, limbOf } from "./limb.ts";
 export {
   type Line,
