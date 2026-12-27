@@ -37,7 +37,8 @@ function siteAt(plot: Plot, px: number, pz: number): Site | undefined {
   const { s, e } = g;
   const full = bankOf(plot, s, e);
   const isLawn = s.wet <= 0.8 && e.bare <= 0.3 && leafy(s) <= 0.35;
-  const much = Math.max(byCare(mannerOf(s).lawn, s.quality), s.mown, 0.8);
+  const floor = lerp(0.8, 0.18, clamp(s.dry * 0.45 + s.dead * 0.55));
+  const much = Math.max(byCare(mannerOf(s).lawn, s.quality), s.mown, floor);
   return {
     g,
     px,

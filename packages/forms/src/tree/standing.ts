@@ -26,23 +26,23 @@ import { SLIM, young } from "./young.ts";
 /** What each age does to a crown. A ruined tree has none. */
 const FATES: Readonly<Record<Exclude<Age, 4>, Fate>> = {
   0: { lost: 0, full: 1, torn: 0, turning: 0 },
-  1: { lost: 0, full: 0.86, torn: 0, turning: 0.06 },
-  2: { lost: 0.36, full: 0.47, torn: 1, turning: 0.42 },
-  3: { lost: 0.68, full: 0.5, torn: 1, turning: 0.35 },
+  1: { lost: 0, full: 0.88, torn: 0, turning: 0.08 },
+  2: { lost: 0.36, full: 0.52, torn: 1, turning: 0.58 },
+  3: { lost: 0.74, full: 0.32, torn: 2, turning: 0.76 },
 };
 /** The other ways in which a tree fails on its feet: one whole side has gone, or its heart has. */
 const HALF: Fate = {
-  lost: 0.46,
-  full: 0.8,
+  lost: 0.62,
+  full: 0.44,
   torn: 2,
-  turning: 0.2,
+  turning: 0.68,
   lopsided: 1,
 };
 const HOLLOW: Fate = {
-  lost: 0.38,
-  full: 0.68,
-  torn: 1,
-  turning: 0.3,
+  lost: 0.58,
+  full: 0.42,
+  torn: 2,
+  turning: 0.64,
   lopsided: 0.5,
 };
 

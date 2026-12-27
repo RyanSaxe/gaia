@@ -53,12 +53,24 @@ describe.each(COUNTRIES)("the palette of the %s", (country) => {
     }
   });
 
-  it("is pale and gray where land has failed, and nothing there turns black", () => {
+  it("shifts failed land to warm ochre earth and russet leaves with living moss/ivy instead of cold gray, and nothing turns black", () => {
     const green = rampsAt(country, "noon");
     const failed = rampsAt(country, "noon", "failed");
-    expect(middle(failed.lawn, vividness)).toBeLessThan(
-      0.5 * middle(green.lawn, vividness),
-    );
+    // Warm earth & russet foliage retain chroma (R clearly > B, never cold gray).
+    for (const name of ["lawn", "wild", "crown", "oak"] as const) {
+      const midR = middle(failed[name], (c) => partsOf(c)[0] as number);
+      const midB = middle(failed[name], (c) => partsOf(c)[2] as number);
+      expect(midR - midB).toBeGreaterThan(25);
+      expect(middle(failed[name], vividness)).toBeGreaterThan(28);
+    }
+    // Living moss & climbing ivy stay distinctly green (G > R and G > B) even in ruins.
+    for (const name of ["moss", "ivy"] as const) {
+      const midR = middle(failed[name], (c) => partsOf(c)[0] as number);
+      const midG = middle(failed[name], (c) => partsOf(c)[1] as number);
+      const midB = middle(failed[name], (c) => partsOf(c)[2] as number);
+      expect(midG).toBeGreaterThan(midR);
+      expect(midG).toBeGreaterThan(midB);
+    }
     const dark = RAMPS.filter(
       (name) =>
         middle(failed[name], brightness) <

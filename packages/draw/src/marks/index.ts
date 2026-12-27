@@ -422,6 +422,8 @@ export class Marks implements Drawn {
     program.use(values);
     program.set("uPx", CAST_PIXELS);
     program.set("uGap", look.values["uGap"] as number);
+    program.set("uOwn", look.values["uOwn"] as number);
+    program.set("uThru", look.values["uThru"] as number);
     program.set("uMax", CAST_MOST);
     return program;
   }

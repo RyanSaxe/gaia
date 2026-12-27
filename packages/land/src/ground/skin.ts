@@ -132,14 +132,25 @@ export function earthAt(s: Spot, worn = s.worn, laid = 0): Earth {
   coats.cover("stone", 0.8 * s.rock, -0.02);
   const light = fbm(x / 2.2 + 17, z / 1.9 + 3, 2) - 0.5;
   coats.cover("earth", worn, 0.01 - 0.13 * laid + 0.2 * (1 - laid) * light);
+  const dryPatch =
+    smooth(0.28, 0.92, s.dry) *
+    smooth(0.42, 0.68, fbm(x / 5.2 + 29, z / 4.8 + 13, 2)) *
+    (1 - clamp(worn)) *
+    (1 - 0.65 * smooth(0.3, 1, wet));
+  coats.cover("earth", 0.42 * dryPatch, 0.02 + 0.1 * light);
   const failed = barren(s) * (1 - clamp(worn));
-  coats.cover("earth", 0.86 * failed, 0.05);
+  coats.cover("earth", 0.88 * failed, -0.02 + 0.14 * light);
+  coats.cover(
+    "soil",
+    0.34 * failed * smooth(0.35, 0.7, fbm(x / 3.1 + 7, z / 3.1 + 51, 2)),
+    -0.06,
+  );
   const joints = smooth(0.45, 0.66, fbm(x / 1.3 + 8, z / 1.3, 2));
   coats.cover("moss", 0.6 * worn * laid * joints, -0.03);
   return {
     rows: coats.rows,
     tone: coats.tone - 0.03 * wet,
-    bare: clamp(Math.max(worn, 0.94 * failed)),
+    bare: clamp(Math.max(worn, 0.45 * dryPatch, 0.94 * failed)),
   };
 }
 
