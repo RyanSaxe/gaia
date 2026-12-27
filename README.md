@@ -89,11 +89,9 @@ where you don't see it.
 - [Connecting Jev](docs/getting-started/connect-jev.md): OpenRouter key setup,
   cost estimates, spend limits, and the local stand-in.
 - [Architecture](docs/concepts/architecture.md): how the Rust engine, world
-  service, pure packages, and Electron renderer fit together.
-- [World design](docs/concepts/design-system.md): shared visual, map, and
-  distance-detail rules.
+  service, builder, packages and page fit together.
+- [World design](docs/concepts/design-system.md): how the world looks, and why.
 - [Development](docs/guides/development.md): commands, checks, and adding
-  primitives.
-- [The showcase](docs/reference/showcase.md) and
-  [the proving ground](docs/reference/proving-ground.md): the two synthetic
-  codebases Gaia is tested in.
+  blocks.
+- [The showcase](docs/reference/showcase.md): the small made-up codebase that
+  Gaia is tested with.

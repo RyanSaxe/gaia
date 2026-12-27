@@ -1,9 +1,7 @@
-// Writes the synthetic showcase and its repaired variant, or judges it and keeps
-// its graph, which `pnpm painted-checksum` builds from
+// Writes the synthetic showcase, or judges it and keeps its graph, which `pnpm painted-checksum` builds from
 // (docs/reference/showcase.md).
-// Keep variants in separate stores so held judgments do not cross between them.
-// Usage: pnpm showcase --code DIR [--v1 fixed]
-//        GAIA_DATA_DIR=dir pnpm showcase --judge jev|local [--v1 fixed] [--spend-up-to 0.4]
+// Usage: pnpm showcase --code DIR
+//        GAIA_DATA_DIR=dir pnpm showcase --judge jev|local [--spend-up-to 0.4]
 
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -18,35 +16,16 @@ import { engineBinary } from "./engine-binary.ts";
 import { cargoEnv } from "./cargo-env.ts";
 
 const repo = resolve(import.meta.dirname, "..");
-const fixtures = resolve(repo, "app/renderer/terrain/fixtures");
 const args = parseArgs({
   options: {
     code: { type: "string" },
     judge: { type: "string" },
-    v1: { type: "string" },
     "spend-up-to": { type: "string" },
   },
 }).values;
-if (args.v1 !== undefined && args.v1 !== "broken" && args.v1 !== "fixed") {
-  throw new Error("--v1 is broken (the default) or fixed.");
-}
-const fixedV1 = args.v1 === "fixed";
 const files = showcaseFiles(
   readFileSync(resolve(repo, "app/example/code.txt"), "utf8"),
 );
-if (fixedV1) {
-  const fixed = showcaseFiles(
-    readFileSync(resolve(fixtures, "showcase-code-v1-fixed.txt"), "utf8"),
-  );
-  const broken = [...files.keys()].filter((path) => path.startsWith("v1/"));
-  if (broken.join("\n") !== [...fixed.keys()].join("\n")) {
-    throw new Error(
-      "The fixed v1 must hold exactly the files the broken one does, in the same order, so the land lays out the same.",
-    );
-  }
-  for (const [path, text] of fixed) files.set(path, text);
-}
-
 type JudgedValue = NonNullable<NonNullable<GraphNode["judged"]>["value"]>;
 
 function judgedStand(
@@ -204,10 +183,7 @@ try {
   } while (slice.left > 0);
   const read = await client.call("project.graph", { root, judged: true });
   const snapshot: CodeGraph = { ...judgedGraph(read), projectId: "showcase" };
-  // The first variant is also the example that comes with the app.
-  const file = fixedV1
-    ? resolve(fixtures, "showcase-fixed-graph.json")
-    : resolve(repo, "app/example/graph.json");
+  const file = resolve(repo, "app/example/graph.json");
   writeFileSync(file, `${JSON.stringify(snapshot)}\n`);
   console.log(`showcase: kept the judged graph in ${relative(repo, file)}`);
 } finally {

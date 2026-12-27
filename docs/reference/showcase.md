@@ -2,8 +2,7 @@
 
 The showcase is a synthetic static-site generator used to demonstrate Gaia. It
 contains a central kernel, an engine, extensions and an older `v1` module with
-deliberately poor code. A second variant repairs `v1` while keeping its file
-paths and definition spans, so code health changes without changing the layout.
+deliberately poor code.
 
 ## Its files
 
@@ -15,14 +14,8 @@ paths and definition spans, so code health changes without changing the layout.
 | `start.json` | Where a person begins there: a place, a direction, and the IDs of what has to be seen |
 | `map-wide.webp`, `map-tall.webp` | Its finished map, which hangs on the start page until somebody opened a world |
 
-| Bundle in `app/renderer/terrain/fixtures/` | Purpose |
-| --- | --- |
-| `showcase-code-v1-fixed.txt` | Replacement source for `v1` |
-| `showcase-fixed-graph.json` | Judged code graph of the repaired project |
-| `showcase*-judged.json`, `showcase*-jev.json` | Answers about the world before the painted one. Only its tests read them, and nothing writes them any more. |
-
-The source bundles encode a file tree. They are test data, including deliberate
-faults and misleading comments in the broken variant.
+The source bundle encodes a file tree. It is test data, with deliberate faults
+and misleading comments in `v1`.
 
 ## The example of the painted world
 
@@ -30,10 +23,9 @@ The original project is also the example that comes with the
 [painted world](../concepts/architecture.md#the-painted-world). Choose it on the
 start page or with File > Open the Example, or set `GAIA_PROJECT` to `example`.
 Its world is painted by `answers.json` alone. The judgments inside `graph.json`
-are for the other world, and don't count there. What `answers.json` leaves out
-is not judged. After a change to what the plan asks, `pnpm example` says how
-many answers are missing, and the world is guessed there until Jev is asked
-again.
+don't count there. What `answers.json` leaves out is not judged. After a change
+to what the plan asks, `pnpm example` says how many answers are missing, and the
+world is guessed there until Jev is asked again.
 
 An installer brings the finished world. To package one from source:
 
@@ -62,29 +54,26 @@ smaller, to 1600 by 900.
 
 ## Write the source
 
-`pnpm showcase --code DIR` writes the project to `DIR`. Add `--v1 fixed` for the
-repaired variant. Choose a `DIR` outside Gaia's checkout or under
-`node_modules`, so Gaia does not analyze it as part of its own source.
+`pnpm showcase --code DIR` writes the project to `DIR`. Choose a `DIR` outside
+Gaia's checkout or under `node_modules`, so Gaia does not analyze it as part of
+its own source.
 
 ## Judge it again
 
 Change the source bundle, then write the matching graph. A live run sends the
 showcase's code to OpenRouter and requires approval. Use a separate
-`GAIA_DATA_DIR` outside any Git checkout for each variant. In a shared store,
-held judgments from one variant can carry over into the other.
+`GAIA_DATA_DIR` outside any Git checkout.
 
 With `GAIA_JEV=live` set in the environment:
 
 ```sh
 pnpm showcase --judge jev --spend-up-to 0.4
-pnpm showcase --judge jev --v1 fixed --spend-up-to 0.4
 ```
 
-Set the appropriate `GAIA_DATA_DIR` before each command. A run refuses to ask
-Jev unless `--spend-up-to`, in US dollars, is at least twice its estimate.
-`--judge local` runs the same steps against the local stand-in. Use it during
-development, but never keep its judgments in place of the showcase's live ones.
+A run refuses to ask Jev unless `--spend-up-to`, in US dollars, is at least
+twice its estimate. `--judge local` runs the same steps against the local
+stand-in. Use it during development, but never keep its judgments in place of
+the showcase's live ones.
 
-[`tools/showcase.test.ts`](../../tools/showcase.test.ts) checks that each graph
-matches its bundled source, that the fixed variant changes only `v1`, and that
-both layouts match. Run it after editing either source bundle.
+[`tools/showcase.test.ts`](../../tools/showcase.test.ts) checks that the graph
+matches the bundled source. Run it after editing the bundle.

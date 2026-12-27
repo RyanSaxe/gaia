@@ -1,6 +1,6 @@
 // Parses the source of the showcase, which is also the example that comes with the
 // app, from `code.txt`, where each file follows its `=== path ===` line. `pnpm
-// showcase` writes the files out for the engine to read, and the page shows them.
+// showcase` writes the files out for the engine to read, and `pnpm app-opens` opens a part of them.
 
 /** The showcase's files by path, each ending in one newline. */
 export function showcaseFiles(bundle: string): Map<string, string> {

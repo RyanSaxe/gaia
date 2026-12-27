@@ -11,7 +11,7 @@ import {
   offeredWorlds,
   recentWorlds,
 } from "./recent.ts";
-import { placeOf } from "../renderer/start/choice.ts";
+import { placeOf } from "../renderer/painted/start/choice.ts";
 import { keepPicture } from "./pictures.ts";
 import {
   keepLasting,

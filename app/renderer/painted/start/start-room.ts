@@ -11,7 +11,7 @@ import { clamp, lerp } from "@gaia/numbers";
 import exampleTall from "../../../example/map-tall.webp";
 import exampleWide from "../../../example/map-wide.webp";
 import { EXAMPLE_NAME } from "../../../example/named.ts";
-import { askFolder, placeOf } from "../../start/choice.ts";
+import { askFolder, placeOf } from "./choice.ts";
 import { formFor, hangingIn } from "../arrive/room/form.ts";
 import { lightAt } from "../arrive/room/hours.ts";
 import { wallIn } from "../arrive/room/room.ts";

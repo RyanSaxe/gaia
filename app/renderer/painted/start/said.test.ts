@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { StartChoice } from "../../../world-service/protocol.ts";
-import { REFUSALS, UNBUILT } from "../../start/choice.ts";
+import { REFUSALS, UNBUILT } from "./choice.ts";
 import { type Said, saidOf } from "./said.ts";
 
 const recent = [

@@ -11,7 +11,6 @@
     "check": "tsc --noEmit -p . && oxlint --type-aware --type-check --deny-warnings . && vitest run",
     "engine": "tsx tools/cargo.ts build -p gaia-engine",
     "openrouter-stand-in": "tsx tools/openrouter-stand-in.ts",
-    "proving": "tsx tools/proving.ts",
     "showcase": "tsx tools/showcase.ts",
     "app-opens": "tsx tools/app-opens.ts",
     "example": "tsx tools/example.ts",

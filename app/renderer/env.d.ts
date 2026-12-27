@@ -31,12 +31,3 @@ declare module "*.m4a" {
   const url: string;
   export default url;
 }
-
-// `import { facts, judged } from "virtual:proving-ground"` returns the proving ground's facts and its fixed judgments.
-// tools/proving-ground.ts builds them from the plan in tools/proving.ts at build time, as a Vite plugin.
-declare module "virtual:proving-ground" {
-  import type { CodeFacts } from "@gaia/schema";
-  import type { Judgments } from "@gaia/world";
-  export const facts: CodeFacts;
-  export const judged: Judgments;
-}

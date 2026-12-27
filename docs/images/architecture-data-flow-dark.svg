@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 700" role="img" aria-labelledby="title desc">
   <title id="title">Gaia data flow and Jev's two roles</title>
-  <desc id="desc">The Rust engine reads a repository into a code graph. The world service turns graph facts into a typed WorldDocument. Pure packages realize it for the Electron renderer. Jev answers two distinct kinds of questions: engine questions produce importance and quality scores and code links; world service questions choose components and their settings. Both use OpenRouter through the Rust engine.</desc>
+  <desc id="desc">The Rust engine reads a repository into a code graph. The world service turns graph facts into a typed World's files. Pure packages realize it for the Electron renderer. Jev answers two distinct kinds of questions: engine questions produce importance and quality scores and code links; world service questions choose components and their settings. Both use OpenRouter through the Rust engine.</desc>
   <defs>
     <marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#8f9e95"/></marker>
     <marker id="blue-arrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#6fa8cf"/></marker>
@@ -49,23 +49,23 @@
 
   <rect class="node green" x="516" y="105" width="210" height="104" rx="12"/>
   <text class="tag" x="534" y="130">WORLD SERVICE</text>
-  <text class="heading" x="534" y="160">Facts + planning</text>
-  <text class="sub" x="534" y="184">plan · judge · compose</text>
+  <text class="heading" x="534" y="160">Judging + orders</text>
+  <text class="sub" x="534" y="184">ask · keep · order</text>
 
   <rect class="node ochre" x="766" y="105" width="205" height="104" rx="12"/>
-  <text class="tag" x="784" y="130">TYPED DATA</text>
+  <text class="tag" x="784" y="130">BUILDER</text>
   <text class="heading" x="784" y="160">WorldDocument</text>
-  <text class="sub" x="784" y="184">regions · blueprints · links</text>
+  <text class="sub" x="784" y="184">plan · land · paint</text>
 
   <rect class="node purple" x="1011" y="105" width="205" height="104" rx="12"/>
-  <text class="tag" x="1029" y="130">PURE PACKAGES</text>
-  <text class="heading" x="1029" y="160">Terrain + geometry</text>
-  <text class="sub" x="1029" y="184">realize from data</text>
+  <text class="tag" x="1029" y="130">MAIN PROCESS</text>
+  <text class="heading" x="1029" y="160">gaia-world://</text>
+  <text class="sub" x="1029" y="184">serves the files</text>
 
   <rect class="node" x="1250" y="105" width="160" height="104" rx="12"/>
   <text class="tag" x="1268" y="130">ELECTRON</text>
-  <text class="heading" x="1268" y="160">Renderer</text>
-  <text class="sub" x="1268" y="184">Three.js draws</text>
+  <text class="heading" x="1268" y="160">Page</text>
+  <text class="sub" x="1268" y="184">WebGL 2 draws</text>
 
   <text class="section" x="48" y="267">JEV HAS TWO DISTINCT JOBS</text>
   <text class="fine" x="48" y="290">Both use OpenRouter through the Rust engine.</text>
@@ -81,9 +81,9 @@
 
   <rect class="node green" x="780" y="320" width="590" height="174" rx="14"/>
   <text class="tag" x="806" y="353">02 · WORLD SERVICE · DESIGN QUESTIONS</text>
-  <text class="card-title" x="806" y="394">Parts and appearance</text>
-  <text class="card-sub" x="806" y="428">component choices · typed settings · land + sky</text>
-  <text class="fine" x="806" y="462">Answers fill blueprints in the WorldDocument.</text>
+  <text class="card-title" x="806" y="394">What stands for code</text>
+  <text class="card-sub" x="806" y="428">regions · blocks · how each thing looks</text>
+  <text class="fine" x="806" y="462">Answers go into the plan of the land.</text>
 
   <path d="M365 494V540H650V566" fill="none" stroke="#6fa8cf" stroke-width="2" marker-start="url(#blue-start)" marker-end="url(#blue-arrow)"/>
   <path d="M1075 494V540H790V566" fill="none" stroke="#59b583" stroke-width="2" marker-start="url(#green-start)" marker-end="url(#green-arrow)"/>
