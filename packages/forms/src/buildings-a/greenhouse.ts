@@ -1,0 +1,895 @@
+// Working Greenhouse: dressed-stone dwarf wall (sink: 1.2), repeating curved
+// `glass-arch` bays forming a vaulted Victorian glasshouse with iron
+// ridge cresting & finial, timber entry vestibule, potted botanical beds &
+// layered climbing greenery visible inside, and warm golden night glow. At age 4
+// panes shatter, wild weeds & layered vines burst through broken roof ribs, and
+// interior lamps extinguish.
+
+import { TAU, type Vec3, drawsFrom, lerp, oneOf } from "@gaia/numbers";
+import { type Draw, wobble } from "../beds/chance.ts";
+import { boxOf, coneOf, cylinderOf, planeOf, sphereOf } from "../bodies.ts";
+import type { Age, Form } from "../form.ts";
+import { frameAt, within } from "../home/space.ts";
+import { SIDES } from "../home/volumes.ts";
+import { footBeds } from "../landmark/beds.ts";
+import { block, ring } from "../landmark/courses.ts";
+import { rubble, steps } from "../landmark/ground.ts";
+import { flatOf } from "../landmark/sheet.ts";
+import { type Site, at5, range } from "../landmark/site.ts";
+import { raise } from "../landmark/walls.ts";
+import { R } from "../paint/light.ts";
+import { MARK } from "../paint/marks.ts";
+import type { Parts } from "../paint/paint.ts";
+import { glassArch, lanternPost, mountPart } from "../parts/index.ts";
+import { Surface, gridOf } from "../surface.ts";
+import type { Matrix4 } from "../three.ts";
+import {
+  type BuildingAsked,
+  finishBuilding,
+  leafySpray,
+  openBuilding,
+  placeBotanicalCluster,
+  scatterBaseWeeds,
+  unlitFace,
+} from "./common.ts";
+
+export interface GreenhouseAsked extends BuildingAsked {
+  /** Rib material for the conservatory arches. */
+  readonly frame?: "iron" | "timber";
+}
+
+const DEFAULTS = {
+  stone: "honey",
+  roof: "slate",
+  build: "stout",
+} as const;
+
+class GreenhouseBuilder {
+  readonly #site: Site;
+  readonly #seed: number;
+  readonly #w: number;
+  readonly #l: number;
+  readonly #bays: number;
+  readonly #wallH: number;
+  readonly #sillH: number;
+  readonly #vaultR: number;
+  readonly #frameKind: "iron" | "timber";
+  readonly #ribRow: number;
+
+  constructor(
+    site: Site,
+    draw: Draw,
+    seed: number,
+    frameKind: "iron" | "timber",
+  ) {
+    const { rank, isSlender } = site;
+    this.#site = site;
+    this.#seed = seed;
+    this.#bays = at5([2, 3, 4, 5, 6], rank);
+    this.#w =
+      at5([3.4, 4.0, 4.6, 5.2, 5.8], rank) *
+      (isSlender ? 0.92 : 1.05) *
+      range(draw, 0.96, 1.04);
+    this.#l = this.#bays * at5([1.85, 1.9, 1.95, 2.0, 2.05], rank);
+    this.#sillH = 0.72 + rank * 0.04;
+    this.#wallH = at5([2.45, 2.7, 2.95, 3.25, 3.55], rank);
+    this.#vaultR = this.#w * 0.5;
+    this.#frameKind = frameKind;
+    this.#ribRow = frameKind === "iron" ? R.dark : R.timber;
+  }
+
+  get #crownY(): number {
+    return this.#wallH + this.#vaultR * 0.84;
+  }
+
+  get #age(): Age {
+    return (4 - this.#site.care) as Age;
+  }
+
+  build(): number {
+    const site = this.#site;
+    this.#dwarfWall();
+    this.#sideGlassArches();
+    this.#endGables();
+    this.#vaultedRoof();
+    if (site.rank >= 3) this.#centralAtrium();
+    this.#entryVestibule();
+    this.#interiorBotanicals();
+    this.#exteriorGarden();
+    site.solids.push({
+      at: [0, this.#crownY * 0.45, 0],
+      half: [this.#w * 0.54, this.#crownY * 0.45, this.#l * 0.54],
+      turn: 0,
+    });
+    return this.#l * 0.5 + 3.2;
+  }
+
+  /** Dressed-stone dwarf wall grounded to y = -1.4 (sink: 1.2) with pale coping sill. */
+  #dwarfWall(): void {
+    const site = this.#site;
+    const [w, l, sh] = [this.#w, this.#l, this.#sillH];
+    // Solid sub-grade stone foundation skirt + warm interior flagstone floor.
+    site
+      .joiner()
+      .box([0, -0.7, 0], [w + 0.34, 1.44, l + 0.34], site.hue.main, -0.14);
+    site.joiner().box([0, 0.05, 0], [w - 0.16, 0.12, l - 0.16], R.earth, -0.06);
+
+    const faces: readonly (readonly [Matrix4, number, number])[] = [
+      [frameAt(0, 0, l * 0.5, 0), w, 0],
+      [frameAt(0, 0, -l * 0.5, Math.PI), w, 1],
+      [frameAt(w * 0.5, 0, 0, Math.PI / 2), l, 2],
+      [frameAt(-w * 0.5, 0, 0, -Math.PI / 2), l, 3],
+    ];
+    for (const [frame, wide, k] of faces) {
+      const sheet = flatOf(frame, wide, -1.35, sh, this.#seed + k * 7);
+      const openings =
+        k === 0
+          ? [
+              {
+                t: 0.5,
+                v: 0,
+                w: 1.4,
+                h: sh + 0.2,
+                isArched: false,
+                kind: "bare" as const,
+              },
+            ]
+          : [];
+      raise(site, sheet, this.#seed + 20 + k * 5, {
+        openings,
+        thick: 0.32,
+        hasInside: true,
+        isClean: true,
+        skin: "stone",
+        ivy: k === 0 && !site.isRuined ? 0.04 : 0.12 + 0.34 * site.wild,
+        course: 0.24,
+        long: 0.52,
+        cell: 0.28,
+        foot: 0.8,
+      });
+      ring(site, sheet, sh + 0.04, {
+        h: 0.13,
+        out: 0.1,
+        deep: 0.42,
+        seed: this.#seed + 40 + k,
+        row: R.bone,
+        tone: 0.04,
+        gone: site.decay * 0.16,
+        from: k === 0 ? 0.02 : 0,
+        till: k === 0 ? 0.34 : 1,
+      });
+      if (k === 0) {
+        ring(site, sheet, sh + 0.04, {
+          h: 0.13,
+          out: 0.1,
+          deep: 0.42,
+          seed: this.#seed + 55,
+          row: R.bone,
+          tone: 0.04,
+          gone: site.decay * 0.16,
+          from: 0.66,
+          till: 0.98,
+        });
+      }
+    }
+  }
+
+  /** Mounts repeating curved `glass-arch` bays along both long flanks. */
+  #sideGlassArches(): void {
+    const site = this.#site;
+    const bayLen = this.#l / this.#bays;
+    const archH = this.#wallH - this.#sillH + 0.48;
+    for (const side of SIDES) {
+      for (let i = 0; i < this.#bays; i++) {
+        const z = lerp(-this.#l * 0.5, this.#l * 0.5, (i + 0.5) / this.#bays);
+        const archForm = glassArch(
+          {
+            age: this.#age,
+            seed: this.#seed + 100 + i * 13 + (side > 0 ? 50 : 0),
+            width: bayLen * 0.94,
+            height: archH,
+            depth: 0.16,
+            bays: 2,
+            frame: this.#frameKind,
+            // Interior lamps are placed cleanly in #interiorBotanicals so lamps stay balanced.
+            lit: false,
+          },
+          site.parts,
+        );
+        mountPart(
+          { paint: site.paint, parts: site.parts },
+          archForm,
+          [side * (this.#w * 0.5 - 0.02), this.#sillH - 0.32, z],
+          (side * Math.PI) / 2,
+        );
+      }
+    }
+  }
+
+  /** Glazed arched front & back gable ends with curved iron ribs & mullions. */
+  #endGables(): void {
+    const site = this.#site;
+    const [w, l, sh, wh, vr] = [
+      this.#w,
+      this.#l,
+      this.#sillH,
+      this.#wallH,
+      this.#vaultR,
+    ];
+    for (const sz of SIDES) {
+      const z = sz * (l * 0.5);
+      // End curved glassArch bay on the back gable (front has the vestibule door).
+      if (sz < 0) {
+        const backArch = glassArch(
+          {
+            age: this.#age,
+            seed: this.#seed + 181,
+            width: w * 0.94,
+            height: wh - sh + vr * 0.84,
+            depth: 0.18,
+            bays: Math.max(3, Math.round(w / 1.15)),
+            frame: this.#frameKind,
+            lit: false,
+          },
+          site.parts,
+        );
+        mountPart(
+          { paint: site.paint, parts: site.parts },
+          backArch,
+          [0, sh - 0.32, z],
+          Math.PI,
+        );
+      } else {
+        // Front gable glazed lunette above the vestibule roof + side sidelights.
+        this.#frontGlazedEnd(z);
+      }
+    }
+  }
+
+  #frontGlazedEnd(z: number): void {
+    const draw = drawsFrom(this.#seed + 193);
+    const [wh, vr] = [this.#wallH, this.#vaultR];
+    const j = this.#site.joiner(frameAt(0, 0, z, 0));
+    for (let i = 0; i < 16; i++) {
+      const a0 = (i / 16) * Math.PI;
+      const a1 = ((i + 1) / 16) * Math.PI;
+      j.bar(
+        [Math.cos(a0) * vr, wh + Math.sin(a0) * vr * 0.84, 0],
+        [Math.cos(a1) * vr, wh + Math.sin(a1) * vr * 0.84, 0],
+        0.09,
+        this.#ribRow,
+        0.04,
+      );
+    }
+    this.#frontFanlight(z, draw);
+    this.#frontSidelights(z, draw);
+  }
+
+  #frontFanlight(z: number, draw: Draw): void {
+    const site = this.#site;
+    const [wh, vr] = [this.#wallH, this.#vaultR];
+    const j = site.joiner(frameAt(0, 0, z, 0));
+    const pts: Vec3[] = [[0, wh, 0]];
+    const idx: number[] = [];
+    for (let i = 0; i <= 14; i++) {
+      const a = (i / 14) * Math.PI;
+      pts.push([Math.cos(a) * vr * 0.96, wh + Math.sin(a) * vr * 0.8, 0]);
+      if (i > 0) idx.push(0, i, i + 1);
+      if (i > 0 && i < 14 && i % 2 === 0) {
+        j.bar(
+          [0, wh, 0.02],
+          [Math.cos(a) * vr * 0.98, wh + Math.sin(a) * vr * 0.82, 0.02],
+          0.045,
+          this.#ribRow,
+          0.06,
+        );
+      }
+    }
+    if (site.isRuined) {
+      this.#fanlightShards(z, draw);
+      return;
+    }
+    // Moonlit reflective glass ramp keeps the upper arch cool at night while lower bays glow.
+    site.paint.wood.add(
+      Surface.of(pts, idx).shifted(0, 0, z - 0.02),
+      R.mist,
+      0.04,
+    );
+  }
+
+  #fanlightShards(z: number, draw: Draw): void {
+    const [wh, vr] = [this.#wallH, this.#vaultR];
+    for (let i = 0; i < 4; i++) {
+      const a0 = lerp(0.08, Math.PI - 0.34, i / 3);
+      const a1 = a0 + lerp(0.16, 0.28, draw());
+      const inner = lerp(0.54, 0.72, draw());
+      const shard = Surface.of(
+        [
+          [Math.cos(a0) * vr * 0.95, wh + Math.sin(a0) * vr * 0.79, z - 0.02],
+          [Math.cos(a1) * vr * 0.95, wh + Math.sin(a1) * vr * 0.79, z - 0.02],
+          [
+            Math.cos((a0 + a1) * 0.5) * vr * inner,
+            wh + Math.sin((a0 + a1) * 0.5) * vr * inner * 0.82,
+            z - 0.02,
+          ],
+        ],
+        [0, 1, 2],
+      );
+      this.#site.paint.wood.add(shard, R.slate, -0.14 + wobble(draw, 0.06));
+    }
+  }
+
+  #frontSidelights(z: number, draw: Draw): void {
+    const site = this.#site;
+    const [w, sh, wh] = [this.#w, this.#sillH, this.#wallH];
+    const j = site.joiner(frameAt(0, 0, z, 0));
+    const sideW = Math.max(0.55, (w - 1.55) * 0.5);
+    for (const sx of SIDES) {
+      const cx = sx * (w * 0.5 - sideW * 0.5);
+      j.bar(
+        [sx * (w * 0.5), sh, 0],
+        [sx * (w * 0.5), wh, 0],
+        0.09,
+        this.#ribRow,
+        0.04,
+      );
+      if (site.isRuined) {
+        // Jagged corner glass shards instead of a flat intact vertical slab.
+        const shard = Surface.of(
+          [
+            [sx * (w * 0.5 - 0.04), sh + 0.04, z - 0.02],
+            [
+              sx * (w * 0.5 - 0.04),
+              sh + (wh - sh) * lerp(0.32, 0.55, draw()),
+              z - 0.02,
+            ],
+            [
+              sx * (w * 0.5 - sideW * lerp(0.42, 0.72, draw())),
+              sh + 0.04,
+              z - 0.02,
+            ],
+          ],
+          sx > 0 ? [0, 2, 1] : [0, 1, 2],
+        );
+        site.paint.wood.add(shard, R.slate, -0.14);
+        continue;
+      }
+      const pane = planeOf(sideW * 0.92, wh - sh - 0.06, 2, 3).shifted(
+        cx,
+        (sh + wh) * 0.5,
+        z - 0.02,
+      );
+      site.paint.wood.add(pane, R.glass, 0.02);
+    }
+  }
+
+  /** Curved barrel-vault roof ribs, purlins, glazed roof panels & iron ridge cresting. */
+  #vaultedRoof(): void {
+    const site = this.#site;
+    const draw = drawsFrom(this.#seed + 221);
+    const [l, wh, vr] = [this.#l, this.#wallH, this.#vaultR];
+    const j = site.joiner();
+    const archPoint = (a: number, z: number): Vec3 => [
+      Math.cos(a) * vr,
+      wh + Math.sin(a) * vr * 0.84,
+      z,
+    ];
+    // Curved structural ribs between every bay.
+    for (let b = 0; b <= this.#bays; b++) {
+      const z = lerp(-l * 0.5, l * 0.5, b / this.#bays);
+      for (let i = 0; i < 12; i++) {
+        const a0 = (i / 12) * Math.PI;
+        const a1 = ((i + 1) / 12) * Math.PI;
+        j.bar(archPoint(a0, z), archPoint(a1, z), 0.075, this.#ribRow, 0.05);
+      }
+    }
+    // Longitudinal iron purlins & eaves cornice.
+    for (const frac of [0, 0.22, 0.44, 0.5, 0.56, 0.78, 1]) {
+      const p0 = archPoint(frac * Math.PI, -l * 0.5 - 0.06);
+      const p1 = archPoint(frac * Math.PI, l * 0.5 + 0.06);
+      const thick = frac === 0 || frac === 0.5 || frac === 1 ? 0.095 : 0.055;
+      j.bar(p0, p1, thick, this.#ribRow, 0.05);
+    }
+    // Vaulted glass panels (with missing/shattered bays at age 4).
+    this.#vaultGlazing(draw, archPoint);
+    this.#ridgeCresting();
+  }
+
+  #vaultGlazing(draw: Draw, archPoint: (a: number, z: number) => Vec3): void {
+    const site = this.#site;
+    const l = this.#l;
+    const breakRate = site.isRuined ? 0.54 : site.decay * 0.28;
+    for (let b = 0; b < this.#bays; b++) {
+      const z0 = lerp(-l * 0.5, l * 0.5, b / this.#bays) + 0.04;
+      const z1 = lerp(-l * 0.5, l * 0.5, (b + 1) / this.#bays) - 0.04;
+      for (let seg = 0; seg < 6; seg++) {
+        this.#vaultPane(b, seg, z0, z1, breakRate, draw, archPoint);
+      }
+    }
+  }
+
+  #vaultPane(
+    b: number,
+    seg: number,
+    z0: number,
+    z1: number,
+    breakRate: number,
+    draw: Draw,
+    archPoint: (a: number, z: number) => Vec3,
+  ): void {
+    const site = this.#site;
+    const a0 = (seg / 6) * Math.PI + 0.03;
+    const a1 = ((seg + 1) / 6) * Math.PI - 0.03;
+    if (draw() < breakRate) {
+      if (site.isDerelict) {
+        this.#burstingVine(
+          archPoint((a0 + a1) * 0.5, (z0 + z1) * 0.5),
+          draw,
+          b * 6 + seg,
+        );
+      }
+      return;
+    }
+    const mesh = gridOf(
+      (u, v) => archPoint(lerp(a1, a0, u), lerp(z0, z1, v)),
+      3,
+      3,
+    );
+    const isDull =
+      site.isRuined || (site.decay > 0.3 && draw() < site.decay * 0.45);
+    // Cool reflective glass wash (R.mist / R.blue) keeps the vault moonlit at night
+    // while lower side glass-arch bays and interior lamps provide restrained warm glow.
+    site.paint.washes.push({
+      mesh,
+      row: isDull ? R.slate : R.mist,
+      ...(isDull
+        ? {}
+        : {
+            second: {
+              row: R.blue,
+              mix: Array.from({ length: mesh.count }, (_, idx) =>
+                lerp(0.25, 0.65, (idx % 4) / 3),
+              ),
+            },
+          }),
+      shift: isDull ? -0.14 : -0.02 + wobble(draw, 0.06),
+      patch: 1.2,
+      rough: 0.06,
+      cast: false,
+    });
+    if (!isDull && draw() < 0.72) {
+      this.#glassFoliageShadow(
+        seg,
+        archPoint((a0 + a1) * 0.5, (z0 + z1) * 0.5),
+        (a0 + a1) * 0.5,
+        draw,
+      );
+    }
+  }
+
+  #glassFoliageShadow(seg: number, mid: Vec3, angle: number, draw: Draw): void {
+    if (seg < 1 || seg > 4) return;
+    this.#site.paint.bags.leaves.add({
+      p: [mid[0] * 0.98, mid[1] + 0.02, mid[2]],
+      n: [Math.cos(angle), Math.sin(angle), 0],
+      dir: [wobble(draw, 0.6), 0.7, wobble(draw, 0.6)],
+      w: lerp(0.28, 0.52, draw()),
+      h: lerp(0.2, 0.36, draw()),
+      mark: oneOf([MARK.leaves, MARK.birch, MARK.ragged], draw),
+      row: draw() < 0.65 ? R.woods : R.deep,
+      tone: -0.06 + wobble(draw, 0.08),
+      face: 0.15,
+      lift: 0.015,
+      seed: draw(),
+    });
+  }
+
+  /** Layered overlapping vines bursting straight out of a shattered roof pane (NO spheres). */
+  #burstingVine(at: Vec3, draw: Draw, idx: number): void {
+    const site = this.#site;
+    const sprays = site.isRuined ? 3 : 2;
+    for (let k = 0; k < sprays; k++) {
+      site.paint.part("buildings-a/leaf-spray", (idx + k) % 8, leafySpray, {
+        bag: "leaves",
+        p: [
+          at[0] + wobble(draw, 0.42),
+          at[1] + lerp(0.05, 0.58, draw()),
+          at[2] + wobble(draw, 0.42),
+        ],
+        turn: draw() * TAU,
+        size: lerp(0.55, 0.95, draw()),
+        row: k === 0 ? R.ivy : R.leaf,
+        tone: -0.06 + wobble(draw, 0.12),
+      });
+    }
+  }
+
+  /** Ornate iron ridge cresting and twin end finials crowning the glasshouse. */
+  #ridgeCresting(): void {
+    const site = this.#site;
+    const draw = drawsFrom(this.#seed + 251);
+    const j = site.joiner();
+    const y = this.#crownY;
+    const halfL = this.#l * 0.5;
+    const posts = Math.max(8, Math.round(this.#l / 0.55));
+    const finialRow = site.isRuined ? R.rust : R.gold;
+    if (!site.isRuined) {
+      j.bar([0, y + 0.26, -halfL], [0, y + 0.26, halfL], 0.036, R.dark, 0.08);
+    }
+    for (let i = 0; i <= posts; i++) {
+      if (site.isRuined && draw() < 0.45) continue;
+      this.#crestPost(i, posts, y, halfL, finialRow, draw);
+    }
+  }
+
+  #crestPost(
+    i: number,
+    posts: number,
+    y: number,
+    halfL: number,
+    finialRow: number,
+    draw: Draw,
+  ): void {
+    const site = this.#site;
+    const z = lerp(-halfL, halfL, i / posts);
+    const tilt = site.isRuined ? wobble(draw, 0.14) : 0;
+    const isEnd = i === 0 || i === posts;
+    const h = isEnd ? 0.68 : 0.28;
+    site
+      .joiner()
+      .bar([0, y, z], [tilt, y + h, z], isEnd ? 0.045 : 0.026, R.dark, 0.08);
+    if (!isEnd) return;
+    site.paint.wood.add(
+      sphereOf(0.085, 8, 6).shifted(tilt, y + h * 0.58, z),
+      finialRow,
+      0.02,
+    );
+  }
+
+  /** Raised central glass dome pavilion for flagship weights 3..4. */
+  #centralAtrium(): void {
+    const site = this.#site;
+    const r = this.#w * 0.36;
+    const y0 = this.#crownY - 0.12;
+    const drumH = 1.25 + (site.rank - 3) * 0.3;
+    const j = site.joiner();
+    const ribs = 8;
+    for (let i = 0; i < ribs; i++) {
+      const a = (i / ribs) * TAU;
+      const [x, z] = [Math.cos(a) * r, Math.sin(a) * r];
+      j.bar([x, y0 - 0.3, z], [x, y0 + drumH, z], 0.075, this.#ribRow, 0.05);
+      // Curved ogee dome rib rising to central lantern finial.
+      for (let k = 0; k < 6; k++) {
+        const f0 = k / 6;
+        const f1 = (k + 1) / 6;
+        const r0 = r * Math.cos(f0 * Math.PI * 0.5);
+        const r1 = r * Math.cos(f1 * Math.PI * 0.5);
+        const h0 = y0 + drumH + Math.sin(f0 * Math.PI * 0.5) * r * 1.08;
+        const h1 = y0 + drumH + Math.sin(f1 * Math.PI * 0.5) * r * 1.08;
+        j.bar(
+          [Math.cos(a) * r0, h0, Math.sin(a) * r0],
+          [Math.cos(a) * r1, h1, Math.sin(a) * r1],
+          0.06,
+          this.#ribRow,
+          0.05,
+        );
+      }
+    }
+    const drumRow = site.isRuined ? R.slate : R.glass;
+    const capRow = site.isRuined ? R.slate : R.mist;
+    const drum = cylinderOf(r * 0.96, r * 0.96, drumH, ribs, 1, true).shifted(
+      0,
+      y0 + drumH * 0.5,
+      0,
+    );
+    site.paint.wood.add(drum, drumRow, site.isRuined ? -0.14 : 0.04);
+    const cap = coneOf(r * 0.96, r * 1.05, ribs).shifted(
+      0,
+      y0 + drumH + r * 0.52,
+      0,
+    );
+    site.paint.wood.add(cap, capRow, site.isRuined ? -0.16 : 0.02);
+    // Tall copper-gold spire finial.
+    const tipY = y0 + drumH + r * 1.08;
+    j.bar([0, tipY, 0], [0, tipY + 0.95, 0], 0.04, R.dark, 0.08);
+    site.paint.wood.add(
+      sphereOf(0.11, 8, 6).shifted(0, tipY + 0.34, 0),
+      site.isRuined ? R.rust : R.gold,
+      0.04,
+    );
+  }
+
+  /** Gabled timber-and-glass entry vestibule with steps & flanking wrought-iron lantern posts. */
+  #entryVestibule(): void {
+    const site = this.#site;
+    const zBase = this.#l * 0.5;
+    const vw = 1.95 + site.rank * 0.1;
+    const vd = 1.45;
+    const vh = 2.35;
+    const peak = vh + vw * 0.42;
+    const frame = frameAt(0, 0, zBase, 0);
+    const j = site.joiner(frame);
+
+    // Stone stoop & steps.
+    steps(site, within(frame, frameAt(0, 0, vd * 0.55, 0)), {
+      wide: vw + 0.5,
+      rise: 0.3,
+      seed: this.#seed + 290,
+      land: vd * 0.75,
+    });
+    // Timber vestibule corner posts, transom, and double-leaf glazed door.
+    for (const sx of SIDES) {
+      j.bar(
+        [sx * vw * 0.48, -0.4, vd],
+        [sx * vw * 0.48, vh, vd],
+        0.13,
+        R.timber,
+        -0.02,
+      );
+      j.bar(
+        [sx * vw * 0.48, vh, 0],
+        [sx * vw * 0.48, vh, vd + 0.14],
+        0.11,
+        R.timber,
+        -0.02,
+      );
+      j.bar(
+        [sx * vw * 0.48, vh - 0.5, vd],
+        [sx * (vw * 0.48 - 0.42), vh - 0.04, vd],
+        0.08,
+        R.timber,
+        0,
+      );
+      site.post(sx * vw * 0.48, zBase + vd, 0.18, vh);
+      // Glazed side panels of vestibule.
+      if (!site.isRuined) {
+        const sp = planeOf(vd * 0.9, vh - 0.55, 2, 2)
+          .turnedY((sx * Math.PI) / 2)
+          .shifted(sx * vw * 0.48, 0.55 + (vh - 0.55) * 0.5, vd * 0.5);
+        site.paint.wood.add(sp.under(frame), R.glass, 0.02);
+      }
+    }
+    j.box([0, vh, vd], [vw + 0.2, 0.13, 0.13], R.timber, 0.02);
+    // Double-leaf conservatory door with warm glass upper halves.
+    const doorW = vw * 0.76;
+    j.box([0, 0.45, vd - 0.06], [doorW, 0.88, 0.08], R.canna, -0.04);
+    if (!site.isRuined) {
+      const glassPane = unlitFace(
+        planeOf(doorW * 0.88, vh - 1.05, 2, 3).shifted(
+          0,
+          0.95 + (vh - 1.05) * 0.5,
+          vd - 0.04,
+        ),
+        frame,
+      );
+      j.add(glassPane, R.glass, 0.06);
+    }
+    j.box([0, vh * 0.5, vd - 0.02], [0.07, vh - 0.1, 0.09], R.timber, 0.02);
+    // Gabled glass-and-timber vestibule roof.
+    for (const s of SIDES) {
+      j.bar(
+        [0, peak, vd + 0.18],
+        [s * (vw * 0.62), vh - 0.08, vd + 0.18],
+        0.11,
+        R.timber,
+        0.04,
+      );
+      const slope = gridOf(
+        (u, v) => [
+          s * lerp(0, vw * 0.6, u),
+          lerp(peak, vh - 0.08, u),
+          lerp(-0.1, vd + 0.2, s > 0 ? 1 - v : v),
+        ],
+        2,
+        2,
+      );
+      site.paint.washes.push({
+        mesh: slope.under(frame),
+        row: site.isRuined ? R.slate : R.mist,
+        shift: site.isRuined ? -0.16 : 0.02,
+        patch: 0.9,
+        rough: 0.05,
+        cast: false,
+      });
+    }
+    // Flanking iron lantern post welcoming visitors at night.
+    const post = lanternPost(
+      {
+        age: this.#age,
+        seed: this.#seed + 313,
+        height: 2.75,
+        material: "iron",
+        arm: "scroll",
+        reach: 7.0,
+      },
+      site.parts,
+    );
+    mountPart(
+      {
+        paint: site.paint,
+        parts: site.parts,
+        solids: site.solids,
+        lamps: site.lamps,
+      },
+      post,
+      [vw * 0.65 + 0.55, 0, zBase + vd + 0.55],
+      -0.4,
+    );
+  }
+
+  /** Potted botanical beds, raised benches, layered greenery & warm interior night lamps. */
+  #interiorBotanicals(): void {
+    const draw = drawsFrom(this.#seed + 340);
+    for (const sx of SIDES) this.#pottingBench(sx, draw);
+    this.#centralPlanters();
+    this.#interiorLamps();
+  }
+
+  #pottingBench(sx: number, draw: Draw): void {
+    const site = this.#site;
+    const j = site.joiner();
+    const benchW = this.#w * 0.26;
+    const benchL = this.#l * 0.8;
+    const benchH = 0.78;
+    const bx = sx * (this.#w * 0.5 - benchW * 0.58 - 0.12);
+    const blooms = [R.coral, R.rose, R.sun, R.violet, R.blossom] as const;
+    j.box([bx, benchH, 0], [benchW, 0.09, benchL], R.timber, -0.04);
+    for (const lz of [-benchL * 0.42, 0, benchL * 0.42]) {
+      j.bar([bx, 0.05, lz], [bx, benchH, lz], 0.09, R.timber, -0.08);
+    }
+    const pots = Math.max(3, this.#bays + 1);
+    for (let i = 0; i < pots; i++) {
+      const pz = lerp(-benchL * 0.42, benchL * 0.42, i / (pots - 1));
+      const potR = lerp(0.16, 0.26, draw());
+      const pot = cylinderOf(potR, potR * 0.74, 0.34, 10).shifted(
+        bx + wobble(draw, 0.08),
+        benchH + 0.2,
+        pz,
+      );
+      site.paint.wood.add(pot, R.clay, 0.02 + wobble(draw, 0.08));
+      placeBotanicalCluster(
+        site,
+        [bx, benchH + 0.38, pz],
+        lerp(0.32, 0.56, draw()),
+        this.#seed + 400 + i * 17 + (sx > 0 ? 50 : 0),
+        {
+          row: draw() < 0.6 ? R.leaf : R.canna,
+          bloom: draw() < 0.65 ? oneOf(blooms, draw) : undefined,
+          layers: 3,
+        },
+      );
+    }
+  }
+
+  #centralPlanters(): void {
+    const site = this.#site;
+    const centerCount = Math.max(2, Math.floor(this.#bays * 0.75));
+    for (let i = 0; i < centerCount; i++) {
+      const cz = lerp(
+        -this.#l * 0.3,
+        this.#l * 0.22,
+        i / Math.max(1, centerCount - 1),
+      );
+      const planter = boxOf(0.85, 0.52, 0.85).shifted(0, 0.28, cz);
+      site.paint.wood.add(planter, site.hue.trim, -0.04);
+      placeBotanicalCluster(
+        site,
+        [0, 0.78, cz],
+        0.75 + site.rank * 0.08,
+        this.#seed + 520 + i * 19,
+        {
+          row: R.canna,
+          bloom: site.isTended ? R.blossom : undefined,
+          layers: 4,
+        },
+      );
+    }
+  }
+
+  #interiorLamps(): void {
+    const site = this.#site;
+    if (site.isRuined) return;
+    const j = site.joiner();
+    const reach = lerp(8.5, 4.5, site.decay);
+    const glowStops = this.#bays >= 4 ? [-this.#l * 0.26, this.#l * 0.26] : [0];
+    for (const lz of glowStops) {
+      site.lamps.push({ at: [0, this.#wallH * 0.72, lz], reach });
+      j.bar(
+        [0, this.#crownY - 0.1, lz],
+        [0, this.#wallH * 0.82, lz],
+        0.025,
+        R.dark,
+        0.08,
+      );
+      site.paint.wood.add(
+        sphereOf(0.22, 10, 8).shifted(0, this.#wallH * 0.72, lz),
+        R.lamp,
+        0.3,
+      );
+    }
+  }
+
+  /** Exterior flower beds, stacked terracotta pots, and wild ruin weeds. */
+  #exteriorGarden(): void {
+    const site = this.#site;
+    const draw = drawsFrom(this.#seed + 600);
+    // Cluster of terracotta pots beside the entry vestibule.
+    for (let i = 0; i < 3; i++) {
+      const px = -1.35 - i * 0.34;
+      const pz = this.#l * 0.5 + 0.55 + (i % 2) * 0.32;
+      const pot = cylinderOf(0.18, 0.13, 0.3, 10).shifted(px, 0.15, pz);
+      site.paint.wood.add(pot, R.clay, 0.04 + wobble(draw, 0.06));
+      placeBotanicalCluster(
+        site,
+        [px, 0.34, pz],
+        0.28,
+        this.#seed + 620 + i * 7,
+        {
+          row: R.leaf,
+          bloom: R.coral,
+          layers: 2,
+        },
+      );
+    }
+    footBeds(site, site.draws("beds"), Math.max(this.#w, this.#l) * 0.56, {
+      n: 10 + site.rank * 2,
+      clear: 0.62,
+    });
+    if (site.isDerelict) {
+      // Wild vines & weeds surging through the floor and broken doorway.
+      for (let i = 0; i < 4; i++) {
+        placeBotanicalCluster(
+          site,
+          [wobble(draw, this.#w * 0.7), 0.25, wobble(draw, this.#l * 0.7)],
+          0.68,
+          this.#seed + 700 + i * 13,
+          { row: i % 2 === 0 ? R.ivy : R.moss, layers: 3 },
+        );
+      }
+      rubble(
+        site,
+        site.draws("rubble"),
+        6 + site.rank * 2,
+        (d) => [wobble(d, this.#w * 1.1), wobble(d, this.#l * 1.1)],
+        { size: 0.36 },
+      );
+      scatterBaseWeeds(
+        site,
+        Math.max(this.#w, this.#l) * 0.58,
+        42,
+        this.#seed + 760,
+      );
+    }
+    // Subtle corner stone bollards at front.
+    for (const sx of SIDES) {
+      block(
+        site,
+        frameAt(sx * (this.#w * 0.5 + 0.04), 0.36, this.#l * 0.5 + 0.04, 0),
+        draw,
+        {
+          size: [0.34, 0.72, 0.34],
+          row: site.hue.trim,
+          tone: 0.02,
+          rough: 0.02,
+        },
+      );
+    }
+  }
+}
+
+/** Builds a vaulted Victorian Greenhouse with `glass-arch` bays and interior botanicals. */
+export function greenhouse(asked: GreenhouseAsked, parts: Parts): Form {
+  const { site, draw, seed } = openBuilding(
+    "greenhouse",
+    asked,
+    DEFAULTS,
+    parts,
+  );
+  const frontZ = new GreenhouseBuilder(
+    site,
+    draw,
+    seed,
+    asked.frame ?? "iron",
+  ).build();
+  return finishBuilding(site, frontZ);
+}
