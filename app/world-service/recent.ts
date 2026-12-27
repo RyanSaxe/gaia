@@ -1,13 +1,11 @@
-// Stores the worlds a person opened before, newest first, in the `APP_STORE`
-// `settings` table. Each has the commit last opened, the person's last position
-// and a painting for the start page's card. `RECENT_KEPT` paintings of about
-// 60 KB keep the app store under a megabyte, and the service reads the store
-// whole only to offer the start page or to write a world.
+// Stores the worlds a person opened before, newest first, in the `settings`
+// table of the app's own store. Each has the commit last opened.
 
 import type { EngineClient } from "@gaia/schema";
-import type { LastSpot } from "@gaia/terrain";
-import { APP_STORE } from "./open-world.ts";
 import type { RecentWorld } from "./protocol.ts";
+
+/** The project whose store holds the app's own settings. The IDs of projects are hex hashes, so it is none of them. */
+export const APP_STORE = "app";
 
 /** A recent world as it is stored. */
 export interface KeptWorld extends Omit<
@@ -24,38 +22,6 @@ export const RECENT_KEY = "recent-worlds";
 /** How many recent worlds the start page offers. */
 export const RECENT_KEPT = 6;
 
-/** The longest painting data URL stored, in characters. That is about 190 KB of WebP, three times a page's usual painting. */
-export const PAINTING_MAX = 256_000;
-
-const isPainting = (painting: unknown): painting is string =>
-  typeof painting === "string" &&
-  painting.startsWith("data:image/webp;base64,") &&
-  painting.length <= PAINTING_MAX;
-
-const finite = (v: unknown): v is number =>
-  typeof v === "number" && Number.isFinite(v);
-const isSpotAnchor = (by: unknown): boolean => {
-  if (by === null) return true;
-  if (typeof by !== "object") return false;
-  const { path, x, z } = by as { path?: unknown; x?: unknown; z?: unknown };
-  return typeof path === "string" && finite(x) && finite(z);
-};
-
-/** Whether a value is a valid `LastSpot`. */
-const isLastSpot = (s: unknown): s is LastSpot => {
-  if (typeof s !== "object" || s === null) return false;
-  const { x, z, yaw, layout, by } = s as Partial<
-    Record<keyof LastSpot, unknown>
-  >;
-  return (
-    finite(x) &&
-    finite(z) &&
-    finite(yaw) &&
-    typeof layout === "string" &&
-    isSpotAnchor(by)
-  );
-};
-
 const isTrue = (v: unknown): v is true => v === true;
 const isText = (v: unknown): v is string => typeof v === "string";
 
@@ -69,8 +35,7 @@ const only = <K extends string, T>(
 
 /**
  * Reads the stored recent worlds and drops fields the start page does not
- * read. A record stored before paintings existed, with its old postcard or map
- * picture, therefore has no painting.
+ * read, such as the paintings that earlier versions kept.
  */
 export async function recentWorlds(engine: EngineClient): Promise<KeptWorld[]> {
   const kept = (
@@ -93,8 +58,6 @@ export async function recentWorlds(engine: EngineClient): Promise<KeptWorld[]> {
           at: typeof r.at === "number" ? r.at : 0,
           ...only("commit", r.commit, isText),
           ...only("project", r.project, isText),
-          ...only("stood", r.stood, isLastSpot),
-          ...only("painting", r.painting, isPainting),
         },
       ];
     },
@@ -115,7 +78,7 @@ export async function offeredWorlds(
 ): Promise<RecentWorld[]> {
   return Promise.all(
     (await recentWorlds(engine)).map(async (kept) => {
-      const { commit, stood: _, project, ...rest } = kept;
+      const { commit, project, ...rest } = kept;
       const paintings = project === undefined ? {} : await paintingsOf(project);
       const world = { ...rest, ...paintings };
       if (commit === undefined) return world;
@@ -151,24 +114,13 @@ async function keep(
   });
 }
 
-/**
- * Puts `world` first among the recent worlds and replaces any earlier record of the same folder. The earlier record's
- * `stood` and `painting` carry over until the page sends new ones.
- */
+/** Puts `world` first among the recent worlds and replaces any earlier record of the same folder. */
 export async function keepRecent(
   engine: EngineClient,
-  world: Omit<KeptWorld, "painting" | "stood">,
+  world: KeptWorld,
 ): Promise<void> {
   const kept = await recentWorlds(engine);
-  const earlier = kept.find((r) => r.root === world.root);
-  const stays = {
-    ...(earlier?.stood === undefined ? {} : { stood: earlier.stood }),
-    ...(earlier?.painting === undefined ? {} : { painting: earlier.painting }),
-  };
-  await keep(engine, [
-    { ...world, ...stays },
-    ...kept.filter((r) => r.root !== world.root),
-  ]);
+  await keep(engine, [world, ...kept.filter((r) => r.root !== world.root)]);
 }
 
 /** Drops the recent world of `root`. Gives its project if that isn't among the others any more, since it may be there from another folder too. */
@@ -181,42 +133,4 @@ export async function forgetRecent(
   const others = kept.filter((r) => r.root !== root);
   await keep(engine, others);
   return others.some((r) => r.project === project) ? undefined : project;
-}
-
-/** Returns where the person was when they last left the world of `root`, if stored. */
-export async function lastSpotIn(
-  engine: EngineClient,
-  root: string,
-): Promise<LastSpot | undefined> {
-  return (await recentWorlds(engine)).find((r) => r.root === root)?.stood;
-}
-
-/** Stores `stood` with the recent world of `root`. Drops it when it is malformed or `root` is no longer a recent world. */
-export async function keepLastSpot(
-  engine: EngineClient,
-  root: string,
-  stood: unknown,
-): Promise<void> {
-  if (!isLastSpot(stood)) return;
-  const kept = await recentWorlds(engine);
-  if (!kept.some((r) => r.root === root)) return;
-  await keep(
-    engine,
-    kept.map((r) => (r.root === root ? { ...r, stood } : r)),
-  );
-}
-
-/** Stores `painting` with the recent world of `root`. Drops it when it is not a WebP data URL, is longer than `PAINTING_MAX`, or `root` is no longer a recent world. */
-export async function keepPainting(
-  engine: EngineClient,
-  root: string,
-  painting: string,
-): Promise<void> {
-  if (!isPainting(painting)) return;
-  const kept = await recentWorlds(engine);
-  if (!kept.some((r) => r.root === root)) return;
-  await keep(
-    engine,
-    kept.map((r) => (r.root === root ? { ...r, painting } : r)),
-  );
 }

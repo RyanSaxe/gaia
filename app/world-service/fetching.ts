@@ -14,8 +14,6 @@ export interface FetchOptions {
   /** Where the engine says how far it is. */
   readonly notes: Pick<LineClient, "on">;
   readonly address: string;
-  /** Whether a copy may be opened as it is when GitHub can't be reached. */
-  readonly takesCopy: boolean;
   readonly progress: (opening: Opening) => void;
 }
 
@@ -34,13 +32,12 @@ export async function fetchFrom({
   engine,
   notes,
   address,
-  takesCopy,
   progress,
 }: FetchOptions): Promise<Fetched> {
   const located = await engine.call("project.locate", { address });
   if (!located.found) {
     const { copy, why } = located;
-    if (copy === undefined || !takesCopy) return { why };
+    if (copy === undefined) return { why };
     const github = `${copy.owner}/${copy.repo}`;
     return { root: copy.root, github, isBehind: true };
   }

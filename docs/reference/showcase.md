@@ -4,7 +4,6 @@ The showcase is a synthetic static-site generator used to demonstrate Gaia. It
 contains a central kernel, an engine, extensions and an older `v1` module with
 deliberately poor code. A second variant repairs `v1` while keeping its file
 paths and definition spans, so code health changes without changing the layout.
-Both worlds open from bundled Jev answers, the only ones the repository keeps.
 
 ## Its files
 
@@ -68,13 +67,12 @@ smaller, to 1600 by 900.
 repaired variant. Choose a `DIR` outside Gaia's checkout or under
 `node_modules`, so Gaia does not analyze it as part of its own source.
 
-## Update the bundled worlds
+## Judge it again
 
-Change the source bundle, then regenerate the matching graph, code judgments and
-design answers together. Live regeneration sends code to OpenRouter and requires
-approval. Use a separate `GAIA_DATA_DIR` outside any Git checkout for each
-variant. In a shared store, held judgments from one variant can carry over into
-the other.
+Change the source bundle, then write the matching graph. A live run sends the
+showcase's code to OpenRouter and requires approval. Use a separate
+`GAIA_DATA_DIR` outside any Git checkout for each variant. In a shared store,
+held judgments from one variant can carry over into the other.
 
 With `GAIA_JEV=live` set in the environment:
 
@@ -86,8 +84,7 @@ pnpm showcase --judge jev --v1 fixed --spend-up-to 0.4
 Set the appropriate `GAIA_DATA_DIR` before each command. A run refuses to ask
 Jev unless `--spend-up-to`, in US dollars, is at least twice its estimate.
 `--judge local` runs the same steps against the local stand-in. Use it during
-development, but never use its answers in place of the showcase's live
-judgments.
+development, but never keep its judgments in place of the showcase's live ones.
 
 [`tools/showcase.test.ts`](../../tools/showcase.test.ts) checks that each graph
 matches its bundled source, that the fixed variant changes only `v1`, and that

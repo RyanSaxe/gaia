@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CATALOG, compose, judgeBy, judgedSoFar, nextRound } from "@gaia/plan";
+import type { JevRequest } from "@gaia/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   type StandIn,
@@ -149,7 +150,48 @@ async function openedAgain(
 
 const answers = ({ says }: JudgedGraph): number => Object.keys(says).length;
 
+it("delivers a request larger than Windows' command-line limit with its text intact", async () => {
+  const request: JevRequest = {
+    model: "typesafe/jev-1.13",
+    state: { source: '"quoted"\\path\\café\r\n\t'.repeat(4096) },
+    questions: { ok: { type: "noul", instructions: "Is this text present?" } },
+  };
+  expect(Buffer.byteLength(JSON.stringify(request))).toBeGreaterThan(32_768);
+  const before = standIn.received.length;
+  const engine = engines.start(join(scratch, "large-data"), standIn.endpoint);
+  const { responses } = await engine.call("jev.batch", { requests: [request] });
+  expect(responses[0]).toHaveProperty("answers.ok");
+  expect(standIn.received.slice(before)).toEqual([
+    { authorization: "Bearer local-stand-in", body: request },
+  ]);
+});
+
 describe("judging a codebase for the painted world", () => {
+  it(
+    "sends source only to have the code judged, and facts alone to choose what stands for it",
+    async () => {
+      const { root, data } = codebase("private");
+      const before = standIn.received.length;
+      await judged(engines.start(data, standIn.endpoint), root);
+      const sent = standIn.received.slice(before);
+      for (const { authorization, body } of sent) {
+        expect(authorization).toBe("Bearer local-stand-in");
+        const parts = Object.keys(body).toSorted();
+        expect(parts).toEqual(["model", "questions", "state"]);
+      }
+      const hasSource = ({ body }: (typeof sent)[number]): boolean =>
+        JSON.stringify(body).includes("return x +");
+      // A request that has code judged names its file or folder.
+      const judges = ({ body }: (typeof sent)[number]): boolean =>
+        typeof (body.state as { path?: unknown }).path === "string";
+      expect(sent.filter(judges).some(hasSource)).toBe(true);
+      const choices = sent.filter((one) => !judges(one));
+      expect(choices.length).toBeGreaterThan(0);
+      expect(choices.filter(hasSource)).toEqual([]);
+    },
+    SLOW,
+  );
+
   it(
     "has every file judged and everything chosen, and never asks the same again",
     async () => {
