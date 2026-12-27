@@ -58,7 +58,7 @@ it("leaves somebody alone who only pauses on a walk", async () => {
   kept(place, take);
   for (let x = 0; x < 5; x++) {
     place.now = { ...HERE, x };
-    await vi.advanceTimersByTimeAsync(15_000);
+    await vi.advanceTimersByTimeAsync(4_000);
   }
   expect(take).not.toHaveBeenCalled();
 });
@@ -99,7 +99,7 @@ it("breaks off when somebody walks on, and begins anew where they stop", async (
     }
     return SEEN;
   });
-  await vi.advanceTimersByTimeAsync(21_500);
+  await vi.advanceTimersByTimeAsync(6_500);
   const before = steps.mock.calls.length;
   expect(before).toBeGreaterThan(0);
   place.now = { ...HERE, x: 9 };
