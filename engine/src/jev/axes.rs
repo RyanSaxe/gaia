@@ -863,26 +863,61 @@ impl Call for FileAxes {
     }
 }
 
+/// Share of the two lowest concept scores blended into a node's own quality so
+/// severe flaws cannot hide behind several ordinary axes, while a single noisy
+/// axis does not penalize otherwise clean code on its own.
+const WORST_DRAG: f64 = 0.20;
+
 /// A concept's answer as a value from 0 to 1, or nothing when it doesn't count.
+/// When a choice answer names a scored option and carries probabilities (`p`),
+/// it uses the probability-weighted expectation over the scored options so a
+/// near-tie between adjacent options does not cliff-drop to 0.
 fn concept_value(c: &Concept, answer: &Value) -> Option<f64> {
     if let Some(choice) = answer["choice"].as_str() {
-        return c.values.get(choice).copied();
+        let &fallback = c.values.get(choice)?;
+        if let Some(probs) = answer["p"].as_object() {
+            let (mut num, mut den) = (0.0, 0.0);
+            for (option, value) in &c.values {
+                if let Some(p) = probs.get(option).and_then(Value::as_f64)
+                    && p > 0.0
+                {
+                    num += p * value;
+                    den += p;
+                }
+            }
+            if den > 1e-6 {
+                return Some((num / den).clamp(0.0, 1.0));
+            }
+        }
+        return Some(fallback);
     }
     let score = answer["score"].as_f64()?;
     let max_level = f64::from(u32::try_from(c.levels.len().max(2) - 1).unwrap_or(u32::MAX));
     Some((score / max_level).clamp(0.0, 1.0))
 }
 
-/// The weighted mean of the concepts answered about a node, from its `judged.axes`.
+/// Combines the concepts answered about a node from its `judged.axes`, blending
+/// the weighted mean with the average of the two lowest answered concepts.
 fn own_quality(concepts: &Concepts, axes: &Value) -> Option<f64> {
     let (mut sum, mut weight) = (0.0, 0.0);
+    let mut values = Vec::new();
     for (name, c) in concepts {
         if let Some(v) = concept_value(c, &axes[name.as_str()]) {
             sum += v * c.weight;
             weight += c.weight;
+            values.push(v);
         }
     }
-    (weight > 0.0).then_some(sum / weight)
+    if weight <= 0.0 {
+        return None;
+    }
+    let mean = sum / weight;
+    if values.len() < 2 {
+        return Some(mean);
+    }
+    values.sort_by(f64::total_cmp);
+    let worst_two = 0.5 * (values[0] + values[1]);
+    Some(((1.0 - WORST_DRAG) * mean + WORST_DRAG * worst_two).clamp(0.0, 1.0))
 }
 
 fn blend(parts: Option<f64>, own: Option<f64>) -> Option<f64> {
@@ -1168,6 +1203,60 @@ mod tests {
         let told = value(&graph, "file:LICENSE");
         assert_eq!(told["quality"], json!(1.0));
         assert_eq!(told["concepts"], json!({ "readability": 1.0 }));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn severe_weak_axes_drag_down_quality_while_clean_and_choice_probabilities_stay_smooth() {
+        let (root, mut graph) = repository(
+            "drag",
+            &[(
+                "src/a.ts",
+                "export function f(x: number): number { return x + 1; }\n",
+            )],
+        );
+        // Two weak axes (0.0 and 0.25) amid four strong axes (1.0) should pull quality clearly below the plain mean (0.708).
+        set(
+            &mut graph,
+            "file:src/a.ts",
+            &json!({
+                "axes": {
+                    "cohesion": { "score": 3.0 },
+                    "consistency": { "score": 3.0 },
+                    "simplicity": { "score": 3.0 },
+                    "testability": { "score": 3.0 },
+                    "coupling": { "score": 0.75 },
+                    "readability": { "score": 0.0 }
+                }
+            }),
+        );
+        // A choice answer with probabilities uses the expectation over scored options, ignoring unscored options like "nothing can fail".
+        set(
+            &mut graph,
+            "def:src/a.ts#f",
+            &json!({
+                "axes": {
+                    "robustness": {
+                        "choice": "fragile",
+                        "p": { "fragile": 0.4, "brittle": 0.4, "nothing can fail": 0.2 }
+                    }
+                }
+            }),
+        );
+        values(&mut graph);
+        let def_q = value(&graph, "def:src/a.ts#f")["quality"].as_f64().unwrap();
+        // (0.4 * 0.0 + 0.4 * 0.35) / 0.8 = 0.175
+        assert!((def_q - 0.175).abs() < 1e-9, "expected 0.175, got {def_q}");
+
+        // File own quality: mean = 4.25/6, worst_two = 0.125 => 0.8 * (4.25/6) + 0.2 * 0.125 = 0.591666...
+        // Combined with def (75% parts, 25% own): 0.75 * 0.175 + 0.25 * 0.591666... = 0.279166...
+        let file_q = value(&graph, "file:src/a.ts")["quality"].as_f64().unwrap();
+        let expected_own = 0.8 * (4.25 / 6.0) + 0.2 * 0.125;
+        let expected_file = 0.75 * 0.175 + 0.25 * expected_own;
+        assert!(
+            (file_q - expected_file).abs() < 1e-9,
+            "expected {expected_file}, got {file_q}"
+        );
         std::fs::remove_dir_all(root).unwrap();
     }
 

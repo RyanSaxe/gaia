@@ -68,91 +68,91 @@ levels = [
 weight = 1.0
 instructions = "Does `{name}`, on lines {start} to {end}, do what it is supposed to, including at boundaries and edge cases?"
 levels = [
-  "Wrong: it plainly mishandles common cases or does something other than its name and signature promise.",
-  "Shaky: the main path works, but boundaries, empty inputs or edge cases are wrong or unhandled.",
-  "Sound: it does what it should, with at most a rare edge case left uncertain.",
-  "Exact: it does what it should at every boundary and edge case a reader can think of.",
+  "Broken: has clear bugs, wrong logic, security flaws, data corruption, or fails its stated contract.",
+  "Shaky: the main path works, but boundaries, empty or null inputs, error cases, or state edge cases are wrong or unhandled.",
+  "Sound: handles normal and boundary cases reliably, with at most minor edge-case uncertainty.",
+  "Exact: provably handles every normal case, boundary, and edge case its contract allows.",
 ]
 
 [definition.readability]
 weight = 1.0
 instructions = "How easily can someone understand the intent, behavior and structure of `{name}`, on lines {start} to {end}?"
 levels = [
-  "Hard to follow: a reader must trace it by hand to know what it does or why.",
-  "Takes effort: a reader must hold several values, cases or jumps in mind at once.",
-  "Clear: one careful read is enough to know what it does and why.",
-  "Reads at a glance: its intent and behavior are obvious on sight.",
+  "Opaque: deeply nested, cryptic names, hidden mutations, or tangled control flow that must be traced line by line.",
+  "Dense: long blocks, deeply intertwined state or branches, magic constants, or unclear naming that take sustained effort to follow.",
+  "Clear: well-structured with descriptive names and readable control flow; understood in one attentive read.",
+  "Effortless: short, direct, and self-explanatory at a glance with no tracing required.",
 ]
 
 [definition.simplicity]
 weight = 1.0
 instructions = "Does `{name}`, on lines {start} to {end}, use only as much complexity as its problem requires?"
 levels = [
-  "Overbuilt: machinery, indirection or special cases far beyond what the problem needs.",
-  "Heavier than needed: some needless layers, flags or special cases.",
-  "Simple: little could be taken away, with a special case or layer here and there.",
-  "As simple as it can be: nothing could be removed without losing what it does.",
+  "Convoluted: deep nesting, heavy boilerplate, redundant state, or far more machinery than the job needs.",
+  "Bloated: noticeably more branches, flags, mutable state, duplication, or layers than the problem calls for.",
+  "Clean: proportionate complexity for a real problem, with only minor avoidable ceremony.",
+  "Minimal: flat, direct, and irreducible — nothing could be simplified without losing behavior.",
 ]
 
 [definition.cohesion]
 weight = 1.0
 instructions = "Does `{name}`, on lines {start} to {end}, have one clear, focused purpose, with what belongs together kept together?"
 levels = [
-  "Scattered: several unrelated jobs side by side.",
-  "Mixed: a main purpose with unrelated pieces bolted on.",
-  "Focused: one purpose, with a piece that might sit better elsewhere.",
-  "One thing: every part serves one clear purpose.",
+  "Tangled: mixes unrelated concerns such as I/O, formatting, persistence, state mutation, and business logic.",
+  "Sprawling: bundles distinct responsibilities or side effects that would be clearer split into separate units.",
+  "Focused: serves one clear responsibility, even if it has several cooperating steps.",
+  "Single-purpose: compact and indivisible; every line serves one narrow, well-defined job.",
 ]
 
 [definition.coupling]
 weight = 1.0
 instructions = "How limited and explicit are the dependencies of `{name}`, on lines {start} to {end}, so that changing it, or what it relies on, doesn't unexpectedly affect the other?"
 levels = [
-  "Tangled: it reaches into other code's internals or shared state, so a change here or there breaks the other.",
-  "Tight: it depends on many things or on details that could change under it.",
-  "Loose: a few dependencies, each through a clear interface.",
-  "Independent: its dependencies are few, explicit and stable.",
+  "Entangled: mutates global or shared state, reaches into internals, or hardcodes external environments or dependencies.",
+  "Tight: depends on many concrete modules, mutable collaborators, or implicit external details that make changes ripple.",
+  "Loose: dependencies are explicit and pass through clear interfaces.",
+  "Self-contained: pure or depends only on minimal, explicit, stable types.",
 ]
 
 [definition.explicitness]
 weight = 1.0
 instructions = "Are the assumptions, dependencies, state changes and failure modes of `{name}`, on lines {start} to {end}, visible, with few hidden surprises?"
 levels = [
-  "Hidden: it changes state, assumes things or fails in ways a reader can't see from where it's used.",
-  "Partly hidden: some side effects, assumptions or failures aren't visible.",
-  "Mostly visible: what it does, needs and can fail with is clear, with a small surprise or two.",
-  "Nothing hidden: every effect, assumption and failure is visible from its signature and body.",
+  "Sneaky: hides side effects, mutates inputs or globals, reads ambient env or clock state, or swallows errors silently.",
+  "Implicit: relies on unstated assumptions, untyped escape hatches, hidden mutations, or non-obvious failure modes.",
+  "Clear: inputs, outputs, and side effects are explicit, with at most minor unstated assumptions.",
+  "Transparent: every input, output, invariant, and failure mode is immediately obvious from types and code.",
 ]
 
 [definition.consistency]
 weight = 1.0
 instructions = "Does `{name}`, on lines {start} to {end}, handle similar problems in similar ways, with names, conventions and patterns that match the code around it?"
 levels = [
-  "Inconsistent: it goes against the conventions and patterns around it.",
-  "Uneven: it follows some conventions and breaks others.",
-  "Consistent: it matches the code around it, with a small deviation.",
-  "Seamless: names, patterns and conventions all match what a reader expects here.",
+  "Erratic: abuses untyped escape hatches, mixes contradictory idioms, or ignores surrounding conventions.",
+  "Uneven: inconsistent naming, types, error handling, or ad-hoc patterns mixed together.",
+  "Consistent: matches surrounding style, typing, and idioms, with minor rough edges.",
+  "Idiomatic: crisp, uniform naming, typing, and patterns throughout.",
 ]
 
 [definition.testability]
 weight = 1.0
 instructions = "Can the behavior of `{name}`, on lines {start} to {end}, be verified, and its failures isolated, without elaborate setup?"
 levels = [
-  "Untestable in practice: it needs the whole system, real I/O or hidden state to check.",
-  "Awkward: checking it needs heavy setup, fakes or reaching into internals.",
-  "Testable: it can be checked with modest setup.",
-  "Trivially testable: inputs in, results out, nothing to set up.",
+  "Untestable: tightly bound to globals, live I/O, clock, env, or whole-system state with no seams.",
+  "Awkward: requires heavy mocking, global resets, mutable setup, or reaching through internal state.",
+  "Testable: behavior can be verified with modest, localized setup.",
+  "Purely testable: deterministic inputs in, outputs out, zero setup or mocks.",
 ]
 
 [definition.robustness]
 weight = 1.0
 instructions = "Does `{name}`, on lines {start} to {end}, handle invalid inputs, unavailable dependencies and unexpected conditions deliberately?"
 [definition.robustness.options]
-"fragile" = "Fragile: bad input or a failing dependency crashes it, corrupts state or is silently swallowed."
-"brittle" = "Brittle: it handles some failures and ignores others it can plainly meet."
-"robust" = "Robust: it handles the failures it can meet, deliberately, or passes them on clearly."
-"resilient" = "Resilient: every failure it can meet is handled or reported on purpose, and nothing is swallowed."
-"nothing can fail" = "Nothing here can fail: it meets no invalid input, dependency or condition it should handle, such as plain arithmetic on values it is given."
+"fragile" = "Fragile: swallows errors, panics or unwraps on routine failures, corrupts state, or leaves untrusted input or I/O unguarded."
+"brittle" = "Brittle: guards some failures but silently drops, panics on, or misses real boundary or dependency failures it can meet."
+"robust" = "Robust: validates real failure boundaries and handles or propagates expected errors cleanly."
+"resilient" = "Resilient: handles or reports every reachable failure mode and partial failure without corrupting state."
+"nothing can fail" = "Nothing here can fail: pure internal computation or typed lookup on trusted in-memory values, with no I/O, parsing, locks, network, or untrusted input."
 [definition.robustness.values]
 "fragile" = 0.0
 "brittle" = 0.35
@@ -163,40 +163,40 @@ instructions = "Does `{name}`, on lines {start} to {end}, handle invalid inputs,
 weight = 1.0
 instructions = "Does `{name}`, on lines {start} to {end}, use time, memory and other resources appropriately for what it actually has to do?"
 levels = [
-  "Wasteful: clearly needless work, such as repeated expensive calls or loading far more than it uses.",
-  "Loose: some avoidable work that could matter at real sizes.",
-  "Appropriate: its cost fits its job.",
-  "Lean: it does what it must and nothing more, at any size it will meet.",
+  "Wasteful: clear performance bugs such as quadratic scans, I/O inside loops or locks, or repeated expensive work.",
+  "Sloppy: noticeable avoidable allocations, redundant passes, or uncached work that adds up at scale.",
+  "Reasonable: appropriate cost for the task with ordinary overhead.",
+  "Lean: minimal allocations and optimal algorithmic work for its job.",
 ]
 
 [file.readability]
 weight = 1.0
 instructions = "How easily can someone understand the intent, behavior and structure of this file?"
 levels = [
-  "Hard to follow: a reader must trace it by hand to know what it does or why.",
-  "Takes effort: a reader must hold several values, cases or jumps in mind at once.",
-  "Clear: one careful read is enough to know what it does and why.",
-  "Reads at a glance: its intent and behavior are obvious on sight.",
+  "Opaque: deeply nested, cryptic names, hidden mutations, or tangled control flow that must be traced line by line.",
+  "Dense: long blocks, deeply intertwined state or branches, magic constants, or unclear naming that take sustained effort to follow.",
+  "Clear: well-structured with descriptive names and readable control flow; understood in one attentive read.",
+  "Effortless: short, direct, and self-explanatory at a glance with no tracing required.",
 ]
 
 [file.simplicity]
 weight = 1.0
 instructions = "Does this file use only as much complexity as its problem requires?"
 levels = [
-  "Overbuilt: machinery, indirection or special cases far beyond what the problem needs.",
-  "Heavier than needed: some needless layers, flags or special cases.",
-  "Simple: little could be taken away, with a special case or layer here and there.",
-  "As simple as it can be: nothing could be removed without losing what it does.",
+  "Convoluted: deep nesting, heavy boilerplate, redundant state, or far more machinery than the job needs.",
+  "Bloated: noticeably more branches, flags, mutable state, duplication, or layers than the problem calls for.",
+  "Clean: proportionate complexity for a real problem, with only minor avoidable ceremony.",
+  "Minimal: flat, direct, and irreducible — nothing could be simplified without losing behavior.",
 ]
 
 [file.cohesion]
 weight = 1.0
 instructions = "Does this file have one clear, focused purpose, with what belongs together kept together?"
 levels = [
-  "Scattered: several unrelated jobs side by side.",
-  "Mixed: a main purpose with unrelated pieces bolted on.",
-  "Focused: one purpose, with a piece that might sit better elsewhere.",
-  "One thing: every part serves one clear purpose.",
+  "Tangled: mixes unrelated concerns such as I/O, formatting, persistence, state mutation, and business logic.",
+  "Sprawling: bundles distinct responsibilities or side effects that would be clearer split into separate units.",
+  "Focused: serves one clear responsibility, even if it has several cooperating parts.",
+  "Single-purpose: compact and indivisible; every part serves one narrow, well-defined job.",
 ]
 
 [file.coupling]
@@ -204,20 +204,20 @@ of = ["code"]
 weight = 1.0
 instructions = "How limited and explicit are the dependencies of this file, so that changing it, or what it relies on, doesn't unexpectedly affect the other?"
 levels = [
-  "Tangled: it reaches into other code's internals or shared state, so a change here or there breaks the other.",
-  "Tight: it depends on many things or on details that could change under it.",
-  "Loose: a few dependencies, each through a clear interface.",
-  "Independent: its dependencies are few, explicit and stable.",
+  "Entangled: mutates global or shared state, reaches into internals, or hardcodes external environments or dependencies.",
+  "Tight: depends on many concrete modules, mutable collaborators, or implicit external details that make changes ripple.",
+  "Loose: dependencies are explicit and pass through clear interfaces.",
+  "Self-contained: pure or depends only on minimal, explicit, stable types.",
 ]
 
 [file.consistency]
 weight = 1.0
 instructions = "Does this file handle similar problems in similar ways, with names, conventions and patterns that match the code around it?"
 levels = [
-  "Inconsistent: it goes against the conventions and patterns around it.",
-  "Uneven: it follows some conventions and breaks others.",
-  "Consistent: it matches the code around it, with a small deviation.",
-  "Seamless: names, patterns and conventions all match what a reader expects here.",
+  "Erratic: abuses untyped escape hatches, mixes contradictory idioms, or ignores surrounding conventions.",
+  "Uneven: inconsistent naming, types, error handling, or ad-hoc patterns mixed together.",
+  "Consistent: matches surrounding style, typing, and idioms, with minor rough edges.",
+  "Idiomatic: crisp, uniform naming, typing, and patterns throughout.",
 ]
 
 [file.testability]
@@ -225,10 +225,10 @@ of = ["code"]
 weight = 1.0
 instructions = "Can the behavior of this file be verified, and its failures isolated, without elaborate setup?"
 levels = [
-  "Untestable in practice: it needs the whole system, real I/O or hidden state to check.",
-  "Awkward: checking it needs heavy setup, fakes or reaching into internals.",
-  "Testable: it can be checked with modest setup.",
-  "Trivially testable: inputs in, results out, nothing to set up.",
+  "Untestable: tightly bound to globals, live I/O, clock, env, or whole-system state with no seams.",
+  "Awkward: requires heavy mocking, global resets, mutable setup, or reaching through internal state.",
+  "Testable: behavior can be verified with modest, localized setup.",
+  "Purely testable: deterministic inputs in, outputs out, zero setup or mocks.",
 ]
 
 [file.accuracy]
@@ -246,30 +246,30 @@ levels = [
 weight = 1.0
 instructions = "Does this folder have one clear, focused purpose, with what belongs together kept together?"
 levels = [
-  "Scattered: several unrelated jobs side by side.",
-  "Mixed: a main purpose with unrelated pieces bolted on.",
-  "Focused: one purpose, with a piece that might sit better elsewhere.",
-  "One thing: every part serves one clear purpose.",
+  "Tangled: mixes unrelated concerns across files that do not belong together.",
+  "Sprawling: holds several distinct subsystems or catch-all utilities that should be separated.",
+  "Focused: serves one clear responsibility, with cooperating parts kept together.",
+  "Single-purpose: compact and cohesive; every file serves one clear domain job.",
 ]
 
 [folder.coupling]
 weight = 1.0
 instructions = "How limited and explicit are the dependencies of this folder, so that changing it, or what it relies on, doesn't unexpectedly affect the other?"
 levels = [
-  "Tangled: it reaches into other code's internals or shared state, so a change here or there breaks the other.",
-  "Tight: it depends on many things or on details that could change under it.",
-  "Loose: a few dependencies, each through a clear interface.",
-  "Independent: its dependencies are few, explicit and stable.",
+  "Entangled: reaches across internals of other folders or shares mutable global state.",
+  "Tight: depends on many concrete modules across the repository so changes ripple widely.",
+  "Loose: dependencies are explicit and pass through clear boundaries.",
+  "Self-contained: minimal, explicit, stable dependencies.",
 ]
 
 [folder.consistency]
 weight = 1.0
 instructions = "Does this folder handle similar problems in similar ways, with names, conventions and patterns that match the code around it?"
 levels = [
-  "Inconsistent: it goes against the conventions and patterns around it.",
-  "Uneven: it follows some conventions and breaks others.",
-  "Consistent: it matches the code around it, with a small deviation.",
-  "Seamless: names, patterns and conventions all match what a reader expects here.",
+  "Erratic: mixes contradictory styles, naming, or patterns across its files.",
+  "Uneven: inconsistent conventions or ad-hoc structure across files.",
+  "Consistent: matches surrounding style, typing, and idioms, with minor rough edges.",
+  "Idiomatic: crisp, uniform naming, structure, and conventions throughout.",
 ]
 
 # The key and weak picks are asked separately, and `none` is always an
