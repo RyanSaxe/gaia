@@ -24,13 +24,13 @@ open **System Settings > Privacy & Security** and choose **Open Anyway**.
 Open Gaia and choose **File > OpenRouter Key…** (`Cmd+,` / `Ctrl+,`) to save
 your [OpenRouter key](docs/getting-started/connect-jev.md) (stored encrypted on
 your computer), then choose a local folder or a public GitHub repository.
-Without a key, you can still open the showcase world from Gaia's start page.
+Without a key nobody judges your code, and Gaia guesses what stands for it. The
+example on the start page needs neither a key nor code of your own.
 
 ### Run from source
 
-You need Node 26, pnpm 10, Git, curl, stable Rust from rustup, and an
-[OpenRouter key](docs/getting-started/connect-jev.md) for Jev, which judges your
-code.
+You need Node 26, pnpm 10, Git, curl, stable Rust from rustup, and, for Jev, who
+judges your code, an [OpenRouter key](docs/getting-started/connect-jev.md).
 
 Install dependencies, set `OPENROUTER_API_KEY` to your key and `GAIA_JEV` to
 `live` in your environment (or enter the key in **File > OpenRouter Key…**),
@@ -42,21 +42,19 @@ pnpm dev
 ```
 
 Choose a folder on your computer or a public repository on GitHub, and walk in.
-It takes a minute or two to generate your world.
+The first opening takes many minutes, because Gaia paints the whole world. Later
+ones only paint what is new.
 
-Judging a 100k-line codebase and composing every thing in its world costs about
-seventy cents to a dollar. Composing the 2,700 things in Gaia's own world, from
-68k lines, cost about thirty-five cents. Updating a personal project of 10k to
-20k lines should cost under ten cents.
-
-Gaia estimates the cost before sending live requests and reuses saved answers on
-later runs.
+The first visit costs about 20 cents for a project of 100 files and about a
+dollar for one of 500. You can
+[set a limit](docs/getting-started/connect-jev.md#cost-and-limit) for each
+project. Gaia reuses Jev's answers on later openings.
 
 ## Walk around
 
-Tap a code object to open its journal page: its code, how healthy it is, and a
-painting of it. Press M for the journal's map of the whole land. Choose a spot
-on the map, then tap its mark to travel there.
+Click the land or a thing to go there, and double-click a thing to read its
+code. Drag to look around, walk with W A S D, and hurry with Shift. Press M for
+the map, / to search the code, N to turn the sound off, and Escape to go back.
 
 <p>
   <img src="docs/images/journal.jpg" width="49%" alt="The journal open at a function's page: a painting of its rotted maple beside its code and scores">
@@ -76,8 +74,8 @@ answering typed design questions about the world's parts and appearance. The
 [architecture guide](docs/concepts/architecture.md) explains the data and
 package boundaries.
 
-After a commit, Gaia updates vitality for things that still stand. If the layout
-changes, the current world keeps its shape until you reopen it.
+After a commit, Gaia paints what is new in the background, and the land changes
+where you don't see it.
 
 ![A village of timber houses by a brook in late afternoon light](docs/images/world.jpg)
 

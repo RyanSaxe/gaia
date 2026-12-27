@@ -77,9 +77,6 @@ jobs:
           name: painted-${{ runner.os }}
           path: painted-${{ runner.os }}.txt
           retention-days: 7
-      # The real app opens the showcase with the engine built above: about two minutes.
-      - if: runner.os == 'macOS'
-        run: pnpm app-opens
 
   # Whether this change can alter a piece of the painted world, and whether it
   # can alter how the app builds and opens one. The last commit is the merge of
@@ -140,7 +137,7 @@ jobs:
       # Keeps cargo's registry and target/ between runs, so the engine builds incrementally.
       - uses: Swatinem/rust-cache@v2
       - run: pnpm install --frozen-lockfile
-      - run: pnpm app-opens --painted --keep painted-walk
+      - run: pnpm app-opens --keep painted-walk
       # What it saw when something was wrong, since nobody can look over there.
       - if: failure()
         uses: actions/upload-artifact@v4
@@ -182,9 +179,9 @@ jobs:
           # Some versions of Ubuntu keep programs from making the namespaces that
           # Electron's sandbox needs.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
-          xvfb-run --auto-servernum pnpm app-opens --painted --software ${{ matrix.drawn-by }} --keep opened
+          xvfb-run --auto-servernum pnpm app-opens --software ${{ matrix.drawn-by }} --keep opened
       - if: runner.os == 'Windows'
-        run: pnpm app-opens --painted --software ${{ matrix.drawn-by }} --keep opened
+        run: pnpm app-opens --software ${{ matrix.drawn-by }} --keep opened
       # Nobody can look over there, so the picture of the window comes back.
       - if: always()
         uses: actions/upload-artifact@v4

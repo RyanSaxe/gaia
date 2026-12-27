@@ -16,7 +16,7 @@ export type FromMain =
   | { readonly type: "engine.up" }
   /** The engine process exited. Main restarts it after a backoff. */
   | { readonly type: "engine.down"; readonly reason: string }
-  /** The builder runs, and the message carries a MessagePort to it. Only the painted world (`GAIA_WORLD=painted`) has one. */
+  /** The builder runs, and the message carries a MessagePort to it. */
   | { readonly type: "builder.port" }
   /** The builder's process exited. Main restarts it after a backoff, and another `builder.port` comes. */
   | { readonly type: "builder.down"; readonly reason: string }

@@ -1,4 +1,4 @@
-// The page of the painted world, behind `GAIA_WORLD=painted`. It asks the world
+// The page of the painted world. It asks the world
 // service for the world, loads it once the builder has made it, and lets a person walk
 // through it.
 

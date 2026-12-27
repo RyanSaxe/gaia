@@ -10,9 +10,8 @@ world in the app when changing rendering, placement or interaction.
 
 ## Explore it
 
-Set `GAIA_PROJECT=proving` before `pnpm dev`, or open the
-[standalone lab](../guides/development.md#the-standalone-lab) with
-`?world=proving`. Neither path needs live Jev requests.
+Open the [standalone lab](../guides/development.md#the-standalone-lab) with
+`?world=proving`. It needs no live Jev requests.
 
 In the browser console:
 

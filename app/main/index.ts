@@ -1,10 +1,9 @@
-// Runs the engine under `superviseEngine`, forks the world service, relays
-// newline-delimited JSON-RPC between them, and opens one window. Each page load
-// gets a new MessagePort to the world service and the folder to open, which
-// comes from `GAIA_PROJECT` or File > Open Folder. With no folder, the page
-// shows the start page. With `GAIA_WORLD=painted` it also forks the builder and
-// opens the page of the painted world, and File > Open the Example opens the one that
-// comes with the app, as `GAIA_PROJECT=example` does.
+// Runs the engine under `superviseEngine`, forks the world service and the
+// builder, relays newline-delimited JSON-RPC between service and engine, and opens
+// one window. Each page load gets a new MessagePort to the world service and the
+// folder to open, which comes from `GAIA_PROJECT` or File > Open Folder. With no
+// folder, the page shows where one chooses a world. File > Open the Example opens
+// the one that comes with the app, as `GAIA_PROJECT=example` does.
 
 import { basename, join, resolve } from "node:path";
 import {
@@ -32,53 +31,26 @@ const here = import.meta.dirname;
 /** The longest that the app waits with its end until the last things a page said are kept, in milliseconds. */
 const SETTLING_MS = 1000;
 
-type FixtureWorld = "proving" | "showcase" | "showcase-fixed";
-
-function fixtureWorld(named: string | undefined): FixtureWorld | null {
-  if (
-    named === "proving" ||
-    named === "showcase" ||
-    named === "showcase-fixed"
-  ) {
-    return named;
-  }
-  return null;
-}
-
-function windowTitle(world: string | null, root: string | null): string {
-  if (world === "proving") return "Gaia · proving ground";
-  if (world === "showcase" || world === "showcase-fixed") {
-    return "Gaia · showcase";
-  }
+function windowTitle(root: string | null): string {
   if (root === null) return "Gaia";
   return `Gaia · ${root === EXAMPLE_ROOT ? EXAMPLE_NAME : basename(root)}`;
 }
 
-/**
- * Whether Gaia shows the painted world, which the app builds itself and which is
- * still being made. Without it Gaia opens the world it always did.
- */
-const painted = process.env.GAIA_WORLD === "painted";
-
 /** The world that `GAIA_PROJECT` names, if it is one. */
 function rootNamed(named: string | undefined): string | null {
-  if (named === undefined || fixtureWorld(named) !== null) return null;
-  return painted && named === "example" ? EXAMPLE_ROOT : resolve(named);
+  if (named === undefined) return null;
+  return named === "example" ? EXAMPLE_ROOT : resolve(named);
 }
 
 app.setName("Gaia");
-if (painted) registerWorldScheme();
+registerWorldScheme();
 
 void app.whenReady().then(() => {
   // Sets the Dock icon when Gaia runs from source. A packaged app uses build/icon.icns.
   app.dock?.setIcon(join(app.getAppPath(), "build/icon.png"));
   const repoRoot = resolve(app.getAppPath(), "..");
   // Without `GAIA_PROJECT`, the page shows the start page.
-  const named = process.env.GAIA_PROJECT;
-  // `proving`, `showcase` and `showcase-fixed` name fixture worlds that the page lays out itself through `?world=`, so main
-  // opens no folder for them.
-  let carried = fixtureWorld(named);
-  let root = rootNamed(named);
+  let root = rootNamed(process.env.GAIA_PROJECT);
   // The engine stores each project's Jev answers and the app settings, such as the spend limit, in Electron's userData
   // directory.
   const dataDir = (process.env.GAIA_DATA_DIR ??= app.getPath("userData"));
@@ -99,8 +71,8 @@ void app.whenReady().then(() => {
   const toService = (message: FromMain, ports?: MessagePortMain[]): void =>
     service.postMessage(message, ports);
 
-  const builder = painted ? startBuilder(here, toService) : null;
-  if (painted) serveWorlds([dataDir, exampleDir]);
+  const builder = startBuilder(here, toService);
+  serveWorlds([dataDir, exampleDir]);
 
   const engine = superviseEngine(
     resolveEnginePath({
@@ -143,7 +115,7 @@ void app.whenReady().then(() => {
     }
     engine.stop();
     service.kill();
-    builder?.stop();
+    builder.stop();
   });
 
   const window = new BrowserWindow({
@@ -164,10 +136,7 @@ void app.whenReady().then(() => {
     const { port1, port2 } = new MessageChannelMain();
     toService({ type: "renderer.port", root }, [port1]);
     window.webContents.postMessage("gaia:world-port", null, [port2]);
-    const world = new URL(window.webContents.getURL()).searchParams.get(
-      "world",
-    );
-    window.setTitle(windowTitle(world, root));
+    window.setTitle(windowTitle(root));
   });
   window.on("page-title-updated", (event) => event.preventDefault());
 
@@ -204,12 +173,9 @@ void app.whenReady().then(() => {
     root = null;
     void load();
   };
-  const openExample = {
-    label: "Open the Example",
-    click: (): void => {
-      root = EXAMPLE_ROOT;
-      void load();
-    },
+  const openExample = (): void => {
+    root = EXAMPLE_ROOT;
+    void load();
   };
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
@@ -229,7 +195,7 @@ void app.whenReady().then(() => {
             accelerator: "CmdOrCtrl+Shift+O",
             click: offerStart,
           },
-          ...(painted ? [openExample] : []),
+          { label: "Open the Example", click: openExample },
           { type: "separator" },
           {
             label: "OpenRouter Key…",
@@ -249,22 +215,11 @@ void app.whenReady().then(() => {
   );
 
   const url = process.env.ELECTRON_RENDERER_URL;
-  /** Loads the page. The first load opens the fixture world that `GAIA_PROJECT` named, if any. Later loads open `root`. */
+  /** Loads the page, which opens `root`. */
   function load(): Promise<void> {
-    if (painted) {
-      return url === undefined
-        ? window.loadFile(join(here, "../renderer/painted.html"))
-        : window.loadURL(`${url}/painted.html`);
-    }
-    const world = carried ?? undefined;
-    carried = null;
-    if (url === undefined) {
-      return window.loadFile(
-        join(here, "../renderer/index.html"),
-        world === undefined ? {} : { query: { world } },
-      );
-    }
-    return window.loadURL(world === undefined ? url : `${url}?world=${world}`);
+    return url === undefined
+      ? window.loadFile(join(here, "../renderer/painted.html"))
+      : window.loadURL(`${url}/painted.html`);
   }
   void load();
 });
