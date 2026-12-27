@@ -12,7 +12,7 @@ export const REGION = {
     ask: "What shape does its land take?",
     options: {
       "river-flats":
-        "low, wide and nearly level, with long views and slow water, for open, straightforward code: utilities, thin layers, entry files, or plain data and scripts",
+        "low, wide and nearly level, with long views and slow water, for straightforward code: utilities, thin layers, entry files, or plain data and scripts",
       "rolling-downs":
         "broad round hills under open sunny grass, one behind another, for sibling collections of similar parts: variants, shapes, species, or parallel assets",
       "sunk-dell":
@@ -33,7 +33,7 @@ export const REGION = {
       "short-turf":
         "close, neat turf trimmed clean, for crisp, exact, well-structured code: planning, math, geometry, schemas, pure logic, or tidy shared foundations",
       "moss-floor":
-        "moss, fern and leaf litter in cool deep shade, for deep, quiet, sheltered, or foundational code: engines, trees, forests, storage, or internals hidden under the surface",
+        "moss, fern and leaf litter in cool deep shade, for old, deep, sheltered, or foundational code: engines, trees, forests, storage, or internals hidden under the surface",
       heath:
         "heather, gorse and rough wild grass between stones, for rugged, strict, low-level, or structural code: terrain, cliffs, rock, landmarks, parsers, builders, or workers",
       sedge:
@@ -57,16 +57,16 @@ export const REGION = {
     ask: "How do trees stand on this land?",
     options: {
       "old-wood":
-        "one deep, dark wood with towering ancient trees and a sudden bright edge, for deep, rooted, self-contained core engines, trees, or thick subsystems that have grown deep into themselves",
+        "one deep, dark wood with ancient trees and a sudden bright edge, for old, rooted, self-contained core engines, trees, or thick subsystems that have grown into themselves",
       copses:
         "small sheltered clumps of trees with sunny grass between them, for code organized into several small sub-folders or mini-families that each keep to themselves",
       orchard:
-        "tended rows of small blossom trees near the homes, for neat catalogs, UI boards, docs, guides, or sibling forms and shapes set out side by side",
+        "tended rows of small blossom trees near the homes, for catalogs, UI panels, docs, guides, or sibling forms and shapes set out side by side",
       "lone-trees":
         "a few great spreading trees, each alone in open ground, for code built around a few big, distinct pillars or major standalone modules",
       "pine-stand":
         "tall fir and pine in dense groups with stone and heather below, for tight, technical, low-level, or terrain and worker code whose parts work close together",
-      open: "hardly any trees: flowers, light and wide meadow, for light, airy, outward-facing, visual, or entry-level code with wide views",
+      open: "hardly any trees: flowers, light and wide meadow, for light, airy, outward-facing, visual, or entry-level code with long views",
     },
   },
   settling: {
@@ -77,9 +77,9 @@ export const REGION = {
       waterside:
         "drawn down to the water, each looking over the stream or lake, for services, RPC, IPC, networking, loading, sound, arrival, or code at the edge where work flows in and out",
       apart:
-        "set well apart across open ground, each holding its own clear plot, for standalone utility libraries, primitives, shapes, species, or tools that callers pick and combine separately",
+        "far from each other in wild ground, each with its own deep quiet, for standalone utility libraries, primitives, shapes, species, or tools that callers pick and combine separately",
       hillside:
-        "stepped up the high slope, each roof overlooking the one below, for layered engines, compilers, planners, layouts, builders, or multi-stage subsystems where higher steps stack on lower ones",
+        "stepped up the high slope, each roof with a broad view over the one below, for layered engines, compilers, planners, layouts, builders, or multi-stage subsystems where higher steps stack on lower ones",
     },
   },
 } as const satisfies Choices;
