@@ -12,74 +12,74 @@ export const REGION = {
     ask: "What shape does its land take?",
     options: {
       "river-flats":
-        "low, wide and nearly level, with long views and slow water, for code that is plain and quickly crossed",
+        "low, wide and nearly level, with long views and slow water, for open, straightforward code: utilities, thin layers, entry files, or plain data and scripts",
       "rolling-downs":
-        "broad round hills under open sunny grass, one behind another, for code whose parts are much alike, so one passes from each to the next",
+        "broad round hills under open sunny grass, one behind another, for sibling collections of similar parts: variants, shapes, species, or parallel assets",
       "sunk-dell":
-        "a deep sheltered hollow with steep green sides, quiet and enclosed, for code that is shut off and that few come to",
+        "a deep sheltered hollow with steep green sides, quiet and enclosed, for self-contained internals, local state, private storage, or code few other regions call",
       "stepped-terraces":
-        "a hillside in broad steps with old walled edges, for code that works step by step, each step resting on the one below",
+        "a hillside in broad steps with old walled edges, for staged pipelines, build steps, planners, or layered transformations where one stage feeds the next",
       "long-ridge":
-        "a high windswept spine of land, seen from far and seeing far, for code from which the whole project can be overlooked",
+        "a high windswept spine of land, seen from far and seeing far, for orchestrators, coordinators, renderers, or top-level shells that pull many other regions together",
       "stone-tor":
-        "a proud high summit of broken rock standing over everything near it, for the firm core that everything else steers by",
+        "a proud high summit of broken rock standing over everything near it, for foundational core libraries, engines, schemas, or shared primitives that most other regions depend on",
     },
   },
   ground: {
     ask: "What covers the open ground?",
     options: {
       "tall-meadow":
-        "deep summer grass full of flowers, moving in the wind, for code that is alive with many small different things",
+        "deep summer grass full of flowers, moving in the wind, for colorful, blooming, or decorative code: flowers, gardens, themes, art, or lively visual UI",
       "short-turf":
-        "close, neat turf grazed for years, for code that is small, exact and finished",
+        "close, neat turf trimmed clean, for crisp, exact, well-structured code: planning, math, geometry, schemas, pure logic, or tidy shared foundations",
       "moss-floor":
-        "moss, fern and leaf litter in deep shade, for old code that lies still",
+        "moss, fern and leaf litter in cool deep shade, for deep, quiet, sheltered, or foundational code: engines, trees, forests, storage, or internals hidden under the surface",
       heath:
-        "heather, gorse and rough wild grass between stones, for strict, spare code that has to hold out",
+        "heather, gorse and rough wild grass between stones, for rugged, strict, low-level, or structural code: terrain, cliffs, rock, landmarks, parsers, builders, or workers",
       sedge:
-        "damp sedge, reeds and rushes around standing water, for code through which text, files or data flow",
+        "damp sedge, reeds and rushes around moving water, for code through which requests, events, streams, sound, loading, arrival, IPC, or live updates flow",
       "dry-grass":
-        "pale dry grass, worn earth and gravel around worked ground, for busy code that is walked over every day",
+        "pale dry grass, worn earth and gravel around worked ground, for busy everyday glue, tools, configuration, app shells, CLI scripts, or neglected code showing heavy wear",
     },
   },
   water: {
     ask: "What water does this land hold?",
     options: {
-      dry: "no water, only dry ground and wind, for code that stands by itself and hands nothing on",
+      dry: "no water, only dry ground and wind, for self-contained geometry, pure definitions, static rules, or standalone code that neither streams nor stores",
       brook:
-        "a stream that starts here and runs down to the lake, for code that hands things on from one step to the next",
-      pool: "a still pool in the open ground, dark, deep and quiet, for code that holds something others come to draw from",
+        "a clear stream running down to the lake, for directed pipelines, builders, planners, or transforms that pass work cleanly from stage to stage",
+      pool: "a still pool in the open ground, dark, deep and quiet, for libraries, catalogs, registries, stores, or shared state that other regions draw from",
       marsh:
-        "shallow pools and wet sedge with reeds, for code in which many things mix and nothing runs straight",
+        "shallow pools and wet sedge where many currents mingle, for interactive, event-driven, or coordinating code: UI views, input, lifecycles, orchestration, or glue where many signals cross",
     },
   },
   woodland: {
     ask: "How do trees stand on this land?",
     options: {
       "old-wood":
-        "one deep, dark wood with ancient trees, and a sudden bright edge, for old code that has grown into itself",
+        "one deep, dark wood with towering ancient trees and a sudden bright edge, for deep, rooted, self-contained core engines, trees, or thick subsystems that have grown deep into themselves",
       copses:
-        "small sheltered clumps of trees with sunny grass between them, for code in several small families that each keep to themselves",
+        "small sheltered clumps of trees with sunny grass between them, for code organized into several small sub-folders or mini-families that each keep to themselves",
       orchard:
-        "tended rows of small blossom trees near the homes, for many things of one sort set out side by side",
+        "tended rows of small blossom trees near the homes, for neat catalogs, UI boards, docs, guides, or sibling forms and shapes set out side by side",
       "lone-trees":
-        "a few great spreading trees, each alone in open ground, for a few strong things that each stand for themselves",
+        "a few great spreading trees, each alone in open ground, for code built around a few big, distinct pillars or major standalone modules",
       "pine-stand":
-        "tall fir and pine in dense groups, with stone and heather below, for dense code in which many parts work close together",
-      open: "hardly any trees: flowers, light and wide meadow, for light code with little in it",
+        "tall fir and pine in dense groups with stone and heather below, for tight, technical, low-level, or terrain and worker code whose parts work close together",
+      open: "hardly any trees: flowers, light and wide meadow, for light, airy, outward-facing, visual, or entry-level code with wide views",
     },
   },
   settling: {
     ask: "How do its homes sit on the land?",
     options: {
       hamlet:
-        "gathered close around a shared green, a warm small village, for parts that all serve one thing together",
+        "gathered close around a shared green, a warm small village, for tightly-knit feature code, UI screens, or cohesive modules where every file collaborates directly on one user-facing craft",
       waterside:
-        "drawn down to the water, each looking over the stream or lake, for parts that deal with what comes in and goes out",
+        "drawn down to the water, each looking over the stream or lake, for services, RPC, IPC, networking, loading, sound, arrival, or code at the edge where work flows in and out",
       apart:
-        "far from each other in wild ground, each with its own deep quiet, for parts that have little to do with each other",
+        "set well apart across open ground, each holding its own clear plot, for standalone utility libraries, primitives, shapes, species, or tools that callers pick and combine separately",
       hillside:
-        "stepped up the high side, each with a broad view over the last roof, for parts of which each builds on the one before",
+        "stepped up the high slope, each roof overlooking the one below, for layered engines, compilers, planners, layouts, builders, or multi-stage subsystems where higher steps stack on lower ones",
     },
   },
 } as const satisfies Choices;
@@ -124,7 +124,7 @@ interface Character {
 
 /** Said with every question about a region. */
 const APART =
-  "The regions lie side by side in one country, and whoever walks from one into the next should know by the land alone which one they are in. So tell this one apart from the others by what its code is like and does.";
+  "The regions lie side by side in one country, and whoever walks from one into the next should tell them apart by the land alone. Match this region's specific role, contents and dependencies to the sharpest fit rather than defaulting neighboring regions to the same middle choice.";
 
 /** How much a neighbor with the same answer counts against an option. Neighboring countries should read clearly apart in ground, woods, color and form. */
 const CONTRAST: Readonly<Record<string, number>> = {
