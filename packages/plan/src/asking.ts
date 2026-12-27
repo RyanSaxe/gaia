@@ -50,9 +50,11 @@ interface AskedQuestion {
   readonly options: readonly string[];
 }
 
-/** Whatever is asked together, so its parts can be told apart: a file with its definitions, and all regions. */
+/** Whatever is asked together, so its parts can be told apart: a file with its definitions, and all regions with the world's outskirts. */
 const placeOf = ({ about }: Question): string =>
-  about.startsWith("region:") ? REGIONS : familyOf(about);
+  about.startsWith("region:") || about.startsWith("world:")
+    ? REGIONS
+    : familyOf(about);
 
 function notesOf(questions: readonly Open[]): {
   readonly notes: Record<string, string>;

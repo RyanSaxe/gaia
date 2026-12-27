@@ -63,6 +63,10 @@ interface Scarp {
   readonly rare: number;
 }
 
+/** Local hill swells grow more slowly than broad elevation on huge worlds so walking grades stay gentle. */
+const localTall = (tall: number): number =>
+  tall <= 1 ? tall : 1 + 0.45 * (tall - 1);
+
 /**
  * The land climbs in one face along a wandering line and sinks back behind it
  * over a long easy fall. The line is where a slow noise crosses its middle. The
@@ -84,10 +88,12 @@ function scarp(
     Math.hypot(noise(u + e, v) - n, noise(u, v + e) - n) / e / wave,
   );
   const d = (n - 0.5) / g + 1.1 * (noise(x / 7 + off, z / 7) - 0.5);
-  if (d < -APPROACH) return FLAT;
+  const lift = clamp(tall / 0.85, 0, 1.3);
+  const approach = APPROACH * Math.max(1, lift);
+  if (d < -approach) return FLAT;
   const all =
     high *
-    Math.min(1, tall / 0.85) *
+    lift *
     smooth(rare - 0.08, rare + 0.26, noise(x / 74 + off * 3, z / 74 + 7));
   if (all < 0.02) return FLAT;
   // Near people the face sinks to a low bank, and the slope takes over the rest of the rise, so nothing stands in a pit or on a mound.
@@ -103,7 +109,7 @@ function scarp(
       ? shelf * smooth(0, 0.34, t)
       : shelf + (1 - shelf) * smooth(0.62, 1, t);
   const behind = 1 - 0.65 * smooth(0.52, 0.86, n);
-  const slope = smooth(-APPROACH, APPROACH - 3, d) * behind;
+  const slope = smooth(-approach, approach - 3, d) * behind;
   return {
     gentle: all * slope,
     crag: h * (lerp(smooth(0, 1, t), ledged, wall) * behind - slope),
@@ -128,7 +134,7 @@ export const FORMS: Readonly<Record<Landform, Form>> = {
     const hills = 4.4 * (round(noise(u / 84, v / 60)) - 0.62);
     const swells = 0.7 * (noise(u / 31 + 5, v / 27) - 0.5);
     return raised(
-      tall * share * (hills + swells),
+      localTall(tall) * share * (hills + swells),
       scarp(at, { wave: 120, high: 2.4, off: 3.1, rare: 0.62 }),
     );
   },
@@ -137,7 +143,7 @@ export const FORMS: Readonly<Record<Landform, Form>> = {
     const { x, z, share, tall } = at;
     const side = smooth(0.15, 0.5, share) * smooth(1, 0.7, share);
     return raised(
-      -2.6 * tall * smooth(0.4, 1, share) +
+      -2.6 * localTall(tall) * smooth(0.4, 1, share) +
         side * 1.3 * (noise(x / 29, z / 29) - 0.45) +
         0.4 * (fbm(x / 17, z / 17, 2) - 0.5),
       scarp(at, { wave: 80, high: 4.4, off: 5.7, rare: 0.42 }),
@@ -154,7 +160,7 @@ export const FORMS: Readonly<Record<Landform, Form>> = {
     const { x, z, share, tall } = at;
     const back = 1 - Math.abs(2 * noise(x / 130, z / 130 + 7) - 1);
     return raised(
-      tall * share * 3 * (back * back - 0.4) +
+      localTall(tall) * share * 3 * (back * back - 0.4) +
         0.9 * (fbm(x / 36, z / 36, 2) - 0.5),
       scarp(at, { wave: 140, high: 8, off: 9.2, rare: 0.32 }),
     );
@@ -169,7 +175,7 @@ export const FORMS: Readonly<Record<Landform, Form>> = {
       2.4 * (noise(x / 52, z / 52 + 11) - 0.45) +
       0.7 * (fbm(x / 27, z / 27, 2) - 0.5);
     return {
-      gentle: high * (a.gentle + b.gentle) + tall * high * swells,
+      gentle: high * (a.gentle + b.gentle) + localTall(tall) * high * swells,
       crag: high * (a.crag + b.crag),
     };
   },

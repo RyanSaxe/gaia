@@ -22,6 +22,7 @@ import {
   isFile,
 } from "./model.ts";
 import { byText, known, mostOf, sumOf } from "./numbers.ts";
+import type { OutskirtsChosen } from "./outskirts.ts";
 import { type Seeds, chanceOf } from "./seeds.ts";
 import { byImportance } from "./steps.ts";
 import type { Point } from "./world.ts";
@@ -138,9 +139,9 @@ const REGION_FEWEST = 2000;
 /** The open ground and the lake of a world with next to nothing in it. */
 const OPEN_LEAST = 420;
 const LAKE_LEAST = 1500;
-/** Open ground and the lake stop growing here, in square meters, so a large world is never empty for long. */
-const MOST_OPEN = 2400;
-const MOST_LAKE = 32000;
+/** Open ground and the lake stop growing here, in square meters, so a large world keeps real water and clearings without emptying out. */
+const MOST_OPEN = 5600;
+const MOST_LAKE = 160000;
 /** Below this much ground of code, the lake and the open ground shrink with it, down to a pond and a glade, so a small world is a full one. */
 const FULL = 12000;
 /** The narrowest a world may be, in meters. */
@@ -394,6 +395,12 @@ const pieces = (
   ...below.flatMap(({ land }) => (land === undefined ? [] : [land])),
 ];
 
+const WATER_SCALE: Readonly<Record<OutskirtsChosen["waters"], number>> = {
+  spare: 0.85,
+  balanced: 1.05,
+  abundant: 1.35,
+};
+
 /** Lays the code out as a tree of land, for `divideLand` to give each leaf its cells. */
 export class Layout {
   readonly yards: Omit<Hamlet, "cells">[] = [];
@@ -404,18 +411,21 @@ export class Layout {
   readonly #regions: Regions;
   readonly #leads: ReadonlySet<Member>;
   readonly #total: number;
+  readonly #waterScale: number;
 
   constructor(
     model: CodeModel,
     grounds: Grounds,
     regions: Regions,
     total: number,
+    waters: OutskirtsChosen["waters"] = "balanced",
   ) {
     this.#model = model;
     this.#grounds = grounds;
     this.#regions = regions;
     this.#leads = new Set(regions.regions.map((r) => r.lead));
     this.#total = total;
+    this.#waterScale = WATER_SCALE[waters];
   }
 
   tree(): LandNode {
@@ -535,7 +545,9 @@ export class Layout {
   #withShore([first, ...others]: readonly LandNode[]): LandNode[] {
     const lake = leaf(
       LAKE,
-      LAKE_LEAST * this.#room + Math.min(MOST_LAKE, LAKE_SHARE * this.#total),
+      (LAKE_LEAST * this.#room +
+        Math.min(MOST_LAKE, LAKE_SHARE * this.#total)) *
+        this.#waterScale,
       true,
     );
     return [branch("shore", [lake, first as LandNode]), ...others];
@@ -623,12 +635,13 @@ export function divide(
   stands: Stands,
   blocks: readonly Block[],
   wider: number,
+  waters: OutskirtsChosen["waters"] = "balanced",
 ): Divided {
   const grounds = new Grounds(stands, blocks);
   const total = grounds.ofAll(model.root);
   const found = regionsOf(model, grounds, total);
   const { regions, regionOf } = found;
-  const layout = new Layout(model, grounds, found, total);
+  const layout = new Layout(model, grounds, found, total, waters);
   const tree = layout.tree();
   // Half rungs, so the coast stays close to where things stand and still moves for few edits.
   const wide = Math.sqrt(Math.sqrt(rung(groundIn(tree) ** 2)) / 0.927);

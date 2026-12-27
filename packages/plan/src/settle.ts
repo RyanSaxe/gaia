@@ -99,7 +99,11 @@ function greenOf(
     const [x, z] = pond.at;
     return { x, z, radius: pond.radius + 3, wet: true };
   }
-  const radius = h.first ? 13 : (GREENS[Math.min(7, h.homes)] as number);
+  const firstRadius = d.drawn >= 600 ? 16 : 13;
+  const extra = d.drawn >= 600 ? 2 : 0;
+  const radius = h.first
+    ? firstRadius
+    : (GREENS[Math.min(7, h.homes)] as number) + extra;
   const [x, z] = middleOf(d, h.cells);
   const unevenAt = (px: number, pz: number): number => {
     let low = Infinity;

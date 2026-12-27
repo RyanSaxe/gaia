@@ -13,6 +13,7 @@ import {
 } from "./memory.ts";
 import { parentOf } from "./model.ts";
 import { byText, heldIn, mostOf } from "./numbers.ts";
+import { OUTSKIRTS_ABOUT } from "./outskirts.ts";
 
 /** Where something stood, and as what. */
 export interface Stood extends Omit<More, "guessed"> {
@@ -173,6 +174,18 @@ function chosenIn(memory: Memory): Map<string, ChosenBefore> {
       guessed: new Set(guessed.map((name) => `region.${name}`)),
     });
   }
+  if (memory.outskirts !== undefined) {
+    const { chosen, guessed } = memory.outskirts;
+    all.set(OUTSKIRTS_ABOUT, {
+      options: Object.fromEntries(
+        Object.entries(chosen).map(([name, option]) => [
+          `outskirts.${name}`,
+          option,
+        ]),
+      ),
+      guessed: new Set(guessed.map((name) => `outskirts.${name}`)),
+    });
+  }
   return all;
 }
 
@@ -206,12 +219,13 @@ export function rememberedBy(graph: CodeGraph, memory: Memory): Remembered {
       ...(p.keeper === undefined ? {} : { keeper: id(p.keeper) }),
     };
   });
-  const { size, drawn, step, n, hamlets, waters, streams } = memory;
+  const { size, drawn, step, n, outskirts, hamlets, waters, streams } = memory;
   return {
     size,
     drawn,
     step,
     n,
+    ...(outskirts === undefined ? {} : { outskirts }),
     hamlets,
     waters,
     streams,

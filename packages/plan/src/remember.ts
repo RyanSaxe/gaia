@@ -13,6 +13,7 @@ import {
   MEMORY_VERSION,
   type Memory,
   type More,
+  type OutskirtsKept,
   type PlaceKept,
   type PlotKept,
   type RegionKept,
@@ -20,6 +21,7 @@ import {
   freshLineage,
 } from "./memory.ts";
 import { heldIn, known } from "./numbers.ts";
+import { OUTSKIRTS_ABOUT, type OutskirtsChosen } from "./outskirts.ts";
 import { GATHERS, ON_PLOT } from "./remembered.ts";
 import type { Seeds } from "./seeds.ts";
 import type { Standing } from "./thing.ts";
@@ -32,6 +34,7 @@ export interface LaidOut {
   readonly seeds: Seeds;
   readonly choices: Choices;
   readonly d: Divided;
+  readonly outskirts: OutskirtsChosen;
   readonly relief: Relief;
   readonly greens: readonly Green[];
   readonly regions: readonly Region[];
@@ -57,6 +60,25 @@ class Looks {
       () => this.all.push(look) - 1,
     );
   }
+}
+
+function outskirtsKept(
+  chosen: OutskirtsChosen,
+  choices: Choices,
+): OutskirtsKept {
+  const guessed = choices.guessed(
+    OUTSKIRTS_ABOUT,
+    Object.fromEntries(
+      Object.entries(chosen).map(([name, option]) => [
+        `outskirts.${name}`,
+        option,
+      ]),
+    ),
+  );
+  return {
+    chosen,
+    guessed: guessed.map((name) => name.slice("outskirts.".length)),
+  };
 }
 
 function regionKept(
@@ -170,6 +192,7 @@ export function memoryOf(laid: LaidOut): Memory {
     drawn: d.drawn,
     step: d.step,
     n: d.n,
+    outskirts: outskirtsKept(laid.outskirts, choices),
     regions: laid.regions.map((r, i) =>
       regionKept(r, d.regions[i] as RegionDir, choices),
     ),

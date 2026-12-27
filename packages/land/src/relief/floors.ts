@@ -60,6 +60,8 @@ interface Laying {
   readonly floor: Omit<Floor, "height">;
   /** The highest it may lie. */
   readonly most: number;
+  /** Whether this house stood at the same spot before, so a newcomer levels itself to it rather than shifting the old street. */
+  readonly settled: boolean;
   height: number;
 }
 
@@ -104,6 +106,7 @@ function laying(
   return {
     pad,
     most,
+    settled: false,
     height,
     floor: {
       x,
@@ -120,7 +123,7 @@ function laying(
   };
 }
 
-/** Brings two neighbors to nearly one level, so there is no wall of earth between two gardens and none looks into another's cellar. One beside a brook is not lifted by those up the slope: they come down to it. */
+/** Brings two neighbors to nearly one level, so there is no wall of earth between two gardens and none looks into another's cellar. One beside a brook is not lifted by those up the slope: they come down to it. A newcomer yields to a house that already stood here. */
 function evened(a: Laying, b: Laying): void {
   const gap =
     Math.hypot(a.pad.x - b.pad.x, a.pad.z - b.pad.z) -
@@ -129,23 +132,48 @@ function evened(a: Laying, b: Laying): void {
   if (gap > 18) return;
   const over = Math.abs(a.height - b.height) - (0.3 + 0.17 * Math.max(0, gap));
   if (over <= 0) return;
-  const by = 0.5 * over * Math.sign(a.height - b.height);
+  if (a.settled && b.settled) return;
+  const sign = Math.sign(a.height - b.height);
+  if (a.settled && !b.settled) {
+    b.height = Math.min(b.most, b.height + over * sign);
+    return;
+  }
+  if (b.settled && !a.settled) {
+    a.height = Math.min(a.most, a.height - over * sign);
+    return;
+  }
+  const by = 0.5 * over * sign;
   a.height = Math.min(a.most, a.height - by);
   b.height = Math.min(b.most, b.height + by);
 }
+
+const spotOf = ({
+  x,
+  z,
+  radius,
+  sin,
+  cos,
+}: Pick<Floor, "x" | "z" | "radius" | "sin" | "cos">): string =>
+  [x, z, radius, sin, cos].join();
 
 /** The floor under every pad of the plan. */
 export function floorsOf(
   bare: BareLand,
   pads: readonly Pad[],
   placed: readonly Pick<Placed, "entity" | "stature" | "seat" | "turn">[],
+  before?: readonly Floor[],
 ): Floor[] {
   const turns = new Map(
     placed
       .filter((p) => p.stature === "walls" && p.seat !== "heart")
       .map((p) => [p.entity.id, p.turn]),
   );
-  const all = pads.map((pad) => laying(bare, pad, turns.get(pad.entity)));
+  const prior = new Map((before ?? []).map((f) => [spotOf(f), f.height]));
+  const all = pads.map((pad) => {
+    const one = laying(bare, pad, turns.get(pad.entity));
+    const had = prior.get(spotOf(one.floor));
+    return had === undefined ? one : { ...one, height: had, settled: true };
+  });
   for (let t = 0; t < 8; t++) {
     for (const [i, a] of all.entries()) {
       for (const b of all.slice(0, i)) evened(a, b);

@@ -11,6 +11,7 @@ import { pastTheEdge } from "../ground/index.ts";
 import type { Landform, RegionChosen } from "../character.ts";
 import type { Divided } from "../divide.ts";
 import type { Field } from "../facing.ts";
+import type { OutskirtsChosen } from "../outskirts.ts";
 import type { Relief } from "../waters.ts";
 import type { Crossing, Stream, Water } from "../world.ts";
 import { type Waters, watersOn } from "./banks.ts";
@@ -59,6 +60,7 @@ const loweredWater = (w: Water): Water => ({ ...w, level: w.level * EASE });
 export interface Planned extends Cells {
   readonly seed: number;
   readonly size: number;
+  readonly outskirts?: OutskirtsChosen;
   /** The lake first. */
   readonly waters: readonly Water[];
   readonly streams: readonly Stream[];
@@ -119,6 +121,7 @@ export function bareLandOf(
     seed,
     notes,
     known,
+    planned.outskirts,
   );
   return {
     brooks,
@@ -141,6 +144,7 @@ export function landOf(
   chosen: readonly RegionChosen[],
   relief: Relief,
   seed: number,
+  outskirts?: OutskirtsChosen,
 ): Field {
   const { n, step, min, size, drawn } = d;
   const { waters, streams } = relief;
@@ -151,6 +155,7 @@ export function landOf(
     size,
     drawn,
     seed,
+    ...(outskirts === undefined ? {} : { outskirts }),
     waters,
     streams,
     crossings: [],

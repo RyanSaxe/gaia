@@ -5,6 +5,7 @@
 import type { Notes } from "./notes.ts";
 import { TAU, clamp, lerp, noise, smooth, streamOf } from "@gaia/numbers";
 import type { Field } from "../facing.ts";
+import { DEFAULT_OUTSKIRTS, type OutskirtsChosen } from "../outskirts.ts";
 import type { Point, Water } from "../world.ts";
 import { type Cliffs, NO_SEA, cliffsOf, inlandAt } from "./cliffs.ts";
 import {
@@ -150,6 +151,25 @@ function swell(x: number, z: number, i: number, o: number): number {
   return Math.sin(clamp((n - 0.2) / 0.62) * 1.5708) ** 1.4 - 0.55;
 }
 
+const HORIZON: Readonly<
+  Record<
+    OutskirtsChosen["horizon"],
+    { readonly climb: number; readonly swell: number; readonly crag: number }
+  >
+> = {
+  "low-downs": { climb: 0.68, swell: 0.72, crag: -0.22 },
+  ranges: { climb: 1, swell: 1, crag: 0 },
+  highlands: { climb: 1.5, swell: 1.4, crag: 0.12 },
+  crags: { climb: 1.28, swell: 1.2, crag: 0.32 },
+};
+
+const BEACH_SCALE: Readonly<Record<OutskirtsChosen["shore"], number>> = {
+  beaches: 1.35,
+  mixed: 1,
+  cliffs: 0.65,
+  estuary: 1.55,
+};
+
 /** The hills past the edge. They stand lowest toward `open`. */
 function hillsOf(
   rim: ArrayLike<number>,
@@ -157,7 +177,9 @@ function hillsOf(
   hasSea: boolean,
   o: number,
   notes: Notes,
+  horizon: OutskirtsChosen["horizon"] = "ranges",
 ): (x: number, z: number, past: number) => number {
+  const { climb: climbScale, swell: swellScale } = HORIZON[horizon];
   const rimAt = (angle: number): number => {
     const t = ((angle / TAU + 1) % 1) * RIM;
     const k = Math.floor(t);
@@ -177,12 +199,13 @@ function hillsOf(
       rimAt(a) *
         lerp(1, 0.55, smooth(0, 260, s)) *
         lerp(1, 0.2, smooth(500, 2500, s)) +
-      climbTo(s) * lift;
+      climbTo(s) * lift * climbScale;
     for (let i = 0; i < SWELLS.length; i++) {
       const w = SWELLS[i] as number;
       const on = smooth(w * 0.25, w * 1.5, s) * smooth(w * 16, w * 5, s);
       if (on <= 0) continue;
-      h += on * w * 0.06 * lerp(0.7, 1.1, lift) * swell(x, z, i, o);
+      h +=
+        on * w * 0.06 * swellScale * lerp(0.7, 1.1, lift) * swell(x, z, i, o);
     }
     return h + 1.6 * (noise(x / 34 + o, z / 34) - 0.5) * smooth(0, 60, s);
   };
@@ -199,6 +222,7 @@ interface Parts {
   readonly toSea: Field;
   readonly cliffs: Cliffs;
   readonly hillside: Hillside;
+  readonly outskirts: OutskirtsChosen;
 }
 
 /** What ends the walk stands on the ground: a cliff by the coast and a bank inland. */
@@ -253,10 +277,13 @@ function coversOf({
   toSea,
   cliffs,
   hillside,
+  outskirts,
 }: Parts): Omit<
   Wild,
   "lines" | "open" | "seaward" | "join" | "toSea" | "shoreAt"
 > {
+  const cragShift = HORIZON[outskirts.horizon].crag;
+  const beachScale = BEACH_SCALE[outskirts.shore];
   const hollowAt = (x: number, z: number, d: number): number => {
     const q = inlandAt(d);
     return q && q * hillside.along("hollow", hillside.at(x, z).t);
@@ -273,7 +300,8 @@ function coversOf({
       0.55 * (noise(u / 12 + 3, v / 12 + o) - 0.5) +
       0.22 * (noise(u / 4.2 + o, v / 4.2) - 0.5) -
       0.8 * hollowAt(x, z, d) -
-      0.05;
+      0.05 +
+      cragShift;
     return lerp(3, reach, q);
   };
   const isSpur = (x: number, z: number, d: number): boolean =>
@@ -351,12 +379,13 @@ function coversOf({
     beach: (x, z): number => {
       if (coast === undefined) return 0;
       const d = toSea(x, z);
-      if (d > 22 || isSpur(x, z, d)) return 0;
-      const wide = lerp(
-        2 + 4 * noise(x / 15, z / 15 + o),
-        7 + 9 * noise(x / 33 + o, z / 33),
-        coast.cove(x, z),
-      );
+      if (d > 22 * Math.max(1, beachScale) || isSpur(x, z, d)) return 0;
+      const wide =
+        lerp(
+          2 + 4 * noise(x / 15, z / 15 + o),
+          7 + 9 * noise(x / 33 + o, z / 33),
+          coast.cove(x, z),
+        ) * beachScale;
       const frayed = d + 1.6 * (noise(x / 2.7, z / 2.7 + o) - 0.5);
       return 1 - smooth(wide - 1.2, wide + 1.2, frayed);
     },
@@ -379,10 +408,10 @@ const noShore = (): never => {
 
 /** The land that goes over into the hills past the edge, and by the sea into its shore. */
 function joinedOf(
-  { outline: { size }, o, coast, hillside }: Parts,
+  { outline: { size }, o, coast, hillside, outskirts }: Parts,
   far: (x: number, z: number, past: number) => number,
 ): (x: number, z: number, past: number, own: number, d: number) => number {
-  const byTheSea = coast && shoreland(coast, size, o);
+  const byTheSea = coast && shoreland(coast, size, o, outskirts.shore);
   // The land inside has come to its even height before the hillside's foot begins, however near the edge that is, or its ledges would fold the turf there.
   const evened = (
     x: number,
@@ -411,6 +440,18 @@ function joinedOf(
   };
 }
 
+function opensToSea(
+  outline: Outline,
+  lake: Water,
+  exposure: OutskirtsChosen["exposure"],
+): boolean {
+  if (exposure === "sheltered") {
+    return outline.size >= 700 || outline.edge(...lake.at) + lake.radius > -30;
+  }
+  const reach = Math.max(30, 0.24 * outline.size);
+  return outline.size >= 480 || outline.edge(...lake.at) + lake.radius > -reach;
+}
+
 /** The wild round a land, whose own height would be `own` if it went on for ever. `known` is what another thread has found out already. */
 export function wildOf(
   outline: Outline,
@@ -419,12 +460,13 @@ export function wildOf(
   seed: number,
   notes: Notes,
   known?: WildLines,
+  outskirts: OutskirtsChosen = DEFAULT_OUTSKIRTS,
 ): Wild {
   const chances = streamOf(`${seed}/wild`);
   const o = chances.range(0, 900);
-  const hasSea = outline.edge(...lake.at) + lake.radius > -30;
+  const hasSea = opensToSea(outline, lake, outskirts.exposure);
   const coast = hasSea
-    ? coastOf(lake.at, outline, o, chances, known?.ends)
+    ? coastOf(lake.at, outline, o, chances, known?.ends, outskirts)
     : undefined;
   const rim = known?.rim ?? rimOf(outline, own);
   const { toSea, shoreAt, ends, open } = coast ?? {
@@ -433,12 +475,20 @@ export function wildOf(
     ends: [],
     open: lowestOf(rim),
   };
-  const far = hillsOf(rim, open, hasSea, o, notes);
-  const cliffs = cliffsOf(outline, coast, o);
+  const far = hillsOf(rim, open, hasSea, o, notes, outskirts.horizon);
+  const cliffs = cliffsOf(outline, coast, o, outskirts.shore);
   const hill =
     known?.hill ?? hillLineOf({ outline, toSea, cliffs, o, own, far });
   const hillside = hillsideOf(hill, o, notes);
-  const parts: Parts = { outline, o, coast, toSea, cliffs, hillside };
+  const parts: Parts = {
+    outline,
+    o,
+    coast,
+    toSea,
+    cliffs,
+    hillside,
+    outskirts,
+  };
   const joined = joinedOf(parts, far);
   const standing = endsOf(parts);
   return {

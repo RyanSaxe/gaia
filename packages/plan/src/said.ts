@@ -28,12 +28,16 @@ const keyOf = ({ name, options, rests }: Question, lineage: string): string =>
 
 /**
  * An option takes part in the draw when it is at least this likely against the
- * first. Below that a choice was made, and it stands. What a thing is says
- * something about the code, so there two to one is a choice. How it looks is a
- * matter of taste: with so high a bar most houses of a world would look alike.
+ * first. Below that a choice was made, and it stands. What a thing is on its own
+ * plot says something strong about the code, so there two to one is a choice.
+ * Region character, company plants and looks are matters of place and contrast:
+ * keeping plausible runner-ups in range lets neighbor contrast and woodland
+ * setting shape the landscape instead of collapsing every region into one type.
  */
 const CLOSE = 0.5;
+const CLOSE_COMPANY = 0.2;
 const CLOSE_LOOK = 0.15;
+const CLOSE_REGION = 0.06;
 /** So many of the things in one file share its luck. Where the answers are close they come out the same way, as a family does, and the rest are strangers among them. */
 const KIN = 2 / 3;
 
@@ -55,13 +59,26 @@ function drawn(
 ): Leaning {
   const luckOf = (of: string): number =>
     Math.min(1 - 1e-9, Math.max(1e-9, chanceOf(seeds(of))));
-  const close = round === ASKED_IN.looks ? CLOSE_LOOK : CLOSE;
+  if (round === ASKED_IN.regions) {
+    // Keep region probabilities proportional so neighbor contrast and world range work against Jev's true odds rather than a cliff.
+    const most = Math.max(...Object.values(said));
+    return Object.fromEntries(
+      Object.entries(said).map(([option, p]) => [
+        option,
+        p >= CLOSE_REGION * most ? p : p * 0.15,
+      ]),
+    );
+  }
+  let close = CLOSE;
+  if (round === ASKED_IN.looks) close = CLOSE_LOOK;
+  else if (round === ASKED_IN.company) close = CLOSE_COMPANY;
+  const tail = round === ASKED_IN.company ? 0.05 : 1e-3;
   const most = Math.max(...Object.values(said));
   const kin = luckOf(`${about}|kin`) < KIN ? familyOf(about) : about;
   return Object.fromEntries(
     Object.entries(said).map(([option, p]) => [
       option,
-      p >= close * most ? p / -Math.log(luckOf(`${kin}|${option}`)) : p * 1e-3,
+      p >= close * most ? p / -Math.log(luckOf(`${kin}|${option}`)) : p * tail,
     ]),
   );
 }

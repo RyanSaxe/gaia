@@ -381,13 +381,19 @@ class Gatherer {
     const groups = this.#split(of, most, "trees");
     const whole = spreadOf(of);
     // A large wood has glades in it, so a walker comes from shade into light.
-    for (let k = 0; k < Math.floor(of.length / 16); k++) {
+    for (let k = 0; k < Math.floor(of.length / 12); k++) {
       const [x, z] = toward(
         r.next() * Math.PI * 2,
         whole * r.range(0.45, 0.95),
         first,
       );
-      this.#occupied.add({ x, z, foot: r.range(6, 10), reach: 0, as: "quiet" });
+      this.#occupied.add({
+        x,
+        z,
+        foot: r.range(7, 13),
+        reach: 0,
+        as: "quiet",
+      });
     }
     const stood: Group[] = [];
     for (const [i, g] of groups.entries()) {
@@ -493,8 +499,8 @@ class Gatherer {
     if (largest !== undefined) {
       const turn = front + Math.PI - side * r.range(0.2, 0.9);
       const far =
-        foot + 1.5 + spreadOf(others.slice(0, 5)) + 0.7 * largest.reach;
-      this.#woods(others, this.#from(turn, far), 5, 2.5);
+        foot + 3.5 + spreadOf(others.slice(0, 5)) + 0.75 * largest.reach;
+      this.#woods(others, this.#from(turn, far), 5, 3);
     }
     for (const [i, g] of this.#split(middles, 3, "flank").entries()) {
       const hand = i % 2 === 0 ? side : -side;

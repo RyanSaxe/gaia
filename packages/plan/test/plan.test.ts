@@ -1,10 +1,16 @@
 import {
   CATALOG,
+  NO_NOTES,
+  type Landform,
+  type OutskirtsChosen,
   type Placed,
   type Plan,
   type Point,
   type Question,
+  type Wild,
+  bareLandOf,
   compose,
+  rastersFor,
 } from "@gaia/plan";
 import { describe, expect, it } from "vitest";
 import { project } from "./project.ts";
@@ -43,6 +49,47 @@ function groupsOnFoot({ regions, ways }: Plan): number {
     if (end(from) !== end(to)) next.set(end(from), end(to));
   }
   return new Set(regions.map((r) => end(r.lead))).size;
+}
+
+function wildFor(outskirts: OutskirtsChosen): Wild {
+  const planned = {
+    seed: plan.seed,
+    size: 720,
+    outskirts,
+    n: plan.ground.grid.n,
+    step: plan.ground.grid.step,
+    min: plan.ground.grid.min,
+    waters: plan.ground.waters,
+    streams: plan.ground.streams,
+    crossings: plan.ground.crossings,
+  };
+  const rasters = rastersFor(
+    planned,
+    plan.ground.grid,
+    plan.regions.map((r) => r.chosen.landform as Landform),
+  );
+  return bareLandOf(planned, rasters, NO_NOTES).wild;
+}
+
+function biasedRegionJudge({
+  name,
+  options,
+}: Question): Record<string, number> {
+  const keys = Object.keys(options).toSorted();
+  if (name === "region.ground") {
+    return {
+      "tall-meadow": 0.52,
+      "dry-grass": 0.16,
+      "short-turf": 0.12,
+      "moss-floor": 0.08,
+      heath: 0.07,
+      sedge: 0.05,
+    };
+  }
+  if (name === "region.settling") {
+    return { hamlet: 0.72, hillside: 0.14, apart: 0.08, waterside: 0.06 };
+  }
+  return Object.fromEntries(keys.map((k) => [k, 1 / keys.length]));
 }
 
 describe("the plan of a painted world", () => {
@@ -109,6 +156,46 @@ describe("the plan of a painted world", () => {
       );
       expect(stones.length).toBeGreaterThan(0);
       expect(new Set(stones.map((p) => p.kind))).toEqual(new Set(["rock"]));
+    },
+    SLOW,
+  );
+
+  it(
+    "composes distinct coastlines and horizons from its outskirts axes",
+    () => {
+      const coveLow = wildFor({
+        exposure: "cove",
+        shore: "beaches",
+        horizon: "low-downs",
+        waters: "spare",
+      });
+      const twinHigh = wildFor({
+        exposure: "twin-bays",
+        shore: "cliffs",
+        horizon: "highlands",
+        waters: "abundant",
+      });
+      expect(coveLow.seaward).toBeDefined();
+      expect(twinHigh.seaward).toBeDefined();
+      expect(coveLow.shoreAt(0)).not.toEqual(twinHigh.shoreAt(0));
+      // Opposite the sea, highlands climb noticeably higher than low-downs.
+      const inland = (coveLow.seaward as number) + Math.PI;
+      const [ix, iz] = [Math.sin(inland) * 1600, Math.cos(inland) * 1600];
+      expect(twinHigh.join(ix, iz, 1240, 10)).toBeGreaterThan(
+        coveLow.join(ix, iz, 1240, 10) + 10,
+      );
+    },
+    SLOW,
+  );
+
+  it(
+    "keeps neighboring regions distinct even when a judge leans toward one answer",
+    () => {
+      const varied = compose(graph, CATALOG, biasedRegionJudge).plan;
+      const grounds = new Set(varied.regions.map((r) => r.chosen.ground));
+      const settlings = new Set(varied.regions.map((r) => r.chosen.settling));
+      expect(grounds.size).toBeGreaterThanOrEqual(3);
+      expect(settlings.size).toBeGreaterThanOrEqual(3);
     },
     SLOW,
   );

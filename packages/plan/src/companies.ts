@@ -5,6 +5,7 @@
 // ground round it quiet.
 
 import type { Stature } from "./blocks.ts";
+import type { RegionChosen } from "./character.ts";
 import { type Divided, cellAt, pointOf } from "./divide.ts";
 import type { Green, Field } from "./facing.ts";
 import { type Focus, isHouse, statureOf } from "./focus.ts";
@@ -44,7 +45,8 @@ interface Site {
 const LATTICE = 6.5;
 /** The share of a file's low things that may leave, that of a wood's trees, and how many trees make a wood. */
 const LEND_LOW = 0.6;
-const LEND_TREES = 0.36;
+const LEND_TREES = 0.24;
+const LEND_OPEN_TREES = 0.12;
 const FROM_TREES = 5;
 /** How often a file or a folder with nothing round it joins a company itself. */
 const LEND_ALONE = 0.9;
@@ -78,7 +80,7 @@ const WISHES: Readonly<Record<Sort, readonly (readonly Stature[])[]>> = {
   home: [
     ["crown", "full", "low", "low"],
     ["full", "full", "hard", "low", "low"],
-    ["crown", "crown", "crown", "full", "full", "low", "low"],
+    ["full", "low", "low", "hard", "low"],
   ],
   open: [
     ["crown", "full", "full", "low", "low", "low"],
@@ -86,6 +88,24 @@ const WISHES: Readonly<Record<Sort, readonly (readonly Stature[])[]>> = {
     ["crown", "crown", "crown", "crown", "crown", "full", "full", "low", "low"],
     ["hard", "hard", "full", "low", "low", "low"],
   ],
+};
+/** Lighter companies for open and lone-tree countries, so wide meadows and heaths stay sunlit instead of turning into woods. */
+const LIGHT_WISHES: readonly (readonly Stature[])[] = [
+  ["full", "low", "low", "hard"],
+  ["hard", "full", "low", "low", "low"],
+  ["crown", "full", "low", "low"],
+  ["full", "full", "low", "low", "low"],
+];
+/** How far apart open-country companies stay by woodland type: [base, swell]. */
+const OPEN_WANT: Readonly<
+  Record<RegionChosen["woodland"], readonly [number, number]>
+> = {
+  "old-wood": [13, 7],
+  "pine-stand": [13, 7],
+  orchard: [17, 8],
+  copses: [20, 10],
+  "lone-trees": [24, 12],
+  open: [28, 14],
 };
 /** The sorts that matter most to a walker are served first. */
 const FIRST: Readonly<Record<Sort, number>> = {
@@ -165,8 +185,24 @@ interface Lender {
   readonly spare: Standing[];
 }
 
+const isOpenWood = (w: RegionChosen["woodland"] | undefined): boolean =>
+  w === "open" || w === "lone-trees";
+
+const wishesFor = (
+  sort: Sort,
+  woodland: RegionChosen["woodland"] | undefined,
+): readonly (readonly Stature[])[] =>
+  (sort === "open" || sort === "way" || sort === "shore") &&
+  isOpenWood(woodland)
+    ? LIGHT_WISHES
+    : WISHES[sort];
+
 /** What each file can lend, in an order of its own. */
-function lendersOf(gathered: readonly Gathered[], seeds: Seeds): Lender[] {
+function lendersOf(
+  gathered: readonly Gathered[],
+  chosen: readonly RegionChosen[],
+  seeds: Seeds,
+): Lender[] {
   const orderOf = (s: Standing): number =>
     chanceOf(seeds(`lend:${s.entity.id}`));
   return gathered.flatMap((g) => {
@@ -182,7 +218,10 @@ function lendersOf(gathered: readonly Gathered[], seeds: Seeds): Lender[] {
         .toSorted((a, b) => orderOf(a) - orderOf(b));
     const low = inOrder(LOW);
     const trees = inOrder(["crown"]);
-    const lent = trees.length >= FROM_TREES ? trees.length * LEND_TREES : 0;
+    const share = isOpenWood(chosen[focus.region]?.woodland)
+      ? LEND_OPEN_TREES
+      : LEND_TREES;
+    const lent = trees.length >= FROM_TREES ? trees.length * share : 0;
     const spare = [
       ...low.slice(0, Math.round(low.length * LEND_LOW)),
       ...trees.slice(0, Math.round(lent)),
@@ -242,6 +281,7 @@ function onGreens(greens: readonly Green[], seeds: Seeds): Site[] {
 /** What a site on the lattice is, by the distances to a way, to water and to a home. */
 function acrossLand(
   d: Divided,
+  chosen: readonly RegionChosen[],
   relief: Relief,
   homes: readonly Focus[],
   toWay: Field,
@@ -268,18 +308,25 @@ function acrossLand(
     const site = { x, z, seed };
     if (way < 9) {
       const face = slopeOf((p) => toWay(...pointOf(d, p)), q);
-      return { ...site, sort: "way", want: 8.5, face };
+      return { ...site, sort: "way", want: 10, face };
     }
     if (water < 12) {
       const face = slopeOf((p) => relief.toWater[p] ?? 0, q);
-      return { ...site, sort: "shore", want: 9.5, face };
+      return { ...site, sort: "shore", want: 11.5, face };
     }
     if ((toHome[q] as number) < 40) {
       const face = slopeOf((p) => toHome[p] ?? 0, q);
-      return { ...site, sort: "home", want: 9.5, face };
+      return { ...site, sort: "home", want: 14.5, face };
     }
+    const woodland = chosen[d.region[q] as number]?.woodland ?? "copses";
+    const [base, wide] = OPEN_WANT[woodland];
     const face = r.next() * Math.PI * 2;
-    return { ...site, sort: "open", want: 12.5 + 7 * swell(x, z, swing), face };
+    return {
+      ...site,
+      sort: "open",
+      want: base + wide * swell(x, z, swing),
+      face,
+    };
   };
   const half = Math.ceil(d.size / 2 / LATTICE);
   const sites: Site[] = [];
@@ -309,23 +356,26 @@ function nextBest(stature: Stature): readonly Stature[] {
 
 class Companies {
   readonly #d: Divided;
+  readonly #chosen: readonly RegionChosen[];
   readonly #occupied: Occupied;
   readonly #near = new Nearby();
   readonly #lenders: readonly Lender[];
 
   constructor(
     d: Divided,
+    chosen: readonly RegionChosen[],
     occupied: Occupied,
     gathered: readonly Gathered[],
     seeds: Seeds,
   ) {
     this.#d = d;
+    this.#chosen = chosen;
     this.#occupied = occupied;
     for (const { focus, around } of gathered) {
       this.#near.add(focus);
       for (const s of around) this.#near.add(s);
     }
-    this.#lenders = lendersOf(gathered, seeds);
+    this.#lenders = lendersOf(gathered, chosen, seeds);
   }
 
   raise(sites: readonly Site[]): void {
@@ -356,7 +406,8 @@ class Companies {
       );
     if (!isFree) return;
     const r = rand(seed).fork("company");
-    const wishes = WISHES[sort];
+    const region = this.#d.region[cellAt(this.#d, x, z)] as number;
+    const wishes = wishesFor(sort, this.#chosen[region]?.woodland);
     const wish = wishes[
       Math.floor(r.next() * wishes.length)
     ] as readonly Stature[];
@@ -504,15 +555,16 @@ export function gatherCompanies(
   gathered: readonly Gathered[],
   greens: readonly Green[],
   d: Divided,
+  chosen: readonly RegionChosen[],
   relief: Relief,
   occupied: Occupied,
   toWay: Field,
   seeds: Seeds,
 ): void {
   const homes = gathered.map((g) => g.focus).filter(isHouse);
-  new Companies(d, occupied, gathered, seeds).raise([
+  new Companies(d, chosen, occupied, gathered, seeds).raise([
     ...approachesTo(homes, seeds),
     ...onGreens(greens, seeds),
-    ...acrossLand(d, relief, homes, toWay, seeds),
+    ...acrossLand(d, chosen, relief, homes, toWay, seeds),
   ]);
 }

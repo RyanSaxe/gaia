@@ -337,7 +337,7 @@ export function seaWater({ wild, plan }: Land): Water | undefined {
         ? near + r * 5.2
         : (near + 572) * (19000 / (near + 572)) ** ((r - 110) / (rings - 110));
     for (let a = 0; a <= around; a++) {
-      const t = wild.seaward + (a / around - 0.5) * 2.5;
+      const t = wild.seaward + (a / around - 0.5) * 3.2;
       const x = Math.sin(t) * d;
       const z = Math.cos(t) * d;
       const out = -wild.toSea(x, z);

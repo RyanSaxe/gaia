@@ -212,22 +212,22 @@ export function gatheringLean(
   return lean;
 }
 
-/** How tall a place stands, as what each stature gains there: a grove is trees with a sunny edge, a drift is low with a mark here and there. */
+/** How tall a place stands, as what each stature gains there: a grove is trees with a sunny edge, a garden keeps its walls clear under shrubs and beds, and a drift is low with a mark here and there. */
 const TALL: Readonly<Record<Gathering, Gains<Stature>>> = {
-  garden: { crown: 0, full: 0.5, hard: 0 },
-  grove: { crown: 1.4, full: 0, hard: -0.3, low: -0.6 },
-  hedge: { crown: -0.4, full: 1.6, hard: -0.6 },
-  stones: { crown: -0.6, full: -0.2, hard: 2 },
-  orchard: { crown: 1.2, full: -0.2, hard: -0.8 },
-  drift: { crown: -1.2, full: -0.8, hard: -0.5, low: 1 },
+  garden: { crown: -0.55, full: 0.75, hard: 0.3, low: 0.45 },
+  grove: { crown: 1.1, full: 0.15, hard: -0.2, low: -0.5 },
+  hedge: { crown: -0.7, full: 1.7, hard: -0.4 },
+  stones: { crown: -0.8, full: -0.1, hard: 2 },
+  orchard: { crown: 1.1, full: -0.1, hard: -0.7 },
+  drift: { crown: -1.5, full: -0.6, hard: -0.4, low: 1.2 },
 };
 const WOODED: Readonly<Record<Woodland, number>> = {
   "old-wood": 0.6,
   "pine-stand": 0.5,
-  copses: 0.15,
-  orchard: 0,
-  "lone-trees": -0.4,
-  open: -0.8,
+  copses: -0.15,
+  orchard: -0.1,
+  "lone-trees": -1.1,
+  open: -1.8,
 };
 export const tallIn = (
   gathering: Gathering,

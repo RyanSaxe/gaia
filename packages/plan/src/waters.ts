@@ -28,6 +28,7 @@ import {
   wander,
 } from "./raster.ts";
 import type { Memory } from "./memory.ts";
+import type { OutskirtsChosen } from "./outskirts.ts";
 import type { Seeds } from "./seeds.ts";
 import type { Point, Stream, Water } from "./world.ts";
 
@@ -40,9 +41,11 @@ export interface Relief {
   readonly toWater: Float64Array;
 }
 
-/** How high the land of a world rises, against one of ordinary size. A small world has hills to match, or it would be all slope. */
+/** How high the land of a world rises, against one of ordinary size. A small world has hills to match, or it would be all slope; a broad country climbs higher so distant ridges still read across the sky. */
 export const tallnessOf = (size: number): number =>
-  size < 300 ? (0.85 * size) / 300 : clamp(Math.sqrt(size / 430), 0.85, 1.7);
+  size < 300
+    ? (0.85 * size) / 300
+    : clamp(0.85 * (size / 300) ** 0.65, 0.85, 2.5);
 
 /** Averages each reach along a shore with those beside it. */
 const evened = (reach: readonly number[]): number[] => {
@@ -163,10 +166,10 @@ function broadHeights({
     d.n,
     Float64Array.from(d.region, riseOf),
     (q) => isLand(d, q),
-    Math.max(1, Math.round(13 / d.step)),
+    Math.max(1, Math.round((13 + 10 * Math.max(0, tall - 1)) / d.step)),
   );
   // The land climbs from a round lake as wide as they mostly are in a world of this size, and not from every cove. So a cove that shifts by a stride only changes the height of its own bank.
-  const wide = 0.16 * Math.min(640, d.drawn);
+  const wide = 0.15 * Math.min(1400, d.drawn);
   return broad.map((h, q) => {
     if (inLake[q] === 1) return 0;
     const [x, z] = pointOf(d, q);
@@ -176,7 +179,7 @@ function broadHeights({
     return (
       0.5 +
       h * ease +
-      0.022 * Math.min(400, away) * bank * tall +
+      0.028 * Math.min(600, away) * bank * tall +
       1.6 * ease * (wander(seed, x / 60, z / 60) - 0.5)
     );
   });
@@ -195,11 +198,18 @@ function levelRound(d: Divided, pond: Water, base: Float64Array): void {
   }
 }
 
+const POND_SCALE: Readonly<Record<OutskirtsChosen["waters"], number>> = {
+  spare: 0.85,
+  balanced: 1,
+  abundant: 1.2,
+};
+
 /** Lays a pond in the open ground of a region that chose one, and levels the land in `base` around it. */
 function layPond(
   { d, chosen, seeds, plotOf }: Country,
   { key, index }: RegionDir,
   base: Float64Array,
+  waters: OutskirtsChosen["waters"],
 ): Water | null {
   const { water } = chosen[index] as RegionChosen;
   if (water !== "pool" && water !== "marsh") return null;
@@ -207,9 +217,10 @@ function layPond(
   if (plot === undefined) return null;
   const { cells } = d.plots[plot] as Plot;
   if (cells.length < 12) return null;
+  const scale = clamp(d.drawn / 450, 1, 2.2) * POND_SCALE[waters];
   const outline = shoreIn(d, plot, {
-    inset: 6,
-    most: water === "pool" ? 13 : 20,
+    inset: 5,
+    most: Math.round((water === "pool" ? 13 : 20) * scale),
     seed: seeds(openId(key)),
   });
   const wet = cells.filter((q) => isIn(outline, ...pointOf(d, q)));
@@ -469,6 +480,7 @@ export function reliefOf(
   chosen: readonly RegionChosen[],
   seeds: Seeds,
   had?: Pick<Memory, "waters" | "streams" | "regions">,
+  waterMood: OutskirtsChosen["waters"] = "balanced",
 ): Relief {
   const { n, step } = d;
   const seed = seeds("relief");
@@ -482,7 +494,7 @@ export function reliefOf(
   const base = broadHeights(country);
   const ponds = d.regions.flatMap((r) => {
     if (had?.regions[r.index] === undefined) {
-      return layPond(country, r, base) ?? [];
+      return layPond(country, r, base, waterMood) ?? [];
     }
     const pond = had.waters.slice(1).find((w) => w.region === r.index);
     if (pond === undefined) return [];
