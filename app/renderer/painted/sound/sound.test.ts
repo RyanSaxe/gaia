@@ -215,3 +215,30 @@ it("stays silent on the next visit once somebody has silenced it", async () => {
   next.silence();
   expect(isHeard()).toBe(true);
 });
+
+it("stays silent for somebody who had turned an earlier Gaia all the way down, until they want to hear it", async () => {
+  kept.set("gaia.sound", JSON.stringify({ music: 0, world: 0 }));
+  const own = sound();
+  await own.enter();
+  expect(isHeard()).toBe(false);
+  own.silence();
+  const next = sound();
+  await next.enter();
+  expect(isHeard()).toBe(true);
+});
+
+it("is heard by somebody who had turned only the music down", async () => {
+  kept.set("gaia.sound", JSON.stringify({ music: 0, world: 1 }));
+  const own = sound();
+  await own.enter();
+  expect(isHeard()).toBe(true);
+});
+
+it("ignores malformed or null sound settings from an earlier Gaia", async () => {
+  for (const raw of ["null", "{broken"]) {
+    kept.set("gaia.sound", raw);
+    const own = sound();
+    await own.enter();
+    expect(isHeard()).toBe(true);
+  }
+});
