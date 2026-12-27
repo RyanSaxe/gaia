@@ -1,5 +1,5 @@
-// Posts smoothness reports from a device. When `pnpm lab:serve` serves the
-// page, a `gaia-telemetry` meta tag names the endpoint, and every ten seconds
+// Posts smoothness reports from a device. When a
+// `gaia-telemetry` meta tag names an endpoint, and every ten seconds
 // the page posts a summary of the device, the world and the last ten seconds'
 // smoothness. A page opened any other way has no such tag and never posts.
 

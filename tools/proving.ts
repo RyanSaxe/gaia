@@ -3,9 +3,8 @@
 // the facts its world is laid out from (`CodeFacts`, in
 // `app/renderer/terrain/fixtures/proving.json`) and the choices Jev would make
 // about it (a `Judgments`, in `fixtures/proving-judged.json`), both from the
-// plan below, or into `--out DIR`. They are never committed. The app
-// and the tests generate them from this plan as they build
-// (tools/proving-ground.ts).
+// plan below, or into `--out DIR`. They are never committed. The tests
+// generate them from this plan (tools/proving-ground.ts).
 //
 // The plan contains, by construction:
 // - areas, files and entities at every health from `thriving` to `ruin`, with

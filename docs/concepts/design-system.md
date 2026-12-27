@@ -209,6 +209,9 @@ so changes do not leave a second specification behind.
 
 ## Journal and interaction
 
+This chapter and those after it are about the world before the
+[painted one](architecture.md#the-painted-world), which the app no longer opens.
+
 Clicking or tapping land walks there. Selecting a code object opens its journal
 page without moving the person. The journal opens only when requested.
 

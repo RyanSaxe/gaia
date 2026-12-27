@@ -15,13 +15,13 @@ appears somewhere. Tests use it alongside the [showcase](showcase.md).
 | [`sweep.ts`](../../packages/world/src/sweep.ts) | The sweep of a kind's parts, and what a set of blueprints leaves missing |
 | [`terrain/proving.test.ts`](../../app/renderer/terrain/proving.test.ts) | Every part at every health, crossings, junctions and other world guarantees |
 
-The app and the tests generate `proving.json` and `proving-judged.json` in
-`app/renderer/terrain/fixtures/` from the plan when they build. The files are
-not committed ([`proving-ground.ts`](../../tools/proving-ground.ts)). They are
-generated again, in about two seconds, only when the plan or anything it reads
-has changed. `pnpm proving` writes the same files and prints what the plan
-contains. The proving ground's judgments are fixed, so coverage does not depend
-on a model response.
+The tests generate `proving.json` and `proving-judged.json` in
+`app/renderer/terrain/fixtures/` from the plan. The files are not committed
+([`proving-ground.ts`](../../tools/proving-ground.ts)). They are generated
+again, in about two seconds, only when the plan or anything it reads has
+changed. `pnpm proving` writes the same files and prints what the plan contains.
+The proving ground's judgments are fixed, so coverage does not depend on a model
+response.
 
 Each region's land is one place in the land sweep, labeled with its own ground's
 health. The plan picks each region's water from the choices Jev would see, and

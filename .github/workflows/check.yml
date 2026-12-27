@@ -103,12 +103,7 @@ jobs:
             app/renderer/terrain/snapshot-facts.ts \
             "tools/painted-checksum*" pnpm-lock.yaml .github/workflows/check.yml)
           around=$(touches \
-            packages/draw packages/world packages/terrain \
-            app/example app/main app/preload app/world-service \
-            app/renderer/painted \
-            app/renderer/painted.html app/electron.vite.config.ts \
-            app/package.json \
-            engine Cargo.toml Cargo.lock rust-toolchain.toml \
+            app packages engine Cargo.toml Cargo.lock rust-toolchain.toml \
             tools/app-opens.ts tools/painted-walk)
           echo "changed=$pieces" >> "$GITHUB_OUTPUT"
           if [ "$pieces$around" = falsefalse ]

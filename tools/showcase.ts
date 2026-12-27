@@ -196,7 +196,9 @@ try {
   let slice: UnderstandProgress;
   do {
     slice = await client.call("understanding.next", { root });
-    if (slice.failed > 0) {
+    const isStuck =
+      slice.left > 0 && slice.sent === 0 && slice.settled.length === 0;
+    if (slice.failed > 0 || isStuck) {
       throw new Error(`Jev failed: ${JSON.stringify(slice.failures)}`);
     }
   } while (slice.left > 0);

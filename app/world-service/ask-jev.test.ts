@@ -66,6 +66,19 @@ function codebase(
   return { root, data: join(scratch, `${name}-data`) };
 }
 
+/** A folder with some files, and an empty folder for its store. */
+function folderOf(
+  name: string,
+  files: Readonly<Record<string, string>>,
+): { root: string; data: string } {
+  const root = join(scratch, name);
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(join(root, path, ".."), { recursive: true });
+    writeFileSync(join(root, path), text);
+  }
+  return { root, data: join(scratch, `${name}-data`) };
+}
+
 /** The same as `startPlanner`, without a thread, which would need the app's bundle. */
 const planner = (code: PlannedCode): Planner => ({
   nextRound: (says, without) =>
@@ -166,6 +179,13 @@ it("delivers a request larger than Windows' command-line limit with its text int
   ]);
 });
 
+/** A module with one function. */
+const helper = (does: string): string =>
+  `"""How to ${does}."""\n\n\ndef ${does}(item):\n    return [item]\n`;
+
+const importsOf = ({ graph }: JudgedGraph): number =>
+  graph.edges.filter(({ kind }) => kind === "imports").length;
+
 describe("judging a codebase for the painted world", () => {
   it(
     "sends source only to have the code judged, and facts alone to choose what stands for it",
@@ -210,6 +230,29 @@ describe("judging a codebase for the painted world", () => {
       const cost = expect.closeTo(spentUsd ?? 0, 9) as number;
       expect(again.judging).toEqual({ ...first.judging, spentUsd: cost });
       expect(first.isComplete).toBe(true);
+    },
+    SLOW,
+  );
+
+  it(
+    "never asks again where his answers have changed what the code imports",
+    async () => {
+      // Two modules have the same name, so only Jev can tell which one is meant.
+      const { root, data } = folderOf("linked", {
+        "src/lend/helpers.py": helper("lend"),
+        "src/keep/helpers.py": helper("keep"),
+        "src/app/main.py": `"""Lends things out."""\nimport helpers\nfrom helpers import lend\n\n\ndef run(item):\n    return lend(item) + helpers.lend(item)\n`,
+      });
+      const unasked = await readGraph(engines.start(data), root);
+      const first = await judged(engines.start(data, standIn.endpoint), root);
+      expect(importsOf(first)).toBeGreaterThan(
+        importsOf({ ...first, graph: unasked }),
+      );
+      const sent = standIn.received.length;
+      const again = await judged(engines.start(data, standIn.endpoint), root);
+      expect(standIn.received.length).toBe(sent);
+      expect(again.graph.edges).toEqual(first.graph.edges);
+      expect(again.says).toEqual(first.says);
     },
     SLOW,
   );
@@ -405,3 +448,35 @@ describe("judging a codebase for the painted world", () => {
     SLOW,
   );
 });
+
+it.each([
+  ["one file", { "main.py": "def main():\n    return 1\n" }],
+  [
+    "loose files",
+    {
+      "src/a.ts": "export function a(): number {\n  return 1;\n}\n",
+      "src/b/c.ts": 'import { a } from "../a.ts";\nexport const c = a();\n',
+      "README.md": "# Loose files\n",
+    },
+  ],
+  [
+    "words alone",
+    {
+      "README.md": "# Notes\n\nJust words.\n",
+      "docs/guide.md": "# Guide\n",
+      "data/config.json": '{ "a": 1 }\n',
+    },
+  ],
+])(
+  "a folder with %s gets a land where each of its files stands",
+  async (what, files) => {
+    const { root, data } = folderOf(what.replace(" ", "-"), files);
+    const graph = await readGraph(engines.start(data), root);
+    const { plan } = compose(graph, CATALOG);
+    const stands = new Set(plan.placed.map(({ entity }) => entity.id));
+    for (const path of Object.keys(files)) {
+      expect(stands).toContain(`file:${path}`);
+    }
+  },
+  SLOW,
+);

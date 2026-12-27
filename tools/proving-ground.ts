@@ -1,13 +1,11 @@
-// Builds the proving ground for the lab, the app and the tests: its facts and
+// Builds the proving ground for the tests: its facts and
 // the choices fixed for it, generated from the plan in tools/proving.ts and
 // never committed. The plan is bundled with everything it reads, in about
 // 40 ms, and the bundle is the cache key. While it is unchanged, the files
 // generated last time (`fixtures/proving.json` and `proving-judged.json`,
 // beside the key in `proving.key`) are reused. Otherwise the bundle runs and
-// writes them again, in about two seconds. Each bundler imports them as one
-// module, `virtual:proving-ground` (declared in app/renderer/env.d.ts):
-// `provingGroundVite()` for the app's renderer and the tests, and
-// `provingGroundEsbuild` for the one-file lab.
+// writes them again, in about two seconds. The tests import them as one
+// module, `virtual:proving-ground` (declared in app/renderer/env.d.ts).
 
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -25,7 +23,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { build } from "esbuild";
 
-/** The module the page imports the proving ground from. */
+/** The module the tests import the proving ground from. */
 const MODULE = "virtual:proving-ground";
 
 // Resolved from the module's own URL, which stays correct in a bundled Vite or electron-vite config.
@@ -100,7 +98,7 @@ export async function provingGround(): Promise<{
   };
 }
 
-/** `virtual:proving-ground` for Vite, which builds the app's renderer and the tests, and generates it once per run. */
+/** `virtual:proving-ground` for Vite, which builds the tests, and generates it once per run. */
 export function provingGroundVite(): {
   name: string;
   resolveId(source: string): string | null;

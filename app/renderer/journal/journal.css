@@ -772,8 +772,7 @@ button.jp-name {
   border-bottom: 1px solid rgba(120, 92, 60, 0.18);
 }
 
-/* The title page: a full-bleed painting with the world's name lettered across its sky in the logo's face and ink
-   (brand/paint.ts), with a soft glow in the paper's color. */
+/* The title page: a full-bleed painting with the world's name lettered across its sky in the logo's face and ink, with a soft glow in the paper's color. */
 .jp-title-lettering {
   position: absolute;
   left: 44px;

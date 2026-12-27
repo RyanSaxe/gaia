@@ -41,7 +41,7 @@ To add a primitive:
    determinism, parameter ranges, channel ranges, triangle budgets and vitality
    response.
 3. The [proving ground](../reference/proving-ground.md) picks it up without
-   extra work. The app and the tests build the proving ground from the plan in
+   extra work. The tests build the proving ground from the plan in
    `tools/proving.ts`. Its sky, lands, buildings, landmarks, trails, trees,
    bushes, stones and flowers are sweeps of the parts Jev composes them from
    (`sweep` in [`@gaia/world`](../../packages/world/src/sweep.ts)). A new part
@@ -59,21 +59,12 @@ The fixture bundles live in `app/renderer/terrain/fixtures/`:
 
 | Bundle | Source and regeneration |
 | --- | --- |
-| `proving*` | The made-up codebase planned in `tools/proving.ts`, with its sweeps. These files are not committed. The app and the tests generate its facts and judgments when they build ([`proving-ground.ts`](../../tools/proving-ground.ts)), and `pnpm proving` writes the same files. |
-| `showcase*` | Source bundles, judged graphs and saved Jev answers for the [showcase](../reference/showcase.md). |
+| `proving*` | The made-up codebase planned in `tools/proving.ts`, with its sweeps. These files are not committed. The tests generate its facts and judgments ([`proving-ground.ts`](../../tools/proving-ground.ts)), and `pnpm proving` writes the same files. |
+| `showcase*` | Source bundles and judged graphs of the showcase, and answers that only the journal's tests still read: see the [showcase](../reference/showcase.md). |
 
-The repository keeps Jev's answers for the showcase only.
-
-If a new primitive or schema change invalidates the showcase's bundled answers,
-use the proving ground for visual coverage. For integration, open a checkout in
-the app against the local stand-in, with a temporary store. Re-ask Jev for the
-showcase ([showcase.md](../reference/showcase.md#update-the-bundled-worlds))
-before submitting changes that invalidate its answers.
-
-Gaia keys saved Jev answers by request hash. Changing request state, wording or
-options can invalidate them. Never relabel a saved answer as the answer to a new
-request. Rejudge affected requests with approval before replacing a live fixture
-bundle. Keep a snapshot's graph, judgments and design answers together.
+The repository keeps judgments of Jev for the showcase only. After a change to
+its source, have it [judged again](../reference/showcase.md#judge-it-again),
+with approval. Never relabel a saved answer as the answer to a new request.
 
 ## Checks
 
@@ -86,9 +77,9 @@ pnpm exec tsx tools/cargo.ts clippy --all-targets -- -D warnings
 
 `pnpm check` runs TypeScript, `oxlint` (with type-aware checks) and Vitest.
 `prek run --all-files` runs formatting, Markdown (`rumdl`), project `ast-grep`
-rules, Python (`ruff`, `ty`, `uv.lock`), Web (`oxfmt`, `oxlint`) and Rust
-(`rustfmt`, `clippy`, `Cargo.lock`) checks. CI runs `prek` on Linux and the
-TypeScript and Rust checks on Linux, Windows and macOS
+rules, Web (`oxfmt`, `oxlint`) and Rust (`rustfmt`, `clippy`, `Cargo.lock`)
+checks. CI runs `prek` on Linux and the TypeScript and Rust checks on Linux,
+Windows and macOS
 ([`check.yml`](../../.github/workflows/check.yml)).
 
 `pnpm app-opens` opens the folder `v1` of the showcase's code in the real app,
