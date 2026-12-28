@@ -511,6 +511,15 @@ export class Owner implements Hand {
     this.#small?.frame(passed);
   }
 
+  /** Settles any active easel fade-out overlay at once without affecting interactive fades. */
+  settle(): void {
+    const stepping = this.#stepping;
+    if (stepping?.phase.is === "leaving") {
+      stepping.phase.leaving.finish();
+      this.#arrive(stepping);
+    }
+  }
+
   /** The window has another size. What is open begins anew in it, and so does the painter. If he is done, one is simply there. */
   resize(): void {
     const stepping = this.#stepping;

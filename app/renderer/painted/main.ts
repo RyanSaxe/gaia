@@ -358,7 +358,14 @@ async function entered(
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) change.unseen();
   });
-  return { gl, painter, stroll, owner, ground };
+  return {
+    gl,
+    painter,
+    stroll,
+    owner,
+    ground,
+    settle: (): void => leaving.finish(),
+  };
 }
 
 clearLeftBehind();
