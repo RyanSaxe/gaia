@@ -1,5 +1,6 @@
 ; Rust: what its tags query leaves out.
 (use_declaration argument: (_) @name) @reference.import
+(mod_item !body name: (identifier) @name) @reference.import
 (call_expression function: (scoped_identifier name: (identifier) @name)) @reference.call
 (impl_item type: (_) @owner) @scope
 

@@ -10,6 +10,7 @@ import type { BuiltWorld } from "../builder/protocol.ts";
 import {
   type JudgedGraph,
   judgedByJev,
+  readBrief,
   readGraph,
   spentOn,
 } from "./ask-jev.ts";
@@ -481,6 +482,8 @@ export class PaintedPage {
     const { engine, root, ready, planner, tell, builder } = this.#options;
     // The sky follows from the project alone, so it is painted while somebody waits for him.
     if (!inBackground) builder.paintAhead(skySeedOf(graph.projectId));
+    const brief = await readBrief(engine, root, !inBackground);
+    check();
     const progress = (answered: number, total: number): void =>
       tell({
         type: "world.progress",
@@ -509,6 +512,7 @@ export class PaintedPage {
         progress: inBackground ? (): void => {} : progress,
       },
       graph,
+      brief,
     );
     check();
     this.#judging = judged.judging;
@@ -532,7 +536,7 @@ export class PaintedPage {
 
   /** Has a world built. In the background the page hears nothing of it. */
   #ordered(
-    { graph, says, isComplete }: JudgedGraph,
+    { graph, brief, says, isComplete }: JudgedGraph,
     how: How,
     memory: Memory | undefined,
   ): Promise<BuiltWorld> {
@@ -542,6 +546,7 @@ export class PaintedPage {
       world: {
         sky: skySeedOf(graph.projectId),
         graph,
+        ...(brief === undefined ? {} : { brief }),
         says,
         isComplete,
         memory,

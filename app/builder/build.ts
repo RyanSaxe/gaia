@@ -300,7 +300,7 @@ export async function buildWorld(
   if (broken !== undefined) await forget(join(worlds, broken));
   // The memory follows from the last world, and what is ordered with it gives that world again.
   const { memory, isComplete, ...what } = ordered;
-  const { sky, graph, says } = what;
+  const { sky, graph, says, brief } = what;
   const names: Ordered = {
     version,
     order: nameOf([version, what]),
@@ -322,7 +322,7 @@ export async function buildWorld(
     },
   };
   const next = await answered<Composed>(
-    { type: "plan", graph, says, memory },
+    { type: "plan", graph, says, memory, brief },
     pool,
   );
   const plain: Planned = { sky, plan: next.plan };

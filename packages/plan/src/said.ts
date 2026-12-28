@@ -53,14 +53,19 @@ export const familyOf = (about: string): string =>
  * take what was drawn.
  */
 function drawn(
-  { about, round }: Question,
+  { about, name, round }: Question,
   said: Leaning,
   seeds: Seeds,
 ): Leaning {
   const luckOf = (of: string): number =>
     Math.min(1 - 1e-9, Math.max(1e-9, chanceOf(seeds(of))));
-  if (round === ASKED_IN.regions) {
-    // Keep region probabilities proportional so neighbor contrast and world range work against Jev's true odds rather than a cliff.
+  if (
+    round === ASKED_IN.vision ||
+    round === ASKED_IN.regions ||
+    name === "home.tradition"
+  ) {
+    // Keep World Vision, district contracts, and home architectural traditions
+    // free of Gumbel style-scrambling so neighbor contrast and vernacular locks hold.
     const most = Math.max(...Object.values(said));
     return Object.fromEntries(
       Object.entries(said).map(([option, p]) => [

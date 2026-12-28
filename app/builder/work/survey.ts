@@ -35,13 +35,13 @@ import { standOf } from "./standing.ts";
 
 export interface PlanOrder extends Pick<
   WorldOrder,
-  "graph" | "says" | "memory"
+  "graph" | "says" | "memory" | "brief"
 > {
   readonly type: "plan";
 }
 
-export const planned = ({ graph, says, memory }: PlanOrder): Composed =>
-  compose(graph, CATALOG, judgeBy(graph, says), memory);
+export const planned = ({ graph, says, memory, brief }: PlanOrder): Composed =>
+  compose(graph, CATALOG, judgeBy(graph, says), memory, brief);
 
 export interface SurveyOrder {
   readonly type: "survey";

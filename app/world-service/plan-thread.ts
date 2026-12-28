@@ -5,8 +5,8 @@
 import { parentPort, workerData } from "node:worker_threads";
 import { type Asking, CATALOG, judgedSoFar, nextRound } from "@gaia/plan";
 
-/** A project's code, and where its land lay before. */
-export type PlannedCode = Pick<Asking, "graph" | "memory">;
+/** A project's code, optional Rust architectural brief, and where its land lay before. */
+export type PlannedCode = Pick<Asking, "graph" | "memory" | "brief">;
 
 export type PlanOrder =
   | ({ readonly want: "round" } & Pick<Asking, "says" | "without">)

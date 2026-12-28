@@ -2,8 +2,15 @@
 // chosen in round 1 so combining them with each world's seed yields endlessly
 // varied, natural coastlines, horizons and inland waters.
 
+import type { ArchitecturalBrief } from "@gaia/schema";
 import type { Choice, Choices, Chosen } from "./blocks.ts";
-import { evidenceOf, scoresOf } from "./ideas.ts";
+import type { WorldBrief } from "./brief.ts";
+import {
+  briefEvidenceOf,
+  combinedEvidence,
+  evidenceOf,
+  scoresOf,
+} from "./ideas.ts";
 import { ASKED_IN, type Judge, decide } from "./judge.ts";
 import type { CodeModel } from "./model.ts";
 import { byText } from "./numbers.ts";
@@ -76,14 +83,40 @@ export const DEFAULT_OUTSKIRTS: OutskirtsChosen = {
 const GIVEN =
   "These choices shape the wild outskirts around the whole project—its coast, shore, distant skyline and inland waters. Mix and match each axis independently to fit the project's character.";
 
-/** Chooses the composable outskirts axes for a world in round 1. */
-export function outskirtsOf(model: CodeModel, judge: Judge): OutskirtsChosen {
+/** Chooses the composable outskirts axes for a world in Stage 0 (informed by the Architectural Brief when available). */
+export function outskirtsOf(
+  model: CodeModel,
+  judge: Judge,
+  brief?: WorldBrief,
+  engineBrief?: ArchitecturalBrief,
+): OutskirtsChosen {
   const topDirs = model.root.dirs.map((d) => d.entity.name).toSorted(byText);
   const topFiles = model.root.files.map((f) => f.entity.name).toSorted(byText);
-  const says = evidenceOf([model.name, ...topDirs, ...topFiles]);
+  const baseSays = evidenceOf([
+    model.name,
+    ...(brief ? [brief.archetype, ...brief.languages, ...brief.packages] : []),
+    ...topDirs,
+    ...topFiles,
+  ]);
+  const says =
+    engineBrief === undefined
+      ? baseSays
+      : combinedEvidence(baseSays, briefEvidenceOf(engineBrief));
   const seed = model.seeds("outskirts");
   const told = {
     project: model.name,
+    ...(brief
+      ? {
+          scale: brief.scale,
+          archetype: brief.archetype,
+          languages: brief.languages,
+          ...(brief.packages.length > 0 ? { packages: brief.packages } : {}),
+          activity: brief.activity,
+        }
+      : {}),
+    ...(engineBrief === undefined
+      ? {}
+      : { "outskirts hint": engineBrief.outskirtsHint }),
     "top folders": topDirs.slice(0, 12),
     "top files": topFiles.slice(0, 8),
   };
@@ -96,7 +129,7 @@ export function outskirtsOf(model: CodeModel, judge: Judge): OutskirtsChosen {
     chosen[name] = decide(judge, {
       about: OUTSKIRTS_ABOUT,
       name: `outskirts.${name}`,
-      round: ASKED_IN.regions,
+      round: ASKED_IN.vision,
       given: GIVEN,
       ask: choice.ask,
       options: choice.options,

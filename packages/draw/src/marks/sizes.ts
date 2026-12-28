@@ -6,14 +6,11 @@ import { COVER } from "@gaia/pieces";
 import type { Camera } from "../view/camera.ts";
 import type { Look } from "./bags.ts";
 
-/** Half the size, in pixels of the film, up to which a mark is drawn as one point. */
+/** Half the size, in pixels of the film, up to which a mark is drawn as one point. A point has one depth, so a large mark lying close to a surface would vanish in part behind it and come back at once when it becomes a quad. */
 const POINT = {
-  /** Any mark. */
+  /** Plain marks, and elongated marks of parts. */
   usual: 14,
-  /** Plain marks more than some meters away. */
-  plain: 44,
-  beyond: 6,
-  /** In CSS pixels: those of parts that are about as wide as high, and soft ones. A point has one depth, so a large soft one would vanish in part and come back at once. */
+  /** In CSS pixels: those of parts that are about as wide as high, and soft ones. */
   compact: 22,
   soft: 6,
 } as const;
@@ -33,9 +30,7 @@ export interface Sizes {
   readonly css: number;
   /** Pixels of the film for a CSS pixel. */
   readonly fine: number;
-  readonly point: Readonly<
-    Record<"usual" | "plain" | "beyond" | "compact" | "soft", number>
-  >;
+  readonly point: Readonly<Record<"usual" | "compact" | "soft", number>>;
   readonly joins: Readonly<Record<keyof typeof JOINS, number>>;
   /** How many times larger than others the marks of a crown join. */
   readonly crown: Readonly<Record<"parts" | "clumps", number>>;

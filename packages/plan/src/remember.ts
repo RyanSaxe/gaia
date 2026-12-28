@@ -18,6 +18,7 @@ import {
   type PlotKept,
   type RegionKept,
   type StandKept,
+  type VisionKept,
   freshLineage,
 } from "./memory.ts";
 import { heldIn, known } from "./numbers.ts";
@@ -25,6 +26,11 @@ import { OUTSKIRTS_ABOUT, type OutskirtsChosen } from "./outskirts.ts";
 import { GATHERS, ON_PLOT } from "./remembered.ts";
 import type { Seeds } from "./seeds.ts";
 import type { Standing } from "./thing.ts";
+import {
+  DISTRICT_KIT,
+  VISION_ABOUT,
+  type WorldVisionChosen,
+} from "./vision.ts";
 import type { Relief } from "./waters.ts";
 import type { Placed, Region, Way } from "./world.ts";
 
@@ -35,6 +41,7 @@ export interface LaidOut {
   readonly choices: Choices;
   readonly d: Divided;
   readonly outskirts: OutskirtsChosen;
+  readonly vision: WorldVisionChosen;
   readonly relief: Relief;
   readonly greens: readonly Green[];
   readonly regions: readonly Region[];
@@ -81,6 +88,25 @@ function outskirtsKept(
   };
 }
 
+function visionKept(chosen: WorldVisionChosen, choices: Choices): VisionKept {
+  const guessed = choices.guessed(
+    VISION_ABOUT,
+    Object.fromEntries(
+      Object.entries(chosen).map(([name, option]) => [
+        `vision.${name}`,
+        option,
+      ]),
+    ),
+  );
+  return {
+    chosen,
+    guessed: guessed.map((name) => name.slice("vision.".length)),
+  };
+}
+
+const regionQuestionName = (name: string): string =>
+  name in DISTRICT_KIT ? `district.${name}` : `region.${name}`;
+
 function regionKept(
   { lead, directory, palette, chosen }: Region,
   { key }: RegionDir,
@@ -90,7 +116,7 @@ function regionKept(
     `region:${key}`,
     Object.fromEntries(
       Object.entries({ ...chosen, palette }).map(([name, option]) => [
-        `region.${name}`,
+        regionQuestionName(name),
         option,
       ]),
     ),
@@ -101,7 +127,9 @@ function regionKept(
     lead,
     palette,
     chosen,
-    guessed: guessed.map((name) => name.slice("region.".length)),
+    guessed: guessed.map((name) =>
+      name.includes(".") ? name.slice(name.indexOf(".") + 1) : name,
+    ),
   };
 }
 
@@ -193,6 +221,7 @@ export function memoryOf(laid: LaidOut): Memory {
     step: d.step,
     n: d.n,
     outskirts: outskirtsKept(laid.outskirts, choices),
+    vision: visionKept(laid.vision, choices),
     regions: laid.regions.map((r, i) =>
       regionKept(r, d.regions[i] as RegionDir, choices),
     ),

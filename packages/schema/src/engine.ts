@@ -2,6 +2,7 @@
 // JSON-RPC over the engine's stdin and stdout. The Rust side derives the same
 // shapes from its structs. The OpenRouter key never crosses this boundary.
 
+import type { ArchitecturalBrief } from "./brief.ts";
 import type { CodeGraph, NodeId } from "./graph.ts";
 import type { JevRequest, JevResponse } from "./jev.ts";
 
@@ -19,6 +20,21 @@ export interface EngineMethods {
   "project.graph": {
     params: { root: string; judged?: boolean; isAwaited?: boolean };
     result: CodeGraph;
+  };
+  /**
+   * Computes a deterministic Architectural Brief of the project's subsystem
+   * clusters, dependency-flow hierarchy, corridors, hotspots, git age/churn
+   * pockets, test coverage pairing, AST complexity, and geography hints.
+   * Pure local Rust analysis ($0 LLM cost) that feeds Jev before world planning.
+   */
+  "project.brief": {
+    params: {
+      root: string;
+      judged?: boolean;
+      isAwaited?: boolean;
+      maxClusters?: number;
+    };
+    result: ArchitecturalBrief;
   };
   /**
    * Builds every request the engine would send Jev to understand the project,

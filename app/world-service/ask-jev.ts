@@ -13,6 +13,7 @@ import {
   saysOf,
 } from "@gaia/plan";
 import type {
+  ArchitecturalBrief,
   CodeGraph,
   EngineClient,
   EngineMethods,
@@ -48,6 +49,7 @@ export interface AskOptions {
 /** A graph as far as it is judged, with the answers that its world rests on. */
 export interface JudgedGraph {
   readonly graph: CodeGraph;
+  readonly brief?: ArchitecturalBrief | undefined;
   readonly says: Says;
   /** Whether nothing was left to ask. The same code then never changes its answers, so its world needs no second look. */
   readonly isComplete: boolean;
@@ -209,6 +211,13 @@ export const readGraph = (
 ): Promise<CodeGraph> =>
   engine.call("project.graph", { root, judged: true, isAwaited });
 
+export const readBrief = (
+  engine: EngineClient,
+  root: string,
+  isAwaited: boolean,
+): Promise<ArchitecturalBrief> =>
+  engine.call("project.brief", { root, judged: true, isAwaited });
+
 async function keptSays(engine: EngineClient, project: string): Promise<Says> {
   const { records } = await engine.call("store.read", {
     project,
@@ -221,9 +230,14 @@ async function keptSays(engine: EngineClient, project: string): Promise<Says> {
 async function planned<Result>(
   { planner, memory }: AskOptions,
   graph: CodeGraph,
+  brief: ArchitecturalBrief | undefined,
   work: (plans: Planner) => Promise<Result>,
 ): Promise<Result> {
-  const plans = planner({ graph, ...(memory && { memory }) });
+  const plans = planner({
+    graph,
+    ...(memory && { memory }),
+    ...(brief && { brief }),
+  });
   try {
     return await work(plans);
   } finally {
@@ -234,12 +248,13 @@ async function planned<Result>(
 /** A graph as its world is laid out with the answers there are. */
 interface Laid extends Judged {
   readonly graph: CodeGraph;
+  readonly brief?: ArchitecturalBrief | undefined;
 }
 
 /** Asks for all that is open. The answers are then in the store. */
 async function askAll(
   asking: Asking,
-  { graph, open }: Laid,
+  { graph, brief, open }: Laid,
   options: AskOptions,
 ): Promise<void> {
   const { engine, root, isAwaited } = options;
@@ -249,8 +264,14 @@ async function askAll(
   const judged = asking.isJudgedAnew
     ? await readGraph(engine, root, isAwaited)
     : graph;
+  const freshBrief =
+    asking.isJudgedAnew && brief !== undefined
+      ? await readBrief(engine, root, isAwaited)
+      : brief;
   const kept = await keptSays(engine, graph.projectId);
-  await planned(options, judged, (plans) => asking.choose(kept, plans));
+  await planned(options, judged, freshBrief, (plans) =>
+    asking.choose(kept, plans),
+  );
 }
 
 /** What a project has cost this month, in US dollars. */
@@ -268,7 +289,7 @@ export async function spentOn(
 }
 
 function endedAs(
-  { graph, used, open }: Laid,
+  { graph, brief, used, open }: Laid,
   why: LeftOpen | null,
   spentUsd: number | null = null,
 ): JudgedGraph {
@@ -276,24 +297,34 @@ function endedAs(
   const judging = { ...filesJudged(graph), isGuessed, why, spentUsd };
   // A file that couldn't be asked about may still have its judgment from before it changed.
   const isComplete = why === null && !isGuessed;
-  return { graph, says: used, isComplete, judging };
+  return {
+    graph,
+    ...(brief === undefined ? {} : { brief }),
+    says: used,
+    isComplete,
+    judging,
+  };
 }
 
 /** Has `first`, the graph of the project as it is judged so far, judged to its end. */
 export async function judgedByJev(
   options: AskOptions,
   first: CodeGraph,
+  initialBrief?: ArchitecturalBrief,
 ): Promise<JudgedGraph> {
   const { engine, root, mayAsk, isAwaited, ready, check } = options;
   const project = first.projectId;
-  const layout = async (graph: CodeGraph): Promise<Laid> => {
+  const layout = async (
+    graph: CodeGraph,
+    brief: ArchitecturalBrief | undefined,
+  ): Promise<Laid> => {
     const says = await keptSays(engine, project);
-    const so = await planned(options, graph, (plans) =>
+    const so = await planned(options, graph, brief, (plans) =>
       plans.judgedSoFar(says),
     );
-    return { graph, ...so };
+    return { graph, brief, ...so };
   };
-  const before = await layout(first);
+  const before = await layout(first, initialBrief);
   const { key, live } = await engine.call("jev.status", {});
   if (!key || !live) return endedAs(before, "key");
   if (!mayAsk) return endedAs(before, "later");
@@ -308,9 +339,13 @@ export async function judgedByJev(
     console.error(`gaia: judging ${root} stopped: ${(error as Error).message}`);
     await ready();
   }
+  const nextBrief =
+    asking.isJudgedAnew && initialBrief !== undefined
+      ? await readBrief(engine, root, isAwaited)
+      : initialBrief;
   const after =
     asking.answered > 0 || asking.isJudgedAnew
-      ? await layout(await readGraph(engine, root, isAwaited))
+      ? await layout(await readGraph(engine, root, isAwaited), nextBrief)
       : before;
   const judged = endedAs(after, asking.why, asking.spentUsd);
   console.log(`gaia: ${first.name}: ${lineOf(judged.judging)}`);

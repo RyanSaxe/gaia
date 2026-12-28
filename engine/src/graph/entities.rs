@@ -405,6 +405,114 @@ fn go_mod(text: &str, named: &mut Named) {
     }
 }
 
+/// A local workspace dependency declared in a Cargo.toml (`path = "..."`)
+/// or package.json (`workspace:` / `file:` / `link:` / `portal:`).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct LocalDep {
+    pub from_dir: String,
+    pub to_dir: String,
+    pub dep_name: String,
+}
+
+/// Finds local workspace/path dependencies between manifests in the repository.
+pub(crate) fn local_deps(files: &[Listed], found: &[Found]) -> Vec<LocalDep> {
+    let package_dirs: BTreeMap<&str, &str> = found
+        .iter()
+        .filter(|e| e.form == "package")
+        .map(|e| (e.name.as_str(), e.path.as_str()))
+        .collect();
+    let mut deps: BTreeSet<LocalDep> = BTreeSet::new();
+    for f in files {
+        let Some(text) = f.text else { continue };
+        let dir = dir_of(f.path);
+        match f.path.rsplit('/').next().unwrap_or("") {
+            "Cargo.toml" => cargo_local_deps(dir, text, &mut deps),
+            "package.json" => package_local_deps(dir, text, &package_dirs, &mut deps),
+            _ => {}
+        }
+    }
+    deps.into_iter().collect()
+}
+
+fn cargo_local_deps(dir: &str, text: &str, out: &mut BTreeSet<LocalDep>) {
+    let Ok(toml) = text.parse::<toml::Table>() else {
+        return;
+    };
+    let kinds = ["dependencies", "dev-dependencies", "build-dependencies"];
+    let mut tables = vec![toml.get("workspace").and_then(|w| w.get("dependencies"))];
+    tables.extend(kinds.iter().map(|k| toml.get(*k)));
+    for (_, target) in toml
+        .get("target")
+        .and_then(toml::Value::as_table)
+        .into_iter()
+        .flatten()
+    {
+        tables.extend(kinds.iter().map(|k| target.get(*k)));
+    }
+    for (dep, spec) in tables
+        .into_iter()
+        .flatten()
+        .filter_map(toml::Value::as_table)
+        .flatten()
+    {
+        if let Some(rel) = spec.get("path").and_then(toml::Value::as_str)
+            && let Some(to_dir) = normalize(dir, rel)
+            && to_dir != dir
+        {
+            out.insert(LocalDep {
+                from_dir: dir.to_string(),
+                to_dir,
+                dep_name: dep.clone(),
+            });
+        }
+    }
+}
+
+fn package_local_deps(
+    dir: &str,
+    text: &str,
+    package_dirs: &BTreeMap<&str, &str>,
+    out: &mut BTreeSet<LocalDep>,
+) {
+    let Ok(json) = serde_json::from_str::<Value>(text) else {
+        return;
+    };
+    for key in [
+        "dependencies",
+        "devDependencies",
+        "peerDependencies",
+        "optionalDependencies",
+    ] {
+        for (dep, version) in json
+            .get(key)
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+        {
+            let Some(v) = version.as_str() else { continue };
+            let target = if v.starts_with("workspace:") {
+                package_dirs.get(dep.as_str()).map(|s| (*s).to_string())
+            } else if let Some(rel) = ["file:", "link:", "portal:"]
+                .iter()
+                .find_map(|p| v.strip_prefix(p))
+            {
+                normalize(dir, rel)
+            } else {
+                None
+            };
+            if let Some(to_dir) = target
+                && to_dir != dir
+            {
+                out.insert(LocalDep {
+                    from_dir: dir.to_string(),
+                    to_dir,
+                    dep_name: dep.clone(),
+                });
+            }
+        }
+    }
+}
+
 fn gemfile(text: &str, named: &mut Named) {
     for line in text.lines() {
         let Some(rest) = line.trim().strip_prefix("gem ") else {

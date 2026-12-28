@@ -2,6 +2,7 @@
 // like, and how it stands among the others it lies beside.
 
 import { TRAITS } from "./blocks.ts";
+import type { PlanBrief } from "./brief.ts";
 import type { Divided } from "./divide.ts";
 import { DOING, wholeFacts } from "./facts.ts";
 import {
@@ -60,6 +61,7 @@ export function landsOf(
   model: CodeModel,
   d: Divided,
   beside: readonly ReadonlySet<number>[],
+  brief?: PlanBrief,
 ): Land[] {
   const files = d.regions.map((): CodeFile[] => []);
   const regionAt = new Map<string, number>();
@@ -112,6 +114,7 @@ export function landsOf(
     const holds = [...r.dirs, ...r.files]
       .map((m) => m.entity.name)
       .slice(0, 24);
+    const db = brief?.districts.get(r.key);
     const told = {
       folder,
       "is known by": lead,
@@ -126,6 +129,18 @@ export function landsOf(
       ),
       ...careOf({ ...r.lead.entity, quality: r.quality }),
       ...(dated.length === 0 ? {} : { age: ageOf(dated) }),
+      ...(db === undefined
+        ? {}
+        : {
+            "architectural layer": db.layer,
+            coupling: db.coupling,
+            activity: db.churn,
+            ...(db.languages.length > 0 ? { languages: db.languages } : {}),
+            ...(db.bridges !== undefined && db.bridges.length > 0
+              ? { bridges: db.bridges }
+              : {}),
+            "geography hint": db.geographyHint,
+          }),
       "lies beside": [...(beside[i] as ReadonlySet<number>)]
         .toSorted((a, b) => a - b)
         .map(nameOf),

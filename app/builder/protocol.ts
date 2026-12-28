@@ -3,7 +3,7 @@
 // over a MessagePort that the main process hands to both.
 
 import type { Memory, Says } from "@gaia/plan";
-import type { CodeGraph } from "@gaia/schema";
+import type { ArchitecturalBrief, CodeGraph } from "@gaia/schema";
 import type { FinishedThing } from "./watched.ts";
 import type { Overview } from "./work/overview.ts";
 
@@ -22,6 +22,8 @@ export interface WorldOrder {
   readonly isComplete: boolean;
   /** Where the land lay when it was last laid out. The same order with the memory that came of it gives the same world. */
   readonly memory?: Memory | undefined;
+  /** Optional deterministic Rust `project.brief` payload enriching Stage 0/1 world planning. */
+  readonly brief?: ArchitecturalBrief | undefined;
 }
 
 /** A finished world: its own name, which is that of its folder, and the names of its files there. */

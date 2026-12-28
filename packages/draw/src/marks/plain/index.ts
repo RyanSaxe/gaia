@@ -245,12 +245,12 @@ export class PlainMarks {
     { film, point }: Sizes,
     level: Level,
     rows: LevelRows,
-    { lot, away, isShaded }: Seeing,
+    { lot, isShaded }: Seeing,
     count: number,
     near: number,
   ): void {
-    const largest = away > point.beyond ? point.plain : point.usual;
-    const isSmall = near > 0 && (level.most.radius * film) / near <= largest;
+    const isSmall =
+      near > 0 && (level.most.radius * film) / near <= point.usual;
     this.#rows.add(level, rows, lot, count, isShaded, isSmall);
   }
 

@@ -1,8 +1,14 @@
 // Turns a code graph into the plan of a world. Pure: the same graph always gives
 // the same plan.
 
-import type { CodeGraph } from "@gaia/schema";
+import type { ArchitecturalBrief, CodeGraph } from "@gaia/schema";
 import type { Catalog } from "./blocks.ts";
+import {
+  type PlanBrief,
+  briefOf,
+  clusterForDir,
+  worldBriefOf,
+} from "./brief.ts";
 import { type RegionChosen, charactersOf } from "./character.ts";
 import { Choices } from "./choices.ts";
 import { type Choosing, choosingFor } from "./choosing.ts";
@@ -20,7 +26,13 @@ import type { Green, Field } from "./facing.ts";
 import { type Focus, NoRoom } from "./focus.ts";
 import { WIDEST_AGAIN, divideAgain } from "./again.ts";
 import { gather, quietOf } from "./gather.ts";
-import { type Evidence, blended, evidenceOf } from "./ideas.ts";
+import {
+  type Evidence,
+  blended,
+  briefEvidenceOf,
+  combinedEvidence,
+  evidenceOf,
+} from "./ideas.ts";
 import { type Judge, standIn } from "./judge.ts";
 import { landOf } from "./land/index.ts";
 import { type Land, landsOf } from "./lands.ts";
@@ -35,7 +47,7 @@ import {
 import type { Memory } from "./memory.ts";
 import { cents, heldIn } from "./numbers.ts";
 import { Occupied } from "./occupied.ts";
-import { outskirtsOf } from "./outskirts.ts";
+import { type OutskirtsChosen, outskirtsOf } from "./outskirts.ts";
 import { distances } from "./raster.ts";
 import { memoryOf } from "./remember.ts";
 import { type Remembered, rememberedBy } from "./remembered.ts";
@@ -48,6 +60,11 @@ import {
   placedAs,
 } from "./thing.ts";
 import { type Relief, reliefOf } from "./waters.ts";
+import {
+  type DistrictKitChosen,
+  type WorldVisionChosen,
+  visionOf,
+} from "./vision.ts";
 import { type Paths, bentRound, waysFor, waysOf } from "./ways.ts";
 import {
   type Place,
@@ -101,11 +118,13 @@ function besideEach(d: Divided): ReadonlySet<number>[] {
   return beside;
 }
 
-/** A region with its character, and what a judge is told of it. */
+/** A region with its character, coherent architectural/ecological kit, and what a judge is told of it. */
 interface Settled extends Country {
   readonly says: Evidence;
   readonly palette: string;
   readonly chosen: RegionChosen;
+  readonly kit: DistrictKitChosen;
+  readonly hasWater: boolean;
 }
 
 function charactersFor(
@@ -114,29 +133,55 @@ function charactersFor(
   catalog: Catalog,
   judge: Judge,
   known: number,
+  brief: PlanBrief,
+  vision: WorldVisionChosen,
+  engineBrief?: ArchitecturalBrief,
 ): Settled[] {
   const beside = besideEach(d);
-  const lands = landsOf(model, d, beside);
-  const asked = d.regions.map((r, i) => ({
-    key: r.key,
-    ...(lands[i] as Land),
-    seed: model.seeds(`region:${r.key}`),
-    says: namesIn(r, d),
-    importance: r.lead.entity.importance,
-    quality: r.quality,
-    isKnown: i < known,
-    neighbors: [...(beside[i] as ReadonlySet<number>)].toSorted(
-      (a, b) => a - b,
-    ),
-  }));
+  const lands = landsOf(model, d, beside, brief);
+  const asked = d.regions.map((r, i) => {
+    const baseSays = namesIn(r, d);
+    const cluster =
+      engineBrief === undefined
+        ? undefined
+        : clusterForDir(engineBrief, r.dir.path);
+    const says =
+      engineBrief === undefined
+        ? baseSays
+        : combinedEvidence(baseSays, briefEvidenceOf(engineBrief, cluster));
+    return {
+      key: r.key,
+      ...(lands[i] as Land),
+      seed: model.seeds(`region:${r.key}`),
+      says,
+      importance: r.lead.entity.importance,
+      quality: r.quality,
+      isKnown: i < known,
+      neighbors: [...(beside[i] as ReadonlySet<number>)].toSorted(
+        (a, b) => a - b,
+      ),
+    };
+  });
   const palettes = {
     ask: "Which palette colors this land?",
     options: Object.fromEntries(catalog.palettes.map((p) => [p.id, p.doc])),
   };
-  return charactersOf(asked, palettes, judge).map((character, index) => {
-    const { told, rests, seed, says } = asked[index] as (typeof asked)[number];
-    return { index, told, rests, seed, says, ...character };
-  });
+  return charactersOf(asked, palettes, judge, vision).map(
+    (character, index) => {
+      const { told, rests, seed, says } = asked[
+        index
+      ] as (typeof asked)[number];
+      return {
+        index,
+        told,
+        rests,
+        seed,
+        says,
+        ...character,
+        hasWater: character.chosen.water !== "dry",
+      };
+    },
+  );
 }
 
 /** Marks the water of a world as taken. */
@@ -279,16 +324,19 @@ function regionsIn(d: Divided, settled: readonly Settled[]): Region[] {
     const [x, z] = pointOf(d, q);
     cells[region]?.push([cents(x), cents(z)]);
   }
-  return d.regions.map((r, i) => ({
-    lead: r.lead.entity.id,
-    directory: r.dir.path,
-    name: nameOf(r.lead),
-    quality: r.quality,
-    importance: r.lead.entity.importance,
-    palette: (settled[i] as Settled).palette,
-    chosen: (settled[i] as Settled).chosen,
-    cells: cells[i] as Point[],
-  }));
+  return d.regions.map((r, i) => {
+    const s = settled[i] as Settled;
+    return {
+      lead: r.lead.entity.id,
+      directory: r.dir.path,
+      name: nameOf(r.lead),
+      quality: r.quality,
+      importance: r.lead.entity.importance,
+      palette: s.palette,
+      chosen: { ...s.chosen, ...s.kit },
+      cells: cells[i] as Point[],
+    };
+  });
 }
 
 /** What a world is laid out from. */
@@ -296,6 +344,9 @@ interface Given {
   readonly graph: CodeGraph;
   readonly model: CodeModel;
   readonly catalog: Catalog;
+  readonly engineBrief?: ArchitecturalBrief | undefined;
+  readonly vision: WorldVisionChosen;
+  readonly outskirts: OutskirtsChosen;
   readonly choosing: Choosing;
   readonly choices: Choices;
   readonly stands: Stands;
@@ -330,10 +381,20 @@ function pathsFor(
 }
 
 function laidOut(given: Given, wider: number): Composed {
-  const { graph, model, catalog, choosing, choices, stands, had } = given;
+  const {
+    graph,
+    model,
+    catalog,
+    engineBrief,
+    vision,
+    outskirts,
+    choosing,
+    choices,
+    stands,
+    had,
+  } = given;
   const { seeds } = model;
   const { judge } = choosing;
-  const outskirts = outskirtsOf(model, judge);
   const d =
     had === undefined
       ? divide(model, stands, catalog.blocks, wider, outskirts.waters)
@@ -341,7 +402,17 @@ function laidOut(given: Given, wider: number): Composed {
   // Whole and positive wherever 32 bits hold it.
   const seed = seeds("world") >>> 1;
   const known = had?.regions.length ?? 0;
-  const settled = charactersFor(model, d, catalog, judge, known);
+  const brief = briefOf(graph, model, d, engineBrief);
+  const settled = charactersFor(
+    model,
+    d,
+    catalog,
+    judge,
+    known,
+    brief,
+    vision,
+    engineBrief,
+  );
   const chosen = settled.map((s) => s.chosen);
   const relief = reliefOf(d, chosen, seeds, had, outskirts.waters);
 
@@ -437,6 +508,7 @@ function laidOut(given: Given, wider: number): Composed {
     size: d.size,
     ...(d.drawn === d.size ? {} : { drawn: d.drawn }),
     outskirts,
+    vision,
     regions,
     placed,
     ways,
@@ -467,6 +539,7 @@ function laidOut(given: Given, wider: number): Composed {
     choices,
     d,
     outskirts,
+    vision,
     relief,
     greens: settler.greens,
     regions,
@@ -485,6 +558,7 @@ function givenFor(
   catalog: Catalog,
   judge: Judge,
   memory: Memory | undefined,
+  engineBrief: ArchitecturalBrief | undefined,
 ): Given {
   const had = memory === undefined ? undefined : rememberedBy(graph, memory);
   const born = (had?.places ?? []).flatMap((p) =>
@@ -492,13 +566,28 @@ function givenFor(
   );
   const model = modelOf(graph, new Map(born));
   const choices = new Choices(judge, had?.chosen ?? new Map());
+  // Stage 0: establish cohesive World Vision and Outskirts from the Architectural Brief before plots or districts.
+  const worldBrief = worldBriefOf(graph, model, engineBrief);
+  const vision = visionOf(model, worldBrief, choices.judge, engineBrief);
+  const outskirts = outskirtsOf(model, choices.judge, worldBrief, engineBrief);
   const choosing = choosingFor(model, catalog.blocks, choices.judge, had?.at);
   const stands: Stands = new Map(
     dirsOf(model.root)
       .flatMap((dir) => [dir, ...dir.files])
       .map((m) => [m.entity.id, choosing.block(m, "plot")]),
   );
-  return { graph, model, catalog, choosing, choices, stands, had };
+  return {
+    graph,
+    model,
+    catalog,
+    engineBrief,
+    vision,
+    outskirts,
+    choosing,
+    choices,
+    stands,
+    had,
+  };
 }
 
 /** A plan, and what the next one is to know of it. */
@@ -518,8 +607,9 @@ export function compose(
   catalog: Catalog,
   judge: Judge = standIn,
   memory?: Memory,
+  brief?: ArchitecturalBrief,
 ): Composed {
-  const given = givenFor(graph, catalog, judge, memory);
+  const given = givenFor(graph, catalog, judge, memory, brief);
   const widest = given.had === undefined ? WIDEST : WIDEST_AGAIN;
   // Whether everything finds room is only known once it all stands, so a world that turns out too narrow is laid out again a step wider.
   for (let wider = 0; ; wider++) {

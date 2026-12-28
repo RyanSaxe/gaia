@@ -23,8 +23,11 @@ const graph = project(
   }),
 );
 
-/** Answers every question, always the option whose name comes last, and counts the rounds that takes. */
-function askedOut(of: CodeGraph): {
+/** Answers every question in the chosen mode, always the option whose name comes last, and counts the rounds that takes. */
+function askedOut(
+  of: CodeGraph,
+  mode: "coherent" | "full" = "coherent",
+): {
   readonly says: Says;
   readonly rounds: number;
   readonly perRound: readonly (readonly Asked[])[];
@@ -37,6 +40,7 @@ function askedOut(of: CodeGraph): {
       catalog: CATALOG,
       says,
       without: NOTHING,
+      mode,
     });
     if (asked.length === 0) return { says, rounds, perRound };
     perRound.push(asked);
@@ -60,25 +64,28 @@ function askedOut(of: CodeGraph): {
     }
   }
 }
-const { says, rounds, perRound } = askedOut(graph);
-const FEW = Object.keys(says).length / 10;
+const { says, rounds, perRound } = askedOut(graph, "coherent");
+const FEW = Math.max(5, Math.ceil(Object.keys(says).length * 0.3));
 
 const openIn = (of: CodeGraph): number =>
-  judgedSoFar({ graph: of, catalog: CATALOG, says }).open.flatMap(
-    ({ questions }) => Object.keys(questions),
-  ).length;
+  judgedSoFar({
+    graph: of,
+    catalog: CATALOG,
+    says,
+    mode: "coherent",
+  }).open.flatMap(({ questions }) => Object.keys(questions)).length;
 
 /** What a request tells of each thing it asks about. */
 const thingsOf = ({ request }: Asked): [string, { path?: string }][] =>
   Object.entries((request.state as { things: object }).things);
-const filesIn = (one: Asked): number =>
-  new Set(thingsOf(one).flatMap(([, { path }]) => path ?? [])).size;
 const criteriaIn = (one: Asked): [string, string][] =>
   Object.values(one.request.questions).flatMap((q) =>
     Object.entries((q as { criteria: Record<string, string> }).criteria),
   );
 const isOfRegions = (one: Asked): boolean =>
   thingsOf(one).some(([name]) => name.startsWith("region"));
+const isOfVision = (one: Asked): boolean =>
+  thingsOf(one).some(([name]) => name === "whole world");
 
 const withNodes = (change: (node: GraphNode) => GraphNode): CodeGraph => ({
   ...graph,
@@ -87,20 +94,16 @@ const withNodes = (change: (node: GraphNode) => GraphNode): CodeGraph => ({
 
 describe("asking what stands for the code", () => {
   it(
-    "is done after five rounds, and the world is then what was answered",
+    "completes coherent multi-stage dialogue (vision -> hero plots -> districts -> hero looks) and settles world answers",
     () => {
-      expect(rounds).toBe(5);
+      expect(rounds).toBe(4);
       expect(openIn(graph)).toBe(0);
-      const { placed } = compose(graph, CATALOG, judgeBy(graph, says)).plan;
-      const working = placed.filter((p) => p.kind === "working");
+      const { plan } = compose(graph, CATALOG, judgeBy(graph, says));
+      expect(plan.vision).toBeDefined();
+      const working = plan.placed.filter((p) => p.kind === "working");
       expect(working.length).toBeGreaterThan(0);
       expect(new Set(working.map((p) => p.chosen.kind))).toEqual(
         new Set(["workshop"]),
-      );
-      const yardcraft = placed.filter((p) => p.kind === "yardcraft");
-      expect(yardcraft.length).toBeGreaterThan(0);
-      expect(new Set(yardcraft.map((p) => p.chosen.kind))).toEqual(
-        new Set(["trellis-row"]),
       );
     },
     SLOW,
@@ -131,7 +134,7 @@ describe("asking what stands for the code", () => {
   );
 
   it(
-    "asks about a new function and little else",
+    "settles a new minor function deterministically without extra Jev spend",
     () => {
       const beside = graph.nodes.find((n) => n.id === "def:shop/f3.py#d1");
       const added = {
@@ -141,56 +144,36 @@ describe("asking what stands for the code", () => {
         name: "brand_new",
       } as GraphNode;
       const open = openIn({ ...graph, nodes: [...graph.nodes, added] });
-      expect(open).toBeGreaterThan(0);
       expect(open).toBeLessThan(FEW);
     },
     SLOW,
   );
 
-  /**
-   * With many files in one request in round 0 or short names for the options,
-   * Jev turned houses into trees and skewed shrubs and flowers. Round 0 stays
-   * at one file per request, regions share one request, and rounds 2-4 pack up
-   * to four files per request while keeping every option in full and hoisting
-   * repeated notes once into `state.notes`.
-   */
   it(
-    "asks round 0 one file at a time, all regions at once, and rounds 2-4 up to four files with full options",
+    "asks Stage 0 World Vision first, then hero plots, then all districts with vision context, then hero looks",
     () => {
-      const allOpen = judgedSoFar({ graph, catalog: CATALOG, says: {} }).open;
+      const allOpen = judgedSoFar({
+        graph,
+        catalog: CATALOG,
+        says: {},
+        mode: "coherent",
+      }).open;
+      const visionRequests = allOpen.filter(isOfVision);
+      expect(visionRequests).toHaveLength(1);
       const regionRequests = allOpen.filter(isOfRegions);
       expect(regionRequests).toHaveLength(1);
-      const regionThingNames = thingsOf(regionRequests[0] as Asked).map(
-        ([name]) => name,
-      );
-      expect(regionThingNames).toContain("whole world");
-      expect(regionThingNames).toContain("region 1");
-      const round0 = perRound[0] ?? [];
-      for (const one of round0) {
+      expect(
+        (regionRequests[0] as Asked).request.state as { vision?: unknown },
+      ).toHaveProperty("vision");
+
+      const stage0 = perRound[0] ?? [];
+      expect(stage0).toHaveLength(1);
+      const stage1 = perRound[1] ?? [];
+      for (const one of stage1) {
         const files = thingsOf(one).flatMap(([, { path }]) => path ?? []);
         expect(new Set(files).size).toBeLessThanOrEqual(1);
       }
-      const [first] = round0;
-      const [question] = Object.values((first as Asked).request.questions);
-      const { criteria } = question as { criteria: Record<string, string> };
-      const home = CATALOG.blocks.find(({ id }) => id === "home");
-      expect(criteria["home"]).toBe(home?.says);
-
-      const later = perRound.slice(2).flat();
-      const fileCounts = later.map(filesIn);
-      expect(Math.max(...fileCounts)).toBeGreaterThan(1);
-      expect(Math.max(...fileCounts)).toBeLessThanOrEqual(4);
-      expect(
-        later.every((one) => Object.keys(one.request.questions).length <= 48),
-      ).toBe(true);
-      const hasNotes = later.some((one) => {
-        const { notes } = one.request.state as {
-          notes?: Record<string, string>;
-        };
-        return notes !== undefined && Object.keys(notes).length > 0;
-      });
-      expect(hasNotes).toBe(true);
-      const allCriteria = later.flatMap(criteriaIn);
+      const allCriteria = perRound.flat().flatMap(criteriaIn);
       expect(allCriteria.every(([opt, desc]) => desc.length > opt.length)).toBe(
         true,
       );

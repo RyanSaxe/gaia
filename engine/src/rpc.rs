@@ -58,8 +58,8 @@ pub fn handle(line: &str, note: &mut dyn FnMut(&Value)) -> Value {
 fn dispatch(method: &str, p: &Value, note: &mut dyn FnMut(&Value)) -> Result<Value, (i64, String)> {
     match method {
         "engine.ping" => Ok(json!({ "version": crate::VERSION })),
-        "project.graph" | "project.texts" | "project.commit" | "project.commits"
-        | "project.locate" => dispatch_project(method, p),
+        "project.graph" | "project.brief" | "project.texts" | "project.commit"
+        | "project.commits" | "project.locate" => dispatch_project(method, p),
         "project.clone" => clone(p, note),
         "understanding.plan" | "understanding.next" => dispatch_understanding(method, p),
         "jev.status" | "jev.estimate" | "jev.batch" => dispatch_jev(method, p),
@@ -91,6 +91,17 @@ fn dispatch_project(method: &str, p: &Value) -> Result<Value, (i64, String)> {
             }
             .map_err(|e| (FAILED, e))?;
             serde_json::to_value(graph).map_err(|e| (FAILED, e.to_string()))
+        }
+        "project.brief" => {
+            let root = req_str(p, "root", "project.brief needs a root.")?;
+            let judged = p["judged"].as_bool() == Some(true);
+            let max_clusters = p["maxClusters"]
+                .as_u64()
+                .and_then(|n| usize::try_from(n).ok())
+                .map(|n| n.clamp(4, 48));
+            let brief = crate::graph::brief::build(Path::new(root), judged, max_clusters)
+                .map_err(|e| (FAILED, e))?;
+            serde_json::to_value(brief).map_err(|e| (FAILED, e.to_string()))
         }
         "project.texts" => {
             let root = req_str(p, "root", "project.texts needs a root.")?;

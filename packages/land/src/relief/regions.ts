@@ -172,7 +172,11 @@ export function regionsOf(
     sheet.aim(x, z);
     const away = sheet.read(toHouses) + beyond;
     const open = smooth(25, 85, away);
-    if (open === 0) return rasters.map(({ name }) => [name, nearby(name)]);
+    if (open === 0) {
+      return rasters
+        .map(({ name }): readonly [string, number] => [name, nearby(name)])
+        .filter(([, share]) => share > 0);
+    }
     const out = smooth(60, 220, away);
     const sway = 90 + Math.min(150, beyond);
     const bend = (k: number): number =>
@@ -189,7 +193,12 @@ export function regionsOf(
       ),
     );
     const all = totalOf(seen);
-    return rasters.map(({ name }, k) => [name, (seen[k] as number) / all]);
+    return rasters
+      .map(({ name }, k): readonly [string, number] => [
+        name,
+        (seen[k] as number) / all,
+      ])
+      .filter(([, share]) => share > 0);
   };
   return {
     shares: paletteSharesAt,
