@@ -122,8 +122,27 @@ pub struct Measures {
 #[serde(rename_all = "camelCase")]
 pub struct History {
     pub commits: u32,
+    /// Commits in the 14 days up to the snapshot's latest commit.
     pub recent: u32,
     pub authors: u32,
+    /// Unix timestamp (seconds) of the earliest commit touching this node.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub first_at: Option<i64>,
+    /// Unix timestamp (seconds) of the latest commit touching this node.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_at: Option<i64>,
+    /// Days from `first_at` to the repository's latest commit (deterministic, never wall-clock).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub age_days: Option<u32>,
+    /// Days from `last_at` to the repository's latest commit (0 = touched on HEAD).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dormancy_days: Option<u32>,
+    /// Commits in the 90 days up to the snapshot's latest commit.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub commits_90d: Option<u32>,
+    /// Share of commits by the top contributor (0.00..=1.00, bus-factor signal).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub top_author_share: Option<f64>,
 }
 
 #[derive(Serialize, Debug, Clone, Copy, PartialEq, Eq)]

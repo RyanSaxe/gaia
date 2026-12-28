@@ -4,6 +4,7 @@
 //! `resolve.rs` turn imports and calls into edges, and send the ones they
 //! cannot resolve to Jev as pending references.
 
+pub mod brief;
 pub mod entities;
 pub mod git;
 mod languages;
@@ -28,6 +29,8 @@ const DAY: i64 = 86_400;
 /// The history window used to count recent commits, in days before the latest
 /// one. Counted from today, the same commit would give another graph every day.
 const RECENT_DAYS: i64 = 14;
+/// Ninety-day churn window anchored to the snapshot's latest commit.
+const CHURN_DAYS: i64 = 90;
 
 /// Parses keyed by language and content hash, so the engine parses a file
 /// again only when it changes, for as long as it runs.
@@ -156,7 +159,19 @@ fn fresh_lineage(id: &str) -> String {
 #[derive(Default)]
 struct Touches {
     times: Vec<i64>,
-    authors: BTreeSet<String>,
+    authors: BTreeMap<String, u32>,
+}
+
+fn round_2(v: f64) -> f64 {
+    (v * 100.0).round() / 100.0
+}
+
+fn days_between(older: i64, newer: i64) -> u32 {
+    let delta = newer.saturating_sub(older);
+    if delta <= 0 {
+        return 0;
+    }
+    u32::try_from(delta / DAY).unwrap_or(u32::MAX)
 }
 
 impl Touches {
@@ -164,8 +179,14 @@ impl Touches {
         if self.times.is_empty() {
             return None;
         }
+        let first_at = self.times.iter().copied().min();
+        let last_at = self.times.iter().copied().max();
+        let commits = saturating_u32(self.times.len());
+        let top_author_commits = self.authors.values().copied().max().unwrap_or(0);
+        let top_author_share =
+            (commits > 0).then(|| round_2(f64::from(top_author_commits) / f64::from(commits)));
         Some(History {
-            commits: saturating_u32(self.times.len()),
+            commits,
             recent: saturating_u32(
                 self.times
                     .iter()
@@ -173,6 +194,17 @@ impl Touches {
                     .count(),
             ),
             authors: saturating_u32(self.authors.len()),
+            first_at,
+            last_at,
+            age_days: first_at.map(|t| days_between(t, latest)),
+            dormancy_days: last_at.map(|t| days_between(t, latest)),
+            commits_90d: Some(saturating_u32(
+                self.times
+                    .iter()
+                    .filter(|t| latest - **t <= CHURN_DAYS * DAY)
+                    .count(),
+            )),
+            top_author_share,
         })
     }
 }
@@ -236,13 +268,13 @@ fn collect_history(root: &Path) -> (HashMap<String, Touches>, HashMap<String, To
             latest = latest.max(c.at);
             let t = file_touches.entry(f.clone()).or_default();
             t.times.push(c.at);
-            t.authors.insert(c.author.clone());
+            *t.authors.entry(c.author.clone()).or_insert(0) += 1;
             dirs.extend(ancestors(parent_dir(f)));
         }
         for d in dirs {
             let t = dir_touches.entry(d).or_default();
             t.times.push(c.at);
-            t.authors.insert(c.author.clone());
+            *t.authors.entry(c.author.clone()).or_insert(0) += 1;
         }
     }
     (file_touches, dir_touches, latest)
@@ -557,9 +589,9 @@ fn build_with(
         .collect();
     let packages: Vec<resolve::Package> = found
         .iter()
-        .filter(|e| e.form == "package")
         .map(|e| resolve::Package {
             name: &e.name,
+            form: e.form,
             root: &e.path,
             entry: e.entry.as_deref(),
             exports: &e.exports_map,

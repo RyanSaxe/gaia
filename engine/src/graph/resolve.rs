@@ -30,10 +30,11 @@ impl Unit<'_> {
     }
 }
 
-/// A workspace package from its manifest. An import of its name, or of a
+/// A workspace package or crate from its manifest. An import of its name, or of a
 /// subpath through its exports, resolves to a file in it.
 pub struct Package<'a> {
     pub name: &'a str,
+    pub form: &'static str,
     pub root: &'a str,
     pub entry: Option<&'a str>,
     /// Maps each subpath, such as `.` or `./sub`, to the file it exports.
@@ -455,6 +456,16 @@ impl Rules<'_> {
             return o;
         }
 
+        // Rust local `mod foo;` declarations and local workspace crates.
+        if spec.is_some_and(|sp| sp.family == "rust") {
+            if let Some(o) = self.rust_local_mod(unit.path, here, &s) {
+                return o;
+            }
+            if let Some(o) = self.rust_crate(&s, &ext) {
+                return o;
+            }
+        }
+
         // Other forms: at least two segments, and exactly one path ending with them.
         let segs = segments(&s);
         if segs.len() >= 2 {
@@ -497,6 +508,74 @@ impl Rules<'_> {
             .any(|name| names(name))
     }
 
+    /// Resolves a single-segment Rust `mod foo;` declaration to its sibling
+    /// file (`foo.rs` or `foo/mod.rs`), or nested under the file's stem directory.
+    fn rust_local_mod(&self, path: &str, here: &str, s: &str) -> Option<Outcome> {
+        if s.contains([':', '/', '.']) {
+            return None;
+        }
+        let file_name = path.rsplit('/').next().unwrap_or(path);
+        let is_root = matches!(file_name, "mod.rs" | "lib.rs" | "main.rs");
+        let join = |base: &str, rel: &str| {
+            if base.is_empty() {
+                rel.to_string()
+            } else {
+                format!("{base}/{rel}")
+            }
+        };
+        let mut bases: Vec<String> = Vec::new();
+        if !is_root {
+            let file_stem = stem(path);
+            if !file_stem.is_empty() {
+                bases.push(file_stem.to_string());
+            }
+        }
+        bases.push(here.to_string());
+        for base in bases {
+            for candidate in [
+                join(&base, &format!("{s}.rs")),
+                join(&base, &format!("{s}/mod.rs")),
+            ] {
+                if self.paths.files.contains(candidate.as_str()) {
+                    return Some(Outcome::Edge(format!("file:{candidate}")));
+                }
+            }
+        }
+        None
+    }
+
+    /// Resolves an import of a local workspace Rust crate (e.g. `gaia_haste::Haste`).
+    fn rust_crate(&self, s: &str, ext: &[&str]) -> Option<Outcome> {
+        let pkg = self
+            .packages
+            .iter()
+            .filter(|p| p.form == "crate")
+            .find(|p| {
+                let crate_name = p.name.replace('-', "_");
+                s == crate_name || s.starts_with(&format!("{crate_name}::"))
+            })?;
+        let crate_name = pkg.name.replace('-', "_");
+        let rest = s
+            .strip_prefix(&crate_name)
+            .unwrap_or("")
+            .trim_start_matches("::")
+            .replace("::", "/");
+        if !rest.is_empty() {
+            let src_dir = if pkg.root.is_empty() {
+                "src".to_string()
+            } else {
+                format!("{}/src", pkg.root)
+            };
+            let target = format!("{src_dir}/{rest}");
+            let named = rest.split('/').filter(|p| !p.is_empty()).count();
+            if let Some(o) = self.with_items_dropped(&target, named, ext) {
+                return Some(o);
+            }
+        }
+        pkg.entry
+            .map(|entry| Outcome::Edge(format!("file:{entry}")))
+    }
+
     /// The file an import of a workspace package resolves to. It is the target
     /// the package's exports give the subpath, else the package's entry for the
     /// package itself, else the subpath under its root. None when no package
@@ -505,6 +584,7 @@ impl Rules<'_> {
         let pkg = self
             .packages
             .iter()
+            .filter(|p| p.form == "package")
             .filter(|p| s == p.name || s.starts_with(&format!("{}/", p.name)))
             .max_by_key(|p| p.name.len())?;
         let sub = s[pkg.name.len()..].trim_start_matches('/');

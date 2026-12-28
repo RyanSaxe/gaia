@@ -173,6 +173,14 @@ export interface History {
   /** Commits in the 14 days up to the latest one of the project. */
   readonly recent: number;
   readonly authors: number;
+  readonly firstAt?: number;
+  readonly lastAt?: number;
+  /** Days from first commit to the snapshot's latest commit. */
+  readonly ageDays?: number;
+  /** Days from last commit to the snapshot's latest commit (0 = touched on HEAD). */
+  readonly dormancyDays?: number;
+  readonly commits90d?: number;
+  readonly topAuthorShare?: number;
 }
 
 export interface Choice {
