@@ -34,10 +34,11 @@ const LOOKS = 12;
 const HALVES = 6;
 /** Meters that somebody goes away before they come back. */
 const FAR = 60;
-/** How many buildings are walked up to, how near to their middle, and from how many sides that is tried. */
+/** How many buildings are walked up to, how near to their middle, from how many sides that is tried, and how many meters before the stop keys and clicks begin. */
 const BUILDINGS = 3;
 const NEAR = 14;
 const SIDES = 12;
+const ROOM = 6;
 /** The hours of the pictures by day and at night, and by how much the day has to be brighter. */
 const DAY = 11;
 const NIGHT = 23;
@@ -361,30 +362,32 @@ class Walk {
   }
 
   /** What somebody does with keys and clicks, before a building. */
-  async hands(place: Place): Promise<void> {
+  async hands(way: Way): Promise<void> {
     const { debugger: hand } = this.#window.webContents;
     hand.attach();
     // A hidden window has no focus, and would hear no key.
     await hand.sendCommand("Emulation.setFocusEmulationEnabled", {
       enabled: true,
     });
+    const open = ahead(way.from, Math.max(0, way.long - ROOM));
+    const before = ahead(way.from, way.long);
     await this.#ask(`holdAt(${DAY})`);
-    await this.#ask(`arrive(${JSON.stringify(place)})`);
+    await this.#ask(`arrive(${JSON.stringify(open)})`);
     const far = async (from: Place): Promise<number> => {
       const { x, z } = await this.#ask<Place>("where()");
       return Math.hypot(x - from.x, z - from.z);
     };
     await this.#key("keyDown", "w");
-    await this.#until("a key walks on", async () => (await far(place)) > 1);
+    await this.#until("a key walks on", async () => (await far(open)) > 1);
     await this.#key("keyUp", "w");
 
-    const here = await this.#ask<Place>("where()");
+    await this.#ask(`arrive(${JSON.stringify(open)})`);
     await this.#click(1, GROUND);
     await this.#until(
       "a click on the ground walks there",
-      async () => (await far(here)) > 1,
+      async () => (await far(open)) > 1,
     );
-    await this.#ask(`arrive(${JSON.stringify(place)})`);
+    await this.#ask(`arrive(${JSON.stringify(before)})`);
     await this.#opens("the code of a building", "code", async () => {
       await this.#click(1);
       await this.#click(2);
@@ -416,6 +419,6 @@ export async function walkThrough(window: BrowserWindow): Promise<Walked> {
   }
   const toBuilding = ways.at(1);
   if (toBuilding === undefined) throw new Error("This world has no building.");
-  await walk.hands(ahead(toBuilding.from, toBuilding.long));
+  await walk.hands(toBuilding);
   return walk;
 }
