@@ -105,6 +105,7 @@ function pageOf({
       reads++;
       return { ...graph, commit };
     },
+    "project.brief": () => undefined,
     "project.commit": () => ({ commit: commit === "" ? null : commit }),
     "project.texts": () => ({ texts: { "a.ts": `as of ${commit}` } }),
     "store.get": () => {
@@ -542,11 +543,11 @@ it("a known world opens before its code is read, and the next one comes from beh
 it("the engine is asked for speed only while somebody waits for a world", async () => {
   const { page, told, awaited, commit } = pageOf();
   await page.open();
-  expect(awaited).toEqual([true]);
+  expect(awaited).toEqual([true, true]);
   await page.hear({ type: "world.shown", world: "w1" });
   await commit("w2");
   await arrival(told, "w2");
-  expect(awaited).toEqual([true, false]);
+  expect(awaited).toEqual([true, true, false, false]);
 });
 
 it("a known world comes only once when its limit for Jev can't be read", async () => {

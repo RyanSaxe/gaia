@@ -10,7 +10,14 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CATALOG, compose, judgeBy, judgedSoFar, nextRound } from "@gaia/plan";
+import {
+  CATALOG,
+  briefForJev,
+  compose,
+  judgeBy,
+  judgedSoFar,
+  nextRound,
+} from "@gaia/plan";
 import type { JevRequest } from "@gaia/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -21,6 +28,7 @@ import {
   type AskOptions,
   type JudgedGraph,
   judgedByJev,
+  readBrief,
   readGraph,
 } from "./ask-jev.ts";
 import type { LineClient } from "./engine-client.ts";
@@ -449,6 +457,39 @@ describe("judging a codebase for the painted world", () => {
     SLOW,
   );
 });
+
+it(
+  "computes a deterministic project.brief over RPC and feeds it cleanly into compose",
+  async () => {
+    const { root, data } = folderOf("brief-rpc", {
+      "README.md": "# Tiny Engine\n\nDeterministic architectural brief test.\n",
+      "package.json": '{"name":"tiny-cli","dependencies":{"chalk":"^5.0.0"}}',
+      "src/cli/main.ts":
+        'import { run } from "../core/run.ts";\nexport const out = run();\n',
+      "src/core/run.ts": "export function run(): number {\n  return 7;\n}\n",
+    });
+    const engine = engines.start(data);
+    const [graph, brief, briefAgain] = await Promise.all([
+      readGraph(engine, root, true),
+      readBrief(engine, root, true),
+      readBrief(engine, root, true),
+    ]);
+    expect(brief).toEqual(briefAgain);
+    expect(brief.schemaVersion).toBe(1);
+    expect(brief.project.name).toBe("brief-rpc");
+    expect(brief.project.readmeSummary).toBe(
+      "Deterministic architectural brief test.",
+    );
+    expect(brief.project.externalStack.js).toContain("chalk");
+    expect(brief.clusters.length).toBeGreaterThanOrEqual(2);
+    const compact = briefForJev(brief);
+    expect(compact.project.name).toBe("brief-rpc");
+    const { plan } = compose(graph, CATALOG, undefined, undefined, brief);
+    expect(plan.vision).toBeDefined();
+    expect(plan.placed.length).toBeGreaterThan(0);
+  },
+  SLOW,
+);
 
 it.each([
   ["one file", { "main.py": "def main():\n    return 1\n" }],
