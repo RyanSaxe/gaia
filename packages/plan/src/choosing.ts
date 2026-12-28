@@ -34,6 +34,8 @@ const STEPS = IMPORTANCE.length;
 export interface Surroundings {
   /** What each stature gains here. */
   readonly lean?: Partial<Record<Stature, number>>;
+  /** Optional per-block leaning (e.g. village building-mix balance within a district). */
+  readonly blockLean?: Readonly<Record<string, number>>;
   /** How many of each block stand beside it, of which there may be no more than a block allows. */
   readonly beside?: ReadonlyMap<string, number>;
   /** Surroundings present at this spot, used to gate blocks that require them (such as waterfront near water). */
@@ -167,12 +169,15 @@ const requiresBonus = (requires: readonly Near[]): number => {
 const requiresPenalty = (requires: readonly Near[]): number =>
   requires.includes("water") ? -99 : -7.5;
 
+const baseLeaningOf = (b: Block, offer: Offer): number =>
+  (offer.lean?.[b.body.stature] ?? 0) + (offer.blockLean?.[b.id] ?? 0);
+
 function leaningOf(b: Block, offer: Offer): number {
-  const { beside, lean, near, seat, was } = offer;
+  const { beside, near, seat, was } = offer;
   if (isAtLimit(b, beside)) return -99;
   const kept = b.id === was;
   if (seat === "heart" && SECONDARY_BUILDINGS.has(b.id)) return kept ? 0 : -7.5;
-  const base = lean?.[b.body.stature] ?? 0;
+  const base = baseLeaningOf(b, offer);
   if (b.requires === undefined) return base;
   if (meetsRequires(b.requires, near, seat)) {
     return base + requiresBonus(b.requires);
@@ -185,7 +190,7 @@ function askForSeat(seat: Seat, can: readonly Block[]): string {
     seat === "plot" &&
     can.some((b) => b.id === "home" || b.id === "working" || b.id === "civic")
   ) {
-    return "What should stand on this plot for this file or folder? Balance the village naturally: choose cozy village homes (`home`) for everyday domain modules, UI components, models, handlers, and substantive helpers; choose `working` for dedicated engines, compilers, build/render pipelines, runners, stores, and analyzers; choose `civic` for shared routers, protocols, configs, marketplaces, and cross-cutting adapters; and choose trees, rocks, or flowers for lightweight standalone utilities, constants, or prose.";
+    return "What should stand on this plot for this file or folder? Build a lived-in village where cozy homes (`home`) make up roughly half or more of buildings in every district (even in small libraries): choose `home` for everyday domain modules, ops, models, UI components, views, handlers, and substantive helpers; reserve `working` (~15-25%) strictly for heavy engines, compilers, build/render pipelines, runners, stores, and analyzers; reserve `civic` (~10-20%, never dozens in one district) strictly for shared routers, protocols, configs, marketplaces, and cross-cutting adapters; and choose trees, rocks, or flowers for lightweight standalone utilities, constants, or prose.";
   }
   return `What should stand for this piece of code? It stands ${SEATS[seat]}. Whatever is offered already suits how much it matters, so choose by character: whose way of being is most like what this code does?`;
 }

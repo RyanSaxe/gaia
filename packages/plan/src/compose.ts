@@ -489,7 +489,27 @@ interface Laid {
   readonly beside: readonly ReadonlySet<number>[];
   readonly occupied: Occupied;
   readonly toWay: Field;
+  readonly archetype?: string | undefined;
 }
+
+const ROOT_LANDMARK_AFFINITY: Readonly<Record<string, Leaning>> = {
+  "pure-library": { keep: 5.8, arcade: 5.0, tower: 4.2, hall: -5.5 },
+  "cli-tool": { tower: 6.0, mill: 5.5, keep: 1.5, hall: -5.8 },
+  "docs-or-content": { arcade: 6.2, tree: 5.2, tower: 4.2, hall: -5.8 },
+  "service-or-api": { mill: 4.5, tower: 4.0, keep: 2.0, hall: -3.5 },
+  "engine-and-app-split": { keep: 3.5, mill: 2.5, tower: 1.8, hall: -2.0 },
+  "monorepo-platform": { keep: 2.5, arcade: 2.5, mill: 1.8, hall: -1.2 },
+  "desktop-or-web-app": { hall: 1.2, arcade: 0.9, mill: 0.6 },
+};
+
+const LAND_LANDMARK_FORMS = [
+  "tower",
+  "mill",
+  "keep",
+  "arcade",
+  "hall",
+  "tree",
+] as const;
 
 function axisDiversityLeaning(
   regionIdx: number,
@@ -515,6 +535,38 @@ function axisDiversityLeaning(
   return lean;
 }
 
+function addUnusedLandmarkBoost(
+  form: Record<string, number>,
+  usedForms: ReadonlyMap<string, number>,
+): void {
+  for (const opt of LAND_LANDMARK_FORMS) {
+    if (!usedForms.has(opt)) {
+      form[opt] = (form[opt] ?? 0) + 0.55;
+    }
+  }
+}
+
+function applyLandmarkFormPriors(
+  form: Record<string, number>,
+  regionIdx: number,
+  totalRegions: number,
+  formByRegion: ReadonlyMap<number, string>,
+  usedForms: ReadonlyMap<string, number>,
+  archetype?: string,
+): void {
+  if (regionIdx === 0 && archetype !== undefined) {
+    const affinity = ROOT_LANDMARK_AFFINITY[archetype];
+    if (affinity === undefined) return;
+    for (const [opt, by] of Object.entries(affinity)) {
+      form[opt] = (form[opt] ?? 0) + by;
+    }
+    return;
+  }
+  if (totalRegions >= 5 && formByRegion.size >= 3) {
+    addUnusedLandmarkBoost(form, usedForms);
+  }
+}
+
 function landmarkDiversityLeaning(
   regionIdx: number,
   beside: readonly ReadonlySet<number>[],
@@ -523,41 +575,177 @@ function landmarkDiversityLeaning(
   stoneByRegion: ReadonlyMap<number, string>,
   usedForms: ReadonlyMap<string, number>,
   usedStones: ReadonlyMap<string, number>,
+  archetype?: string,
 ): Readonly<Record<string, Leaning>> {
+  const form = axisDiversityLeaning(
+    regionIdx,
+    beside,
+    formByRegion,
+    usedForms,
+    Math.max(1, Math.floor(totalRegions / 6)),
+    0.95,
+    2.1,
+    2.2,
+  );
+  applyLandmarkFormPriors(
+    form,
+    regionIdx,
+    totalRegions,
+    formByRegion,
+    usedForms,
+    archetype,
+  );
   return {
-    form: axisDiversityLeaning(
-      regionIdx,
-      beside,
-      formByRegion,
-      usedForms,
-      Math.max(1, Math.ceil(totalRegions / 6)),
-      0.65,
-      1.15,
-      1.5,
-    ),
+    form,
     stone: axisDiversityLeaning(
       regionIdx,
       beside,
       stoneByRegion,
       usedStones,
       Math.max(1, Math.ceil(totalRegions / 4)),
-      0.35,
-      0.6,
-      0.8,
+      0.4,
+      0.7,
+      0.9,
     ),
   };
 }
 
-/** Gives every thing of a place its look, the focus first. */
-function placedOf(
-  { model, judge, d, relief, regions, beside, occupied, toWay }: Laid,
+const VARIED_BUILDING_KINDS = new Set(["working", "civic", "waterfront"]);
+
+function addCountPenalties(
+  target: Record<string, number>,
+  counts: ReadonlyMap<string, number> | undefined,
+  penalty: number,
+): void {
+  if (counts === undefined) return;
+  for (const [opt, c] of counts) {
+    target[opt] = (target[opt] ?? 0) - penalty * c;
+  }
+}
+
+const MAX_BUILDING_VARIETY_PENALTY = 5.0;
+
+function buildingVarietyLeaning(
+  blockId: string,
+  regionIdx: number,
+  usedInRegion: ReadonlyMap<string, ReadonlyMap<string, number>>,
+  usedInWorld: ReadonlyMap<string, ReadonlyMap<string, number>>,
+): Readonly<Record<string, Leaning>> | undefined {
+  if (!VARIED_BUILDING_KINDS.has(blockId)) return undefined;
+  const regMap = usedInRegion.get(`${regionIdx}:${blockId}`);
+  const worldMap = usedInWorld.get(blockId);
+  if (regMap === undefined && worldMap === undefined) return undefined;
+  const kind: Record<string, number> = {};
+  const isWaterfront = blockId === "waterfront";
+  addCountPenalties(kind, regMap, isWaterfront ? 1.2 : 1.5);
+  addCountPenalties(kind, worldMap, isWaterfront ? 0.2 : 0.35);
+  for (const [opt, penalty] of Object.entries(kind)) {
+    kind[opt] = Math.max(-MAX_BUILDING_VARIETY_PENALTY, penalty);
+  }
+  return { kind };
+}
+
+interface PlacementTrackers {
+  readonly formByRegion: Map<number, string>;
+  readonly stoneByRegion: Map<number, string>;
+  readonly usedForms: Map<string, number>;
+  readonly usedStones: Map<string, number>;
+  readonly usedBuildingInRegion: Map<string, Map<string, number>>;
+  readonly usedBuildingInWorld: Map<string, Map<string, number>>;
+}
+
+function recordPlacedVariety(
+  placed: Placed,
+  isLandmark: boolean,
+  focusRegion: number,
+  physIndex: number,
+  trackers: PlacementTrackers,
+): void {
+  if (isLandmark) {
+    const f = placed.chosen.form;
+    if (f !== undefined) {
+      trackers.formByRegion.set(focusRegion, f);
+      trackers.usedForms.set(f, (trackers.usedForms.get(f) ?? 0) + 1);
+    }
+    const st = placed.chosen.stone;
+    if (st !== undefined) {
+      trackers.stoneByRegion.set(focusRegion, st);
+      trackers.usedStones.set(st, (trackers.usedStones.get(st) ?? 0) + 1);
+    }
+    return;
+  }
+  const k = VARIED_BUILDING_KINDS.has(placed.kind)
+    ? placed.chosen.kind
+    : undefined;
+  if (k === undefined) return;
+  const rMap = heldIn(
+    trackers.usedBuildingInRegion,
+    `${physIndex}:${placed.kind}`,
+    () => new Map<string, number>(),
+  );
+  rMap.set(k, (rMap.get(k) ?? 0) + 1);
+  const wMap = heldIn(
+    trackers.usedBuildingInWorld,
+    placed.kind,
+    () => new Map<string, number>(),
+  );
+  wMap.set(k, (wMap.get(k) ?? 0) + 1);
+}
+
+function placeLandmarksInOrder(
+  laid: Laid,
   gathered: readonly Gathered[],
-): Placed[] {
+  says: Map<string, Evidence>,
+  trackers: PlacementTrackers,
+  settingOf: (thing: Standing, focus: Focus, phys: Settled) => Setting,
+): ReadonlyMap<string, Placed> {
+  const { model, judge, regions, beside, archetype } = laid;
+  const hearts = gathered
+    .filter(
+      ({ focus }) => focus.seat === "heart" && focus.block.id === "landmark",
+    )
+    .toSorted((a, b) => a.focus.region - b.focus.region);
+  const prePlaced = new Map<string, Placed>();
+  for (const { focus } of hearts) {
+    const phys = regions[focus.region] as Settled;
+    const from = focus.entity.file ?? focus.entity.directory;
+    const extraLean = landmarkDiversityLeaning(
+      focus.region,
+      beside,
+      regions.length,
+      trackers.formByRegion,
+      trackers.stoneByRegion,
+      trackers.usedForms,
+      trackers.usedStones,
+      archetype,
+    );
+    const placed = placedAs(
+      focus,
+      heldIn(says, from, () => blended(phys.says, evidenceOf([from]))),
+      phys,
+      settingOf(focus, focus, phys),
+      judge,
+      model.seeds,
+      extraLean,
+    );
+    recordPlacedVariety(placed, true, focus.region, phys.index, trackers);
+    prePlaced.set(focus.entity.id, placed);
+  }
+  return prePlaced;
+}
+
+/** Gives every thing of a place its look, settling landmarks from District 0 outward first so root silhouettes lead before neighbors contrast. */
+function placedOf(laid: Laid, gathered: readonly Gathered[]): Placed[] {
+  const { model, judge, d, relief, regions, occupied, toWay } = laid;
   const says = new Map<string, Evidence>();
-  const formByRegion = new Map<number, string>();
-  const stoneByRegion = new Map<number, string>();
-  const usedForms = new Map<string, number>();
-  const usedStones = new Map<string, number>();
+  const trackers: PlacementTrackers = {
+    formByRegion: new Map(),
+    stoneByRegion: new Map(),
+    usedForms: new Map(),
+    usedStones: new Map(),
+    usedBuildingInRegion: new Map(),
+    usedBuildingInWorld: new Map(),
+  };
   const regionAt = (x: number, z: number, fallback: number): Settled => {
     const q = cellAt(d, x, z);
     const ri = q >= 0 ? (d.region[q] as number) : -1;
@@ -570,28 +758,31 @@ function placedOf(
     gathering: f.gathering,
     woodland: phys.chosen.woodland,
   });
+  const preLandmarks = placeLandmarksInOrder(
+    laid,
+    gathered,
+    says,
+    trackers,
+    settingOf,
+  );
   return gathered.flatMap(({ focus, around }) => {
     const ownCountry = regions[focus.region] as Settled;
     return [focus, ...around].map((thing) => {
-      const { file, directory } = thing.entity;
-      const from = file ?? directory;
+      if (thing.seat === "heart" && thing.block.id === "landmark") {
+        const done = preLandmarks.get(thing.entity.id);
+        if (done !== undefined) return done;
+      }
+      const from = thing.entity.file ?? thing.entity.directory;
       const phys =
         thing.seat === "heart"
           ? ownCountry
           : regionAt(thing.x, thing.z, focus.region);
-      const isLandmark =
-        thing.seat === "heart" && thing.block.id === "landmark";
-      const extraLean = isLandmark
-        ? landmarkDiversityLeaning(
-            focus.region,
-            beside,
-            regions.length,
-            formByRegion,
-            stoneByRegion,
-            usedForms,
-            usedStones,
-          )
-        : undefined;
+      const extraLean = buildingVarietyLeaning(
+        thing.block.id,
+        phys.index,
+        trackers.usedBuildingInRegion,
+        trackers.usedBuildingInWorld,
+      );
       const placed = placedAs(
         thing,
         heldIn(says, from, () => blended(phys.says, evidenceOf([from]))),
@@ -601,18 +792,7 @@ function placedOf(
         model.seeds,
         extraLean,
       );
-      if (isLandmark) {
-        const f = placed.chosen.form;
-        if (f !== undefined) {
-          formByRegion.set(focus.region, f);
-          usedForms.set(f, (usedForms.get(f) ?? 0) + 1);
-        }
-        const st = placed.chosen.stone;
-        if (st !== undefined) {
-          stoneByRegion.set(focus.region, st);
-          usedStones.set(st, (usedStones.get(st) ?? 0) + 1);
-        }
-      }
+      recordPlacedVariety(placed, false, focus.region, phys.index, trackers);
       return placed;
     });
   });
@@ -856,6 +1036,7 @@ function laidOut(given: Given, wider: number): Composed {
     beside,
     occupied,
     toWay,
+    archetype: given.engineBrief?.project.archetype,
   };
   const regions = regionsIn(d, settled);
   const placed = placedOf(laid, gathered);
@@ -936,6 +1117,67 @@ function preliminaryDivision(
   }
 }
 
+interface RegionPlotMix {
+  home: number;
+  working: number;
+  civic: number;
+}
+
+function plotMixLeaningOf(counts: RegionPlotMix): Record<string, number> {
+  const blockLean: Record<string, number> = {};
+  if (counts.home === 0 && counts.working + counts.civic >= 2) {
+    blockLean.home = 1.45;
+    blockLean.working = -0.65;
+  } else if (counts.working >= 2 && counts.working > counts.home) {
+    blockLean.working = -Math.min(1.8, 0.45 * (counts.working - counts.home));
+    blockLean.home = 0.55;
+  }
+  if (counts.civic >= 4) {
+    blockLean.civic = -Math.min(2.4, 0.45 * (counts.civic - 3));
+  }
+  return blockLean;
+}
+
+function recordPlotMix(counts: RegionPlotMix, blockId: string): void {
+  if (blockId === "home") counts.home++;
+  else if (blockId === "working") counts.working++;
+  else if (blockId === "civic") counts.civic++;
+}
+
+function settlePlotStands(
+  model: CodeModel,
+  draftD: Divided,
+  settled: readonly Settled[],
+  hearts: ReadonlyMap<string, Block>,
+  choosing: Choosing,
+): Stands {
+  const regionPlotCounts = new Map<number, RegionPlotMix>();
+  const stands = new Map<string, Block>();
+  for (const m of dirsOf(model.root).flatMap((dir) => [dir, ...dir.files])) {
+    const ri = draftD.regionOf.get(m.entity.id);
+    const district =
+      ri === undefined ? undefined : districtNoteOf(settled[ri] as Settled);
+    const counts =
+      ri === undefined
+        ? undefined
+        : heldIn(regionPlotCounts, ri, () => ({
+            home: 0,
+            working: 0,
+            civic: 0,
+          }));
+    const blockLean = counts === undefined ? {} : plotMixLeaningOf(counts);
+    const chosen = choosing.block(m, "plot", {
+      ...(district === undefined ? {} : { district }),
+      ...(Object.keys(blockLean).length > 0 ? { blockLean } : {}),
+    });
+    stands.set(m.entity.id, chosen);
+    if (counts !== undefined && !hearts.has(m.entity.id)) {
+      recordPlotMix(counts, chosen.id);
+    }
+  }
+  return stands;
+}
+
 function givenFor(
   graph: CodeGraph,
   catalog: Catalog,
@@ -983,20 +1225,8 @@ function givenFor(
       }),
     ]),
   );
-  // Stage 2a: settle plot stands with full settled district kit context.
-  const stands: Stands = new Map(
-    dirsOf(model.root)
-      .flatMap((dir) => [dir, ...dir.files])
-      .map((m) => {
-        const ri = draftD.regionOf.get(m.entity.id);
-        const district =
-          ri === undefined ? undefined : districtNoteOf(settled[ri] as Settled);
-        return [
-          m.entity.id,
-          choosing.block(m, "plot", district === undefined ? {} : { district }),
-        ];
-      }),
-  );
+  // Stage 2a: settle plot stands with full settled district kit context and balanced village mix.
+  const stands = settlePlotStands(model, draftD, settled, hearts, choosing);
   return {
     graph,
     model,

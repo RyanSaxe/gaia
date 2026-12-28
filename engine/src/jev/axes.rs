@@ -426,9 +426,6 @@ fn more_state(ctx: &Ctx, unit: Unit) -> (Vec<String>, Option<usize>) {
     let held = ctx.answers(unit_id(unit));
     let chosen = |r: usize| -> Option<Vec<String>> {
         let a = held?.get(&format!("more.{r}"))?;
-        if a["choice"].as_str() == Some("nothing") {
-            return Some(Vec::new());
-        }
         Some(
             a["p"]
                 .as_object()
@@ -1454,6 +1451,59 @@ mod tests {
         assert!(root_opts.is_none_or(|o| {
             !o.contains("related") && !o.contains("tests") && !o.contains("docs")
         }));
+
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn more_state_triggers_when_reading_meets_threshold_even_if_nothing_leads() {
+        let (root, graph) = repository(
+            "more-threshold",
+            &[
+                (
+                    "src/core.ts",
+                    "export function helper(x: number) { return x * 2; }\n",
+                ),
+                (
+                    "src/caller.ts",
+                    "import { helper } from './core';\nexport function run(n: number) { return helper(n); }\n",
+                ),
+            ],
+        );
+        let caller_lineage = graph
+            .nodes
+            .iter()
+            .find_map(|n| match n {
+                Node::File(f) if f.id == "file:src/caller.ts" => Some(f.lineage.clone()),
+                _ => None,
+            })
+            .unwrap();
+        let more_key = format!("{caller_lineage}|file-axes|more.1");
+        let held_above = json!({
+            more_key.clone(): {
+                "answer": { "choice": "nothing", "p": { "nothing": 0.62, "related": 0.38 } }
+            }
+        });
+        let ctx_above = Ctx::new(&graph, &root, &held_above);
+        let (readings, next_round) = more_state(
+            &ctx_above,
+            Unit::File(ctx_above.files["file:src/caller.ts"]),
+        );
+        assert_eq!(readings, vec!["related".to_string()]);
+        assert_eq!(next_round, None);
+
+        let held_below = json!({
+            more_key: {
+                "answer": { "choice": "nothing", "p": { "nothing": 0.85, "related": 0.15 } }
+            }
+        });
+        let ctx_below = Ctx::new(&graph, &root, &held_below);
+        let (readings_below, next_below) = more_state(
+            &ctx_below,
+            Unit::File(ctx_below.files["file:src/caller.ts"]),
+        );
+        assert_eq!(readings_below, Vec::<String>::new());
+        assert_eq!(next_below, Some(1));
 
         std::fs::remove_dir_all(root).unwrap();
     }

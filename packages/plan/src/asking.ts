@@ -144,7 +144,7 @@ interface RequestOptions {
 }
 
 const LANDMARK_DIVERSITY_NOTE =
-  "All district landmarks are shown together. Vary landmark forms (tower, mill, keep, arcade, hall, bridge, tree) and stone across districts so each district has a distinct silhouette that matches its actual subsystem role.";
+  "All district landmarks are shown together. Vary landmark forms (tower, mill, keep, arcade, hall, bridge, tree), stone, and roof across districts so each district has a distinct silhouette that matches its actual subsystem role. Avoid defaulting root or hub districts to `hall` across every project: use `keep` for foundational libraries/engines, `tower` for CLIs/watchers/search/validators, `mill` for pipelines/builders/crawlers/renderers, `arcade` for sibling components/ops/modules/directories, `hall` specifically for interactive app shells, `bridge` for waterfront connectors, and `tree` for deep rooted archives or living content.";
 
 function sortForPlace(place: string): string {
   if (place === REGIONS) return "region";

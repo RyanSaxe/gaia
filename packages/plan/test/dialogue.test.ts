@@ -175,6 +175,20 @@ const SAMPLE_ENGINE_BRIEF: ArchitecturalBrief = {
   isolatedSubtrees: [],
 };
 
+const briefFor = (
+  archetype: ArchitecturalBrief["project"]["archetype"],
+  outskirtsHint: ArchitecturalBrief["outskirtsHint"],
+): ArchitecturalBrief => ({
+  ...SAMPLE_ENGINE_BRIEF,
+  project: { ...SAMPLE_ENGINE_BRIEF.project, archetype },
+  outskirtsHint,
+});
+
+const rootFormOf = (
+  plan: ReturnType<typeof compose>["plan"],
+): string | undefined =>
+  plan.placed.find((p) => p.seat === "heart" && p.region === 0)?.chosen.form;
+
 const multiSubsystemGraph = project(
   Array.from({ length: 60 }, (_, i) => {
     const folder = ["engine/", "ui/", "cli/", "docs/", "tests/"][i % 5];
@@ -374,6 +388,71 @@ describe("coherent multi-stage Jev dialogue contracts", () => {
       const hearts = plan.placed.filter((p) => p.seat === "heart");
       for (const heart of hearts) {
         expect(heart.entity.name.toLowerCase()).not.toBe("src");
+      }
+    },
+    SLOW,
+  );
+
+  it(
+    "differentiates root landmarks and outskirts by archetype and avoids weathered turf on healthy districts",
+    () => {
+      const libPlan = compose(
+        multiSubsystemGraph,
+        CATALOG,
+        undefined,
+        undefined,
+        briefFor("pure-library", {
+          exposure: "sheltered",
+          shore: "cliffs",
+          horizon: "crags",
+          waters: "spare",
+          rationale: "PureLibrary architecture.",
+        }),
+      ).plan;
+      const cliPlan = compose(
+        multiSubsystemGraph,
+        CATALOG,
+        undefined,
+        undefined,
+        briefFor("cli-tool", {
+          exposure: "cove",
+          shore: "mixed",
+          horizon: "ranges",
+          waters: "balanced",
+          rationale: "CliTool architecture.",
+        }),
+      ).plan;
+      const docsPlan = compose(
+        multiSubsystemGraph,
+        CATALOG,
+        undefined,
+        undefined,
+        briefFor("docs-or-content", {
+          exposure: "wide-bay",
+          shore: "beaches",
+          horizon: "low-downs",
+          waters: "spare",
+          rationale: "DocsOrContent architecture.",
+        }),
+      ).plan;
+
+      expect(rootFormOf(libPlan)).not.toBe("hall");
+      expect(rootFormOf(cliPlan)).not.toBe("hall");
+      expect(rootFormOf(docsPlan)).not.toBe("hall");
+      expect(
+        new Set([
+          libPlan.outskirts?.exposure,
+          cliPlan.outskirts?.exposure,
+          docsPlan.outskirts?.exposure,
+        ]).size,
+      ).toBeGreaterThanOrEqual(2);
+
+      // Healthy active districts (default quality > 0.58) should not adopt weathered turf vernacular.
+      for (const region of cliPlan.regions) {
+        if (region.quality >= 0.58) {
+          expect(region.chosen.vernacular).not.toBe("turf");
+          expect(region.chosen.civicTheme).not.toBe("ancient-sanctuary");
+        }
       }
     },
     SLOW,

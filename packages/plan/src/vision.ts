@@ -271,9 +271,9 @@ const ROOT_VERNACULAR_AFFINITY: Readonly<
   Record<WorldVisionChosen["vernacularRoot"], readonly DistrictVernacular[]>
 > = {
   "timber-and-tile": ["halftimber", "shingle", "slate", "thatch"],
-  "stone-and-slate": ["slate", "turf", "halftimber", "shingle"],
+  "stone-and-slate": ["slate", "halftimber", "shingle", "thatch"],
   "limewash-and-terracotta": ["villa", "thatch", "halftimber", "shingle"],
-  "woodland-shingle": ["shingle", "turf", "halftimber", "slate"],
+  "woodland-shingle": ["shingle", "halftimber", "slate", "thatch"],
   "meadow-thatch": ["thatch", "villa", "halftimber", "shingle"],
 };
 
@@ -372,7 +372,7 @@ const CIVIC_THEME_CIVIC: Readonly<Record<CivicTheme, readonly string[]>> = {
   "scholarly-archive": ["sundial", "fountain", "abbey", "gazebo"],
   "harbor-exchange": ["market-stall", "aqueduct-arch", "fountain", "gazebo"],
   "garden-conservatory": ["gazebo", "fountain", "sundial", "market-stall"],
-  "walled-citadel": ["aqueduct-arch", "abbey", "sundial", "fountain"],
+  "walled-citadel": ["sundial", "fountain", "gazebo", "aqueduct-arch"],
   "ancient-sanctuary": ["abbey", "aqueduct-arch", "sundial", "fountain"],
 };
 
