@@ -63,7 +63,7 @@ export class Arrival {
     const { into, hour } = order;
     this.#order = order;
     this.#room = new Room({ into, hour });
-    this.#frame.style.position = "absolute";
+    this.#frame.style.cssText = "position:absolute;visibility:hidden";
     into.append(this.#frame);
     this.#listen();
   }
@@ -72,11 +72,13 @@ export class Arrival {
   get opening(): Opening {
     const { x, y, width, height } = this.#room.hanging;
     const { clientWidth, clientHeight } = this.#room.layer;
+    const viewW = clientWidth > 0 ? clientWidth : innerWidth;
+    const viewH = clientHeight > 0 ? clientHeight : innerHeight;
     return {
-      left: x / clientWidth,
-      right: (x + width) / clientWidth,
-      top: y / clientHeight,
-      bottom: (y + height) / clientHeight,
+      left: x / viewW,
+      right: (x + width) / viewW,
+      top: y / viewH,
+      bottom: (y + height) / viewH,
     };
   }
   /** Begins to paint a view on the bare canvas, for a world that somebody has seen before. Resolves with the first strokes. */
@@ -237,6 +239,9 @@ export class Arrival {
       style.top = `${y}px`;
       style.width = `${width}px`;
       style.height = `${height}px`;
+      if (!this.#isLate) {
+        style.visibility = this.#room.isReady ? "visible" : "hidden";
+      }
       painter.size({ width, height, density });
     });
   }

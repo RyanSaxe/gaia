@@ -79,10 +79,19 @@ describe("a canvas in its room", () => {
       expect(atU(props.brushes[1])).toBeLessThan(width);
     },
   );
-  it("keeps portrait phone canvas dimensions identical across mobile toolbar height shifts", () => {
-    const withBars = hangingIn({ width: 390, height: 664 }, "tall", 2);
-    const fullHeight = hangingIn({ width: 390, height: 844 }, "tall", 2);
-    expect(withBars.canvas.width).toBe(fullHeight.canvas.width);
-    expect(withBars.canvas.height).toBe(fullHeight.canvas.height);
+  it("keeps portrait phone form and canvas dimensions identical across mobile toolbar height shifts", () => {
+    for (const [width, withBarsH, fullH] of [
+      [390, 664, 844],
+      [393, 655, 844],
+      [430, 655, 740],
+      [430, 655.4, 740],
+    ] as const) {
+      expect(formFor({ width, height: withBarsH })).toBe("tall");
+      expect(formFor({ width, height: fullH })).toBe("tall");
+      const withBars = hangingIn({ width, height: withBarsH }, "tall", 2);
+      const fullHeight = hangingIn({ width, height: fullH }, "tall", 2);
+      expect(withBars.canvas.width).toBe(fullHeight.canvas.width);
+      expect(withBars.canvas.height).toBe(fullHeight.canvas.height);
+    }
   });
 });

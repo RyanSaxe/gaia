@@ -67,7 +67,7 @@ export class Painter {
 
   constructor() {
     this.canvas.style.cssText =
-      "position:absolute;inset:0;width:100%;height:100%;pointer-events:none";
+      "position:absolute;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none";
     this.#worker.addEventListener(
       "message",
       ({ data }: MessageEvent<FromPainter>) => this.#hear(data),

@@ -72,7 +72,8 @@ export class Entrance implements Foyer {
 
   constructor({ painter, hour, isCalm, service }: EntranceOrder) {
     const into = document.createElement("div");
-    into.style.cssText = "position:fixed;inset:0;overflow:hidden";
+    into.style.cssText =
+      "position:fixed;top:0;left:0;width:100%;height:100%;height:100dvh;overflow:hidden";
     document.body.append(into);
     this.#service = service;
     this.#hour = hour;

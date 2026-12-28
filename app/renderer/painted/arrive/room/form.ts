@@ -46,15 +46,19 @@ export const ROOMS: Readonly<Record<Form, RoomForm>> = {
 const WIDEST_FIRST = ["wide", "even", "tall"] as const;
 /** What the frame takes beside the canvas, as a share of the room's height. */
 const FRAME = 0.07;
+/** Minimum window aspect ratio (width / height) for each room form. Portrait phones stay in `tall` across browser toolbars. */
+const MIN_ASPECT: Readonly<Record<Form, number>> = {
+  wide:
+    (ROOMS.wide.canvas.right - ROOMS.wide.canvas.left) * ROOMS.wide.aspect +
+    FRAME,
+  even: 0.72,
+  tall: 0,
+};
 
 /** The room with the widest canvas that hangs in a window with its whole frame. */
 export function formFor(window: { width: number; height: number }): Form {
   const shape = window.width / window.height;
-  const fits = (form: Form): boolean => {
-    const { aspect, canvas } = ROOMS[form];
-    return (canvas.right - canvas.left) * aspect + FRAME <= shape;
-  };
-  return WIDEST_FIRST.find(fits) ?? "tall";
+  return WIDEST_FIRST.find((form) => shape >= MIN_ASPECT[form]) ?? "tall";
 }
 
 /** What of a view with such an upright angle the canvas shows. It hangs in the middle of the window. */
@@ -96,8 +100,8 @@ export function hangingIn(
     canvas: {
       x: left,
       y: top,
-      width: snap(x + canvas.right * width) - left,
-      height: snap(y + canvas.bottom * height) - top,
+      width: snap((canvas.right - canvas.left) * width),
+      height: snap((canvas.bottom - canvas.top) * height),
     },
   };
 }
