@@ -10,16 +10,18 @@ import type { Leaning } from "./blocks.ts";
  * thing that will not stand.
  */
 export const ASKED_IN = {
+  /** The whole world's outskirts and cohesive vision, answered once from the architectural brief. */
+  vision: 0,
   /** What stands on the ground of each file and directory. */
-  grounds: 0,
-  /** The character of each region, and what stands at its heart. */
-  regions: 1,
+  grounds: 1,
+  /** The character, vernacular, ecological kit, and heart of each region. */
+  regions: 2,
   /** How each place gathers what belongs to it. */
-  places: 2,
+  places: 3,
   /** What stands in the gardens and in company. */
-  company: 3,
+  company: 4,
   /** How each thing looks. */
-  looks: 4,
+  looks: 5,
 } as const;
 export type Round = (typeof ASKED_IN)[keyof typeof ASKED_IN];
 

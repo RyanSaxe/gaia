@@ -5,12 +5,52 @@ export { memoryFrom } from "./remembered.ts";
 export {
   type Asked,
   type Asking,
+  type AskingMode,
   type Judged,
+  isCoherentQuestion,
   judgedSoFar,
   nextRound,
   saysOf,
 } from "./asking.ts";
-export type { Judge, Question } from "./judge.ts";
+export {
+  type ChurnRegime,
+  type CompactJevBrief,
+  type DistrictBrief,
+  type DistrictLayer,
+  type Highway,
+  type PlanBrief,
+  type PlanCoupling,
+  type PlanScale,
+  type WorldBrief,
+  briefForJev,
+  briefOf,
+  clusterForDir,
+  worldBriefOf,
+} from "./brief.ts";
+export {
+  type CivicTheme,
+  DEFAULT_WORLD_VISION,
+  DISTRICT_KIT,
+  type DistrictEcology,
+  type DistrictKitChosen,
+  type DistrictVernacular,
+  ECOLOGY_WHITELIST,
+  VERNACULAR_ALLOWED_TRADITIONS,
+  WORLD_VISION,
+  type WorldVisionChosen,
+  describeDistrict,
+  describeVision,
+  districtChoiceLeaning,
+  propViolatesDistrictKit,
+} from "./vision.ts";
+export {
+  type Evidence,
+  briefEvidenceOf,
+  combinedEvidence,
+  evidenceOf,
+  scoresOf,
+} from "./ideas.ts";
+export { type Judge, type Question } from "./judge.ts";
 export { type Says, judgeBy } from "./said.ts";
 export {
   type BareLand,

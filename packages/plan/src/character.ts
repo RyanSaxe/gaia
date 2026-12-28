@@ -5,6 +5,12 @@ import type { Choice, Choices, Chosen, Leaning } from "./blocks.ts";
 import { type Evidence, scoresOf } from "./ideas.ts";
 import { ASKED_IN, type Judge, type Question, decide } from "./judge.ts";
 import { byText } from "./numbers.ts";
+import {
+  DISTRICT_KIT,
+  type DistrictKitChosen,
+  type WorldVisionChosen,
+  visionDistrictLeaning,
+} from "./vision.ts";
 import type { Answers } from "./world.ts";
 
 export const REGION = {
@@ -119,14 +125,15 @@ interface RegionAsked {
 
 interface Character {
   readonly chosen: RegionChosen;
+  readonly kit: DistrictKitChosen;
   readonly palette: string;
 }
 
 /** Said with every question about a region. */
 const APART =
-  "The regions lie side by side in one country, and whoever walks from one into the next should tell them apart by the land alone. Match this region's specific role, contents and dependencies to the sharpest fit rather than defaulting neighboring regions to the same middle choice.";
+  "The regions lie side by side in one country, and whoever walks from one into the next should tell them apart by the land, architectural vernacular, and ecological palette alone. Match this region's specific role, layer, contents and dependencies to the sharpest fit rather than defaulting neighboring regions to the same middle choice.";
 
-/** How much a neighbor with the same answer counts against an option. Neighboring countries should read clearly apart in ground, woods, color and form. */
+/** How much a neighbor with the same answer counts against an option. Neighboring countries should read clearly apart in ground, woods, color, architectural vernacular, and ecological kit. */
 const CONTRAST: Readonly<Record<string, number>> = {
   landform: 1.15,
   woodland: 1.25,
@@ -134,6 +141,9 @@ const CONTRAST: Readonly<Record<string, number>> = {
   palette: 1.25,
   water: 0.75,
   settling: 0.9,
+  vernacular: 1.45,
+  ecology: 1.45,
+  civicTheme: 1.15,
 };
 
 /** What a region has to say itself against each option of a choice. */
@@ -144,8 +154,11 @@ function leaningOf(
   beside: readonly (Answers | undefined)[],
   used: ReadonlyMap<string, number>,
   total: number,
+  vision?: WorldVisionChosen,
 ): Leaning {
-  const lean: Record<string, number> = {};
+  const options = Object.keys(choice.options);
+  const lean: Record<string, number> =
+    vision === undefined ? {} : visionDistrictLeaning(vision, name, options);
   const less = (option: string, by: number): void => {
     lean[option] = (lean[option] ?? 0) - by;
   };
@@ -154,7 +167,6 @@ function leaningOf(
     if (same !== undefined) less(same, CONTRAST[name] as number);
   }
   // Across the whole world, an answer already given often is worth less, and once it passes its share it yields more strongly so large worlds keep real range.
-  const options = Object.keys(choice.options);
   const share = Math.max(1, Math.ceil(total / options.length));
   for (const option of options) {
     const count = used.get(`${name}:${option}`) ?? 0;
@@ -166,13 +178,18 @@ function leaningOf(
   return lean;
 }
 
-/** Chooses the character of each region, those that were there before and then the most important first, so each contrasts with the neighbors already chosen. */
+/** Chooses the character and coherent architectural/ecological kit of each region, contrasting with neighbors while harmonizing with the World Vision. */
 export function charactersOf(
   regions: readonly RegionAsked[],
   palettes: Choice,
   judge: Judge,
+  vision?: WorldVisionChosen,
 ): Character[] {
-  const choices = Object.entries<Choice>({ ...REGION, palette: palettes });
+  const choices = Object.entries<Choice>({
+    ...REGION,
+    palette: palettes,
+    ...DISTRICT_KIT,
+  });
   const picked = new Map<RegionAsked, Record<string, string>>();
   const used = new Map<string, number>();
   const order = regions.toSorted(
@@ -193,11 +210,12 @@ export function charactersOf(
       core: (r.says.core ?? 0) + r.importance * 0.5,
     };
     for (const [name, choice] of choices) {
+      const prefix = name in DISTRICT_KIT ? "district" : "region";
       const answer = decide(
         judge,
         {
           about: `region:${r.key}`,
-          name: `region.${name}`,
+          name: `${prefix}.${name}`,
           round: ASKED_IN.regions,
           given: APART,
           ask: choice.ask,
@@ -206,7 +224,7 @@ export function charactersOf(
           rests: r.rests,
           guess: scoresOf(choice, { says, sway: [[r.seed, 0.7]] }),
         },
-        leaningOf(name, choice, mine, beside, used, regions.length),
+        leaningOf(name, choice, mine, beside, used, regions.length, vision),
       );
       mine[name] = answer;
       const key = `${name}:${answer}`;
@@ -215,9 +233,12 @@ export function charactersOf(
     picked.set(r, mine);
   }
   return regions.map((r) => {
-    const { palette, ...chosen } = picked.get(r) as Record<string, string>;
+    const { palette, vernacular, ecology, civicTheme, ...chosen } = picked.get(
+      r,
+    ) as Record<string, string>;
     return {
       palette: palette as string,
+      kit: { vernacular, ecology, civicTheme } as DistrictKitChosen,
       chosen: chosen as unknown as RegionChosen,
     };
   });

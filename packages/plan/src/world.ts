@@ -5,6 +5,7 @@
 
 import type { Seat, Stature } from "./blocks.ts";
 import type { OutskirtsChosen } from "./outskirts.ts";
+import type { WorldVisionChosen } from "./vision.ts";
 
 /** A place on the land: x and z. */
 export type Point = readonly [number, number];
@@ -191,6 +192,7 @@ export interface Plan {
   /** The width its heights were drawn for, where it has grown since. */
   readonly drawn?: number;
   readonly outskirts?: OutskirtsChosen;
+  readonly vision?: WorldVisionChosen;
   readonly regions: readonly Region[];
   readonly placed: readonly Placed[];
   readonly ways: readonly Way[];

@@ -1,6 +1,12 @@
 // Puts the open questions of a plan into requests for Jev, and reads his answers.
+// Supports the Coherent Multi-Stage Dialogue (`mode: "coherent"`, default) where
+// Jev first establishes a cohesive World Vision from the Architectural Brief,
+// then directs every District & Landmark together, then refines Hero Buildings,
+// while minor flora/company props are settled deterministically by each district's
+// ecological kit.
 
 import {
+  type ArchitecturalBrief,
   type CodeGraph,
   type JevAnswer,
   type JevQuestion,
@@ -8,18 +14,19 @@ import {
   type JevResponse,
 } from "@gaia/schema";
 import type { Catalog, Leaning } from "./blocks.ts";
+import { worldBriefOf } from "./brief.ts";
 import { compose } from "./compose.ts";
 import { ASKED_IN, type Question, type Round } from "./judge.ts";
 import type { Memory } from "./memory.ts";
+import { modelOf } from "./model.ts";
 import { heldIn } from "./numbers.ts";
+import { outskirtsOf } from "./outskirts.ts";
 import { type Says, familyOf, judgeBy } from "./said.ts";
+import { describeVision, visionOf } from "./vision.ts";
 
 const MODEL = "typesafe/jev-1.13";
 /**
- * So many questions share a request when each file is asked on its own. In the
- * first round (`grounds`), weighing several files together makes Jev turn houses
- * into trees, so grounds and region-heart requests stay at one file and every
- * option always says in full what it means.
+ * Maximum questions per request in single-file or small-batch rounds.
  */
 const MOST = 24;
 /**
@@ -31,9 +38,43 @@ const FILES_IN_LATER = 4;
 const MOST_IN_LATER = 48;
 /** All regions share a request, because they have to differ from each other. A project with so many that they would not fit has several, and each tells of all. */
 const REGIONS = "regions";
+const VISION = "vision";
 const MOST_OF_REGIONS = 126;
 const WORLD =
   "Every piece of code in a project stands as one thing in a painted country, and shows by what it is what the code is like.";
+
+/** Questions that belong to Hero Buildings & Landmarks in Coherent Multi-Stage Dialogue. */
+const HERO_LOOK_PREFIXES = [
+  "landmark.",
+  "home.",
+  "working.",
+  "civic.",
+  "waterfront.",
+] as const;
+
+const isHeroLook = (name: string): boolean =>
+  HERO_LOOK_PREFIXES.some((prefix) => name.startsWith(prefix));
+
+const numOf = (v: unknown): number => (typeof v === "number" ? v : 0);
+
+const isNotablePlot = (rests: Question["rests"]): boolean =>
+  rests.of === "directory" ||
+  numOf(rests.length) >= 2 ||
+  numOf(rests.usedBy) >= 2 ||
+  numOf(rests.uses) >= 2;
+
+const isHeroPlot = ({ name, options, rests }: Question): boolean =>
+  name === "stands.plot" &&
+  ("home" in options || "working" in options || "civic" in options) &&
+  isNotablePlot(rests);
+
+/** Whether a question is asked of Jev in Coherent Multi-Stage mode (high-leverage macro + hero architecture only). */
+export function isCoherentQuestion(q: Question): boolean {
+  if (q.round === ASKED_IN.vision || q.round === ASKED_IN.regions) return true;
+  if (q.round === ASKED_IN.grounds) return isHeroPlot(q);
+  if (q.round === ASKED_IN.looks) return isHeroLook(q.name);
+  return false;
+}
 
 /** A question nobody has answered yet, with the key its answer will have. */
 interface Open extends Question {
@@ -50,13 +91,12 @@ interface AskedQuestion {
   readonly options: readonly string[];
 }
 
-/** Whatever is asked together, so its parts can be told apart: a file with its definitions, and all regions with their hearts and the world's outskirts. */
-const placeOf = ({ about, name }: Question): string =>
-  about.startsWith("region:") ||
-  about.startsWith("world:") ||
-  name === "stands.heart"
-    ? REGIONS
-    : familyOf(about);
+/** Whatever is asked together, so its parts can be told apart: world vision alone, all regions with their hearts, or a file with its definitions. */
+const placeOf = ({ about, name, round }: Question): string => {
+  if (round === ASKED_IN.vision || about.startsWith("world:")) return VISION;
+  if (about.startsWith("region:") || name === "stands.heart") return REGIONS;
+  return familyOf(about);
+};
 
 function notesOf(questions: readonly Open[]): {
   readonly notes: Record<string, string>;
@@ -86,20 +126,29 @@ function notesOf(questions: readonly Open[]): {
   };
 }
 
+interface RequestOptions {
+  readonly place: string;
+  readonly all: readonly Open[];
+  readonly vision?: Readonly<Record<string, string>> | undefined;
+}
+
 function requestFor(
   questions: readonly Open[],
-  { place, all }: { readonly place: string; readonly all: readonly Open[] },
+  { place, all, vision }: RequestOptions,
 ): Asked {
   const names = new Map<string, string>();
   const things: Record<string, unknown> = {};
   const asks: Record<string, JevQuestion> = {};
   const asked: Record<string, AskedQuestion> = {};
   const sort = place === REGIONS ? "region" : "thing";
-  let regionCount = 0;
+  let itemCount = 0;
   const nameOf = (about: string, told: Question["told"]): string => {
-    const key = `${about.startsWith("world:") ? "world" : sort}:${JSON.stringify(told)}`;
+    const isWorld = about.startsWith("world:");
+    const worldName =
+      about === "world:outskirts" ? "world outskirts" : "whole world";
+    const key = `${isWorld ? worldName : sort}:${JSON.stringify(told)}`;
     const name = heldIn(names, key, () =>
-      about.startsWith("world:") ? "whole world" : `${sort} ${++regionCount}`,
+      isWorld ? worldName : `${sort} ${++itemCount}`,
     );
     things[name] = told;
     return name;
@@ -119,10 +168,10 @@ function requestFor(
     };
     asked[id] = { key, options: Object.keys(options) };
   }
-  const state =
-    Object.keys(notes).length > 0
-      ? { world: WORLD, notes, things }
-      : { world: WORLD, things };
+  const state: Record<string, unknown> = { world: WORLD };
+  if (vision !== undefined && place !== VISION) state.vision = vision;
+  if (Object.keys(notes).length > 0) state.notes = notes;
+  state.things = things;
   return {
     request: { model: MODEL, state, questions: asks },
     questions: asked,
@@ -163,37 +212,62 @@ function packLater(places: readonly (readonly Open[])[]): Open[][] {
   return batches;
 }
 
-function requestsFor(questions: readonly Open[]): Asked[] {
+function requestsForRound(
+  round: Round,
+  inRound: readonly Open[],
+  vision?: Readonly<Record<string, string>>,
+): Asked[] {
+  const asked: Asked[] = [];
+  const places = new Map<string, Open[]>();
+  for (const q of inRound) heldIn(places, placeOf(q), () => []).push(q);
+
+  const worldVision = places.get(VISION);
+  if (worldVision !== undefined) {
+    places.delete(VISION);
+    asked.push(requestFor(worldVision, { place: VISION, all: worldVision }));
+  }
+
+  const regions = places.get(REGIONS);
+  if (regions !== undefined) {
+    places.delete(REGIONS);
+    for (const batch of chunksOf(regions, MOST_OF_REGIONS)) {
+      asked.push(requestFor(batch, { place: REGIONS, all: regions, vision }));
+    }
+  }
+
+  if (round < ASKED_IN.places) {
+    for (const [place, all] of places) {
+      for (const batch of chunksOf(all, MOST)) {
+        asked.push(requestFor(batch, { place, all, vision }));
+      }
+    }
+    return asked;
+  }
+
+  for (const batch of packLater([...places.values()])) {
+    asked.push(requestFor(batch, { place: "", all: batch, vision }));
+  }
+  return asked;
+}
+
+function requestsFor(
+  questions: readonly Open[],
+  vision?: Readonly<Record<string, string>>,
+): Asked[] {
   const byRound = new Map<Round, Open[]>();
   for (const q of questions) heldIn(byRound, q.round, () => []).push(q);
   const asked: Asked[] = [];
-  for (const [round, inRound] of byRound) {
-    const places = new Map<string, Open[]>();
-    for (const q of inRound) heldIn(places, placeOf(q), () => []).push(q);
-    const regions = places.get(REGIONS);
-    if (regions !== undefined) {
-      places.delete(REGIONS);
-      for (const batch of chunksOf(regions, MOST_OF_REGIONS)) {
-        asked.push(requestFor(batch, { place: REGIONS, all: regions }));
-      }
-    }
-    if (round < ASKED_IN.places) {
-      for (const [place, all] of places) {
-        for (const batch of chunksOf(all, MOST)) {
-          asked.push(requestFor(batch, { place, all }));
-        }
-      }
-    } else {
-      for (const batch of packLater([...places.values()])) {
-        asked.push(requestFor(batch, { place: "", all: batch }));
-      }
-    }
+  const rounds = [...byRound.keys()].toSorted((a, b) => a - b);
+  for (const round of rounds) {
+    const inRound = byRound.get(round) ?? [];
+    asked.push(...requestsForRound(round, inRound, vision));
   }
   return asked;
 }
 
 /** The first round that is asked for only after all of a round, where laying out the world for that round alone may end. */
 const AFTER: Readonly<Record<Round, number>> = {
+  [ASKED_IN.vision]: ASKED_IN.grounds,
   [ASKED_IN.grounds]: ASKED_IN.regions,
   [ASKED_IN.regions]: ASKED_IN.company,
   [ASKED_IN.places]: ASKED_IN.company,
@@ -204,22 +278,55 @@ const AFTER: Readonly<Record<Round, number>> = {
 /** Ends the laying out of a world of which enough is known. */
 class Enough extends Error {}
 
+export type AskingMode = "coherent" | "full";
+
 export interface Asking {
   readonly graph: CodeGraph;
   readonly catalog: Catalog;
   readonly says: Says;
   /** What is remembered of the world. What it settles is not asked again. */
   readonly memory?: Memory | undefined;
+  /** Optional deterministic Rust `project.brief` payload enriching Stage 0/1 prompts and stand-in evidence. */
+  readonly brief?: ArchitecturalBrief | undefined;
   /** The keys of questions that are not to be asked, such as those that failed. */
   readonly without: ReadonlySet<string>;
+  /**
+   * `"coherent"` (default): multi-stage World Vision -> Districts & Landmarks -> Hero Buildings
+   * dialogue, resolving minor flora/company props deterministically via each district's kit.
+   * `"full"`: asks Jev every question across all rounds.
+   */
+  readonly mode?: AskingMode;
+}
+
+function visionContextOf(
+  graph: CodeGraph,
+  says: Says,
+  engineBrief?: ArchitecturalBrief,
+): Readonly<Record<string, string>> {
+  const model = modelOf(graph);
+  const brief = worldBriefOf(graph, model, engineBrief);
+  const judge = judgeBy(graph, says);
+  return describeVision(
+    visionOf(model, brief, judge, engineBrief),
+    outskirtsOf(model, judge, brief, engineBrief),
+  );
 }
 
 /** The requests of the first round in which anything is still open. */
 export function nextRound(asking: Asking): Asked[] {
-  const { graph, catalog, says, memory, without } = asking;
+  const {
+    graph,
+    catalog,
+    says,
+    memory,
+    brief,
+    without,
+    mode = "coherent",
+  } = asking;
   const open = new Map<string, Open>();
   let first: Round | undefined;
   const judge = judgeBy(graph, says, (key, question) => {
+    if (mode === "coherent" && !isCoherentQuestion(question)) return;
     const { round } = question;
     if (first !== undefined && round >= AFTER[first]) throw new Enough();
     if (without.has(key)) return;
@@ -227,11 +334,17 @@ export function nextRound(asking: Asking): Asked[] {
     if (first === undefined || round < first) first = round;
   });
   try {
-    compose(graph, catalog, judge, memory);
+    compose(graph, catalog, judge, memory, brief);
   } catch (error) {
     if (!(error instanceof Enough)) throw error;
   }
-  return requestsFor([...open.values()].filter((q) => q.round === first));
+  const list = [...open.values()].filter((q) => q.round === first);
+  if (list.length === 0) return [];
+  const vision =
+    first !== undefined && first > ASKED_IN.vision
+      ? visionContextOf(graph, says, brief)
+      : undefined;
+  return requestsFor(list, vision);
 }
 
 /** How far a world is judged. */
@@ -247,6 +360,8 @@ export function judgedSoFar({
   catalog,
   says,
   memory,
+  brief,
+  mode = "coherent",
 }: Omit<Asking, "without">): Judged {
   const open = new Map<string, Open>();
   const used: Record<string, Leaning> = {};
@@ -254,14 +369,16 @@ export function judgedSoFar({
     graph,
     says,
     (key, question) => {
+      if (mode === "coherent" && !isCoherentQuestion(question)) return;
       open.set(key, { ...question, key });
     },
     (key, said) => {
       used[key] = said;
     },
   );
-  compose(graph, catalog, judge, memory);
-  return { used, open: requestsFor([...open.values()]) };
+  compose(graph, catalog, judge, memory, brief);
+  const vision = visionContextOf(graph, says, brief);
+  return { used, open: requestsFor([...open.values()], vision) };
 }
 
 function leaningIn(

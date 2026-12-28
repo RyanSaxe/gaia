@@ -11,6 +11,7 @@ import type { Coded } from "./model.ts";
 import { cents } from "./numbers.ts";
 import { type Seeds, chanceIn } from "./seeds.ts";
 import { careOf, importanceOf, qualityOf } from "./steps.ts";
+import { type DistrictKitChosen, districtChoiceLeaning } from "./vision.ts";
 import { type Gathering, type Placed, bornAs } from "./world.ts";
 
 type Woodland = RegionChosen["woodland"];
@@ -45,6 +46,10 @@ export interface Country {
   /** What is told of the whole region. */
   readonly told: Question["told"];
   readonly rests: Question["rests"];
+  /** Settled architectural & ecological kit for this district. */
+  readonly kit?: DistrictKitChosen;
+  /** Whether the district itself holds water (brook, pool, marsh). */
+  readonly hasWater?: boolean;
 }
 
 const BESIDE: Readonly<Record<Near, string>> = {
@@ -92,6 +97,29 @@ function leaningNear(
   return lean;
 }
 
+function leaningForChoice(
+  choice: Choice,
+  near: readonly Near[],
+  country: Country,
+  blockId: string,
+  choiceName: string,
+): Record<string, number> {
+  const lean = leaningNear(choice, near);
+  if (country.kit === undefined) return lean;
+  const kitLean = districtChoiceLeaning(
+    country.kit,
+    blockId,
+    choiceName,
+    Object.keys(choice.options),
+    near.includes("water"),
+    country.hasWater === true,
+  );
+  for (const [opt, by] of Object.entries(kitLean)) {
+    lean[opt] = by <= -90 ? -99 : (lean[opt] ?? 0) + by;
+  }
+  return lean;
+}
+
 /** Answers what the block leaves open, and names the exact build. */
 export function placedAs(
   thing: Standing,
@@ -103,10 +131,19 @@ export function placedAs(
 ): Placed {
   const { block, entity } = thing;
   const near = nearby(setting);
+  const districtNote =
+    country.kit === undefined
+      ? {}
+      : {
+          "district vernacular": country.kit.vernacular,
+          "district ecology": country.kit.ecology,
+          "district civic theme": country.kit.civicTheme,
+        };
   const told = {
     ...(thing.seat === "heart"
       ? country.told
       : { ...toldOf(thing.facts), ...careOf(entity) }),
+    ...districtNote,
     stands: near.map((n) => BESIDE[n]).join(", ") || "in the open",
   };
   const swayOf = (i: number): Asked["sway"] => [
@@ -130,7 +167,7 @@ export function placedAs(
           rests: thing.seat === "heart" ? country.rests : restsOf(thing.facts),
           guess: scoresOf(choice, { says, sway: swayOf(i) }),
         },
-        leaningNear(choice, near),
+        leaningForChoice(choice, near, country, block.id, name),
       ),
     ],
   );

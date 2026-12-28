@@ -14,6 +14,7 @@ import {
 import { parentOf } from "./model.ts";
 import { byText, heldIn, mostOf } from "./numbers.ts";
 import { OUTSKIRTS_ABOUT } from "./outskirts.ts";
+import { DISTRICT_KIT, VISION_ABOUT } from "./vision.ts";
 
 /** Where something stood, and as what. */
 export interface Stood extends Omit<More, "guessed"> {
@@ -128,6 +129,9 @@ function stoodIn(memory: Memory): Stood[] {
   ]);
 }
 
+const regionChoiceKey = (name: string): string =>
+  name in DISTRICT_KIT ? `district.${name}` : `region.${name}`;
+
 /** Every choice in a memory, by whom it is about. */
 function chosenIn(memory: Memory): Map<string, ChosenBefore> {
   const { looks, places, regions } = memory;
@@ -167,11 +171,11 @@ function chosenIn(memory: Memory): Map<string, ChosenBefore> {
     all.set(`region:${key}`, {
       options: Object.fromEntries(
         Object.entries({ ...chosen, palette }).map(([name, option]) => [
-          `region.${name}`,
+          regionChoiceKey(name),
           option,
         ]),
       ),
-      guessed: new Set(guessed.map((name) => `region.${name}`)),
+      guessed: new Set(guessed.map(regionChoiceKey)),
     });
   }
   if (memory.outskirts !== undefined) {
@@ -184,6 +188,18 @@ function chosenIn(memory: Memory): Map<string, ChosenBefore> {
         ]),
       ),
       guessed: new Set(guessed.map((name) => `outskirts.${name}`)),
+    });
+  }
+  if (memory.vision !== undefined) {
+    const { chosen, guessed } = memory.vision;
+    all.set(VISION_ABOUT, {
+      options: Object.fromEntries(
+        Object.entries(chosen).map(([name, option]) => [
+          `vision.${name}`,
+          option,
+        ]),
+      ),
+      guessed: new Set(guessed.map((name) => `vision.${name}`)),
     });
   }
   return all;

@@ -5,6 +5,7 @@
 import type { Seat } from "./blocks.ts";
 import type { Green } from "./facing.ts";
 import type { OutskirtsChosen } from "./outskirts.ts";
+import type { WorldVisionChosen } from "./vision.ts";
 import type { Answers, Gathering, Point, Stream, Water, Way } from "./world.ts";
 
 /** Raised whenever an older memory can no longer be read. A world without one that fits is laid out from nothing. */
@@ -100,6 +101,11 @@ export interface OutskirtsKept {
   readonly guessed: Guessed;
 }
 
+export interface VisionKept {
+  readonly chosen: WorldVisionChosen;
+  readonly guessed: Guessed;
+}
+
 export interface Memory {
   readonly version: typeof MEMORY_VERSION;
   /** The project whose land it is. */
@@ -110,6 +116,7 @@ export interface Memory {
   readonly step: number;
   readonly n: number;
   readonly outskirts?: OutskirtsKept;
+  readonly vision?: VisionKept;
   readonly regions: readonly RegionKept[];
   readonly hamlets: readonly HamletKept[];
   readonly plots: readonly PlotKept[];
