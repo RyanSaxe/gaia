@@ -3,8 +3,8 @@
 
 import { KEYS } from "../../../keys.ts";
 import type { Eye } from "@gaia/draw";
-import { clamp } from "@gaia/numbers";
-import type { LeapPose } from "../arrive/ending.ts";
+import { clamp, lerp, smooth } from "@gaia/numbers";
+import { type LeapPose, PORTAL_LEAP } from "../arrive/ending.ts";
 import type { Traveller, Trip } from "../go/trip.ts";
 import { NATURAL, STILL } from "../walk/feel.ts";
 import { EYE, type Ground } from "../walk/ground.ts";
@@ -49,6 +49,22 @@ interface Tilt {
   readonly walked: number;
 }
 
+/** Precomputed endpoints for an active first-person portal leap driven by `Ending`. */
+interface PortalLeap {
+  readonly origin: Required<Place>;
+  readonly startEye: {
+    readonly x: number;
+    readonly y: number;
+    readonly z: number;
+    readonly pitch: number;
+    readonly roll: number;
+  };
+  readonly endWalker: Walker;
+  readonly clearForward: number;
+  forward: number;
+  lift: number;
+}
+
 export class Person implements Traveller {
   readonly #ground: PersonGround;
   readonly #keys: HeldKeys;
@@ -75,14 +91,7 @@ export class Person implements Traveller {
     run: false,
   };
   /** Active first-person portal leap offset driven by `Ending`. */
-  #leap:
-    | {
-        readonly origin: Required<Place>;
-        readonly clearForward: number;
-        forward: number;
-        lift: number;
-      }
-    | undefined;
+  #leap: PortalLeap | undefined;
 
   constructor(
     ground: PersonGround,
@@ -190,25 +199,44 @@ export class Person implements Traveller {
 
   /** Drives the first-person eye through an open easel portal along a safe unobstructed path ahead. */
   leapThroughPortal({ forward, lift, isDone }: LeapPose): void {
-    if (this.#leap === undefined) {
-      const origin = this.place;
-      const clearForward = this.#clearLeapDistance(origin, 2.2);
-      this.#leap = { origin, clearForward, forward: 0, lift: 0 };
-    }
+    if (isDone && this.#leap === undefined) return;
+    this.#leap ??= this.#beginLeap();
     const active = this.#leap;
-    const along = Math.min(Math.max(0, forward), active.clearForward);
     if (isDone) {
-      const { x, z, yaw, pitch } = active.origin;
+      const { origin, endWalker } = active;
+      this.#walker = endWalker;
+      this.#yaw = origin.yaw;
+      this.#pitch = origin.pitch;
+      this.#tilt = { pitch: origin.pitch, walked: 0 };
+      this.#trip = undefined;
       this.#leap = undefined;
-      if (along > 0.02) {
-        const lx = x - Math.sin(yaw) * along;
-        const lz = z - Math.cos(yaw) * along;
-        this.standAt({ x: lx, z: lz, yaw, pitch });
-      }
       return;
     }
-    active.forward = along;
+    active.forward = Math.min(Math.max(0, forward), active.clearForward);
     active.lift = lift;
+  }
+
+  #beginLeap(): PortalLeap {
+    const origin = this.place;
+    const { x, y, z, roll, nod } = this.#walker.eye;
+    const startEye = { x, y, z, pitch: this.#pitch + nod, roll };
+    const clearForward = this.#clearLeapDistance(
+      origin,
+      PORTAL_LEAP.maxForward,
+    );
+    const move = clearForward > 0.02 ? clearForward : 0;
+    const endX = origin.x - Math.sin(origin.yaw) * move;
+    const endZ = origin.z - Math.cos(origin.yaw) * move;
+    this.#ground.ready(endX, endZ);
+    const endWalker = stand(this.#ground, endX, endZ);
+    return {
+      origin,
+      startEye,
+      endWalker,
+      clearForward,
+      forward: 0,
+      lift: 0,
+    };
   }
 
   #clearLeapDistance(
@@ -234,22 +262,42 @@ export class Person implements Traveller {
   }
 
   get eye(): Eye {
+    if (this.#leap !== undefined) return this.#leapEye(this.#leap);
     const { x, y, z, roll, nod } = this.#walker.eye;
-    const pitch = this.#pitch + nod;
-    if (this.#leap !== undefined) {
-      const { origin, forward, lift } = this.#leap;
-      const lx = origin.x - Math.sin(origin.yaw) * forward;
-      const lz = origin.z - Math.cos(origin.yaw) * forward;
-      const baseHeight = y - this.#ground.floor(x, z);
-      const ly = this.#ground.floor(lx, lz) + baseHeight + lift;
+    return { at: [x, y, z], yaw: this.#yaw, pitch: this.#pitch + nod, roll };
+  }
+
+  #leapEye({
+    origin,
+    startEye,
+    endWalker,
+    clearForward,
+    forward,
+    lift,
+  }: PortalLeap): Eye {
+    const t = clearForward > 0.02 ? clamp(forward / clearForward, 0, 1) : 1;
+    if (t >= 1) {
+      const { x, y, z } = endWalker.eye;
       return {
-        at: [lx, ly, lz],
+        at: [x, y + lift, z],
         yaw: origin.yaw,
         pitch: origin.pitch,
         roll: 0,
       };
     }
-    return { at: [x, y, z], yaw: this.#yaw, pitch, roll };
+    const s = smooth(0, 1, t);
+    const lx = lerp(startEye.x, endWalker.eye.x, t);
+    const lz = lerp(startEye.z, endWalker.eye.z, t);
+    const startOff = startEye.y - this.#ground.floor(startEye.x, startEye.z);
+    const endOff =
+      endWalker.eye.y - this.#ground.floor(endWalker.eye.x, endWalker.eye.z);
+    const ly = this.#ground.floor(lx, lz) + lerp(startOff, endOff, s) + lift;
+    return {
+      at: [lx, ly, lz],
+      yaw: origin.yaw,
+      pitch: lerp(startEye.pitch, origin.pitch, s),
+      roll: lerp(startEye.roll, 0, smooth(0, 0.5, t)),
+    };
   }
 
   /** Takes hold of the view, or lets it go. */
@@ -271,6 +319,7 @@ export class Person implements Traveller {
 
   /** The next `dt` seconds, and the ring that the body has made in the water. */
   goOn(dt: number): Ring | undefined {
+    if (this.#leap !== undefined) return undefined;
     const turnsHead = this.#turn(dt);
     const was = this.#walker;
     const own = this.#wish();

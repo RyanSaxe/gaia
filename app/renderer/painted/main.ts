@@ -255,6 +255,7 @@ async function entered(
     keys,
     isCalm,
     silence: heard.silence,
+    code,
   });
   const change = new Change(given.world.world, {
     painter,
@@ -312,9 +313,11 @@ async function entered(
     (opening) => land.look(start, opening),
     (pose) => person.leapThroughPortal(pose),
   );
+  stroll.setEntering(true);
   stroll.begin();
   heard.enter();
   const held = await entrance.away(leaving);
+  stroll.setEntering(false);
   tellStanding(service, () => person.place);
   keepLastView({
     hasKept: entrance.hasRemembered,

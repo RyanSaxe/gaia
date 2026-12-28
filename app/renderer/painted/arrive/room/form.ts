@@ -22,20 +22,25 @@ export interface RoomForm {
   readonly aspect: number;
   /** Where the canvas hangs in it. */
   readonly canvas: Part;
+  /** Symmetrical share of the room's width kept visible so tubes, lantern, and brush jar stay framed. */
+  readonly span: number;
 }
 
 export const ROOMS: Readonly<Record<Form, RoomForm>> = {
   wide: {
     aspect: 16 / 9,
     canvas: { left: 0.1581, top: 0.1611, right: 0.8419, bottom: 0.8389 },
+    span: 1,
   },
   even: {
     aspect: 1.1423,
     canvas: { left: 0.2461, top: 0.1611, right: 0.7539, bottom: 0.8389 },
+    span: 0.98,
   },
   tall: {
     aspect: 0.8,
     canvas: { left: 0.2699, top: 0.1596, right: 0.7301, bottom: 0.8404 },
+    span: 0.88,
   },
 };
 const WIDEST_FIRST = ["wide", "even", "tall"] as const;
@@ -77,8 +82,8 @@ export function hangingIn(
   form: Form,
   density: number,
 ): { room: Box; canvas: Box } {
-  const { aspect, canvas } = ROOMS[form];
-  const needs = (canvas.right - canvas.left) * aspect + FRAME;
+  const { aspect, canvas, span } = ROOMS[form];
+  const needs = span * aspect;
   const height = Math.min(window.height, window.width / needs);
   const width = height * aspect;
   const x = (window.width - width) / 2;

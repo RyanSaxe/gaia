@@ -87,6 +87,8 @@ export class Stroll {
   #beat = 0;
   #last = 0;
   #painted = 0;
+  /** True while the opening painting slides aside and the person leaps in: time and rendering go on, but walking physics wait. */
+  #isEntering = false;
 
   constructor(options: StrollOptions) {
     const { gl, canvas, painter, ground, keys, isCalm, heard } = options;
@@ -178,6 +180,11 @@ export class Stroll {
   holdAt(hour: number | undefined): void {
     this.#hour = hour;
     this.#day.set(hour ?? hourOf(new Date()));
+  }
+
+  /** Holds walking physics during initial arrival while live rendering and world animation continue. */
+  setEntering(active: boolean): void {
+    this.#isEntering = active;
   }
 
   /** Whatever hangs on the easel. While something does, the land rests. */
@@ -300,8 +307,10 @@ export class Stroll {
 
   #walk(now: number, seconds: number): void {
     this.#time += seconds;
-    const ring = this.person.goOn(seconds);
-    if (ring) this.#wake.add(ring, this.#time);
+    if (!this.#isEntering) {
+      const ring = this.person.goOn(seconds);
+      if (ring) this.#wake.add(ring, this.#time);
+    }
     // The walk goes on by the clock. Only its picture is left out where the chip is behind.
     if (this.#line.hasRoom(now)) this.#paint(now);
   }

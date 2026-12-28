@@ -9,6 +9,30 @@ const WINDOWS = [
   [300, 900],
 ] as const;
 
+/** Normalized horizontal coordinates of studio props in each room asset. */
+const PROPS: Readonly<
+  Record<
+    Form,
+    {
+      readonly tubes: readonly [left: number, right: number];
+      readonly lantern: number;
+      readonly brushes: readonly [left: number, right: number];
+    }
+  >
+> = {
+  wide: { tubes: [0.018, 0.068], lantern: 0.0972, brushes: [0.878, 0.956] },
+  even: { tubes: [0.032, 0.102], lantern: 0.1515, brushes: [0.812, 0.93] },
+  tall: { tubes: [0.082, 0.142], lantern: 0.1862, brushes: [0.775, 0.865] },
+};
+
+const TARGET_VIEWPORTS = [
+  [1280, 800],
+  [1440, 900],
+  [1920, 1080],
+  [390, 844],
+  [844, 390],
+] as const;
+
 describe("a canvas in its room", () => {
   it.each(WINDOWS)("hangs whole in a window of %d by %d", (width, height) => {
     const { canvas } = hangingIn(
@@ -37,4 +61,22 @@ describe("a canvas in its room", () => {
       expect((v * 1.5) % 1).toBeCloseTo(0, 6);
     }
   });
+  it.each(TARGET_VIEWPORTS)(
+    "frames paint tubes, lantern, and brush jar inside %d by %d while staying centered",
+    (width, height) => {
+      const form = formFor({ width, height });
+      const { room } = hangingIn({ width, height }, form, 2);
+      const props = PROPS[form];
+      const atU = (u: number): number => room.x + u * room.width;
+
+      expect(room.x + room.width / 2).toBeCloseTo(width / 2, 6);
+      expect(room.y + room.height / 2).toBeCloseTo(height / 2, 6);
+      expect(atU(props.tubes[0])).toBeGreaterThan(0);
+      expect(atU(props.tubes[1])).toBeLessThan(width);
+      expect(atU(props.lantern)).toBeGreaterThan(0);
+      expect(atU(props.lantern)).toBeLessThan(width);
+      expect(atU(props.brushes[0])).toBeGreaterThan(0);
+      expect(atU(props.brushes[1])).toBeLessThan(width);
+    },
+  );
 });

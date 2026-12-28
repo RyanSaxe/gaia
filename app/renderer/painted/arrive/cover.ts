@@ -52,11 +52,11 @@ function copyOf(from: HTMLCanvasElement, box: Box): HTMLCanvasElement {
     ?.drawImage(from, x, y, width, height, 0, 0, width, height);
   return copy;
 }
-const scaled = ({ x, y, width, height }: Box, by: number): Box => ({
-  x: x * by,
-  y: y * by,
-  width: width * by,
-  height: height * by,
+const scaled = ({ x, y, width, height }: Box, byX: number, byY = byX): Box => ({
+  x: x * byX,
+  y: y * byY,
+  width: width * byX,
+  height: height * byY,
 });
 
 /** Gives the owner of an easel a painter. */
@@ -64,17 +64,18 @@ export const coverOf =
   (stand: Stand, painter: Painter): CoverWith =>
   (look, light) => {
     const { canvas: easel } = stand;
-    const density = easel.width / innerWidth;
+    const densityX = easel.width / innerWidth;
+    const densityY = easel.height / innerHeight;
     const opening = stand.opening();
     const [left, right] = [opening.left, opening.right].map((share) =>
-      Math.round(share * innerWidth * density),
+      Math.round(share * easel.width),
     ) as [number, number];
     const [top, bottom] = [opening.top, opening.bottom].map((share) =>
-      Math.round(share * innerHeight * density),
+      Math.round(share * easel.height),
     ) as [number, number];
     // In real pixels, so that the painting meets the easel without a seam.
     const real = { x: left, y: top, width: right - left, height: bottom - top };
-    const box = scaled(real, 1 / density);
+    const box = scaled(real, 1 / densityX, 1 / densityY);
 
     const frame = layer(document.createElement("div"), box, LAYERS.canvas);
     frame.append(painter.canvas);
@@ -83,11 +84,11 @@ export const coverOf =
     if (hung !== undefined) {
       const { canvas: picture, x, y } = hung;
       const { width, height } = picture;
-      const place = scaled({ x, y, width, height }, 1 / density);
+      const place = scaled({ x, y, width, height }, 1 / densityX, 1 / densityY);
       lantern.push(layer(picture, place, LAYERS.lantern));
     }
 
-    painter.size({ width: box.width, height: box.height, density });
+    painter.size({ width: box.width, height: box.height, density: densityX });
     let isGone = false;
     let isDry = false;
     /** What he was told before he had something to paint. */
@@ -156,7 +157,11 @@ export const coverOf =
         around
           .getContext("2d")
           ?.clearRect(real.x, real.y, real.width, real.height);
-        layer(around, scaled(window, 1 / density), LAYERS.around);
+        layer(
+          around,
+          scaled(window, 1 / densityX, 1 / densityY),
+          LAYERS.around,
+        );
         const under = copyOf(easel, real);
         under.style.cssText =
           "position:absolute;inset:0;width:100%;height:100%";

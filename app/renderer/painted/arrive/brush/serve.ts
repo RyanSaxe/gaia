@@ -29,6 +29,8 @@ interface AnyOrder {
 export interface PlaceOrder extends AnyOrder {
   readonly is: "place";
   readonly seen: Seen;
+  /** Whether to pace as a full balanced study rather than stopping at the brief load beat. Defaults to `onto !== "linen"`. */
+  readonly isStudy?: boolean;
 }
 /** The map of a world that is just being built. What is known of it comes later. */
 export interface MapOrder extends AnyOrder {
@@ -144,7 +146,7 @@ class PlacePainting implements Painting {
   readonly #tempo: Tempo;
   readonly #notes = new Notes();
   readonly #since = performance.now();
-  readonly #isOver: boolean;
+  readonly #isStudy: boolean;
   #isPlanned = false;
   /** Up to where the strokes are laid, in seconds of the clock. */
   #clock = 0;
@@ -154,11 +156,12 @@ class PlacePainting implements Painting {
   constructor(sheet: Sheet, order: PlaceOrder) {
     const { canvas, seen, onto } = order;
     const isOver = onto !== "linen";
+    const isStudy = order.isStudy ?? isOver;
     const draw = drawsFrom(SEED);
     this.#sheet = sheet;
-    this.#isOver = isOver;
+    this.#isStudy = isStudy;
     this.#rhythm = new Rhythm(canvas.width, isOver, draw);
-    this.#tempo = new Tempo(this.#rhythm, isOver);
+    this.#tempo = new Tempo(this.#rhythm, isStudy);
     sheet.stretch(order);
     this.#steps = plan(seen, { canvas, isOver });
     const first = this.#notes.count + (isOver ? FIRST.over : FIRST.empty);
@@ -220,7 +223,7 @@ class PlacePainting implements Painting {
   }
   /** End on the stroke clock of the brush load currently in hand, so a ready transition does not cut off half a roof or corner. */
   #loadEnd({ isReady, isEager }: Required<Told>): number | undefined {
-    if (!isReady || isEager || this.#isOver) return undefined;
+    if (!isReady || isEager || this.#isStudy) return undefined;
     const begun = this.#begunBy(this.#clock);
     const dip = begun > 0 ? this.#notes.dip(begun - 1) : 0;
     if (dip <= 0) return undefined;

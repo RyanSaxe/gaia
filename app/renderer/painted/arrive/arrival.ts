@@ -103,7 +103,8 @@ export class Arrival {
     const map = await mapOf({ laid, form: width / height });
     if (map === null || this.#isLate) return;
     if (!this.#isMap) {
-      await this.#begin({ ...this.#mapOrder, onto: "painting" });
+      const onto = this.#picture === undefined ? "linen" : "painting";
+      await this.#begin({ ...this.#mapOrder, onto });
     }
     const { painter } = this.#order;
     const { eye, large } = map;
@@ -145,8 +146,7 @@ export class Arrival {
       if (look !== undefined && !this.#isEager) {
         const seen = await look(this.opening);
         if (this.#isLate || this.#isEager) return;
-        this.#paintOver(seen);
-        paintedOver = true;
+        paintedOver = await this.#paintOver(seen);
       }
     };
     await Promise.race([
@@ -202,16 +202,31 @@ export class Arrival {
     return this.#keys.all;
   }
 
-  #paintOver(seen: Seen): void {
+  async #paintOver(seen: Seen): Promise<boolean> {
     const canvas = scaledUp(seen, FINE.over);
-    const tint = this.#room.light;
+    if (this.#picture === undefined) {
+      const glow = await this.#room.glow();
+      if (this.#isLate || this.#isEager) return false;
+      this.#hang();
+      this.#picture = this.#order.painter.paint({
+        is: "place",
+        seen,
+        canvas,
+        onto: "linen",
+        isStudy: true,
+        tint: this.#room.light,
+        glow,
+      });
+      return true;
+    }
     this.#picture = this.#order.painter.paint({
       is: "place",
       seen,
       canvas,
       onto: "painting",
-      tint,
+      tint: this.#room.light,
     });
+    return true;
   }
   #hang(): void {
     const { painter } = this.#order;

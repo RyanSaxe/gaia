@@ -80,8 +80,9 @@ export function portalLeapAt(
   } else {
     const lt = tSec - landStart;
     const k = 12.5;
-    eyeY = -0.095 * (lt * k) * Math.exp(1 - lt * k);
     const settleU = clamp(lt / Math.max(0.001, total - landStart), 0, 1);
+    const taper = 1 - smoothstep((settleU - 0.55) / 0.45);
+    eyeY = -0.095 * (lt * k) * Math.exp(1 - lt * k) * taper;
     zTravel = 2.75 + 0.35 * easeOutCubic(settleU);
   }
 
@@ -246,14 +247,14 @@ export class Ending {
           it.style.transform = `translate3d(0px,${dyPx.toFixed(2)}px,0px) scale(${sample.easelScale.toFixed(4)})`;
         }
       }
-      this.#order.onLeap?.({
-        forward: sample.forward,
-        lift: sample.lift,
-        isDone: sample.isDone,
-      });
       if (sample.isDone) {
         this.#end();
       } else {
+        this.#order.onLeap?.({
+          forward: sample.forward,
+          lift: sample.lift,
+          isDone: false,
+        });
         this.#leapRaf = requestAnimationFrame(tick);
       }
     };
