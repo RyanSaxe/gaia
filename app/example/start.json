@@ -1,6 +1,6 @@
 {
-  "x": 108,
-  "z": -88,
-  "yaw": 1.2,
-  "sees": ["dir:", "dir:packages", "dir:search"]
+  "x": 6,
+  "z": -84,
+  "yaw": 0.92,
+  "sees": ["dir:", "dir:packages"]
 }
