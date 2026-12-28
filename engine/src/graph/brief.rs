@@ -1673,12 +1673,23 @@ struct RoleInputs<'a> {
     instability: f64,
 }
 
+fn has_token(text: &str, wanted: &[&str]) -> bool {
+    text.split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|s| !s.is_empty())
+        .any(|seg| wanted.iter().any(|w| seg.eq_ignore_ascii_case(w)))
+}
+
 fn classify_role(r: &RoleInputs<'_>) -> ClusterRole {
     let lower = r.id.to_ascii_lowercase();
     if lower.starts_with("docs") || r.primary_language == "markdown" || r.prod_code_files == 0 {
         return ClusterRole::DocsReference;
     }
-    if lower.contains("example") || lower.contains("fixture") || lower.contains("sample") {
+    if has_token(
+        r.id,
+        &[
+            "example", "examples", "fixture", "fixtures", "sample", "samples",
+        ],
+    ) {
         return ClusterRole::ExampleFixture;
     }
     if lower.starts_with("tools")
@@ -1694,12 +1705,7 @@ fn classify_role(r: &RoleInputs<'_>) -> ClusterRole {
     if r.layer == 0 && r.eff_ca >= 2 && r.instability <= 0.15 {
         return ClusterRole::FoundationHub;
     }
-    if (lower.contains("main")
-        || lower.contains("cli")
-        || lower.contains("renderer")
-        || lower.contains("cmd"))
-        && r.ce > r.ca
-    {
+    if has_token(r.id, &["main", "cli", "renderer", "cmd"]) && r.ce > r.ca {
         return ClusterRole::Entrypoint;
     }
     if r.ce >= 4 && r.eff_ca >= 3 {
@@ -1711,11 +1717,12 @@ fn classify_role(r: &RoleInputs<'_>) -> ClusterRole {
     if r.lines >= 3_000 || r.hub >= 0.45 {
         return ClusterRole::CoreEngine;
     }
-    if lower.contains("adapter")
-        || lower.contains("bridge")
-        || lower.contains("pieces")
-        || lower.contains("haste")
-        || r.lines < 600
+    if has_token(
+        r.id,
+        &[
+            "adapter", "adapters", "bridge", "bridges", "pieces", "haste",
+        ],
+    ) || r.lines < 600
     {
         return ClusterRole::AdapterBridge;
     }
@@ -1751,7 +1758,6 @@ fn geography_hint_of(
     activity: Option<&ClusterActivity>,
     tests: &ClusterTestPairing,
 ) -> ClusterGeographyHint {
-    let lower = id.to_ascii_lowercase();
     let elevation = match role {
         ClusterRole::FoundationHub => ElevationCue::SummitTor,
         ClusterRole::CoreEngine if hub >= 0.5 => ElevationCue::SummitTor,
@@ -1772,23 +1778,35 @@ fn geography_hint_of(
         ClusterRole::AdapterBridge => VernacularCue::CoastalHarbor,
         ClusterRole::IsolatedSubtree => VernacularCue::WeatheredRuin,
         ClusterRole::Entrypoint => {
-            if lower.contains("renderer") || lower.contains("ui") || lower.contains("web") {
+            if has_token(
+                id,
+                &[
+                    "renderer",
+                    "ui",
+                    "gui",
+                    "web",
+                    "webapp",
+                    "frontend",
+                    "views",
+                    "components",
+                ],
+            ) {
                 VernacularCue::GardenVillage
             } else {
                 VernacularCue::CoastalHarbor
             }
         }
         ClusterRole::Orchestrator => {
-            if lower.contains("service") || lower.contains("server") || lower.contains("api") {
+            if has_token(id, &["service", "services", "server", "api"]) {
                 VernacularCue::CoastalHarbor
             } else {
                 VernacularCue::TimberWorkshop
             }
         }
         ClusterRole::CoreEngine => {
-            if hub >= 0.5 && lower.contains("engine") {
+            if hub >= 0.5 && has_token(id, &["engine"]) {
                 VernacularCue::WoodlandSanctuary
-            } else if lower.contains("draw") || lower.contains("net") {
+            } else if has_token(id, &["draw", "net"]) {
                 VernacularCue::CoastalHarbor
             } else {
                 VernacularCue::TimberWorkshop
@@ -1843,10 +1861,55 @@ fn classify_scale(prod_code_files: u32) -> RepoScale {
     }
 }
 
+const UI_CLUSTER_TOKENS: &[&str] = &[
+    "ui",
+    "gui",
+    "web",
+    "webapp",
+    "frontend",
+    "renderer",
+    "app",
+    "apps",
+    "client",
+    "views",
+    "components",
+];
+const UI_PATH_TOKENS: &[&str] = &["ui", "gui", "frontend", "renderer", "views", "components"];
+const UI_STACK_DEPS: &[&str] = &[
+    "react",
+    "react-dom",
+    "electron",
+    "vue",
+    "svelte",
+    "next",
+    "nuxt",
+    "vite",
+    "solid-js",
+    "preact",
+    "@angular/core",
+    "tauri",
+];
+const ENGINE_TOKENS: &[&str] = &["engine", "core", "kernel", "runtime", "daemon"];
+const CLI_TOKENS: &[&str] = &["cmd", "cli", "bin"];
+const SERVICE_TOKENS: &[&str] = &["server", "service", "services", "api", "gateway", "broker"];
+
+fn has_ui_extension(path: &str) -> bool {
+    Path::new(path)
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|ext| {
+            ext.eq_ignore_ascii_case("tsx")
+                || ext.eq_ignore_ascii_case("jsx")
+                || ext.eq_ignore_ascii_case("vue")
+                || ext.eq_ignore_ascii_case("svelte")
+        })
+}
+
 fn classify_archetype(
     index: &GraphIndex<'_>,
     clusters: &[ClusterBrief],
     manifests: &[Found],
+    installed: &BTreeMap<String, BTreeSet<String>>,
     languages: &[LanguageShare],
     prod_code_files: u32,
 ) -> ArchitectureArchetype {
@@ -1855,25 +1918,27 @@ fn classify_archetype(
     }
     let has_rust_crate = manifests.iter().any(|m| m.form == "crate");
     let has_js_pkg = manifests.iter().any(|m| m.form == "package");
-    let has_ui = clusters.iter().any(|c| {
-        let l = c.id.to_ascii_lowercase();
-        l.contains("renderer") || l.contains("ui") || l.contains("web") || l.contains("app")
-    });
-    let has_engine = clusters.iter().any(|c| {
-        let l = c.id.to_ascii_lowercase();
-        l.contains("engine") || l.contains("core") || l.contains("kernel")
-    });
-    let has_cli = clusters
-        .iter()
-        .any(|c| matches!(c.id.to_ascii_lowercase().as_str(), "cmd" | "cli" | "bin"))
+    let has_ui_dep = installed
+        .values()
+        .flatten()
+        .any(|dep| UI_STACK_DEPS.iter().any(|u| dep.eq_ignore_ascii_case(u)));
+    let has_ui = has_ui_dep
+        || clusters.iter().any(|c| has_token(&c.id, UI_CLUSTER_TOKENS))
+        || index
+            .files
+            .keys()
+            .any(|p| has_token(p, UI_PATH_TOKENS) || has_ui_extension(p));
+    let has_engine = clusters.iter().any(|c| has_token(&c.id, ENGINE_TOKENS));
+    let has_cli = clusters.iter().any(|c| has_token(&c.id, CLI_TOKENS))
         || index.files.keys().any(|p| {
             let l = p.to_ascii_lowercase();
-            l.contains("cmd/") || l.ends_with("/cli.ts") || l.ends_with("/cli.rs")
+            has_token(p, &["cmd", "cli"])
+                || l.ends_with("/cli.ts")
+                || l.ends_with("/cli.rs")
+                || l.ends_with("/cli.mjs")
+                || l.ends_with("/cli.js")
         });
-    let has_service = clusters.iter().any(|c| {
-        let l = c.id.to_ascii_lowercase();
-        l.contains("server") || l.contains("service") || l.contains("api")
-    });
+    let has_service = clusters.iter().any(|c| has_token(&c.id, SERVICE_TOKENS));
 
     if (has_rust_crate && has_js_pkg) || (has_engine && has_ui && manifests.len() >= 3) {
         return ArchitectureArchetype::EngineAndAppSplit;
@@ -1890,7 +1955,10 @@ fn classify_archetype(
     if has_service {
         return ArchitectureArchetype::ServiceOrApi;
     }
-    if languages.first().is_some_and(|l| l.name == "markdown") {
+    if languages
+        .first()
+        .is_some_and(|l| l.name == "markdown" && l.share >= 0.6)
+    {
         return ArchitectureArchetype::DocsOrContent;
     }
     ArchitectureArchetype::PureLibrary
@@ -2539,6 +2607,7 @@ fn build_project_overview(
         index,
         clusters,
         inputs.manifests,
+        inputs.installed,
         &languages,
         prod_code_files,
     );
@@ -2876,5 +2945,88 @@ mod tests {
         }));
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn classify_archetype_uses_word_boundaries_not_substrings() {
+        // Substrings containing `ui` (`tensorguide`, `build`, `suite`) or `app` (`wrapper`, `mapper`)
+        // must never misclassify a Python library as DesktopOrWebApp.
+        let lib_dir = make_dir(
+            "tensorguide-like",
+            &[
+                (
+                    "README.md",
+                    "# TensorGuide\n\nMinimal tensor math library.\n",
+                ),
+                (
+                    "pyproject.toml",
+                    "[project]\nname = \"tensorguide\"\ndependencies = [\"numpy\"]\n",
+                ),
+                (
+                    "tensorguide/build/ops.py",
+                    "def add(a, b):\n    return a + b\n\ndef mul(a, b):\n    return a * b\n",
+                ),
+                (
+                    "tensorguide/wrapper/mapper.py",
+                    "def wrap(x):\n    return [x]\n\ndef unwrap(xs):\n    return xs[0]\n",
+                ),
+                (
+                    "tensorguide/suite/runner.py",
+                    "def run(x):\n    return x * 2\n\ndef step(x):\n    return run(x) + 1\n",
+                ),
+            ],
+        );
+        let lib_brief = build(&lib_dir, false, None).ok();
+        assert_eq!(
+            lib_brief.as_ref().map(|b| b.project.archetype),
+            Some(ArchitectureArchetype::PureLibrary)
+        );
+        let _ = std::fs::remove_dir_all(&lib_dir);
+
+        // Real UI app detected via manifest dependency (`react`/`vite`) or segment token (`components`/`ui`).
+        let app_dir = make_dir(
+            "react-web-app",
+            &[
+                (
+                    "package.json",
+                    r#"{"name":"studio","dependencies":{"react":"^19.0.0","vite":"^6.0.0"}}"#,
+                ),
+                (
+                    "src/components/Canvas.tsx",
+                    "export function Canvas() { return null; }\n",
+                ),
+                (
+                    "src/index.ts",
+                    "import { Canvas } from './components/Canvas';\nexport const root = Canvas;\n",
+                ),
+            ],
+        );
+        let app_brief = build(&app_dir, false, None).ok();
+        assert_eq!(
+            app_brief.as_ref().map(|b| b.project.archetype),
+            Some(ArchitectureArchetype::DesktopOrWebApp)
+        );
+        let _ = std::fs::remove_dir_all(&app_dir);
+
+        // Editor UI plugin with genuine `ui` path segment is DesktopOrWebApp.
+        let plugin_dir = make_dir(
+            "nvim-ui-plugin",
+            &[
+                (
+                    "lua/review/ui/panel.lua",
+                    "local M = {}\nfunction M.open() return true end\nreturn M\n",
+                ),
+                (
+                    "lua/review/init.lua",
+                    "local panel = require('review.ui.panel')\nreturn panel\n",
+                ),
+            ],
+        );
+        let plugin_brief = build(&plugin_dir, false, None).ok();
+        assert_eq!(
+            plugin_brief.as_ref().map(|b| b.project.archetype),
+            Some(ArchitectureArchetype::DesktopOrWebApp)
+        );
+        let _ = std::fs::remove_dir_all(&plugin_dir);
     }
 }
