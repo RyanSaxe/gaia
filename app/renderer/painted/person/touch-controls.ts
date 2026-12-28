@@ -123,7 +123,9 @@ export function mountTouchControls({
   coarse.addEventListener("change", onCoarseChange);
 
   let activeId: number | undefined;
-  let center: { readonly x: number; readonly y: number; readonly maxR: number } | undefined;
+  let center:
+    | { readonly x: number; readonly y: number; readonly maxR: number }
+    | undefined;
 
   const resetStick = (): void => {
     activeId = undefined;
@@ -136,7 +138,11 @@ export function mountTouchControls({
 
   const applyStick = (clientX: number, clientY: number): void => {
     if (center === undefined) return;
-    const out = stickVector(clientX - center.x, clientY - center.y, center.maxR);
+    const out = stickVector(
+      clientX - center.x,
+      clientY - center.y,
+      center.maxR,
+    );
     knob.style.transform = `translate3d(${out.offsetX.toFixed(1)}px, ${out.offsetY.toFixed(1)}px, 0)`;
     stick.dataset["running"] = out.run ? "true" : "false";
     person.steer(out.ahead, out.aside, out.run);
