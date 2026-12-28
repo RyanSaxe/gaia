@@ -90,7 +90,9 @@ ${rimText}
 
 void main() {
   vec4 f = texture(uFull, vUv);
-  float a = f.r*smoothstep(uAge.x - .05, uAge.x + .03, f.a)*uAge.z;
+  // Gentle living breath along thin outer cloud wisps so skies feel unhurriedly alive.
+  float breath = (texture(uNoise, vUv*2.4 - vec2(uSeconds*.0032, uSeconds*.0014)).g - .5)*.06;
+  float a = f.r*smoothstep(uAge.x - .055, uAge.x + .035, f.a + breath)*uAge.z;
   // Its light at this hour is a sum of pictures. Where the light falls is then decided, not shaded.
   vec4 g = (texture(uRest, vUv)*255. - 128.)/127.;
   float fifth = (texture(uFifth, vUv).r*255. - 128.)/127.;
@@ -99,11 +101,14 @@ void main() {
   float v = uAge.w > .5 ? took : sat(.05 + .36*smoothstep(.10, .75, f.g)*(1. - .45*sun) + .40*sun + .31*full);
   float el = asin(clamp(vD.y, -1., 1.)), off = near(vD, uSunAt.xyz);
   vec3 k = rampAt(v);
+  // Mie forward silver-lining along sunlit thin rims, harmonizing clouds with the hour's sun & sky.
+  float silver = exp(-off*2.8)*smoothstep(.06, .58, f.r)*(1. - .52*f.g);
+  k = mix(k, mix(cTop, vec3(1., .98, .92), .45), silver*.34*uNow.x*(1. - .5*uNow.y));
   k = mix(k, cHalf0, .5*max(0., 1. - off)*uNow.y*(1. - v));
-  k = mix(k, rimAt(off), uNow.y*mix(.24*smoothstep(.9, 1.8, off), .85, smoothstep(.20, .80, v)));
+  k = mix(k, rimAt(off), uNow.y*mix(.26*smoothstep(.9, 1.8, off), .88, smoothstep(.20, .80, v)) + silver*.42*uNow.y);
   k = mix(k, vec3(.86, .90, .86), .55*uNow.z*max(0., 1. - near(vD, uMoonAt.xyz)/.5)*smoothstep(.45, 1., v));
   k = mix(k, bare(el, el, dot(normalize(vD.xz + 1e-6), normalize(uSunAt.xz))),
-    .80*pow(1. - smoothstep(-.02, .20, el), 1.5));
+    .82*pow(1. - smoothstep(-.02, .22, el), 1.45));
   o = vec4(k*a, a);
 }
 `;

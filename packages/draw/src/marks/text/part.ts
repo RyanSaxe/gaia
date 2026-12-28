@@ -332,10 +332,15 @@ void main() {${cornersOf(touch)}
       : `
   if (plSize*scInst > max(wW, hW)*sc*1.5 && occHidden(p0, length(vec2(wW, hW))*sc + flex*1.6)) ${GONE}${COUNTRY}`
   }
+  float waveCrest = 0.;
+  vec3 nWind = nW;
   if (flex > 0.) {
-    vec2 w = wind(p);
-    p.xz += w*flex;
-    p.y -= length(w)*flex*.25;
+    vec3 ww = windWave(p);
+    p.xz += ww.xy*flex;
+    p.y -= length(ww.xy)*flex*.26;
+    waveCrest = ww.z;
+    float meadow = smoothstep(.015, .085, flex)*(1. - uOwn);
+    nWind = normalize(nW + vec3(ww.x, 0., ww.y)*meadow*.26);
   }
   vec3 N = normalize(mix(nW, E, face) + 1e-4);
   vec3 T = dW - N*dot(dW, N);
@@ -355,7 +360,10 @@ void main() {${cornersOf(touch)}
     isCast
       ? ""
       : `
-  vec3 color = lit(p0, nW, markRow, po.tone + plTone + (uGap > 0. ? gapAt(p0) : 0.) + (seed - .5)*uJit, ao, uOwn, uThru);${
+  float waveSheen = (uOwn < .25 && uThru <= .20)
+    ? waveCrest*smoothstep(.015, .085, flex)*smoothstep(135., 26., d)*.105*(1. - gDry*.65)*(1. - uDull*.72)
+    : 0.;
+  vec3 color = lit(p0, nWind, markRow, po.tone + plTone + waveSheen + (uGap > 0. ? gapAt(p0) : 0.) + (seed - .5)*uJit, ao, uOwn, uThru);${
     isSoft ? "\n  vC = color;\n  vR = seed;" : ""
   }`
   }${endOf(touch)}

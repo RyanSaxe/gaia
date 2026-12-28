@@ -88,7 +88,8 @@ ${FROM_EYE[stage]}
   a = mix(a, uSkyLow, .5*step(.001, uSkyLow.g)*sat((1. - beam().b)*1.5)*smoothstep(40., 260., d));
   vec4 G = uGlow.a > 0. ? uGlow : vec4(vec3(0.839, 0.902, 0.722), 0.30);
   vec3 toGlow = normalize((dot(uGlowAt, uGlowAt) > 0. ? uGlowAt : uSun)*vec3(1., .45, 1.));
-  a = mix(a, G.rgb, G.a*pow(max(dot(E, toGlow), 0.), 3.));
+  float sunScatter = pow(max(dot(E, toGlow), 0.), 3.);
+  a = mix(a, G.rgb, sat(G.a*sunScatter*(1. + .28*evening())));
   return mix(c, a, sat(k)*.92);
 }
 `;

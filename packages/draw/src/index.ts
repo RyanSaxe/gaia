@@ -5,6 +5,11 @@ export {
   type Setting,
   type View,
 } from "./alone/index.ts";
+export {
+  Atmosphere,
+  type ChimneyVent,
+  chimneysAt,
+} from "./atmosphere/atmosphere.ts";
 export { PARTS, type Part as HousePart } from "./surfaces/parts.ts";
 export { Film, NoChip, contextOf } from "./gl/film.ts";
 export {
