@@ -2450,8 +2450,7 @@ fn build_one_cluster(
     let peers: Vec<String> = topo
         .bridge_peers
         .get(id)
-        .map(|s| s.iter().cloned().collect())
-        .unwrap_or_default();
+        .map_or_else(Vec::new, |s| s.iter().cloned().collect());
     let eff_ca = ca.saturating_add(sat_u32(peers.len()));
     let instability = ratio_2(ce, eff_ca.saturating_add(ce));
     let layer = topo.layers[idx];
