@@ -259,7 +259,13 @@ function leaved(
   );
 }
 
-function appleOf(tree: Tree): void {
+/** Geometry returned from `appleTree` so variants can anchor attachments to the actual trunk. */
+export interface AppleTrunk {
+  readonly stem: Line;
+  readonly k: number;
+}
+
+function appleOf(tree: Tree): Line {
   const { draw, k } = tree;
   const h = 1.75 * k;
   const lean: Vec3 = [wobble(draw, 0.5), 0, wobble(draw, 0.5)];
@@ -293,13 +299,18 @@ function appleOf(tree: Tree): void {
     .flatMap((mass) => lobesOf(draw, mass, 4));
   leaved(tree, lobes, nodes);
   bearing(tree, lobes);
+  return stem;
 }
 
-export function appleTree(yard: Yard, seed: number): void {
+export function appleTree(yard: Yard, seed: number): AppleTrunk {
   const { age } = yard;
   const draw = drawsFrom(seed + 3);
   const { size: k } = YEARS[age];
-  standIn(yard, MIDDLE, (site) => appleOf({ site, draw, age, seed, k }));
+  let stem: Line = [];
+  standIn(yard, MIDDLE, (site) => {
+    stem = appleOf({ site, draw, age, seed, k });
+  });
   const wild = wildAt(age);
   turf(yard, { ...MIDDLE, n: 14, wide: 0.32, tall: 0.22, wild });
+  return { stem, k };
 }

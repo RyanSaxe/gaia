@@ -27,6 +27,7 @@ import {
   byWeight,
   finishWaterfront,
   waterfrontMossCap,
+  waterfrontWaterlineBand,
 } from "./shared.ts";
 
 export interface WeirAsked {
@@ -51,43 +52,191 @@ interface WeirSpec {
   readonly hue: StonePalette;
 }
 
-/** Stacks dressed ashlar courses for one tier of a wing wall. */
+/** Paints mortar-joint lines and stone texture dabs across one face of a wing wall tier. */
+function dressWingMasonryFace(
+  spec: WeirSpec,
+  xFace: number,
+  nx: -1 | 1,
+  z: number,
+  len: number,
+  h: number,
+  rows: number,
+): void {
+  const { paint, draw, hue } = spec;
+  const rh = h / rows;
+  const segs = Math.max(2, Math.round(len / 0.44));
+  const segLen = len / segs;
+  for (let r = 0; r < rows; r++) {
+    const yJoint = (r + 1) * rh;
+    const yMid = (r + 0.5) * rh;
+    const damp = yMid < 0.45 ? -0.14 : 0;
+    if (r < rows - 1) {
+      paint.bags.solids.add({
+        p: [xFace, yJoint, z],
+        n: [nx, 0, 0],
+        dir: [0, 0, 1],
+        w: len * 0.48,
+        h: 0.015,
+        mark: MARK.streak,
+        row: hue.main,
+        tone: hue.tone - 0.16 + damp + wobble(draw, 0.04),
+        face: 0,
+        lift: 0.014,
+        seed: draw(),
+      });
+    }
+    const stagger = (r % 2) * 0.5;
+    for (let s = 0; s < segs; s++) {
+      const zBlock = z - len * 0.5 + (s + 0.5) * segLen;
+      paint.bags.solids.add({
+        p: [xFace, yMid, zBlock],
+        n: [nx, 0, 0],
+        dir: [0, 0, 1],
+        w: segLen * 0.42,
+        h: rh * 0.4,
+        mark: MARK.flat,
+        row: draw() < 0.25 ? hue.alt : hue.main,
+        tone: hue.tone + damp + wobble(draw, 0.11),
+        face: 0,
+        lift: 0.01,
+        seed: draw(),
+      });
+      const zJoint = z - len * 0.5 + (s + stagger) * segLen;
+      if (zJoint > z - len * 0.44 && zJoint < z + len * 0.44) {
+        paint.bags.solids.add({
+          p: [xFace, yMid, zJoint],
+          n: [nx, 0, 0],
+          dir: UP,
+          w: rh * 0.44,
+          h: 0.014,
+          mark: MARK.streak,
+          row: hue.main,
+          tone: hue.tone - 0.17 + damp,
+          face: 0,
+          lift: 0.014,
+          seed: draw(),
+        });
+      }
+    }
+  }
+  // Damp waterline dark moss/silt stain hugging the lower courses.
+  for (let i = 0; i < 3; i++) {
+    paint.bags.stains.add({
+      p: [xFace, lerp(0.08, 0.36, draw()), z + wobble(draw, len * 0.78)],
+      n: [nx, 0, 0],
+      dir: [0, 0, 1],
+      w: lerp(0.28, 0.52, draw()),
+      h: lerp(0.16, 0.3, draw()),
+      mark: MARK.puff,
+      row: draw() < 0.65 ? R.moss : hue.main,
+      tone: -0.22 + wobble(draw, 0.06),
+      face: 0,
+      lift: 0.016,
+      seed: draw(),
+    });
+  }
+}
+
+/** Chooses a dressed stone ramp for a coping or ashlar block. */
+function pickStoneRow(hue: StonePalette, draw: Draw, isCap: boolean): number {
+  if (isCap) return hue.trim;
+  return draw() < 0.22 ? hue.alt : hue.main;
+}
+
+const WING_CAP = {
+  wBlock: 0.78,
+  lenScale: 1.01,
+  tilt: 0.09,
+  toneOffset: 0.04,
+  bevel: 0.11,
+} as const;
+const WING_ASHLAR = {
+  wBlock: 0.68,
+  lenScale: 0.94,
+  tilt: 0.03,
+  toneOffset: -0.04,
+  bevel: 0.04,
+} as const;
+
+/** Places one running-bond course of ashlar stones along a wing wall tier. */
+function buildWingCourse(
+  spec: WeirSpec,
+  {
+    wx,
+    z,
+    len,
+    y,
+    rh,
+    r,
+    segs,
+    isCap,
+  }: Readonly<
+    Record<"wx" | "z" | "len" | "y" | "rh" | "r" | "segs", number>
+  > & { readonly isCap: boolean },
+): void {
+  const { paint, draw, decay, hue } = spec;
+  const damp = y < 0.45 ? -0.12 : 0;
+  const blocks = isCap ? Math.max(1, Math.round(len / 0.68)) : segs;
+  const bw = len / blocks;
+  const shift = isCap ? 0 : (r % 2 === 0 ? -0.04 : 0.04) * (len / segs);
+  const { wBlock, lenScale, tilt, toneOffset, bevel } = isCap
+    ? WING_CAP
+    : WING_ASHLAR;
+  for (let b = 0; b < blocks; b++) {
+    const bz = lerp(z - len * 0.5, z + len * 0.5, (b + 0.5) / blocks) + shift;
+    const pose = new Matrix4()
+      .makeTranslation(wx + wobble(draw, 0.016), y, bz)
+      .multiply(new Matrix4().makeRotationZ(decay * wobble(draw, tilt)));
+    addDressedStone(
+      paint,
+      draw,
+      pose,
+      [wBlock, rh * 0.94, bw * lenScale],
+      pickStoneRow(hue, draw, isCap),
+      hue.tone + damp + toneOffset + wobble(draw, 0.1),
+      0.024 + decay * 0.024,
+      bevel,
+    );
+  }
+}
+
+/** Stacks coursed running-bond ashlar blocks for one tier of a wing wall. */
 function buildWingTierCourses(
   spec: WeirSpec,
   wx: number,
+  side: -1 | 1,
   z: number,
   len: number,
   h: number,
   dropCap: boolean,
 ): void {
-  const { paint, draw, decay, hue } = spec;
+  const { paint, hue } = spec;
   paint.built.box(
     [wx, -WATER_SINK * 0.5 - 0.02, z],
     [0.64, WATER_SINK + 0.08, len],
     hue.main,
-    hue.tone - 0.16,
+    hue.tone - 0.18,
   );
-  const rows = Math.max(2, Math.round(h / 0.36));
+  const rows = Math.max(2, Math.round(h / 0.34));
   const rh = h / rows;
+  const segs = Math.max(2, Math.round(len / 0.46));
   for (let r = 0; r < rows; r++) {
     const isCap = r === rows - 1;
     if (isCap && dropCap) continue;
-    const pose = new Matrix4()
-      .makeTranslation(wx, (r + 0.5) * rh, z)
-      .multiply(
-        new Matrix4().makeRotationZ(decay * wobble(draw, isCap ? 0.1 : 0.03)),
-      );
-    addDressedStone(
-      paint,
-      draw,
-      pose,
-      [isCap ? 0.78 : 0.68, rh * 0.96, len * (isCap ? 1.04 : 0.96)],
-      isCap ? hue.trim : hue.main,
-      hue.tone + (isCap ? 0.04 : -0.05) + wobble(draw, 0.08),
-      0.028 + decay * 0.028,
-      isCap ? 0.1 : 0.03,
-    );
+    buildWingCourse(spec, {
+      wx,
+      z,
+      len,
+      y: (r + 0.5) * rh,
+      rh,
+      r,
+      segs,
+      isCap,
+    });
   }
+  const innerDir: -1 | 1 = side > 0 ? -1 : 1;
+  dressWingMasonryFace(spec, wx + side * 0.35, side, z, len, h, rows);
+  dressWingMasonryFace(spec, wx - side * 0.35, innerDir, z, len, h, rows);
 }
 
 /** One stepped dressed-stone wing wall sloping gently down toward the downstream brook. */
@@ -104,6 +253,7 @@ function buildWingWallSide(spec: WeirSpec, side: -1 | 1): void {
     buildWingTierCourses(
       spec,
       wx,
+      side,
       tier.z,
       tier.len,
       tier.h,
@@ -118,12 +268,41 @@ function buildWingWalls(spec: WeirSpec): void {
   buildWingWallSide(spec, 1);
 }
 
-/** Places one dressed-stone course row across a weir side section. */
+/** Paints horizontal bed-joint streaks on upstream & downstream spillway stone faces. */
+function addSpillwayJoints(
+  spec: WeirSpec,
+  x: number,
+  y: number,
+  blockW: number,
+  courseH: number,
+  depth: number,
+  damp: number,
+): void {
+  const { paint, draw, hue } = spec;
+  for (const sz of [-1, 1] as const) {
+    paint.bags.solids.add({
+      p: [x, y - courseH * 0.48, sz * (depth * 0.5 + 0.015)],
+      n: [0, 0, sz],
+      dir: [1, 0, 0],
+      w: blockW * 0.46,
+      h: 0.014,
+      mark: MARK.streak,
+      row: hue.main,
+      tone: hue.tone - 0.16 + damp,
+      face: 0,
+      lift: 0.012,
+      seed: draw(),
+    });
+  }
+}
+
+/** Places one dressed-stone course row across a weir side section with mortar joints and damp shading. */
 function buildSpillwayCourseRow(
   spec: WeirSpec,
   xStart: number,
   xEnd: number,
   cols: number,
+  rowIndex: number,
   y: number,
   courseH: number,
   isTop: boolean,
@@ -131,27 +310,33 @@ function buildSpillwayCourseRow(
 ): void {
   const { paint, draw, decay, damD, hue } = spec;
   const blockW = (xEnd - xStart) / cols;
-  const tiltSpread = isTop ? 0.14 : 0.04;
+  const tiltSpread = isTop ? 0.12 : 0.035;
   const depth = isTop ? damD * 1.08 : damD;
-  const row = isTop ? hue.trim : hue.main;
-  const baseTone = hue.tone + (isTop ? 0.03 : -0.04);
-  const bevel = isTop ? 0.1 : 0.03;
+  const damp = y < 0.45 ? -0.12 : 0;
+  const baseTone = hue.tone + damp + (isTop ? 0.03 : -0.04);
+  const bevel = isTop ? 0.11 : 0.04;
+  const shift = isTop ? 0 : (rowIndex % 2 === 0 ? -0.06 : 0.06) * blockW;
   for (let c = 0; c < cols; c++) {
     if (c === breachCol) continue;
-    const x = lerp(xStart, xEnd, (c + 0.5) / cols);
+    const x = clamp(
+      lerp(xStart, xEnd, (c + 0.5) / cols) + shift,
+      xStart + blockW * 0.45,
+      xEnd - blockW * 0.45,
+    );
     const pose = new Matrix4()
-      .makeTranslation(x, y, wobble(draw, 0.025))
+      .makeTranslation(x, y, wobble(draw, 0.022))
       .multiply(new Matrix4().makeRotationX(decay * wobble(draw, tiltSpread)));
     addDressedStone(
       paint,
       draw,
       pose,
-      [blockW * 0.96, courseH * 0.96, depth],
-      row,
-      baseTone + wobble(draw, 0.08),
-      0.025 + decay * 0.03,
+      [blockW * 0.94, courseH * 0.93, depth],
+      pickStoneRow(hue, draw, isTop),
+      baseTone + wobble(draw, 0.1),
+      0.024 + decay * 0.026,
       bevel,
     );
+    addSpillwayJoints(spec, x, y, blockW, courseH, depth, damp);
   }
 }
 
@@ -162,7 +347,7 @@ function buildSpillwayCourseSide(spec: WeirSpec, side: -1 | 1): void {
   const xEnd = side > 0 ? span * 0.5 : -sluiceW * 0.5;
   const courses = Math.max(3, Math.round(damH / 0.32));
   const courseH = damH / courses;
-  const cols = Math.max(3, Math.round((xEnd - xStart) / 0.52));
+  const cols = Math.max(3, Math.round((xEnd - xStart) / 0.48));
   const breachTarget = Math.floor(cols * 0.5);
   for (let r = 0; r < courses; r++) {
     const canBreach = age >= 4 && side < 0 && r >= courses - 2;
@@ -171,6 +356,7 @@ function buildSpillwayCourseSide(spec: WeirSpec, side: -1 | 1): void {
       xStart,
       xEnd,
       cols,
+      r,
       (r + 0.5) * courseH,
       courseH,
       r === courses - 1,
@@ -513,30 +699,59 @@ function buildSpillwayWater(spec: WeirSpec): void {
   buildSpillwayFoam(spec, poolW);
 }
 
-/** Moss cushions & mortar-joint weeds flourishing along the stone weir and wing walls. */
+/** Damp emerald waterline moss collars where wing walls meet the brook banks. */
+function buildWeirWaterlineMoss(spec: WeirSpec): void {
+  const { paint, draw, decay, span, damD } = spec;
+  for (const side of [-1, 1] as const) {
+    for (const [k, z] of [-damD * 0.55, damD * 0.72].entries()) {
+      paint.part(
+        "waterfront/waterline",
+        k + (side > 0 ? 2 : 0),
+        waterfrontWaterlineBand,
+        {
+          bag: "leaves",
+          p: [side * (span * 0.5 + 0.34), 0.12, z],
+          turn: draw() * TAU,
+          size: 0.76,
+          mark: 0.55,
+          full: lerp(0.5, 1, decay),
+          row: R.moss,
+          tone: -0.1,
+        },
+      );
+    }
+  }
+}
+
+/** Moss cushions, waterline algae bands & mortar-joint weeds flourishing along the stone weir and wing walls. */
 function buildWeirMoss(spec: WeirSpec): void {
   const { paint, draw, age, decay, span, damH, damD } = spec;
-  const mossCount = Math.round(lerp(8, 22, decay));
+  const mossCount = Math.round(lerp(12, 26, decay));
   for (let i = 0; i < mossCount; i++) {
-    const onWing = i % 3 === 0;
-    const side = i % 2 === 0 ? -1 : 1;
-    const p: Vec3 = onWing
-      ? [side * (span * 0.5 + 0.28), damH + 0.52, wobble(draw, damD + 1.5)]
-      : [
-          wobble(draw, span * 0.9),
-          damH * lerp(0.45, 1.02, draw()),
-          damD * 0.52,
-        ];
+    const side = i % 4 < 2 ? -1 : 1;
+    const p: Vec3 =
+      i % 2 === 0
+        ? [
+            side * (span * 0.5 + 0.34),
+            damH + (i % 3 === 0 ? 0.56 : 0.16),
+            wobble(draw, damD + 1.5),
+          ]
+        : [
+            wobble(draw, span * 0.9),
+            damH * lerp(0.32, 1.02, draw()),
+            damD * 0.52,
+          ];
     paint.part("waterfront/moss-cap", i % 6, waterfrontMossCap, {
       bag: "leaves",
       p,
       turn: draw() * TAU,
-      size: lerp(0.2, 0.42, decay),
-      full: lerp(0.4, 1, decay),
+      size: lerp(0.24, 0.44, decay),
+      full: lerp(0.45, 1, decay),
       row: draw() < 0.68 ? R.moss : R.ivy,
       tone: -0.08 + wobble(draw, 0.08),
     });
   }
+  buildWeirWaterlineMoss(spec);
   // Mortar-joint weeds & grass blades sprouting through dry stonework at age 3..4.
   const weedCount = age >= 3 ? Math.round(lerp(18, 42, decay)) : 0;
   for (let i = 0; i < weedCount; i++) {

@@ -52,21 +52,21 @@ function postMoss(marks: Marks, draw: Draw): void {
   }
 }
 
-/** Shared warm lantern glow sheen part (10 marks <= 64). */
+/** Shared warm lantern glow core kept neatly inside the glass housing (10 marks <= 64). */
 function glowHalo(marks: Marks, draw: Draw): void {
   for (let i = 0; i < 10; i++) {
     const a = (i / 10) * TAU;
     marks.add({
-      p: [Math.cos(a) * 0.22, wobble(draw, 0.3), Math.sin(a) * 0.22],
+      p: [Math.cos(a) * 0.08, wobble(draw, 0.16), Math.sin(a) * 0.08],
       n: normalized([Math.cos(a), 0.2, Math.sin(a)]),
       dir: UP,
-      w: lerp(0.22, 0.38, draw()),
-      h: lerp(0.22, 0.38, draw()),
+      w: lerp(0.1, 0.16, draw()),
+      h: lerp(0.12, 0.18, draw()),
       mark: MARK.puff,
       row: TINT,
       tone: 0.28 + wobble(draw, 0.08),
       face: 1,
-      lift: 0.02,
+      lift: 0.005,
       seed: draw(),
     });
   }
@@ -259,7 +259,7 @@ function buildCage(spec: PostSpec, center: Vec3): void {
       bag: "stains",
       p: worldCenter,
       turn: draw() * TAU,
-      size: lerp(0.55, 0.34, decay),
+      size: lerp(0.32, 0.22, decay),
       full: lerp(1, 0.45, decay),
       row: R.lamp,
       tone: LAMP_TONE[age] + wobble(draw, 0.04),

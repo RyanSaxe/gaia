@@ -113,7 +113,7 @@ class Hall {
     const seed = this.#seed;
     const radius = this.#radius;
     const raised = this.#raised;
-    terrace(site, {
+    const stairReach = terrace(site, {
       radius: this.#terrace,
       high: raised,
       seed: seed + 1,
@@ -136,7 +136,7 @@ class Hall {
       clear: 0.42,
     });
     if (site.isDerelict) this.#strew();
-    return this.#terrace + 2.4;
+    return Math.max(this.#terrace + 2.4, stairReach + 1.1);
   }
 
   get #door(): Opening {
@@ -475,14 +475,25 @@ class Hall {
     const draw = site.draws("arms");
     const chapels = 4 + (rank > 3 ? 2 : 0);
     const many = this.#hasChapels ? chapels : at5([0, 1, 0, 4, 4], rank);
-    for (let i = 0; i < many; i++) this.#arm(i, many, draw);
+    const drums: {
+      readonly x: number;
+      readonly z: number;
+      readonly r: number;
+    }[] = [];
+    for (let i = 0; i < many; i++) drums.push(this.#arm(i, many, draw));
     if (rank === 0) return;
     for (const s of rank >= 3 ? SIDES : [this.#side]) {
+      const tx = s * (this.#terrace + 1.8);
+      const tz = this.#terrace * (rank > 2 ? 0.1 : -0.3);
+      const isCrowded = drums.some(
+        ({ x, z, r }) => Math.hypot(tx - x, tz - z) < r + 2.5,
+      );
+      if (isCrowded) continue;
       const usual = ["poplar", "lime"] as const;
       plant(site, draw, {
-        x: s * (this.#terrace - 1.3),
-        y: this.#raised - 0.1,
-        z: this.#terrace * (rank > 2 ? 0.1 : -0.3),
+        x: tx,
+        y: 0,
+        z: tz,
         kind: rank >= 3 ? "poplar" : oneOf(usual, draw),
         scale: 0.34 + rank * 0.09,
         leaves: 3500 + rank * 1200,
@@ -490,7 +501,11 @@ class Hall {
     }
   }
 
-  #arm(i: number, many: number, draw: Draw): void {
+  #arm(
+    i: number,
+    many: number,
+    draw: Draw,
+  ): { readonly x: number; readonly z: number; readonly r: number } {
     const radius = this.#radius;
     const isAlone = many === 1;
     const isLow = isAlone || (this.#hasChapels && i % 2 === 0);
@@ -506,6 +521,7 @@ class Hall {
       kind: this.#dome.kind,
       ivy: 0.26,
     });
+    return { x: Math.sin(a) * d, z: Math.cos(a) * d, r: wide };
   }
 
   /** Where one of its arms stands round it, and how wide it is. */

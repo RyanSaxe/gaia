@@ -140,6 +140,74 @@ function gapToWalls(beam: readonly Vec3[], { paints }: Form): number {
   return least;
 }
 
+interface ArchBounds {
+  readonly minX: number;
+  readonly maxX: number;
+  readonly minY: number;
+  readonly maxY: number;
+}
+
+function upperArchesOf(paint: Paint): ArchBounds[] {
+  const out: ArchBounds[] = [];
+  for (const wash of paint.washes.slice(5, 30)) {
+    if (wash.cast !== false) continue;
+    let [minX, maxX, minY, maxY] = [Infinity, -Infinity, Infinity, -Infinity];
+    const verts = wash.mesh.positions.length / 3;
+    for (let i = 0; i < verts; i++) {
+      const [x, y] = vertexOf(wash.mesh.positions, i);
+      minX = Math.min(minX, x);
+      maxX = Math.max(maxX, x);
+      minY = Math.min(minY, y);
+      maxY = Math.max(maxY, y);
+    }
+    if (minY > 7 && maxX - minX > 0.6 && maxX - minX < 2.2) {
+      out.push({ minX, maxX, minY, maxY });
+    }
+  }
+  return out.toSorted((a, b) => a.minX - b.minX);
+}
+
+function washCoversPoint(wash: Wash, px: number, py: number): boolean {
+  const { positions, index } = wash.mesh;
+  for (let i = 0; i < index.length; i += 3) {
+    const a = vertexOf(positions, index[i] as number);
+    const b = vertexOf(positions, index[i + 1] as number);
+    const c = vertexOf(positions, index[i + 2] as number);
+    const hitX =
+      Math.min(a[0], b[0], c[0]) <= px && Math.max(a[0], b[0], c[0]) >= px;
+    const hitY =
+      Math.min(a[1], b[1], c[1]) <= py && Math.max(a[1], b[1], c[1]) >= py;
+    if (hitX && hitY) return true;
+  }
+  return false;
+}
+
+function hasTriangleInsideArch(
+  wash: Wash,
+  arches: readonly ArchBounds[],
+): boolean {
+  const { positions, index } = wash.mesh;
+  for (let i = 0; i < index.length; i += 3) {
+    const a = vertexOf(positions, index[i] as number);
+    const b = vertexOf(positions, index[i + 1] as number);
+    const c = vertexOf(positions, index[i + 2] as number);
+    const cx = (a[0] + b[0] + c[0]) / 3;
+    const cy = (a[1] + b[1] + c[1]) / 3;
+    for (const arch of arches) {
+      const spring = arch.maxY - (arch.maxX - arch.minX) / 2;
+      if (
+        cx > arch.minX + 0.05 &&
+        cx < arch.maxX - 0.05 &&
+        cy > arch.minY + 0.05 &&
+        cy < spring
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 describe("landmarks", () => {
   let whole: Form;
   beforeAll(() => {
@@ -284,6 +352,95 @@ describe("landmarks", () => {
       expect(whole.lamps).not.toEqual([]);
       expect(ruin.lamps).toEqual([]);
       expect(ruin.height).toBeLessThan(whole.height);
+    },
+    SLOW,
+  );
+
+  it(
+    "keeps every upper-tier arcade arch open and every pier solid on double-tier spans",
+    () => {
+      const seed =
+        "landmark|major|sound|form=arcade|stone=chalk|roof=tile|build=stout|3194402341";
+      const arcade = built(
+        {
+          form: "arcade",
+          stone: "chalk",
+          roof: "tile",
+          build: "stout",
+          weight: 3,
+          age: 1,
+        },
+        seed,
+      );
+      const [paint] = arcade.paints as [Paint];
+      const upperArches = upperArchesOf(paint);
+      expect(upperArches.length).toBeGreaterThanOrEqual(10);
+
+      // Zero wall or dressed-stone triangles may sit inside any open upper arch.
+      for (const wash of paint.washes.slice(0, 5)) {
+        expect(hasTriangleInsideArch(wash, upperArches)).toBe(false);
+      }
+
+      // Every narrow pier between adjacent upper arches must retain solid wall skin.
+      const skinWash = paint.washes[0] as Wash;
+      for (let k = 1; k < upperArches.length; k++) {
+        const left = upperArches[k - 1] as ArchBounds;
+        const right = upperArches[k] as ArchBounds;
+        const gap = right.minX - left.maxX;
+        if (gap < 0.25 || gap > 1.2) continue;
+        expect(
+          washCoversPoint(skinWash, (left.maxX + right.minX) / 2, 9.5),
+        ).toBe(true);
+      }
+    },
+    SLOW,
+  );
+
+  it(
+    "registers terrace and front stair solids and plants hall flanking trees outside the terrace",
+    () => {
+      const hallForm = built(
+        {
+          form: "hall",
+          stone: "chalk",
+          roof: "slate",
+          build: "stout",
+          weight: 3,
+          age: 1,
+        },
+        "hall-terrace-check",
+      );
+      const terracePost = hallForm.solids.find(
+        (s): s is Post =>
+          "radius" in s && s.at[0] === 0 && s.at[2] === 0 && s.height < 2,
+      );
+      expect(terracePost).toBeDefined();
+      const terraceR = (terracePost as Post).radius;
+      const stairBlocks = hallForm.solids.filter(
+        (s): s is Block => "half" in s && s.at[2] > terraceR - 0.5,
+      );
+      expect(stairBlocks.length).toBeGreaterThanOrEqual(4);
+      expect(roomBefore(hallForm)).toBeGreaterThan(0.4);
+
+      // Flanking trees sit on the outer turf beyond the terrace retaining wall.
+      const trees = hallForm.paints.slice(2);
+      for (const treePaint of trees) {
+        const pos = treePaint.wood.positions;
+        if (pos.length < 3) continue;
+        let [sumX, sumZ, count] = [0, 0, 0];
+        for (let i = 0; i < pos.length; i += 3) {
+          if ((pos[i + 1] as number) < 1.5) {
+            sumX += pos[i] as number;
+            sumZ += pos[i + 2] as number;
+            count++;
+          }
+        }
+        if (count > 0) {
+          expect(Math.hypot(sumX / count, sumZ / count)).toBeGreaterThan(
+            terraceR + 1,
+          );
+        }
+      }
     },
     SLOW,
   );

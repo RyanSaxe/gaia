@@ -259,8 +259,18 @@ function buildDomeShuttersAndGlow(
     );
     site.paint.washes.push({
       mesh: shutterMesh,
-      row: site.isRuined ? R.rust : vernacular.domeAlt,
-      shift: -0.06,
+      row: site.isRuined ? R.dark : vernacular.domeAlt,
+      ...(site.isRuined
+        ? {
+            second: {
+              row: R.moss,
+              mix: Array.from({ length: shutterMesh.count }, (_, idx) =>
+                clamp(0.55 + (idx % 3) * 0.1, 0, 1),
+              ),
+            },
+          }
+        : {}),
+      shift: site.isRuined ? -0.18 : -0.06,
       patch: 0.8,
       rough: 0.06,
     });
@@ -416,8 +426,8 @@ function buildOpenArmillaryDeck(site: Site, mount: CrownMount): void {
     site.hue.tone + 0.05,
   );
 
-  // Curved brass cradle holding the armillary sphere.
-  const brass = site.isRuined ? R.rust : vernacular.metalRow;
+  // Curved brass cradle holding the armillary sphere (tarnished dark patina in ruin).
+  const brass = site.isRuined ? R.moss : vernacular.metalRow;
   const ruinTilt = site.isRuined ? 0.28 : 0;
   const armFrame = within(
     frameAt(center[0], sphereCenterY, center[2], slitYaw),
@@ -668,7 +678,9 @@ export function buildTelescopeBarrel(
   },
 ): void {
   const { pivot, baseY, yaw, elev, length, barrelR, brassRow } = spec;
-  const brass = site.isRuined ? R.rust : brassRow;
+  const brass = site.isRuined ? R.dark : brassRow;
+  const patinaRow = site.isRuined ? R.moss : brass;
+  const toneShift = site.isRuined ? -0.16 : 0;
   const frame = within(
     frameAt(pivot[0], pivot[1], pivot[2], yaw),
     new Matrix4().makeRotationX(-elev),
@@ -678,7 +690,7 @@ export function buildTelescopeBarrel(
   const mainTube = cylinderOf(barrelR * 0.92, barrelR, length * 0.72, 16)
     .turnedX(Math.PI / 2)
     .shifted(0, 0, length * 0.28);
-  j.add(mainTube, brass, 0.02);
+  j.add(mainTube, brass, 0.02 + toneShift);
   const dewShield = cylinderOf(
     barrelR * 1.12,
     barrelR * 1.04,
@@ -687,7 +699,7 @@ export function buildTelescopeBarrel(
   )
     .turnedX(Math.PI / 2)
     .shifted(0, 0, length * 0.74);
-  j.add(dewShield, brass, 0.08);
+  j.add(dewShield, patinaRow, site.isRuined ? -0.14 : 0.08);
   for (const zFrac of [0.1, 0.56, 0.9]) {
     const collar = cylinderOf(barrelR * 1.18, barrelR * 1.18, 0.08, 16)
       .turnedX(Math.PI / 2)
@@ -705,7 +717,7 @@ export function buildTelescopeBarrel(
   const finder = cylinderOf(barrelR * 0.28, barrelR * 0.3, length * 0.45, 10)
     .turnedX(Math.PI / 2)
     .shifted(barrelR * 0.95, barrelR * 0.75, length * 0.42);
-  j.add(finder, brass, 0.05);
+  j.add(finder, patinaRow, site.isRuined ? -0.14 : 0.05);
 }
 
 /** Small wooden/copper roof dormer housing a protruding refractor telescope. */
@@ -754,7 +766,11 @@ function buildTelescopeDormer(
       2,
       2,
     );
-    j.add(roofSlope, site.isRuined ? R.rust : vernacular.domeMain, -0.02);
+    j.add(
+      roofSlope,
+      site.isRuined ? R.moss : vernacular.domeMain,
+      site.isRuined ? -0.18 : -0.02,
+    );
   }
   // Angled brass refractor emerging out of the dormer hatch.
   const scopeOrigin = placeIn(frame, 0, h * 0.42, -0.15);
@@ -767,13 +783,13 @@ function buildTelescopeDormer(
   const sj = site.joiner(scopeFrame);
   const br = clamp(radius * 0.08, 0.16, 0.26);
   const len = radius * 0.92;
-  const brass = site.isRuined ? R.rust : vernacular.metalRow;
+  const brass = site.isRuined ? R.dark : vernacular.metalRow;
   sj.add(
     cylinderOf(br * 0.92, br, len, 12)
       .turnedX(Math.PI / 2)
       .shifted(0, 0, len * 0.45),
     brass,
-    0.06,
+    site.isRuined ? -0.12 : 0.06,
   );
   sj.add(
     cylinderOf(br * 1.16, br * 1.16, 0.08, 12)
@@ -805,7 +821,7 @@ export function buildTripodScope(
       -0.04,
     );
   }
-  const brass = site.isRuined ? R.rust : brassRow;
+  const brass = site.isRuined ? R.dark : brassRow;
   const tubeFrame = within(
     frame,
     new Matrix4()
@@ -818,8 +834,17 @@ export function buildTripodScope(
       .turnedX(Math.PI / 2)
       .shifted(0, 0, 0.18),
     brass,
-    0.06,
+    site.isRuined ? -0.12 : 0.06,
   );
+  if (site.isRuined) {
+    tj.add(
+      cylinderOf(0.102, 0.102, 0.22, 10)
+        .turnedX(Math.PI / 2)
+        .shifted(0, 0, 0.56),
+      R.moss,
+      -0.16,
+    );
+  }
   tj.add(
     cylinderOf(0.11, 0.11, 0.06, 10)
       .turnedX(Math.PI / 2)
@@ -891,7 +916,7 @@ export function buildCelestialWeathervane(
   const tilt = site.isRuined ? 0.32 : 0;
   const pose = within(frame, new Matrix4().makeRotationZ(tilt));
   const j = site.joiner(pose);
-  const metal = site.isRuined ? R.rust : metalRow;
+  const metal = site.isRuined ? R.moss : metalRow;
   j.add(coneOf(0.32, 0.28, 12).shifted(0, 0.08, 0), R.dark, 0.06);
   j.bar([0, 0.1, 0], [0, 1.55, 0], 0.042, R.dark, 0.08);
   j.add(sphereOf(0.11, 8, 6).shifted(0, 0.68, 0), metal, 0.04);
@@ -925,7 +950,7 @@ function buildCrescentFinial(
   const tilt = site.isRuined ? -0.34 : 0;
   const pose = within(frame, new Matrix4().makeRotationZ(tilt));
   const j = site.joiner(pose);
-  const metal = site.isRuined ? R.rust : metalRow;
+  const metal = site.isRuined ? R.moss : metalRow;
   j.add(cylinderOf(0.035, 0.11, 0.45, 8).shifted(0, 0.2, 0), R.dark, 0.08);
   j.bar([0, 0.35, 0], [0, 1.68, 0], 0.036, R.dark, 0.09);
   j.add(sphereOf(0.13, 10, 8).shifted(0, 0.64, 0), metal, 0.06);

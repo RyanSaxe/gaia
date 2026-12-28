@@ -1,11 +1,14 @@
 // Visual variants for yard & planting garden props: well, washing, vegetables,
 // and apple tree. Default "classic" keeps existing painters byte-identical.
 
-import { TAU, type Vec3, drawsFrom, lerp } from "@gaia/numbers";
+import { TAU, type Vec3, add, along, drawsFrom, lerp } from "@gaia/numbers";
 import { wobble } from "../beds/chance.ts";
 import { boxOf, coneOf, cylinderOf, sphereOf, turnedOf } from "../bodies.ts";
+import { type Line, curve, pointOn } from "../lines.ts";
 import { R } from "../paint/light.ts";
 import { MARK } from "../paint/marks.ts";
+import { Surface, gridOf } from "../surface.ts";
+import { thread } from "../tree/twigs.ts";
 import { tubeOf } from "../tube.ts";
 import { Matrix4 } from "../three.ts";
 import {
@@ -17,6 +20,7 @@ import {
   roughBlock,
 } from "../wayfinding/shared.ts";
 import { appleTree } from "./apple.ts";
+import { flipped } from "./surfaces.ts";
 import { MIDDLE, type Yard, standIn, turf, wildAt } from "./yard.ts";
 
 /** Well variant "hipped": stone-pillar wellhead with hipped clay-tile roof & side water trough. */
@@ -266,7 +270,26 @@ export function washingQuilt(yard: Yard): void {
   turf(yard, { ...MIDDLE, n: 10, wide: 0.8, wild: wildAt(age) });
 }
 
-/** Washing variant "sheets": twin laundry lines braced by a center prop pole + wash tub. */
+const SHEET_ACROSS = 10;
+const SHEET_DOWN = 8;
+
+/** Builds the back face of a billowing cloth sheet, sewn to its front along the hem. */
+function sheetBack({ positions, normals, index }: Surface): Surface {
+  const places = Float32Array.from(positions);
+  const away = normals.map((v) => -v);
+  for (let j = 0; j < positions.length / 3; j++) {
+    const row = Math.floor(j / (SHEET_ACROSS + 1));
+    const isSide = (j % (SHEET_ACROSS + 1)) % SHEET_ACROSS === 0;
+    const isHem = isSide || row === 0 || row === SHEET_DOWN;
+    for (let i = j * 3; i < j * 3 + 3; i++) {
+      const by = (isHem ? 0 : 0.004) * (away[i] as number);
+      places[i] = (positions[i] as number) + by;
+    }
+  }
+  return new Surface(places, away, flipped(index));
+}
+
+/** Washing variant "sheets": twin laundry lines braced by a center prop pole + grounded wash tub. */
 export function washingSheets(yard: Yard, seed: number): void {
   const { age } = yard;
   const draw = drawsFrom(seed + 239);
@@ -274,9 +297,11 @@ export function washingSheets(yard: Yard, seed: number): void {
   standIn(yard, MIDDLE, (site) => {
     const { paint } = site;
     const half = 1.6;
+    const lineY = 1.86;
+    const sagAt = (x: number): number => lineY - 0.1 * (1 - (x / half) ** 2);
     for (const side of [-1, 1]) {
       paint.built.bar(
-        [side * half, -0.15, 0],
+        [side * half, -0.8, 0],
         [side * half, 1.94, 0],
         [0.08, 0.08],
         R.timber,
@@ -291,18 +316,22 @@ export function washingSheets(yard: Yard, seed: number): void {
       );
     }
     for (const z of [-0.26, 0.26]) {
-      paint.wood.bar(
-        [-half, 1.86, z],
-        [half, 1.86, z],
-        [0.016, 0.016],
-        R.white,
-        -0.04,
-      );
+      for (let i = 0; i < 8; i++) {
+        const x0 = lerp(-half, half, i / 8);
+        const x1 = lerp(-half, half, (i + 1) / 8);
+        paint.wood.bar(
+          [x0, sagAt(x0), z],
+          [x1, sagAt(x1), z],
+          [0.014, 0.014],
+          R.white,
+          -0.04,
+        );
+      }
     }
-    // Center wooden prop pole propping up the front line.
+    // Center wooden prop pole sunk deep for slopes, propping up the front line.
     paint.built.bar(
-      [0.12, -0.08, 0.44],
-      [0.06, 1.92, 0.26],
+      [0.14, -0.8, 0.51],
+      [0.06, sagAt(0.06) + 0.06, 0.26],
       [0.045, 0.045],
       R.timber,
       -0.02,
@@ -321,20 +350,51 @@ export function washingSheets(yard: Yard, seed: number): void {
         { x: 0.68, z: 0.26, w: 0.66, h: 0.76, row: R.rosy },
       ];
       for (const s of sheets) {
-        const pose = new Matrix4()
-          .makeTranslation(s.x, 1.84 - s.h * 0.5, s.z + 0.08)
-          .multiply(new Matrix4().makeRotationX(-0.18 - wobble(draw, 0.06)));
-        paint.wood.add(boxOf(s.w, s.h, 0.022), s.row, 0.04 - decay * 0.1, pose);
+        const phase = draw() * TAU;
+        const blow = lerp(0.14, 0.24, draw());
+        const front = gridOf(
+          (a, b) => {
+            const x = s.x + (a - 0.5) * s.w * (1 - 0.05 * b);
+            const y = sagAt(x) - 0.01 - b * s.h;
+            const billow =
+              blow * b ** 1.35 * (0.78 + 0.28 * Math.sin(a * 5 + phase)) +
+              0.028 * Math.sin(a * 11 + phase) * b;
+            return [x, y, s.z + billow];
+          },
+          SHEET_ACROSS,
+          SHEET_DOWN,
+        );
+        const tone = Array.from({ length: front.count }, (_, j) => {
+          const a = (j % (SHEET_ACROSS + 1)) / SHEET_ACROSS;
+          const down = Math.floor(j / (SHEET_ACROSS + 1));
+          return (
+            0.02 -
+            decay * 0.1 +
+            (0.055 * Math.sin(a * 11 + phase) * down) / SHEET_DOWN
+          );
+        });
+        const look = { tone, row: s.row, patch: 0.65, rough: 0.08 };
+        paint.washes.push(
+          { mesh: front, ...look },
+          { mesh: sheetBack(front), ...look },
+        );
       }
     }
-    // Round wooden wash tub resting by the left post.
+    // Round wooden wash tub grounded by a stone/timber skirt extending to -0.6m for slopes.
+    const tubX = -half + 0.36;
+    const tubZ = 0.34;
     paint.wood.add(
-      cylinderOf(0.28, 0.24, 0.32, 12).shifted(-half + 0.36, 0.16, 0.34),
+      cylinderOf(0.32, 0.36, 0.64, 10).shifted(tubX, -0.28, tubZ),
+      R.stone,
+      -0.1,
+    );
+    paint.wood.add(
+      cylinderOf(0.28, 0.24, 0.32, 12).shifted(tubX, 0.18, tubZ),
       R.timber,
       -0.04,
     );
     paint.wood.add(
-      cylinderOf(0.25, 0.25, 0.02, 12).shifted(-half + 0.36, 0.29, 0.34),
+      cylinderOf(0.25, 0.25, 0.02, 12).shifted(tubX, 0.31, tubZ),
       R.foam,
       0.06,
     );
@@ -556,55 +616,141 @@ export function appleHarvest(yard: Yard, seed: number): void {
   });
 }
 
+/** Finds the point along `stem` closest to height `targetY`. */
+function trunkAtY(stem: Line, targetY: number): Vec3 {
+  let best = pointOn(stem, 0.85);
+  let bestDiff = Math.abs(best[1] - targetY);
+  for (let i = 0; i <= 40; i++) {
+    const p = pointOn(stem, i / 40);
+    const diff = Math.abs(p[1] - targetY);
+    if (diff < bestDiff) {
+      best = p;
+      bestDiff = diff;
+    }
+  }
+  return best;
+}
+
 /** Apple variant "blossom": spring blossom apple tree with a hanging wooden rope swing & fallen petals. */
 export function appleBlossom(yard: Yard, seed: number): void {
-  appleTree(yard, seed + 31);
+  const { stem, k } = appleTree(yard, seed + 31);
   const { age } = yard;
   const draw = drawsFrom(seed + 277);
   const decay = DECAY[age];
   standIn(yard, MIDDLE, (site) => {
     const { paint } = site;
-    // Stout low horizontal bough extending right to carry the garden swing.
-    const limbPts: Vec3[] = [
-      [0, 1.48, 0],
-      [0.65, 1.72, 0.12],
-      [1.36, 1.78, 0.18],
-    ];
+    // Anchor the swing bough directly into the actual leaning trunk centerline at y ≈ 1.48.
+    const root = trunkAtY(stem, 1.48 * k);
+    // Extend away from trunk lean so the bough & swing stay strictly inside the 1.7m apple footprint.
+    const leanR = Math.hypot(root[0], root[2]);
+    const dirX = leanR > 0.08 ? -root[0] / leanR : 1;
+    const dirZ = leanR > 0.08 ? -root[2] / leanR : 0.14;
+    const dirLen = Math.hypot(dirX, dirZ);
+    const ux = dirX / dirLen;
+    const uz = dirZ / dirLen;
+    const yaw = Math.atan2(-uz, ux);
+    // Keep the outer tip strictly within 1.42m of the tree origin.
+    const reachAt = (d: number, dy: number): Vec3 => {
+      const px = root[0] + ux * d;
+      const pz = root[2] + uz * d;
+      const r = Math.hypot(px, pz);
+      const scaleR = r > 1.42 ? 1.42 / r : 1;
+      return [px * scaleR, root[1] + dy, pz * scaleR];
+    };
+    const bough = curve(
+      [root, reachAt(0.45, 0.17), reachAt(0.95, 0.24), reachAt(1.26, 0.34)],
+      10,
+    );
     paint.wood.add(
-      tubeOf(limbPts, (t) => lerp(0.095, 0.045, t), {
+      tubeOf(bough, (t) => lerp(0.082, 0.012, t ** 0.85), {
         sides: 7,
-        uneven: 0.18,
+        uneven: 0.14,
         seed: 42,
       }),
       R.bark,
       -0.07,
     );
-    // Rope swing suspended from the bough (one rope snapped & seat hanging askew at age 4).
-    const sx = 0.96;
-    const sz = 0.16;
+    // Slender forked twigs and blossom/leaf spray terminating the bough naturally.
+    const tip = pointOn(bough, 0.96);
+    for (let s = 0; s < 3; s++) {
+      const start = pointOn(bough, lerp(0.66, 0.96, s / 2));
+      const ang = yaw + (s - 1) * 0.55;
+      const len = lerp(0.18, 0.26, draw());
+      const end: Vec3 = [
+        start[0] + Math.cos(ang) * len,
+        start[1] + lerp(0.1, 0.2, draw()),
+        start[2] - Math.sin(ang) * len,
+      ];
+      const mid: Vec3 = [
+        (start[0] + end[0]) * 0.5,
+        (start[1] + end[1]) * 0.5 + 0.04,
+        (start[2] + end[2]) * 0.5,
+      ];
+      thread(paint.bags.leaves, curve([start, mid, end], 4), {
+        half: (u) => 0.008 * (1 - 0.65 * u),
+        row: R.bark,
+        tone: -0.11,
+        seed: draw(),
+      });
+    }
+    paint.part("fixture/leaf-spray", 2, leafSpray, {
+      bag: "leaves",
+      p: add(tip, [0, 0.08, 0]),
+      turn: draw() * TAU,
+      size: 0.36,
+      full: lerp(0.95, 0.35, decay),
+      row: R.leaf,
+      tone: -0.02,
+    });
+    // Rope swing suspended directly from exact points along the grown bough.
+    const leftTop = pointOn(bough, 0.42);
+    const rightTop = pointOn(bough, 0.76);
+    const seatY = 0.54;
+    const seatCenter: Vec3 = [
+      (leftTop[0] + rightTop[0]) * 0.5,
+      seatY,
+      (leftTop[2] + rightTop[2]) * 0.5,
+    ];
+    const ropeSpan = Math.hypot(
+      rightTop[0] - leftTop[0],
+      rightTop[2] - leftTop[2],
+    );
     paint.wood.bar(
-      [sx - 0.22, 1.75, sz],
-      [sx - 0.22, 0.56, sz],
-      [0.016, 0.016],
+      leftTop,
+      [leftTop[0], seatY, leftTop[2]],
+      [0.015, 0.015],
       R.straw,
       -0.02,
     );
+    const seatPose = new Matrix4()
+      .makeTranslation(seatCenter[0], seatY, seatCenter[2])
+      .multiply(new Matrix4().makeRotationY(yaw));
     if (age < 4) {
       paint.wood.bar(
-        [sx + 0.22, 1.76, sz],
-        [sx + 0.22, 0.56, sz],
-        [0.016, 0.016],
+        rightTop,
+        [rightTop[0], seatY, rightTop[2]],
+        [0.015, 0.015],
         R.straw,
         -0.02,
       );
-      paint.built.box([sx, 0.56, sz], [0.54, 0.045, 0.22], R.timber, 0.04);
-    } else {
       paint.built.box(
-        [sx - 0.2, 0.42, sz],
-        [0.54, 0.045, 0.22],
+        [0, 0, 0],
+        [ropeSpan + 0.12, 0.042, 0.22],
+        R.timber,
+        0.04,
+        { pose: seatPose },
+      );
+    } else {
+      const brokenPose = new Matrix4()
+        .makeTranslation(leftTop[0], 0.42, leftTop[2])
+        .multiply(new Matrix4().makeRotationY(yaw))
+        .multiply(new Matrix4().makeRotationZ(0.72));
+      paint.built.box(
+        [0, 0, 0],
+        [ropeSpan + 0.12, 0.042, 0.22],
         R.timber,
         -0.06,
-        { roll: 0.72 },
+        { pose: brokenPose },
       );
     }
     // Spring blossom clouds crowning the boughs & pink petals drifted across the grass below.
@@ -613,7 +759,11 @@ export function appleBlossom(yard: Yard, seed: number): void {
         const a = (i / 6) * TAU;
         paint.part("fixture/flower-tuft", i % 6, flowerTuft, {
           bag: "bloom",
-          p: [Math.cos(a) * 0.95, lerp(1.9, 2.75, draw()), Math.sin(a) * 0.95],
+          p: [
+            root[0] + Math.cos(a) * 0.85,
+            lerp(1.9, 2.75, draw()),
+            root[2] + Math.sin(a) * 0.85,
+          ],
           turn: draw() * TAU,
           size: 0.72,
           full: lerp(1, 0.45, decay),
@@ -621,9 +771,18 @@ export function appleBlossom(yard: Yard, seed: number): void {
           tone: 0.06,
         });
       }
+      paint.part("fixture/flower-tuft", 1, flowerTuft, {
+        bag: "bloom",
+        p: along(tip, [0, 1, 0], 0.1),
+        turn: draw() * TAU,
+        size: 0.42,
+        full: lerp(0.95, 0.4, decay),
+        row: R.blossom,
+        tone: 0.06,
+      });
       for (let i = 0; i < 24; i++) {
         const a = draw() * TAU;
-        const d = Math.sqrt(draw()) * 1.65;
+        const d = Math.sqrt(draw()) * 1.55;
         paint.bags.bloom.add({
           p: [Math.cos(a) * d, 0.03, Math.sin(a) * d],
           n: [0, 1, 0],

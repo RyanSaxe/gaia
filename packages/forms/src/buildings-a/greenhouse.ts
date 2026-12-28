@@ -30,7 +30,6 @@ import {
   openBuilding,
   placeBotanicalCluster,
   scatterBaseWeeds,
-  unlitFace,
 } from "./common.ts";
 import { addStoneChimneyStack, pickBuildingDefaults } from "./kit.ts";
 
@@ -455,20 +454,61 @@ class GreenhouseBuilder {
     }
   }
 
+  /** Adds a translucent conservatory glass wash matching the upper fanlight and vault. */
+  #glazePane(mesh: Surface, draw: Draw, shift = 0): void {
+    this.#site.paint.washes.push({
+      mesh,
+      row: R.mist,
+      second: {
+        row: R.blue,
+        mix: Array.from({ length: mesh.count }, (_, idx) =>
+          lerp(0.24, 0.58, (idx % 4) / 3),
+        ),
+      },
+      shift: shift + wobble(draw, 0.04),
+      patch: 1.0,
+      rough: 0.06,
+      cast: false,
+    });
+  }
+
   #frontSidelights(z: number, draw: Draw): void {
     const site = this.#site;
     const [w, sh, wh] = [this.#w, this.#sillH, this.#wallH];
     const j = site.joiner(frameAt(0, 0, z, 0));
     const sideW = Math.max(0.55, (w - 1.55) * 0.5);
+    const vBays = Math.max(2, Math.round(sideW / 0.55));
+    const hBays = Math.max(2, Math.round((wh - sh) / 0.62));
     for (const sx of SIDES) {
-      const cx = sx * (w * 0.5 - sideW * 0.5);
+      const xOuter = sx * (w * 0.5);
+      const xInner = sx * (w * 0.5 - sideW);
+      const cx = (xOuter + xInner) * 0.5;
+      // Outer corner post, inner jamb, top header & sill bar framing the sidelight.
+      j.bar([xOuter, sh, 0], [xOuter, wh, 0], 0.09, this.#ribRow, 0.04);
+      j.bar([xInner, sh, 0], [xInner, wh, 0], 0.075, this.#ribRow, 0.04);
+      j.bar([xInner, wh, 0], [xOuter, wh, 0], 0.075, this.#ribRow, 0.04);
       j.bar(
-        [sx * (w * 0.5), sh, 0],
-        [sx * (w * 0.5), wh, 0],
-        0.09,
+        [xInner, sh + 0.03, 0],
+        [xOuter, sh + 0.03, 0],
+        0.055,
         this.#ribRow,
-        0.04,
+        0.05,
       );
+      // Clean vertical & horizontal glazing mullions.
+      for (let i = 1; i < vBays; i++) {
+        const mx = lerp(xInner, xOuter, i / vBays);
+        j.bar([mx, sh, 0.01], [mx, wh, 0.01], 0.04, this.#ribRow, 0.06);
+      }
+      for (let k = 1; k < hBays; k++) {
+        const my = lerp(sh, wh, k / hBays);
+        j.bar(
+          [xInner, my, 0.01],
+          [xOuter, my, 0.01],
+          0.036,
+          this.#ribRow,
+          0.05,
+        );
+      }
       if (site.isRuined) {
         // Jagged corner glass shards instead of a flat intact vertical slab.
         const shard = Surface.of(
@@ -490,12 +530,12 @@ class GreenhouseBuilder {
         site.paint.wood.add(shard, R.slate, -0.14);
         continue;
       }
-      const pane = planeOf(sideW * 0.92, wh - sh - 0.06, 2, 3).shifted(
+      const pane = planeOf(sideW * 0.94, wh - sh - 0.06, 2, 3).shifted(
         cx,
         (sh + wh) * 0.5,
         z - 0.02,
       );
-      site.paint.wood.add(pane, R.glass, 0.02);
+      this.#glazePane(pane, draw, 0.01);
     }
   }
 
@@ -742,6 +782,7 @@ class GreenhouseBuilder {
   /** Gabled timber-and-glass entry vestibule with steps & flanking wrought-iron lantern posts. */
   #entryVestibule(): void {
     const site = this.#site;
+    const draw = drawsFrom(this.#seed + 297);
     const zBase = this.#l * 0.5;
     const vw = 1.95 + site.rank * 0.1;
     const vd = 1.45;
@@ -757,52 +798,85 @@ class GreenhouseBuilder {
       seed: this.#seed + 290,
       land: vd * 0.75,
     });
-    // Timber vestibule corner posts, transom, and double-leaf glazed door.
+    // Timber vestibule corner posts, transom, mullioned side lights, and double-leaf glazed door.
+    const sideSill = 0.55;
     for (const sx of SIDES) {
+      const px = sx * vw * 0.48;
+      j.bar([px, -0.4, vd], [px, vh, vd], 0.13, R.timber, -0.02);
+      j.bar([px, vh, 0], [px, vh, vd + 0.14], 0.11, R.timber, -0.02);
       j.bar(
-        [sx * vw * 0.48, -0.4, vd],
-        [sx * vw * 0.48, vh, vd],
-        0.13,
-        R.timber,
-        -0.02,
-      );
-      j.bar(
-        [sx * vw * 0.48, vh, 0],
-        [sx * vw * 0.48, vh, vd + 0.14],
-        0.11,
-        R.timber,
-        -0.02,
-      );
-      j.bar(
-        [sx * vw * 0.48, vh - 0.5, vd],
+        [px, vh - 0.5, vd],
         [sx * (vw * 0.48 - 0.42), vh - 0.04, vd],
         0.08,
         R.timber,
         0,
       );
-      site.post(sx * vw * 0.48, zBase + vd, 0.18, vh);
-      // Glazed side panels of vestibule.
+      site.post(px, zBase + vd, 0.18, vh);
+      // Low timber dado rail + vertical & horizontal glazing bars on each vestibule flank.
+      j.box(
+        [px, sideSill * 0.5, vd * 0.5],
+        [0.09, sideSill, vd * 0.94],
+        R.timber,
+        -0.06,
+      );
+      j.bar([px, sideSill, 0.04], [px, sideSill, vd], 0.075, R.timber, 0);
+      j.bar(
+        [px, sideSill, vd * 0.5],
+        [px, vh, vd * 0.5],
+        0.045,
+        this.#ribRow,
+        0.05,
+      );
+      for (const frac of [0.34, 0.68]) {
+        const my = lerp(sideSill, vh, frac);
+        j.bar([px, my, 0.04], [px, my, vd], 0.038, this.#ribRow, 0.05);
+      }
+      // Translucent glazed side panels matching the conservatory fanlight & vault.
       if (!site.isRuined) {
-        const sp = planeOf(vd * 0.9, vh - 0.55, 2, 2)
+        const sp = planeOf(vd * 0.9, vh - sideSill - 0.04, 2, 3)
           .turnedY((sx * Math.PI) / 2)
-          .shifted(sx * vw * 0.48, 0.55 + (vh - 0.55) * 0.5, vd * 0.5);
-        site.paint.wood.add(sp.under(frame), R.glass, 0.02);
+          .shifted(px, sideSill + (vh - sideSill) * 0.5, vd * 0.5);
+        this.#glazePane(sp.under(frame), draw, 0.0);
       }
     }
     j.box([0, vh, vd], [vw + 0.2, 0.13, 0.13], R.timber, 0.02);
-    // Double-leaf conservatory door with warm glass upper halves.
+    // Double-leaf conservatory door with mullioned pale-green glass upper halves.
     const doorW = vw * 0.76;
+    const doorZ = vd - 0.04;
     j.box([0, 0.45, vd - 0.06], [doorW, 0.88, 0.08], R.canna, -0.04);
-    if (!site.isRuined) {
-      const glassPane = unlitFace(
-        planeOf(doorW * 0.88, vh - 1.05, 2, 3).shifted(
-          0,
-          0.95 + (vh - 1.05) * 0.5,
-          vd - 0.04,
-        ),
-        frame,
+    j.box([0, 0.91, doorZ], [doorW, 0.07, 0.09], R.timber, 0.01);
+    for (const sx of SIDES) {
+      j.bar(
+        [sx * doorW * 0.48, 0.06, doorZ],
+        [sx * doorW * 0.48, vh - 0.05, doorZ],
+        0.065,
+        R.timber,
+        0.01,
       );
-      j.add(glassPane, R.glass, 0.06);
+      // One vertical glazing bar per door leaf.
+      j.bar(
+        [sx * doorW * 0.24, 0.93, doorZ + 0.01],
+        [sx * doorW * 0.24, vh - 0.06, doorZ + 0.01],
+        0.036,
+        this.#ribRow,
+        0.05,
+      );
+    }
+    for (const frac of [0.34, 0.68]) {
+      const my = lerp(0.93, vh - 0.06, frac);
+      j.bar(
+        [-doorW * 0.46, my, doorZ + 0.01],
+        [doorW * 0.46, my, doorZ + 0.01],
+        0.036,
+        this.#ribRow,
+        0.05,
+      );
+    }
+    if (!site.isRuined) {
+      const glassPane = planeOf(doorW * 0.9, vh - 1.0, 2, 3)
+        .shifted(0, 0.94 + (vh - 1.0) * 0.5, vd - 0.05)
+        .under(frame);
+      this.#glazePane(glassPane, draw, 0.02);
     }
     j.box([0, vh * 0.5, vd - 0.02], [0.07, vh - 0.1, 0.09], R.timber, 0.02);
     // Gabled glass-and-timber vestibule roof.

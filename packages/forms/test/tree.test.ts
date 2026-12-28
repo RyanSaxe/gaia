@@ -179,4 +179,32 @@ describe("trees", () => {
     },
     SLOW,
   );
+
+  it(
+    "anchors hanging trunk ivy shoots tightly to the bark with thin woody stems",
+    () => {
+      const ivied = planted({ species: "oak", weight: 3, age: 1, foot: "ivy" });
+      const [paint] = ivied.paints;
+      expect(paint).toBeDefined();
+      const ivyUses =
+        paint?.placed.filter((u) => u.id.startsWith("ivy|")) ?? [];
+      expect(ivyUses.length).toBeGreaterThan(10);
+      // Every ivy patch must stay tightly anchored near actual trunk/stem wood vertices.
+      const sweeps = paint?.wood.sweeps ?? [];
+      expect(sweeps.length).toBeGreaterThan(5);
+      for (const use of ivyUses) {
+        let nearest = Infinity;
+        for (const { positions } of sweeps) {
+          for (let i = 0; i < positions.length; i += 3) {
+            const dx = (positions[i] as number) - use.p[0];
+            const dy = (positions[i + 1] as number) - use.p[1];
+            const dz = (positions[i + 2] as number) - use.p[2];
+            nearest = Math.min(nearest, Math.hypot(dx, dy, dz));
+          }
+        }
+        expect(nearest).toBeLessThan(0.18);
+      }
+    },
+    SLOW,
+  );
 });

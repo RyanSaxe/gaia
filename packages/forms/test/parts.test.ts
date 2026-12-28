@@ -211,6 +211,24 @@ describe("shared sub-part builders", () => {
     expect(lampRowsAt4).toEqual([]);
     // Creeping moss appears in ruin.
     expect(bagCount(ages[4] as Form, "leaves")).toBeGreaterThan(0);
+    // Night lantern glow halo stays neatly inside the glass housing radius (< 0.11m).
+    const haloUse = ages[0]?.paints[0]?.placed.find((u) =>
+      u.id.startsWith("parts/lantern-halo"),
+    );
+    expect(haloUse).toBeDefined();
+    const haloNums = haloUse ? parts.all.get(haloUse.id) : undefined;
+    expect(haloNums).toBeDefined();
+    let maxReach = 0;
+    if (haloUse && haloNums) {
+      for (let i = 0; i < haloNums.length; i += PER_MARK) {
+        const r =
+          Math.hypot(haloNums[i] as number, haloNums[i + 2] as number) *
+            haloUse.size +
+          (haloNums[i + 3] as number) * haloUse.size;
+        maxReach = Math.max(maxReach, r);
+      }
+    }
+    expect(maxReach).toBeLessThan(0.11);
   });
 
   it("glassArch illuminates intact glass at age 0 and breaks panes with vines at age 4", () => {

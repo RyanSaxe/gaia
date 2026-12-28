@@ -325,4 +325,43 @@ describe("garden things", () => {
     },
     SLOW,
   );
+
+  it("keeps apple blossom swing boughs inside the tree footprint and billows washing sheets grounded for slopes", () => {
+    for (let s = 1; s <= 6; s++) {
+      const blossom = garden(
+        { thing: "apple", style: "blossom", age: 0, rand: streamOf(`ab-${s}`) },
+        new Parts(),
+      );
+      let maxR = 0;
+      for (const paint of blossom.paints) {
+        for (const arr of [paint.wood.positions, paint.built.positions]) {
+          for (let i = 0; i < arr.length; i += 3) {
+            maxR = Math.max(
+              maxR,
+              Math.hypot(arr[i] as number, arr[i + 2] as number),
+            );
+          }
+        }
+      }
+      expect(maxR).toBeLessThanOrEqual(blossom.radius);
+    }
+
+    const sheets = garden(
+      { thing: "washing", style: "sheets", age: 0, rand: streamOf("ws-slope") },
+      new Parts(),
+    );
+    expect(sheets.paints[0]?.washes.length ?? 0).toBeGreaterThanOrEqual(8);
+    let minBuiltY = Infinity;
+    let minWoodY = Infinity;
+    for (const paint of sheets.paints) {
+      for (let i = 1; i < paint.built.positions.length; i += 3) {
+        minBuiltY = Math.min(minBuiltY, paint.built.positions[i] as number);
+      }
+      for (let i = 1; i < paint.wood.positions.length; i += 3) {
+        minWoodY = Math.min(minWoodY, paint.wood.positions[i] as number);
+      }
+    }
+    expect(minBuiltY).toBeLessThanOrEqual(-0.79);
+    expect(minWoodY).toBeLessThanOrEqual(-0.59);
+  });
 });
