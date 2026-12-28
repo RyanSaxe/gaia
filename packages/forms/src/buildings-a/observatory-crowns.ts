@@ -133,36 +133,59 @@ function paintDomePanels(
   mount: CrownMount,
   { panels, slitHalf, domePoint, draw }: DomeGeom,
 ): void {
-  const { slitYaw, seed, vernacular } = mount;
+  const { slitYaw, age } = mount;
+  const breachChance = ([0, 0, 0.09, 0.22, 0.38] as const)[age];
+  const tarnishCut = ([1, 1, 0.56, 0.48, 0.42] as const)[age];
   for (let i = 0; i < panels; i++) {
     const az0 = slitYaw + slitHalf + ((TAU - slitHalf * 2) * i) / panels;
     const az1 = slitYaw + slitHalf + ((TAU - slitHalf * 2) * (i + 1)) / panels;
     for (let tier = 0; tier < 3; tier++) {
-      if (site.isRuined && draw() < 0.34) continue;
       const e0 = (tier / 3) * (Math.PI * 0.47);
       const e1 = ((tier + 1) / 3) * (Math.PI * 0.47);
-      const mesh = gridOf(
-        (u, v) => domePoint(lerp(az0, az1, u), lerp(e1, e0, v)),
-        3,
-        3,
+      if (draw() < breachChance) continue;
+      addDomePanel(
+        site,
+        mount,
+        domePoint,
+        [az0, az1, e0, e1],
+        [i, tier],
+        tarnishCut,
+        draw,
       );
-      const patina = fbm(i * 0.7 + seed, tier * 1.1, 2);
-      const isTarnished = site.isRuined && (patina > 0.54 || draw() < 0.35);
-      site.paint.washes.push({
-        mesh,
-        row: isTarnished ? R.rust : vernacular.domeMain,
-        second: {
-          row: site.isRuined ? R.slate : vernacular.domeAlt,
-          mix: Array.from({ length: mesh.count }, (_, idx) =>
-            clamp(0.28 + site.decay * 0.35 + (idx % 3) * 0.1, 0, 1),
-          ),
-        },
-        shift: (site.isRuined ? -0.14 : 0.02) + wobble(draw, 0.07),
-        patch: 1.1,
-        rough: 0.07,
-      });
     }
   }
+}
+
+function addDomePanel(
+  site: Site,
+  { seed, age, vernacular }: CrownMount,
+  domePoint: (az: number, elev: number) => Vec3,
+  [az0, az1, e0, e1]: readonly [number, number, number, number],
+  [i, tier]: readonly [number, number],
+  tarnishCut: number,
+  draw: Draw,
+): void {
+  // Traverse u from az0 to az1 and v from e1 to e0 so normals face outward.
+  const mesh = gridOf(
+    (u, v) => domePoint(lerp(az0, az1, u), lerp(e1, e0, v)),
+    3,
+    3,
+  );
+  const patina = fbm(i * 0.7 + seed, tier * 1.1, 2);
+  const isTarnished = patina > tarnishCut || (site.isRuined && draw() < 0.45);
+  site.paint.washes.push({
+    mesh,
+    row: isTarnished ? R.rust : vernacular.domeMain,
+    second: {
+      row: age >= 2 ? R.moss : vernacular.domeAlt,
+      mix: Array.from({ length: mesh.count }, (_, idx) =>
+        clamp(0.26 + site.decay * 0.42 + (idx % 3) * 0.1, 0, 1),
+      ),
+    },
+    shift: (site.isRuined ? -0.1 : -0.03 * site.decay) + wobble(draw, 0.07),
+    patch: 1.1,
+    rough: 0.07,
+  });
 }
 
 function buildDomeRibs(
@@ -170,7 +193,7 @@ function buildDomeRibs(
   mount: CrownMount,
   { panels, slitHalf, domePoint }: Omit<DomeGeom, "draw">,
 ): void {
-  const { center, slitYaw, vernacular } = mount;
+  const { center, slitYaw, age, vernacular } = mount;
   const j = site.joiner();
   const ribRow = site.isRuined ? R.dark : vernacular.domeRib;
   for (let i = 0; i <= panels; i++) {
@@ -181,7 +204,8 @@ function buildDomeRibs(
       j.bar(domePoint(az, e0), domePoint(az, e1), 0.075, ribRow, -0.04);
     }
   }
-  if (!site.isRuined) return;
+  // Exposed inner oak ribs visible through breached copper plates from age >= 2.
+  if (age < 2) return;
   const inner = (az: number, elev: number): Vec3 => {
     const p = domePoint(az, elev);
     return [

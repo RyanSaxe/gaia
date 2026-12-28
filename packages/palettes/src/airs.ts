@@ -1,6 +1,6 @@
 // The air and the sky of a country, settled or on the way from one look to another.
 
-import { type Vec3, lerp, mix, scale } from "@gaia/numbers";
+import { type Vec3, lerp, mix } from "@gaia/numbers";
 import { mixed } from "./colors.ts";
 import type { Country } from "./countries.ts";
 import { passingAt } from "./day.ts";
@@ -233,20 +233,20 @@ export function airBetween(
     : between(air, airAt(second, clock), share);
 }
 
-/** A color drawn toward a pale warm gray of its own lightness. */
+/** A color drawn subtly toward warm late-summer golden dust of its own lightness, never cold flat gray. */
 function tired(color: Rgb, by: number): Rgb {
   const [r, g, b] = color;
   const light = 0.3 * r + 0.59 * g + 0.11 * b;
-  return mix(color, [light * 1.03, light, light * 0.94], by);
+  return mix(color, [light * 1.07, light * 0.99, light * 0.85], by);
 }
 
-/** The air over land of which so much has failed, 0 to 1. */
+/** The air over land of which so much has failed, 0 to 1. Keeps luminous warm sunlight while adding a subtle dry ochre horizon veil. */
 export function failingAir(air: Air, failed: number): Air {
   return {
     ...air,
-    air: tired(air.air, 0.5 * failed),
-    airK: air.airK * (1 + 0.5 * failed),
-    beam: scale(tired(air.beam, 0.35 * failed), 1 - 0.06 * failed),
-    sky: { ...air.sky, veil: tired(air.sky.veil, 0.5 * failed) },
+    air: tired(air.air, 0.2 * failed),
+    airK: air.airK * (1 + 0.45 * failed),
+    beam: tired(air.beam, 0.12 * failed),
+    sky: { ...air.sky, veil: tired(air.sky.veil, 0.22 * failed) },
   };
 }

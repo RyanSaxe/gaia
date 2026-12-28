@@ -39,13 +39,13 @@ function addChalkSlab(
   tone: number,
 ): void {
   const k = draw() * 90;
-  const slab = reshaped(boxOf(w, h, d, 4, 2, 4).apart(), ([x, y, z]) => {
+  const slab = reshaped(boxOf(w, h, d, 4, 2, 4), ([x, y, z]) => {
     const n1 = (noise(x * 1.9 + k, z * 1.9 + y * 3.8 + k) - 0.5) * 0.22;
     const n2 = (noise(x * 4.5 + k + 7, z * 4.5 + k) - 0.5) * 0.08;
     const edgeBevel = y > 0 ? 0.94 : 1.04;
     return [x * (edgeBevel + n1), y + n2 * h, z * (edgeBevel + n1)];
   });
-  paint.wood.add(slab.relit(), row, tone, pose);
+  paint.wood.add(slab.smoothRelit(0.42, 0.18), row, tone, pose);
 }
 
 /** Shallow rainwater basin nestled on an upper chalk terrace (dries out at age 4). */

@@ -43,11 +43,11 @@ export function shut(p: Vec3, near: readonly Known[], reach: number): number {
   return most;
 }
 
-/** How wide the edges of a stone are worn, meters. Great stones turn softly. Small ones keep crisp corners, or they look like soap. */
+/** How wide the edges of a stone are worn, meters. Great stones turn softly into weathered Ghibli shoulders without harsh low-poly facets. */
 export const wear = ({ s, r }: Known): number =>
   r < 0.45
-    ? 0.006 + r * 0.03 * (1 + s.round)
-    : r * (0.008 + 0.05 * s.round) + 0.003;
+    ? 0.012 + r * 0.055 * (1 + s.round)
+    : r * (0.032 + 0.085 * s.round) + 0.014;
 
 /** What a painter makes of one plane of a stone. */
 export interface Look {
@@ -59,10 +59,10 @@ export interface Look {
 }
 
 const VALUES = [
-  [0.68, 0.34],
-  [0.54, 0.3],
-  [0.35, 0.23],
-  [0.17, 0.13],
+  [0.64, 0.38],
+  [0.54, 0.34],
+  [0.42, 0.28],
+  [0.28, 0.21],
 ] as const;
 /** How far the sun lies from the upright. */
 const LEVEL = Math.hypot(SUN[0], SUN[2]);
@@ -137,9 +137,12 @@ export function valued(
   const gain = most * full * 0.94;
   // An openness of nothing is kept for paint that takes no light at all.
   const m = gain < 0.05 ? 0.8 : clamp((sun - shade) / gain, 0.52, 1);
+  // Keep natural diffuse light rolling softly over rounded shoulders instead of cancelling curvature into flat facets.
+  const flatTone =
+    lerp(shade, sun, most) - m * (dim + full * (0.06 + 0.94 * most));
   return {
     ao: m * 2 - 1,
-    tone: lerp(shade, sun, most) - m * (dim + full * (0.06 + 0.94 * most)),
+    tone: flatTone * 0.65,
   };
 }
 
@@ -272,9 +275,11 @@ export function worn(k: Known): (u: Vec3) => Face {
       0.5,
       noise((q[0] * 1.7) / r + o, ((q[1] + q[2] * 0.7) * 1.7) / r),
     );
-    blend.weigh(q, round * lerp(0.9, 0.2, sharp));
+    // Softly blended shoulders keep painterly values melting smoothly across weathered edges instead of snapping at facets.
+    const soft = round * lerp(1.25, 0.55, sharp);
+    blend.weigh(q, soft);
     const n = blend.facing();
-    blend.weigh(q, round * 0.1);
+    blend.weigh(q, soft * 0.85);
     const f = 2.1 / r;
     const swell = fbm3(q[0] * f + o, q[1] * f, q[2] * f, 2) - 0.5;
     const nick = smooth(

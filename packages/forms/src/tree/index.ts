@@ -219,10 +219,10 @@ function ruin(planted: Tree, end: number): Built {
   return { ...left, drape: drapeOf(ask), solids: postsOf(trunks) };
 }
 
-/** The bark a dead tree still wears. Most have none, and stand silver. */
+/** The bark a dead tree still wears: warm weathered timber and furrowed bark rather than pale gray bone. */
 function deadBark(species: Species): Bark {
   if (species === "birch") return "birch";
-  return species === "elder" ? "furrowed" : "silver";
+  return species === "elder" ? "furrowed" : "plated";
 }
 
 /** Moss up the shaded side of trunk `i`, in about `n` marks. */

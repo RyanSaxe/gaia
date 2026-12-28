@@ -156,25 +156,26 @@ function bodied(paint: Paint, shape: Shape): Surface {
     const [px, py, pz] = surface.place(i);
     const up = (py - y) / size;
     const face = faces[i];
-    // It is broken stone: each point leans toward the plane it lies on, so a face is one value and its edges are firm.
+    // Smooth pillowed Ghibli boulder normals with only a soft suggestion of plane structure.
     const own = surface.normal(i);
     const n =
-      face === undefined ? own : normalized(along(scale(own, 0.3), face, 0.7));
+      face === undefined ? own : normalized(along(scale(own, 0.8), face, 0.2));
     const around = 0.3 * size + 0.05;
-    // The sky lights a stone more than the sun does: its top is pale, the side turned from the sun is a middle value, and noise tears the border between them.
-    const torn = 0.35 * (noise(px / around + k, pz / around + up * 3) - 0.5);
-    const top = smooth(0.35, 0.8, n[1] + torn);
+    // Value-close gouache boulder shading: soft sunlit top, cool luminous sides, lush mossy top cap.
+    const torn = 0.28 * (noise(px / around + k, pz / around + up * 3) - 0.5);
+    const top = smooth(0.32, 0.78, n[1] + torn);
     const sunny = dot(n, SUNWARD);
     tones.push(
-      tone - 0.04 + 0.2 * top + 0.05 * sunny - 0.1 * smooth(0.35, -0.05, up),
+      tone - 0.02 + 0.14 * top + 0.045 * sunny - 0.06 * smooth(0.32, -0.05, up),
     );
-    ao.push(0.5 - 0.15 * smooth(0.2, -0.1, up));
+    ao.push(0.62 - 0.12 * smooth(0.2, -0.1, up));
     const damp =
       0.55 * smooth(0.55, 0.05, up) +
-      0.3 * smooth(0.5, -0.3, sunny) +
-      0.5 * noise(px / 0.4 + k, pz / 0.4 + up * 2);
-    const moss = floor === undefined ? 0.8 * smooth(0.52, 0.72, damp) : 0;
-    share.push(1 - moss, (1 - moss) * (0.6 - 0.35 * top), moss, 0);
+      0.48 * smooth(0.42, 0.8, n[1]) +
+      0.24 * smooth(0.5, -0.3, sunny) +
+      0.4 * noise(px / 0.4 + k, pz / 0.4 + up * 2);
+    const moss = floor === undefined ? 0.9 * smooth(0.46, 0.7, damp) : 0;
+    share.push(1 - moss, (1 - moss) * (0.48 - 0.25 * top), moss, 0);
     normals.push(...normalized([n[0], n[1] + 0.55, n[2]]));
   }
   const lit = new Surface(
@@ -231,7 +232,7 @@ export function boulder(
     });
   });
   if (floor !== undefined) return;
-  const many = ([28, 12][fine] as number) * size;
+  const many = ([38, 18][fine] as number) * size;
   for (let i = 0; i < many; i++) {
     const b = draw() * Math.PI * 2;
     const u = Math.cos(b) * size * broad * (0.86 + 0.2 * draw());

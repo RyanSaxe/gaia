@@ -176,25 +176,25 @@ function tuftAt(
   { p, out, tall: stone, lush }: Foot,
   { rand, tall, wild }: Turf,
 ): readonly [Growth, Dab] {
-  const isLong = rand.next() < 0.12 + 0.75 * lush ** 1.5;
+  const isLong = rand.next() < 0.18 + 0.72 * lush ** 1.4;
   const d = isLong
-    ? rand.next() ** 1.4 * (0.12 + 0.36 * lush)
-    : rand.next() * 0.12;
+    ? rand.next() ** 1.3 * (0.18 + 0.45 * lush)
+    : rand.next() * 0.2;
   const high = isLong
-    ? rand.range(0.7, 1.25) *
-      lerp(0.6, 1.15, lush) *
-      lerp(1, 0.55, clamp(d * 1.8))
-    : rand.range(0.32, 0.55);
-  const s = tall * high * Math.min(1, 0.35 + stone * 1.3);
-  const at = along(p, out, d - 0.03);
+    ? rand.range(0.75, 1.3) *
+      lerp(0.65, 1.18, lush) *
+      lerp(1, 0.52, clamp(d * 1.5))
+    : rand.range(0.38, 0.65);
+  const s = tall * high * Math.min(1, 0.4 + stone * 1.3);
+  const at = along(p, out, d - 0.04);
   const isSeeded = isLong && rand.next() < wild;
-  const w = s * rand.range(0.6, 0.95);
-  const mown = (): number => (rand.next() < 0.2 ? R.moss : R.lawn);
+  const w = s * rand.range(0.65, 1.0);
+  const mown = (): number => (rand.next() < 0.25 ? R.moss : R.lawn);
   return [
     growthOf(isLong, isSeeded),
     {
-      // Each clump goes down into the earth, so it still stands when the ground falls away.
-      p: [at[0], -0.03 - d * 0.18, at[2]],
+      // Each clump goes deep enough into the earth to stay seated on sloping hillsides.
+      p: [at[0], -0.05 - d * 0.24, at[2]],
       rise: [0, s * 0.54, 0],
       n: [0, 1, 0],
       dir: [0, 0, 0],

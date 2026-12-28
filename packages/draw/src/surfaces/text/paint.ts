@@ -73,17 +73,31 @@ const COUNTRIES: Readonly<Record<Countries, string>> = {
   }`,
 };
 
+const STONE_ROW = `${RAMPS.indexOf("stone")}.`;
+
 const COLOR: Readonly<Record<Paint, string>> = {
   ramps: /* glsl */ `
   vec3 c = mix(ramp(floor(vRow + .5), v), ramp(row2, v),
     smoothstep(.2, .8, vMix + (b.g - .5)*.7*step(.001, vMix)));`,
-  // Four ramps meet along the grain of the paper, so that sand runs into grass in tongues.
+  // Four ramps meet softly along the grain of the paper. On stone washes, clean gouache bedding planes, warm-lit upward limestone shelves, and true top moss caps emerge with zero extra texture fetches.
   shares: /* glsl */ `
   vec4 m = max(vShare, 0.);
+  float isStone = step(abs(uRows4.x - ${STONE_ROW}), .5);
+  if (isStone > .5) {
+    float bedPhase = fract((vP.y + (vP.x + vP.z)*.11 + (a.r - .5)*.45)*.52);
+    float bedLine = smoothstep(.04, .16, bedPhase)*smoothstep(.98, .86, bedPhase);
+    float shelfTop = smoothstep(.52, .82, nLit.y);
+    v = clamp(v + (bedLine - .75)*.055 + shelfTop*.055, 0., 1.);
+    float gsStone = v*5.;
+    v = mix(v, (floor(gsStone) + smoothstep(.2, .8, fract(gsStone)))/5., .2);
+    m.y += m.x*(shelfTop*.34 + (bedLine - .5)*.16);
+    float upCap = smoothstep(.58, .86, nLit.y + (a.g - .5)*.1);
+    m.z += (m.x + m.y)*upCap*.26*(1. - gDry*.55);
+    m = max(m, 0.);
+  }
   m /= max(m.x + m.y + m.z + m.w, 1e-4);
   vec4 k4 = vec4(b.g, b.b, a.g, 1. - b.g) - .5;
-  m = max(m + k4*3.2*m*(1. - m), 0.);
-  m *= m;
+  m = max(m + k4*mix(1.45, .65, isStone)*m*(1. - m), 0.);
   m /= max(m.x + m.y + m.z + m.w, 1e-4);
   vec3 c = vec3(0.);
   if (m.x > .004) c += m.x*ramp(uRows4.x, v);
@@ -112,7 +126,7 @@ void main() {${TOLD[paint].read}
   gDry = dryAt(vP.xz);
   vec3 n = normalize(vN);
   vec3 q = vP/patch_;
-  vec3 w = pow(abs(n), vec3(4.));
+  vec3 w = pow(abs(n), vec3(${paint === "shares" ? "2.4" : "4."}));
   w /= w.x + w.y + w.z;
   vec2 warp = texture(uNoise, q.xz*.05 + q.y*.03).rg - .5;
   vec4 a = vec4(0.), b = vec4(0.);
@@ -128,8 +142,18 @@ void main() {${TOLD[paint].read}
     a += texture(uNoise, q.xy*.0625 + warp*.12)*w.z;
     b += texture(uNoise, q.xy*.21 + warp*.3)*w.z;
   }
-  float v = turfed(value(vP, n, vAo) + drift(vTone, n) + ((a.r + a.g)*.5 - .5)*rough*1.6 + (b.g - .5)*rough*.7, n);${COLOR[paint]}
-  c *= 1. + (b.b - .5)*.05;
+${
+  paint === "shares"
+    ? /* glsl */ `  vec3 softGrad = vec3(a.r - .5, (a.g - .5)*.35, b.r - .5);
+  vec3 nLit = normalize(n + softGrad*clamp(rough*2.4, 0., .24));
+  float v = turfed(value(vP, nLit, vAo) + drift(vTone, nLit) + ((a.r + a.g)*.5 - .5)*rough*1.05 + (b.g - .5)*rough*.4, nLit);
+  // Soft-knee gouache value grouping melts hillside turf and stone planes smoothly without harsh flat steps.
+  float gs = v*5.5;
+  float vGouache = (floor(gs) + smoothstep(.18, .82, fract(gs)))/5.5;
+  v = mix(v, vGouache, .26);`
+    : /* glsl */ `  float v = turfed(value(vP, n, vAo) + drift(vTone, n) + ((a.r + a.g)*.5 - .5)*rough*1.6 + (b.g - .5)*rough*.7, n);`
+}${COLOR[paint]}
+  c *= 1. + (b.b - .5)*${paint === "shares" ? ".035" : ".05"};
   fragColor = vec4(airy(c, vP), ${paint === "limb" ? COVER : "1."});
 }
 `;

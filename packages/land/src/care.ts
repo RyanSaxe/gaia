@@ -172,7 +172,7 @@ export const isHouse = ({ stature }: Placed): boolean => stature === "walls";
 const housesOf = ({ placed }: Pick<Plan, "placed">): Placed[] =>
   placed.filter(isHouse);
 
-/** 0 fresh green, 0.5 a dry summer, 1 land that has failed. Only good code stands on fresh green. The green of ordinary code has some straw in it, and near ruin the land fails. `broad` and `fine` are two noises from 0 to 1 that break the edge into tongues and tufts. */
+/** 0 fresh green (0.90 thriving), ~0.45–0.55 sun-warmed worn (0.60), 1 barren/ruined clearing (0.25). `broad` and `fine` break the edge into natural tongues and tufts. */
 function drynessOf(quality: number, broad = 0.5, fine = 0.5): number {
   const own = wholeness(quality);
   const whole =
@@ -180,7 +180,7 @@ function drynessOf(quality: number, broad = 0.5, fine = 0.5): number {
     ((broad - 0.5) * 0.4 + (fine - 0.5) * 0.32) *
       smooth(0, 0.12, own) *
       smooth(1, 0.85, own);
-  return 0.5 * clamp(1 - whole) + 0.5 * smooth(0.32, 0.04, whole);
+  return 0.5 * smooth(0.95, 0.38, whole) + 0.5 * smooth(0.32, 0.04, whole);
 }
 
 /** The two parts of dryness: how much of the green is straw, and how far the land has failed. */

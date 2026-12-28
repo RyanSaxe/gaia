@@ -14,7 +14,7 @@ import {
   noise,
   smooth,
 } from "@gaia/numbers";
-import { type Cell, type Place, chanceAt, pieceAt, tipped } from "./broken.ts";
+import { type Cell, type Place, pieceAt } from "./broken.ts";
 import { dress, skirt, threeOf } from "./dress.ts";
 import { type Fine, SUNWARD, type Site } from "./stones.ts";
 
@@ -147,15 +147,11 @@ export interface Rock {
   readonly hang: Float32Array;
 }
 
-/** What the breakings of great masses, of frost and of ledges are called. */
+/** What the breakings of great masses and of ledges are called. */
 const MASSES = 11;
-const FROST = 71;
 const LEDGES = 23;
 
-/** Whether one spot comes after another, so two triangles cut the side they share alike. */
-const isAfter = (a: Spot, b: Spot): boolean => a.at.join(",") > b.at.join(",");
-
-/** Breaks a surface into rock, point by point. */
+/** Breaks a surface into smooth continuous rock, point by point. */
 class Breaking {
   readonly positions: number[] = [];
   readonly tone: number[] = [];
@@ -222,7 +218,7 @@ class Breaking {
 
   /** Everything is laid along one slanted grain, and wanders a little, so no edge is straight. */
   #grainAt(
-    { x, z, kind: { size }, hi, lo }: Face,
+    { x, z, kind: { size } }: Face,
     y: number,
   ): Pick<
     Spot,
@@ -241,22 +237,8 @@ class Breaking {
       ],
       MASSES,
     );
-    let { out, gap } = great;
-    let mass = 0.12 + 0.88 * great.own ** 0.8;
-    // Under the lip of a high wall frost has broken it small, down to a wandering line.
-    const deep =
-      (1.1 + 2.4 * noise(x / 4.1 + 21, z / 4.1)) * smooth(5, 8.5, hi - lo);
-    const below = hi - y - deep;
-    if (below < 0 && this.#fine < 3) {
-      const small = pieceAt(
-        [wx / 2.2 + 40, (y + wander) / 1.5, wz / 2.2],
-        FROST,
-      );
-      mass = 0.11 * small.own;
-      out = 0.45 * small.out;
-      gap = small.gap;
-    }
-    gap = Math.min(gap, Math.abs(below) / 4);
+    const { out, gap } = great;
+    const mass = 0.12 + 0.88 * great.own ** 0.8;
     return {
       dip: y + 0.34 * x + 0.24 * z + wander,
       wx,
@@ -264,7 +246,7 @@ class Breaking {
       mass,
       massOut: out,
       massGap: gap,
-      joint: smooth(0, 0.12, gap),
+      joint: smooth(0, 0.16, gap),
     };
   }
 
@@ -278,30 +260,35 @@ class Breaking {
     const { x, y, z, lo, hi, kind, ox, oz, turf } = e;
     const tall = smooth(3.5, 7, hi - lo) * (1 - 0.85 * turf);
     const high = clamp((y - lo) / Math.max(1, hi - lo));
-    const lies = tipped(
-      this.#bedded(e, on),
-      LEDGES,
-      on.cell,
-      lerp(0.42, 0.05, smooth(0.35, 0.65, noise(mass * 91, 7))),
+    const id = this.points.length;
+    const bedY =
+      y + 0.12 * x + 0.09 * z + 0.75 * (fbm(x / 8.5 + 3, z / 8.5 + 9, 2) - 0.5);
+    const tierH = 1.95 * kind.bed;
+    const tier = bedY / tierH;
+    const tierIdx = Math.floor(tier);
+    const f = tier - tierIdx;
+    // C1-continuous rounded boulder-slab shelf profile: zero jump & zero slope at f=0 and f=1.
+    const slab = smooth(0, 0.24, f) * smooth(0.98, 0.58, f);
+    const block = smooth(
+      0.22,
+      0.78,
+      fbm(x / 5.2 + tierIdx * 3.7 + 11, z / 5.2 - tierIdx * 2.3 + 5, 2),
     );
-    // Rock leaves the land along a ragged line, where whole pieces stand out or stay under the turf.
-    const stand = smooth(
-      0.12,
-      0.45,
-      e.rock + 0.34 * (ledge - 0.5) + 0.2 * (mass - 0.5),
-    );
+    const lobe = fbm(x / 4.2 + 11, z / 4.2 + y / 4.8, 2) - 0.5;
+    const shelfOut = (slab * (0.6 + 0.8 * block) - 0.34) * 1.45;
+    const continuousOut = shelfOut + 0.32 * lobe;
+    // Rock leaves the land along a soft organic line, melting smoothly into the hillside turf.
+    const stand = smooth(0.14, 0.54, e.rock + 0.16 * (mass - 0.5) + 0.1 * lobe);
     // At its foot it runs down into the ground before it, and everywhere else back under the turf.
     const low = smooth(0.4, 0.15, high);
-    const push = this.#pushed(e, mass, lies.out, tall, high, stand, low);
-    const id = this.points.length;
+    const push = this.#pushed(e, continuousOut, tall, high, stand, low);
     this.positions.push(
       x + ox * push,
       y - lerp(0.55, 1.2, low) * (1 - stand),
       z + oz * push,
     );
-    const strata =
-      chanceAt(Math.floor(e.dip / (kind.bed * 0.9)), 3, 1, 2) - 0.5;
-    this.#shade(e.joint, mass, ledge, strata, lies.up, tall, riser);
+    const strata = slab * (0.65 + 0.35 * block) - 0.35;
+    this.#shade(e.joint, mass, lobe, strata, tall);
     this.points.push({
       kind,
       stand,
@@ -322,79 +309,58 @@ class Breaking {
     return id;
   }
 
-  /** How far a point stands out from the land. */
+  /** How far a point stands out from the land: 100% C1-continuous boulder-slab shelves without jagged step tears. */
   #pushed(
     e: Spot,
-    mass: number,
-    ledgeOut: number,
+    continuousOut: number,
     tall: number,
     high: number,
     stand: number,
     low: number,
   ): number {
-    const { x, y, z, kind } = e;
-    // Flakes have come away here and there.
-    const flaked =
-      this.#fine < 2
-        ? smooth(0.45, 0.65, noise(x / 2.4 + 60, z / 2.4 + y / 1.7)) *
-          (noise(x / 0.45 + 3, z / 0.45 + e.dip / 0.2) - 0.5)
-        : 0;
-    // The land can only lean, so the head of the wall is brought forward until it stands. A crag in a hillside leans with the hill.
+    const { kind } = e;
+    const shelfScale = Math.max(0.58, tall);
     const out =
       kind.sharp *
-        (1 - 0.6 * e.turf) *
-        (2.4 * tall * e.massOut +
-          0.62 *
-            kind.size *
-            Math.sqrt(Math.min(3, this.#breadth(mass)) / 2) *
-            ledgeOut +
-          0.1 * flaked) +
-      (e.isCrag ? 0.5 : 1.7) * tall * smooth(0.1, 0.95, high) -
-      0.75 * tall * (1 - e.joint);
+        (1 - 0.45 * e.turf) *
+        (0.95 * tall * e.massOut +
+          0.78 * shelfScale * kind.size * continuousOut) +
+      (e.isCrag ? 0.55 : 1.15) * tall * smooth(0.1, 0.95, high) -
+      0.2 * tall * (1 - e.joint);
+    const ease = stand * stand;
     // Attenuate outward cliff extrusion near settled structures so rock ledges never swallow adjacent buildings or yards.
     const settle = 1 - 0.85 * smooth(0.1, 0.55, e.calm ?? 0);
     if (e.out !== undefined) {
-      const most = kind.isWet === true ? 0.12 : 0.4;
-      return (e.out + Math.max(-0.3, Math.min(most, out))) * settle * stand;
+      const most = kind.isWet === true ? 0.14 : 0.42;
+      return (e.out + Math.max(-0.28, Math.min(most, out))) * settle * ease;
     }
     // The earth of a far square is coarser and comes out farther, so the rock stands farther before it.
     const before = [0, 0.2, 0.4, 0.8][this.#fine] as number;
     return lerp(
-      lerp(-0.5, 0.3, low),
-      (0.5 + before + Math.max(-0.38, out)) * settle,
+      lerp(-0.5, 0.25, low),
+      (0.46 + before + Math.max(-0.36, out) * ease) * settle,
       stand,
     );
   }
 
-  /** The value and the openness of a point. A piece is one value, paler toward the edge that hangs out and deep where the next one overhangs it. */
+  /** Value-close gouache rock tones: clean boulder-slab faces with crisp shaded bedding creases. */
   #shade(
     joint: number,
     mass: number,
-    ledge: number,
+    lobe: number,
     strata: number,
-    up: number,
     tall: number,
-    riser: number,
   ): void {
     const isFar = this.#fine > 1;
+    const crease = smooth(-0.1, -0.35, strata);
     this.tone.push(
-      0.1 * (mass - 0.5) +
-        (isFar ? 0.09 : 0.18) * (ledge - 0.5) +
-        0.05 * strata +
-        0.035 * smooth(0.1, -0.35, up) -
-        0.05 * smooth(0.2, 0.5, up) -
-        (isFar ? 0.03 : 0.09) * (1 - joint) * tall +
-        0.03 * (riser > 0 ? 1 : 0),
+      0.045 * (mass - 0.5) +
+        0.035 * lobe +
+        0.095 * strata -
+        (isFar ? 0.015 : 0.04) * (1 - joint) * tall,
     );
-    const open = 0.45 + 0.55 * joint;
-    this.ao.push(
-      isFar
-        ? 0.85 + 0.15 * joint
-        : 0.5 +
-            0.5 *
-              Math.min(open, smooth(0.75, 0.2, up)) *
-              (riser > 0 ? 0.85 : 1),
-    );
+    const open = (0.7 + 0.3 * joint) * (1 - 0.18 * crease);
+    this.ao.push(isFar ? 0.9 + 0.1 * joint : 0.68 + 0.32 * open);
   }
 
   /** Halves a triangle across its longest side until every side is short enough. Neighbors halve a shared side alike, so there is never a gap, however steep the wall. */
@@ -437,112 +403,30 @@ class Breaking {
     if (isOwn) this.index.push(a, b, c);
   }
 
-  #isSame(p: Spot, q: Spot): boolean {
-    return this.#fine > 2 || (p.mass === q.mass && p.ledge === q.ledge);
-  }
-
-  /** The place where a joint crosses the side between two spots. */
-  #cut(a: Spot, b: Spot): Spot {
-    const [p, q] = isAfter(a, b) ? [b, a] : [a, b];
-    const gap = p.mass === q.mass ? "ledgeGap" : "massGap";
-    const s = clamp(p[gap] / (p[gap] + q[gap] + 1e-6), 0.04, 0.96);
-    return this.#spotAt([
-      lerp(p.u, q.u, s),
-      lerp(p.y, q.y, s),
-      lerp(p.v, q.v, s),
-    ]);
-  }
-
-  /** The step from one ledge to the next, between two spots on their joint. It is seen from the side that stands out less. */
-  #step(isOwn: boolean, m: Spot, o: Spot, p: Spot, q: Spot): void {
-    if (isOwn && this.#fine < 2) {
-      this.edges.push([
-        this.#point(m, p),
-        this.#point(o, p),
-        this.#point(m, q),
-        this.#point(o, q),
-      ]);
-    }
-    const a = this.#point(m, p, 1);
-    const b = this.#point(o, p, 1);
-    const c = this.#point(m, q, 2);
-    const d = this.#point(o, q, 2);
-    this.#put(isOwn, a, c, b);
-    this.#put(isOwn, b, c, d);
-  }
-
-  /** Lays a small triangle. One that a joint runs through is cut along it, so the edge of a ledge is a clean line and not the teeth of the mesh. */
+  /** Keep the rock mesh continuous and watertight across every cell boundary — zero hard step tears or jagged riser teeth. */
   #split(isOwn: boolean, a: Spot, b: Spot, c: Spot): void {
-    const face = (on: Spot, ...of: readonly [Spot, Spot, Spot]): void => {
-      const [d, e, f] = of.map((s) => this.#point(s, on)) as [
-        number,
-        number,
-        number,
-      ];
-      this.#put(isOwn, d, e, f);
-    };
-    const [ab, bc, ca] = [
-      this.#isSame(a, b),
-      this.#isSame(b, c),
-      this.#isSame(c, a),
-    ];
-    if (ab && bc) {
-      if (this.#fine > 2) {
-        this.#put(
-          isOwn,
-          this.#point(a, a),
-          this.#point(b, b),
-          this.#point(c, c),
-        );
-      } else face(a, a, b, c);
-      return;
-    }
-    const lone = (p: Spot, q: Spot, o: Spot): void => {
-      const m = this.#cut(p, q);
-      const l = this.#cut(p, o);
-      face(p, p, m, l);
-      face(q, m, q, l);
-      face(q, q, o, l);
-      this.#step(isOwn, m, l, p, q);
-    };
-    if (bc) lone(a, b, c);
-    else if (ca) lone(b, c, a);
-    else if (ab) lone(c, a, b);
-    else this.#partThree(isOwn, a, b, c);
-  }
-
-  /** Three ledges meet in one triangle. */
-  #partThree(isOwn: boolean, a: Spot, b: Spot, c: Spot): void {
-    const middle = this.#spotAt([
-      (a.u + b.u + c.u) / 3,
-      (a.y + b.y + c.y) / 3,
-      (a.v + b.v + c.v) / 3,
-    ]);
-    const ab = this.#cut(a, b);
-    const bc = this.#cut(b, c);
-    const ca = this.#cut(c, a);
-    for (const [k, m, l] of [
-      [a, ab, ca],
-      [b, bc, ab],
-      [c, ca, bc],
-    ] as const) {
-      const own = this.#point(k, k);
-      const side = this.#point(m, k);
-      const center = this.#point(middle, k);
-      this.#put(isOwn, own, side, center);
-      this.#put(isOwn, own, center, this.#point(l, k));
-    }
-    this.#step(isOwn, ab, middle, a, b);
-    this.#step(isOwn, bc, middle, b, c);
-    this.#step(isOwn, ca, middle, c, a);
+    this.#put(isOwn, this.#point(a, a), this.#point(b, b), this.#point(c, c));
   }
 }
 
 const AXES = [0, 1, 2] as const;
 
-/** The sum of the normals of the triangles round each point. Those past the border count as well, so two squares meet without a seam. */
+/** Spatial weld key (2 cm grid) so vertices duplicated across Voronoi ledges and risers share smooth blended normals. */
+const spotKey = (positions: readonly number[], k: number): string =>
+  `${Math.round((positions[k] as number) * 50)},${Math.round((positions[k + 1] as number) * 50)},${Math.round((positions[k + 2] as number) * 50)}`;
+
+/** The sum of the normals of the triangles round each welded position. Those past the border count as well, so two squares meet without a seam. */
 function normalSums({ positions, all }: Breaking): Float32Array {
-  const out = new Float32Array(positions.length);
+  const count = positions.length / 3;
+  const first = new Map<string, number>();
+  const homes = new Int32Array(count);
+  for (let i = 0; i < count; i++) {
+    const key = spotKey(positions, i * 3);
+    const home = first.get(key) ?? i;
+    first.set(key, home);
+    homes[i] = home;
+  }
+  const sums = new Float32Array(positions.length);
   const at = (k: number): number => positions[k] as number;
   for (let t = 0; t < all.length; t += 3) {
     const [a, b, c] = AXES.map((k) => (all[t + k] as number) * 3) as [
@@ -558,8 +442,14 @@ function normalSums({ positions, all }: Breaking): Float32Array {
     const vz = at(c + 2) - at(a + 2);
     const n: Vec3 = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
     for (const k of [a, b, c]) {
-      for (const q of AXES) out[k + q] = (out[k + q] as number) + n[q];
+      const h = (homes[k / 3] as number) * 3;
+      for (const q of AXES) sums[h + q] = (sums[h + q] as number) + n[q];
     }
+  }
+  const out = new Float32Array(positions.length);
+  for (let i = 0; i < count; i++) {
+    const h = (homes[i] as number) * 3;
+    for (const q of AXES) out[i * 3 + q] = sums[h + q] as number;
   }
   return out;
 }
@@ -570,8 +460,7 @@ function ledgeWays(
   sums: Float32Array,
 ): ReadonlyMap<number, Vec3> {
   const ways = new Map<number, Vec3>();
-  for (const [k, { riser, ledge }] of points.entries()) {
-    if (riser > 0) continue;
+  for (const [k, { ledge }] of points.entries()) {
     const sum = ways.get(ledge) ?? [0, 0, 0];
     ways.set(ledge, add(sum, threeOf(sums, k)));
   }
@@ -582,18 +471,19 @@ function ledgeWays(
   return ways;
 }
 
-/** The way each point of the rock faces. Every piece of stone is one plane as a painter sees it, so its points lean toward the way the whole piece faces. */
+/** Smoothly blended painterly normals preserving C1 boulder-slab shelves so sunlit stone shoulders separate cleanly from cool shadowed cliff faces. */
 function facingOf(breaking: Breaking): Float32Array {
   const { points } = breaking;
   const out = normalSums(breaking);
   const ways = ledgeWays(points, out);
-  for (const [k, { riser, ledge }] of points.entries()) {
-    if (riser > 0) continue;
+  for (const [k, { ledge }] of points.entries()) {
     const n = threeOf(out, k);
     const l = Math.hypot(...n) || 1;
     const way = ways.get(ledge) as Vec3;
-    const flat = 0.95 * smooth(0.75, 0.4, Math.abs(n[1] / l - way[1]));
-    for (const q of AXES) out[k * 3 + q] = (n[q] / l) * 0.6 + way[q] * flat;
+    for (const q of AXES) {
+      const smoothN = n[q] / l;
+      out[k * 3 + q] = smoothN * 0.92 + way[q] * 0.08;
+    }
   }
   return out;
 }
@@ -609,15 +499,15 @@ interface Grown {
 
 function grownOn(e: Point, ny: number, sunny: number): Grown {
   const { kind, x, y, z, up, down, turf } = e;
-  const high = smooth(1.1, 0.1, down);
+  const high = smooth(1.2, 0.1, down);
   const grown = smooth(
-    0.62 - 0.3 * kind.green,
-    0.9 - 0.3 * kind.green,
+    0.58 - 0.3 * kind.green,
+    0.88 - 0.3 * kind.green,
     fbm(x / 3.1 + 5, z / 3.1 + y / 2.3, 2) + 0.35 * high,
   );
-  // Turf comes over the lip in tongues, long in some places and hardly there in others.
+  // Turf comes over the lip in tongues and feathers smoothly upward along the rock-earth seam.
   const tongue =
-    (0.4 +
+    (0.45 +
       2.6 *
         kind.green *
         smooth(0.42, 0.78, noise(x / 1.7 + 3, z / 1.7)) *
@@ -625,30 +515,42 @@ function grownOn(e: Point, ny: number, sunny: number): Grown {
     smooth(0.2, 0.7, down + up);
   const isWet = kind.isWet === true;
   const beside = turf + 0.3 * (noise(x / 0.8 + 3, z / 0.8 + y / 0.9) - 0.5);
+  const collar =
+    smooth(1.35, 0, up) *
+    smooth(0.05, 0.52, ny) *
+    (0.72 + 0.28 * noise(x / 1.4 + 11, z / 1.4));
+  const rim = smooth(0.46, 0.08, e.stand) * 0.92;
   const lawn = isWet
     ? 0
     : Math.max(
-        smooth(0.62, 0.84, ny) * Math.max(grown, high),
+        smooth(0.58, 0.82, ny) * Math.max(grown, high),
         smooth(tongue + 0.25, tongue - 0.1, down),
         smooth(0.1, 0.45, ny) * smooth(0.4, 0.75, beside),
+        collar * 0.96,
+        rim,
       );
-  const damp =
-    fbm(x / 2.1 + 40, z / 2.1 + y / 3.5, 2) +
-    0.16 * smooth(0.3, 0.7, ny) +
-    0.14 * smooth(1.2, 0, up) -
-    0.1 * smooth(0, 0.6, sunny);
+  // Cohesive mossy top caps strictly on true sky-facing horizontal stone shelves and overhanging upper crest lips — zero mid-face blotches.
+  const cap =
+    smooth(0.52, 0.8, ny) *
+    (0.68 + 0.32 * smooth(0.32, 0.68, fbm(x / 3.2 + 17, z / 3.2, 2)));
+  const lipDrape =
+    smooth(1.15, 0.1, down) *
+    smooth(0.24, 0.58, ny) *
+    (0.6 + 0.4 * smooth(0.35, 0.7, fbm(x / 2.6 + 7, z / 2.6, 2)));
   return {
     lawn,
-    moss: (1 - lawn) * 0.8 * smooth(0.46, 0.66, damp),
+    moss:
+      (1 - lawn) * clamp(Math.max(cap * 0.96, lipDrape * 0.86) * kind.green),
     hang: isWet
       ? 0
       : e.stand * smooth(tongue * 1.25 + 0.35, tongue * 0.9, down),
-    // Light thrown up from the grass and the scree warms what looks down.
+    // Crisp pale limestone highlights on sunlit upward shelves & proud strata (zero muddy clay).
     warm:
       (1 - lawn) *
-      (0.08 +
-        0.4 * smooth(0, 0.42, e.strata + 0.7 * (e.ledge - 0.5)) +
-        0.5 * smooth(0.25, -0.3, ny)),
+      clamp(
+        0.26 * smooth(0.36, 0.74, ny) +
+          0.34 * smooth(0.05, 0.55, e.strata) * smooth(-0.15, 0.5, sunny),
+      ),
   };
 }
 
@@ -677,33 +579,37 @@ export function rockOn(site: Site, steep: Steep): boolean {
     const sunny = dot(n, SUNWARD);
     const grown = grownOn(e, n[1], sunny);
     const { lawn, warm } = grown;
-    share.push(1 - lawn, warm, 0.6 * grown.moss, lawn * 1.6);
+    share.push(1 - lawn, warm, 0.85 * grown.moss, lawn * 1.6);
     turf[k] = lawn;
     moss[k] = grown.moss;
     hang[k] = grown.hang;
-    // Shade on rock is lifted toward the light the grass throws back, sunlit upper edges are pale, and the foot is a little deeper.
+    // Bold readable gouache stone planes: warm sunlit limestone shelves separating cleanly from cool shadowed vertical faces.
     const stone =
       (tone[k] as number) +
-      e.kind.tone -
-      0.05 +
-      0.1 * (sunny - 0.3) +
-      0.07 * smooth(0.3, 0.8, n[1]) +
-      0.07 * smooth(1.3, 0.3, e.down) +
-      0.12 * smooth(0.25, -0.25, sunny) -
-      0.08 * smooth(1.3, 0, e.up);
-    tone[k] = lerp(
-      stone,
-      land.tone(e.x, e.z) + 0.05 * (e.ledge - 0.5),
-      smooth(0.3, 0.8, lawn),
+      e.kind.tone +
+      0.03 +
+      0.1 * smooth(-0.08, 0.65, sunny) +
+      0.1 * smooth(0.38, 0.76, n[1]) +
+      0.04 * smooth(1.2, 0.25, e.down) -
+      0.07 * smooth(0.12, -0.35, sunny) -
+      0.045 * smooth(0.85, 0, e.up);
+    const seam = Math.max(
+      smooth(0.32, 0.82, lawn),
+      smooth(0.55, 0, e.up) * 0.6,
     );
-    ao[k] = lerp(ao[k] as number, 1, lawn);
+    tone[k] = lerp(stone, land.tone(e.x, e.z) + 0.025 * (e.ledge - 0.5), seam);
+    ao[k] = lerp(
+      ao[k] as number,
+      1,
+      Math.max(lawn, smooth(0.55, 0, e.up) * 0.5),
+    );
   }
   canvas.paint.washes.push({
     mesh: { positions, normals, index },
-    rows: [R.stone, R.clay, R.moss, R.lawn],
+    rows: [R.stone, R.bone, R.moss, R.lawn],
     share,
-    patch: 1.5,
-    rough: 0.06,
+    patch: 2.2,
+    rough: 0.036,
     tone,
     ao,
   });

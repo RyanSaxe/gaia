@@ -37,19 +37,19 @@ export function mantled(
   const [top, tall] = crest(p, k);
   const drop = clamp((top - p[1]) / tall, 0, 1.2);
   const side = (0.5 * dot(sub(p, k.at), SHADE)) / k.r + 0.5 * dot(n, SHADE);
-  const up = smooth(0.25, 0.92, n[1]);
+  const up = smooth(0.32, 0.82, n[1]);
   // Tongues run straight down, because the noise that shapes them does not know how high it is.
   const tongue = fbm3(p[0] * f + o, p[1] * f * 0.25, p[2] * f, 2) - 0.5;
   const torn = fbm3(p[0] * f * 5 + o, p[1] * f * 4, p[2] * f * 5, 2) - 0.5;
   const dry =
-    k.r > 0.35 ? 0.75 * smooth(0.2, 0.7, -dot(n, SHADE) + 0.35 * tongue) : 0;
+    k.r > 0.35 ? 0.35 * smooth(0.25, 0.75, -dot(n, SHADE) + 0.35 * tongue) : 0;
   const over =
     reach +
-    0.42 * side +
-    0.42 * up -
-    0.95 * drop +
-    0.95 * tongue +
-    0.2 * torn +
+    0.36 * side +
+    0.62 * up -
+    0.85 * drop +
+    0.82 * tongue +
+    0.18 * torn +
     0.4 * joint * up -
     dry;
   const rise = smooth(

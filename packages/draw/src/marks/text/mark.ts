@@ -14,6 +14,7 @@ import {
   leaningAt,
   towardEye,
   twigged,
+  vitalityShedding,
 } from "./stand.ts";
 
 const UNPACKED = /* glsl */ `
@@ -107,11 +108,10 @@ const COUNTRY = /* glsl */ `
     }
   } else {
     gPal = vec3(mod(palLow, 16.0), floor(palLow/16.0), clamp(floor(palY/256.0)*0.001, 0.0, 1.0));
-  }
-  gDry = dryAt(p0.xz);`;
+  }`;
 
 export function plainText(touch: Touch, taps: number): string {
-  const { form, isSoft = false } = touch;
+  const { form, isSoft = false, isBlade = false } = touch;
   const isCast = form === "cast";
   return `${VERSION}${lightOfMarks(taps)}${UNPACKED}${ROW}${isCast ? "" : HIDDEN}
 ${outputsOf(touch)}
@@ -137,7 +137,15 @@ void main() {${cornersOf(touch)}
   vec3 nW = normalize(vec3(st.n.x*cy + st.n.z*sy, st.n.y, -st.n.x*sy + st.n.z*cy) + 1e-5);
   vec3 dW = vec3(st.d.x*cy + st.d.z*sy, st.d.y, -st.d.x*sy + st.d.z*cy);
   float wW = st.w*scInst;
-  float hW = st.h*scInst;${isCast ? HOLES : ""}
+  float hW = st.h*scInst;
+  gDry = dryAt(p0.xz);${vitalityShedding({
+    row: "st.row",
+    flex: "st.flex",
+    seed: "seed",
+    boxMinY: "aBoxMinDrape.y",
+    boxSizeY: "aBoxSizeInv.y",
+    isBlade,
+  })}${isCast ? HOLES : ""}
   vec3 p = p0;
   float d = ${distanceOf(form)};${twigged("st.stem")}${fading(form, isSoft)}
   vec3 E = ${towardEye(form)};
@@ -160,7 +168,7 @@ void main() {${cornersOf(touch)}
   if (occHidden(p, max(wW, hW)*grow*1.6 + 0.35)) ${GONE}`
   }
   float bandScale = smoothstep(0.0, 0.25, fadeIn)*smoothstep(0.0, 0.20, fadeOut);
-  float sc = grow*smoothstep(keep*1.3 + .004, keep*.85, st.rank)*min(1., uMax/max(px, 1e-5))*left*bandScale*stemVis${faded(form, isSoft)};
+  float sc = grow*smoothstep(keep*1.3 + .004, keep*.85, st.rank)*min(1., uMax/max(px, 1e-5))*left*bandScale*stemVis*vitalScale${faded(form, isSoft)};
   if (st.flex > 0.) {
     vec2 w = wind(p);
     p.xz += w*st.flex;

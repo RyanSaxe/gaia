@@ -260,13 +260,12 @@ const islandAt = (x: number, z: number, k: number, w: number): number =>
   (0.75 * (fbm(x / 3.4 + k * 17, z / 3.4, 2) - 0.5) +
     0.3 * (noise(x / 0.7 + k * 9, z / 0.7) - 0.5));
 
-/** Broad slow passages of light first, with long bands across them, then smaller ones, all close in value. */
+/** Broad, calm, value-close gouache light swells across turf, free of stretched anisotropic stripes. */
 const swell = (x: number, z: number, s: number): number =>
-  -0.06 +
-  0.17 * (fbm(x / 47 + s, z / 39 + 11, 2) - 0.5) +
-  0.13 * (fbm((x + 0.6 * z) / 70 + s, (z - 0.6 * x) / 13 + 5, 2) - 0.5) +
-  0.19 * (fbm(x / 8 + 9, z / 6 + s, 2) - 0.5) +
-  0.06 * (fbm(x / 2.7 + 5, z / 2.2 + s, 2) - 0.5);
+  -0.04 +
+  0.11 * (fbm(x / 42 + s, z / 38 + 11, 2) - 0.5) +
+  0.08 * (fbm(x / 16 + 9, z / 15 + s, 2) - 0.5) +
+  0.03 * (fbm(x / 6.5 + 5, z / 6.2 + s, 2) - 0.5);
 
 /** Whether a place is on a long climb, 0 to 1, and how light it is there, about zero. */
 interface Climb {
@@ -312,19 +311,15 @@ function climbAt(
     smooth(2.4, 4.4, both * 0.57) * smooth(0.12, 0.2, g) * smooth(1.4, 1, g),
   );
   if (long <= 0) return FLAT;
-  // Along the climb it changes within a few strides, down the climb it stays for many. Each stroke leans a little and has its own length.
-  const along = uz * x - ux * z;
-  const down = ux * x + uz * z;
-  const broad = fbm(along / 15 + 0.012 * down + s, down / 46 + 7, 2);
-  const fine = fbm(along / 4.6 + 0.05 * down + 31, down / 17 + s, 2);
-  const strokes =
-    (smooth(0.36, 0.64, broad) - 0.5) * 0.17 +
-    (smooth(0.34, 0.66, fine) - 0.5) * 0.08;
+  // Calm isotropic gouache swells: warm sunlit brows melt smoothly into cool shaded hollows without downslope mud streaks.
+  const broad = fbm(x / 20 + s, z / 20 + 7, 2);
+  const folds = (smooth(0.32, 0.68, broad) - 0.5) * 0.09;
   const brow = smooth(0.35, 0.05, above / (both + 0.01));
   return {
     long,
     tone:
-      long * (0.075 + strokes + 0.05 * brow - clamp(hollow * 0.5, -0.05, 0.05)),
+      long *
+      (0.055 + folds + 0.055 * brow - clamp(hollow * 0.65, -0.045, 0.065)),
   };
 }
 

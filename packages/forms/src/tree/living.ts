@@ -61,11 +61,11 @@ interface Lives {
   readonly isTorn: boolean;
 }
 
-/** The color a crown turns to before its time. */
+/** The warm autumn russet/ochre color a crown turns to before its time, never flat gray or plain green. */
 function fadedOf(plan: Plan, { row, needle }: Leafing): Tint {
   const isBlossom = plan.masses[0]?.tint !== undefined || row === R.blossom;
-  if (isBlossom) return { row: R.wild, under: R.deep, tone: 0.03 };
-  return { row: R.moss, under: R.deep, tone: needle ? -0.06 : 0.02 };
+  if (isBlossom) return { row: R.straw, under: R.rust, tone: 0.02 };
+  return { row: R.rust, under: R.straw, tone: needle ? -0.08 : -0.02 };
 }
 
 /** The share of a limb's line that still lies inside the wood it grows from. */
@@ -674,7 +674,7 @@ const spreadOf = (masses: readonly Mass[]): number =>
 
 /** A crown that has lost limbs has lost their leaves too. What is left does not grow denser for it. */
 function shareLeft(now: readonly Mass[], once: readonly Mass[]): number {
-  return Math.min(1, spreadOf(now) / Math.max(0.01, spreadOf(once))) ** 0.62;
+  return Math.min(1, spreadOf(now) / Math.max(0.01, spreadOf(once))) ** 0.88;
 }
 
 /** How far up each stem still goes. A leader whose upper leaves have died trims cleanly above its highest living bough so no bare needle pokes into the sky. */

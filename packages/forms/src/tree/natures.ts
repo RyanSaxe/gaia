@@ -367,8 +367,9 @@ export const NATURES: Readonly<
     bark: "furrowed",
     leaf: {
       ...BROADLEAF,
-      row: R.moss,
-      tone: 0.02,
+      row: R.birch,
+      under: R.leaf,
+      tone: 0.03,
       marks: [MARK.lobed, MARK.birch, MARK.ragged, MARK.birch],
       size: 0.062,
     },

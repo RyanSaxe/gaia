@@ -21,6 +21,7 @@ import {
   leaningAt,
   towardEye,
   twigged,
+  vitalityShedding,
 } from "./stand.ts";
 
 const listed = (name: string, list: readonly number[]): string =>
@@ -181,8 +182,7 @@ const COUNTRY = /* glsl */ `
     float palY = floor(aInstRotPal.y + 0.5);
     float palLow = mod(palY, 256.0);
     gPal = vec3(mod(palLow, 16.0), floor(palLow/16.0), clamp(floor(palY/256.0)*0.001, 0.0, 1.0));
-  }
-  gDry = dryAt(p0.xz);`;
+  }`;
 
 /** One use of a part, as its six words say it. */
 const USED = /* glsl */ `
@@ -293,7 +293,15 @@ void main() {${cornersOf(touch)}
   float face = mix(parentFace, PART_FACES[(mw.w>>23u)&7u], eased);
   lift = lift*plMark + tieLift;
   float wW = po.halfSz.x*scInst;
-  float hW = po.halfSz.y*scInst;${isCast ? HOLES : ""}
+  float hW = po.halfSz.y*scInst;
+  gDry = dryAt(p0.xz);${vitalityShedding({
+    row: "markRow",
+    flex: "flex",
+    seed: "seed",
+    boxMinY: "aBoxMin.y",
+    boxSizeY: "aBoxSize.y",
+    isBlade: touch.isBlade,
+  })}${isCast ? HOLES : ""}
   vec3 p = p0;
   float d = ${distanceOf(form)};
   float plStem = (((w5>>28u)&1u) != 0u) ? FAR_STEMS[(w5>>29u)&7u] : sizeOf((w5>>20u)&255u);${twigged("plStem")}
@@ -318,7 +326,7 @@ void main() {${cornersOf(touch)}
   vec4 cq = uViewProj*vec4(p, 1.);
   vec2 past = 1.12*cq.w + max(2.*uReach, 6.)*max(wW, hW)*grow;
   if (rank > keep*1.3 + .004 || abs(cq.x) > past.x || abs(cq.y) > past.y*1.5) ${GONE}
-  float sc = grow*smoothstep(keep*1.3 + .004, keep*.85, rank)*min(1., uMax/max(px, 1e-5))*stemVis*formShare${faded(form, isSoft)};${
+  float sc = grow*smoothstep(keep*1.3 + .004, keep*.85, rank)*min(1., uMax/max(px, 1e-5))*stemVis*formShare*vitalScale${faded(form, isSoft)};${
     isCast
       ? ""
       : `
