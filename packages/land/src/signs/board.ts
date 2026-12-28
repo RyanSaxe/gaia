@@ -19,14 +19,15 @@ const LEAN = [0.008, 0.015, 0.04, 0.09, 0.16] as const;
 const FADE = [0.16, 0.14, 0.08, 0, -0.08] as const;
 const WOOD = [-0.22, -0.2, -0.14, -0.06, -0.02] as const;
 
-/** How much wood is free about a name, in heights of an x. */
+/** How much wood is free about a name, in heights of an x, plus fixed horizontal margin in meters. */
 const FREE = 2.2;
+const PAD = 0.18;
 /** The height of an x on a board, in meters: 0 for a home, and up to 0.95 for the greatest landmark. */
 const letterHigh = (big: number): number => 0.105 + 0.095 * big;
 
 /** How long the board that carries a name is, in meters. */
 export const boardLong = (text: string, big: number): number =>
-  letterHigh(big) * (widthOf(text) + FREE);
+  letterHigh(big) * (widthOf(text) + FREE) + PAD;
 
 /** How wide a flat brush is, in heights of an x. */
 const BRUSH = 0.15;
@@ -118,7 +119,8 @@ function plank(
   draw: Draw,
   { text, size, y, wide, age, isArrow }: Plank,
 ): void {
-  const long = widthOf(text) * size + size * FREE + (isArrow ? size * 2 : 0);
+  const long =
+    widthOf(text) * size + size * FREE + PAD + (isArrow ? size * 2 : 0);
   const tilt = (draw() - 0.5) * LEAN[age] * 0.7;
   const at = (u: number): Vec3 => [u, y + tilt * u, 0];
   board(site, {
@@ -238,7 +240,7 @@ function fingerpost(
     }),
   );
   for (const [i, { text, turn }] of arms.entries()) {
-    const long = widthOf(text) * size + size * 3.1;
+    const long = widthOf(text) * size + size * 3.1 + PAD;
     const y = top - 0.26 - i * 0.38;
     // The post stands at the near end of the arm.
     const out = long * 0.42;

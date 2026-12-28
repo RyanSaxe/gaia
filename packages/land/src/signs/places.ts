@@ -4,6 +4,7 @@
 
 import { TAU } from "@gaia/numbers";
 import type { Placed, Point } from "@gaia/plan";
+import { type Footprint, footprintOf } from "../yards/footprint.ts";
 import type { Neighborhood } from "../yards/site.ts";
 import { type Yard, toPath } from "../yards/yard.ts";
 import { boardLong } from "./board.ts";
@@ -118,6 +119,10 @@ class Seeker {
   readonly #world: World;
   readonly #y: Plot;
   readonly #around: readonly Around[];
+  /** Footprints of nearby buildings (including terraces and entry staircases). */
+  readonly #footprints: readonly Footprint[];
+  /** Front doorway sightline origins for nearby buildings. */
+  readonly #doors: readonly Entrance[];
   /** What is tall enough to hide a sign. */
   readonly #tall: readonly Placed[];
 
@@ -127,6 +132,12 @@ class Seeker {
     this.#around = world.plots
       .filter((o) => Math.hypot(o.x - y.x, o.z - y.z) < y.radius + o.radius + 8)
       .map(aroundOf);
+    const nearBuildings = world.about.buildings.filter((p) => this.#isNear(p));
+    this.#footprints = nearBuildings.map(footprintOf);
+    this.#doors = nearBuildings.map((p, i) => {
+      const [dx, dz] = (this.#footprints[i] as Footprint).door;
+      return { x: dx, z: dz, turn: p.turn };
+    });
     this.#tall = world.about.land.plan.placed.filter(
       (p) => p.stature !== "low" && this.#isNear(p),
     );
@@ -154,10 +165,14 @@ class Seeker {
         0,
       );
     if (isLost(crowded)) return crowded;
+    const onFootprint = this.#footprints.some((fp) => fp.covers(x, z, 0.35 + r))
+      ? 2.5 + r
+      : 0;
     let by =
       Math.max(0, ROOM.way + r - toWay(x, z)) +
       Math.max(0, 0.8 - land.shore(x, z)) +
-      crowded;
+      crowded +
+      onFootprint;
     for (const o of this.#around) {
       if (isLost(by)) return by;
       for (const line of o.path) by += tooNear(line, x, z, r);
@@ -244,7 +259,20 @@ class Seeker {
     return best;
   }
 
-  /** The best place for a post at the corner where the path meets the way, neither before the board nor before the gate, where one looks in. */
+  /** Whether a spot sits inside the front doorway sightline wedge of a nearby building. */
+  #inDoorWedge(x: number, z: number): boolean {
+    return this.#doors.some(({ x: dx, z: dz, turn }) => {
+      const s = Math.sin(turn);
+      const c = Math.cos(turn);
+      const lateral = (x - dx) * c - (z - dz) * s;
+      const ahead = (x - dx) * s + (z - dz) * c;
+      if (ahead <= -1.5 || ahead >= 14) return false;
+      const halfWedge = 2.0 + 0.25 * Math.max(0, ahead);
+      return Math.abs(lateral) < halfWedge;
+    });
+  }
+
+  /** The best place for a post at the corner where the path meets the way, neither before the board nor before the gate or doorway, where one looks in. */
   post([ex, ez]: Point, entrance: Entrance, board: Best, half: number): Best {
     const s = Math.sin(entrance.turn);
     const c = Math.cos(entrance.turn);
@@ -263,15 +291,17 @@ class Seeker {
       const [gu, gw] = against(x, z, entrance);
       const hidesBoard = Math.abs(u) < half + 0.5 && w > -1.6 && w < 9;
       const hidesGate = Math.abs(gu) < gateHalf + 0.9 && gw > -0.6 && gw < 9;
+      const hidesDoor = this.#inDoorWedge(x, z);
       return (
         r +
         (hidesBoard ? 5 : 0) +
         (hidesGate ? 5 : 0) +
+        (hidesDoor ? 12 : 0) +
         0.8 * Math.max(0, gw - 1)
       );
     };
     let best: Best = { cost: Infinity, x: ex, z: ez };
-    for (let r = 1; r < 6; r += 0.25) {
+    for (let r = 1; r < 7.5; r += 0.25) {
       for (let k = 0; k < 24; k++) {
         const a = (k / 24) * TAU;
         const x = ex + Math.cos(a) * r;

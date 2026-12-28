@@ -39,7 +39,7 @@ function wallOf(site: Site): Float64Array {
   const { p, shape } = site;
   return Float64Array.from({ length: RAYS }, (_, i) => {
     const [dx, dz] = site.wayAt(angleOf(i));
-    let t = p.foot * 1.25;
+    let t = p.foot * 1.45;
     while (t > 0.8 && !shape.covers(p.x + dx * t, p.z + dz * t, 0)) t -= 0.4;
     return t;
   });
@@ -95,7 +95,7 @@ export function outlineOf(site: Site): Outline {
       sum += w * round(low, i + k);
       all += w;
     }
-    return sum / all;
+    return Math.max(sum / all, (wall[i] as number) + 0.45);
   });
   return { wall, rim, isLeft };
 }

@@ -71,13 +71,15 @@ function leaving(
 }
 
 function gateOf(
-  { isHome, rank }: Site,
+  { isHome, rank, shape }: Site,
   loop: readonly RimStep[],
   leave: { readonly at: Point; readonly on: Point },
   of: Edge,
   rand: Stream,
 ): Gate | undefined {
   const [x, z] = leave.at;
+  const half = 0.62 + 0.06 * rank;
+  if (shape.covers(x, z, half + 0.25)) return undefined;
   const away = loop.map((q) => Math.hypot(q.x - x, q.z - z));
   const near = away.indexOf(Math.min(...away));
   const step = (k: number): RimStep =>
@@ -91,7 +93,7 @@ function gateOf(
     x,
     z,
     turn: isOut ? along : along + Math.PI,
-    half: 0.62 + 0.06 * rank,
+    half,
     of,
     hasArch: isHome && rank > 0 && rand.next() < 0.42,
   };
@@ -187,20 +189,33 @@ function frontApproach(site: Site): Point {
   return [site.p.x + fx * (site.p.foot + 1), site.p.z + fz * (site.p.foot + 1)];
 }
 
-/** A fence runs up to its gate, without stepping into the home's front approach. */
-function joinGate(site: Site, runs: readonly OpenRun[], gate: Gate): void {
+/** Gate post that closes the end of a run, or undefined if it would step into the approach or building footprint. */
+function gatePost(
+  site: Site,
+  gate: Gate,
+  [x, z]: Point,
+  w: number,
+  [ax, az]: Point,
+): Point | undefined {
   const c = Math.cos(gate.turn);
   const s = Math.sin(gate.turn);
-  const [ax, az] = frontApproach(site);
+  const side = (x - gate.x) * c - (z - gate.z) * s > 0 ? 1 : -1;
+  const post: Point = [gate.x + side * w * c, gate.z - side * w * s];
+  if (Math.hypot(post[0] - x, post[1] - z) >= 1.6) return undefined;
+  if (Math.hypot(x - gate.x, z - gate.z) <= w) return undefined;
+  if (Math.hypot(post[0] - ax, post[1] - az) < 0.65) return undefined;
+  return site.shape.covers(post[0], post[1], 0.35) ? undefined : post;
+}
+
+/** A fence runs up to its gate, without stepping into the home's front approach. */
+function joinGate(site: Site, runs: readonly OpenRun[], gate: Gate): void {
+  const approach = frontApproach(site);
   for (const { of, points } of runs) {
     const w = gate.half + (of === "hedge" ? 0.24 : 0.1);
     for (const isLast of [false, true]) {
-      const [x, z] = points.at(isLast ? -1 : 0) as Point;
-      const side = (x - gate.x) * c - (z - gate.z) * s > 0 ? 1 : -1;
-      const post: Point = [gate.x + side * w * c, gate.z - side * w * s];
-      if (Math.hypot(post[0] - x, post[1] - z) >= 1.6) continue;
-      if (Math.hypot(x - gate.x, z - gate.z) <= w) continue;
-      if (Math.hypot(post[0] - ax, post[1] - az) < 0.65) continue;
+      const end = points.at(isLast ? -1 : 0) as Point;
+      const post = gatePost(site, gate, end, w, approach);
+      if (post === undefined) continue;
       if (isLast) points.push(post);
       else points.unshift(post);
     }
@@ -236,7 +251,13 @@ function isOpenAt(
 ): boolean {
   const most = reach[a * lee > 0 ? 0 : 1];
   if (Math.abs(a) > (site.isHome ? most : Math.min(most, 1.9))) return true;
-  if (slack < 1 || site.isBeside(x, z, 0.3, true)) return true;
+  if (
+    slack < 1 ||
+    site.shape.covers(x, z, 0.35) ||
+    site.isBeside(x, z, 0.3, true)
+  ) {
+    return true;
+  }
   return site.about.toWay(x, z) < 0.3 || isEntrance(site, yard, x, z);
 }
 

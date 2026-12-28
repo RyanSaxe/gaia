@@ -447,6 +447,30 @@ describe("the yards of homes and landmarks", () => {
     },
     SLOW,
   );
+
+  it(
+    "keep landmark fingerposts outside front doorway sightlines and pad board widths",
+    () => {
+      const byId = new Map(plan.placed.map((p) => [p.entity.id, p]));
+      for (const { id, signs } of yards) {
+        const { board, post } = signs as Signs;
+        expect(board.half * 2).toBeGreaterThan(0.35);
+        if (post === undefined) continue;
+        const p = byId.get(id);
+        if (p === undefined) continue;
+        const s = Math.sin(p.turn);
+        const c = Math.cos(p.turn);
+        const dx = p.x + s * p.foot;
+        const dz = p.z + c * p.foot;
+        const lateral = (post.x - dx) * c - (post.z - dz) * s;
+        const ahead = (post.x - dx) * s + (post.z - dz) * c;
+        const inWedge =
+          ahead > 0 && ahead < 12 && Math.abs(lateral) < 1.8 + 0.2 * ahead;
+        expect(inWedge).toBe(false);
+      }
+    },
+    SLOW,
+  );
 });
 
 describe("the land of a painted world", () => {

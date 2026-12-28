@@ -97,6 +97,31 @@ export interface Bramble {
   readonly lies?: boolean;
 }
 
+/** Soft shade laid under a hillside bush so it sits rooted on steep turf. */
+function groundShade(
+  { canvas: { paint }, land }: Standing,
+  draw: Draw,
+  x: number,
+  z: number,
+  wide: number,
+  n: Vec3,
+): void {
+  const dir = normalized([n[2], 0, -n[0] || 1]);
+  paint.bags.stains.add({
+    p: [x, land.height(x, z), z],
+    n,
+    dir,
+    w: wide * 1.05,
+    h: wide * 0.9,
+    mark: MARK.puff,
+    row: R.lawn,
+    tone: -0.22,
+    face: 0,
+    lift: 0.03,
+    seed: draw(),
+  });
+}
+
 /** A low bush: a rounded clump of leaves. */
 export function bramble(
   site: Standing,
@@ -104,16 +129,32 @@ export function bramble(
   { at: [x, y, z], wide, high, lies = false }: Bramble,
 ): void {
   const { fine, land } = site;
+  const normal = land.normal(x, z);
+  const grade = Math.hypot(normal[0], normal[2]) / Math.max(0.2, normal[1]);
+  const steep = lies || grade > 0.35;
+  if (lies || grade > 0.25) groundShade(site, draw, x, z, wide, normal);
   const isBroad = wide > 0.7;
   const mark =
     ([0.095, 0.13, 0.2][fine] as number) *
     (0.75 + 0.35 * wide) *
     (isBroad ? 1.08 : 1);
   const full = [1, 0.75, 0.4][fine] as number;
+  const liftScale = steep ? lerp(1, 0.65, smooth(0.35, 1.1, grade)) : 1;
   const lay = (dx: number, dy: number, dz: number, size: number): void => {
-    const slope = (): number => 0.8 * (land.height(x + dx, z + dz) - 0.15 - y);
-    const foot = lies ? y + clamp(slope(), -0.6 * wide, 0.6 * wide) : y;
-    place(site, draw, [x + dx, foot + dy, z + dz], size, mark, full);
+    const groundHere = (): number => {
+      const sink = 0.2 + Math.min(0.45, grade * 0.35) * size;
+      const off = land.height(x + dx, z + dz) - sink - y;
+      return y + clamp(off, -1.6 * wide, 1.6 * wide);
+    };
+    const foot = steep ? groundHere() : y;
+    place(
+      site,
+      draw,
+      [x + dx, foot + dy * liftScale, z + dz],
+      size,
+      mark,
+      full,
+    );
   };
   // Every lump has the same number of leaves, so one as large as the bush would be mostly air. A wide bush is a low mound of many lumps, and as closed as a small one.
   if (isBroad) {

@@ -135,10 +135,19 @@ class Reading implements Wall {
       const share = land.face(x, z);
       if (share === 0) continue;
       // A way crosses rock on its own bed. Sand is as bare as a way, but where it climbs against a spur there is rock.
-      // Hushed ground around buildings and yard fixtures never erupts into a cliff face.
+      // Hushed ground around buildings and yard fixtures stays turf on gentle slopes, while very steep scarps (> 1.1) expose rock.
+      const slope =
+        Math.hypot(
+          land.height(x + 1, z) - land.height(x - 1, z),
+          land.height(x, z + 1) - land.height(x, z - 1),
+        ) / 2;
+      const calm = Math.max(
+        smooth(0.85, 0.35, land.calm(x, z)),
+        smooth(1.1, 1.55, slope),
+      );
       rock[k] =
         share *
-        smooth(0.85, 0.35, land.calm(x, z)) *
+        calm *
         smooth(1.3, 1, land.damp(x, z)) *
         Math.max(
           smooth(0.6, 0.2, land.worn(x, z)),
