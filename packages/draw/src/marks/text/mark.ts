@@ -169,10 +169,15 @@ void main() {${cornersOf(touch)}
   }
   float bandScale = smoothstep(0.0, 0.25, fadeIn)*smoothstep(0.0, 0.20, fadeOut);
   float sc = grow*smoothstep(keep*1.3 + .004, keep*.85, st.rank)*min(1., uMax/max(px, 1e-5))*left*bandScale*stemVis*vitalScale${faded(form, isSoft)};
+  float waveCrest = 0.;
+  vec3 nWind = nW;
   if (st.flex > 0.) {
-    vec2 w = wind(p);
-    p.xz += w*st.flex;
-    p.y -= length(w)*st.flex*.25;
+    vec3 ww = windWave(p);
+    p.xz += ww.xy*st.flex;
+    p.y -= length(ww.xy)*st.flex*.26;
+    waveCrest = ww.z;
+    float meadow = smoothstep(.015, .085, st.flex)*(1. - uOwn);
+    nWind = normalize(nW + vec3(ww.x, 0., ww.y)*meadow*.26);
   }
   vec3 N = normalize(mix(nW, E, st.face) + 1e-4);
   vec3 T;
@@ -186,7 +191,10 @@ void main() {${cornersOf(touch)}
     isCast
       ? ""
       : `
-  vec3 color = lit(p0, nW, st.row, st.tone + (uGap > 0. ? gapAt(p0) : 0.) + (seed - .5)*uJit, st.ao, uOwn, uThru);${
+  float waveSheen = (uOwn < .25 && uThru <= .20)
+    ? waveCrest*smoothstep(.015, .085, st.flex)*smoothstep(135., 26., d)*.105*(1. - gDry*.65)*(1. - uDull*.72)
+    : 0.;
+  vec3 color = lit(p0, nWind, st.row, st.tone + waveSheen + (uGap > 0. ? gapAt(p0) : 0.) + (seed - .5)*uJit, st.ao, uOwn, uThru);${
     isSoft ? "\n  vC = color;\n  vR = seed;" : ""
   }`
   }${endOf(touch)}

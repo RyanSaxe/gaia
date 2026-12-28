@@ -77,6 +77,16 @@ void main() {
   float toSun = dot(way, normalize(uSunAt.xz));
   float e = el + (texture(uNoise, plan*.23 + .31).r - .5)*.085;
   vec3 c = bare(el, e, toSun);
+  // Delicate high-altitude cirrus silk wisps drifting across the sky dome.
+  if (el > .02) {
+    vec2 cUv = plan*.16 - vec2(.0024, -.0014)*uSeconds;
+    float w1 = texture(uNoise, cUv).r;
+    float w2 = texture(uNoise, cUv*vec2(2.6, 1.25) + vec2(w1*.32, .27)).g;
+    float cirrus = smoothstep(.56, .84, w1*.52 + w2*.48)*smoothstep(.02, .18, el)*(1. - smoothstep(.56, .95, el));
+    vec3 cTint = mix(mix(cVeil, cTop, .55), mix(cGlow, vec3(1., .88, .70), .48), uLow);
+    cTint = mix(cTint, cMoon*.58, smoothstep(.15, .65, uStars));
+    c = mix(c, cTint, cirrus*mix(.22, .36, uLow)*(1. - .52*smoothstep(.2, .8, uStars)));
+  }
   if (uStars > .01 && el > .0) c += starry(d, el);
   // The sun and the moon, painted: a disc with an edge drawn by hand and a wide quiet glow.
   float a = near(d, uSunAt.xyz);

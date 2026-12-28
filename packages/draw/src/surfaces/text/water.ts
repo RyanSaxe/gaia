@@ -51,8 +51,8 @@ const BED = /* glsl */ `
       bed *= 1. - .12*herd*smoothstep(.16, .0, best);
       bed = mix(bed, ramp(id < .55 ? ${row("stone")} : ${row("clay")}, .13 + .32*light + .24*(id - .5) - best*.20), peb*.72);
     }
-    float net = 1. - smoothstep(.0, .085, abs(ripple(q*.34, way) - ripple(q.yx*.29 + .4, way.yx)));
-    bed += vec3(.085, .095, .055)*net*s*fade*smoothstep(.04, .16, up)*(1. - uDull);
+    float net = 1. - smoothstep(.0, .092, abs(ripple(q*.34, way) - ripple(q.yx*.29 + .4, way.yx)));
+    bed += vec3(.095, .108, .062)*net*s*fade*smoothstep(.04, .16, up)*(1. - uDull);
   }`;
 
 const MIRROR = /* glsl */ `
@@ -88,8 +88,8 @@ const ON_TOP = /* glsl */ `
     gust = mix(gust, smoothstep(.50, .68, lane)*.9*smoothstep(4000., 500., d), sea);
   }
   c = mix(c, ramp(row, .74 + .10*s), gust*.30*lie);
-  float glint = smoothstep(.17, .25, small*.45 + fine*.62 + broad*.12)*smoothstep(4., 18., d)*smoothstep(140., 50., d);
-  c = mix(c, ramp(row, .95), glint*.30*(.3 + .7*s)*lie);
+  float glint = smoothstep(.15, .24, small*.45 + fine*.62 + broad*.12)*smoothstep(3.5, 16., d)*smoothstep(155., 50., d);
+  c = mix(c, ramp(row, .96), glint*.36*(.32 + .68*s)*lie);
   // Under a low sun, and under the moon, a lane of light lies on the water toward whoever looks, broken by every ripple.
   float bright = max(evening(), uBeam.g > 0. ? .75*smoothstep(.34, .16, uBeam.r) : 0.)*(1. - uDull);
   if (bright > .01 && fall <= 0.) {
@@ -99,8 +99,23 @@ const ON_TOP = /* glsl */ `
     float crest = smoothstep(.02, .16, small*.55 + fine*.75 + broad*.25 + .12*lane);
     c = mix(c, uGlow.rgb*mix(vec3(1.15), vec3(1.5, 1.42, 1.2), smoothstep(.34, .16, uBeam.r)), sat(lane*(.22 + .78*crest))*bright*.85*mix(.35, 1., lie));
   }
-  // A thin dark wet line at the shore, and no pale one.
-  c *= 1. - .34*smoothstep(.045, .0, depth);`;
+  // Soft animated shoreline foam & concentric lapping ripples where water meets the bank.
+  if (depth > -.01 && depth < .52 && fall < .14 && d < 95.) {
+    float shoreFade = 1. - smoothstep(32., 95., d);
+    vec2 sUv = p.xz*.30 - way*(uTime*.042);
+    float sN = texture(uNoise, sUv).g*.62 + texture(uNoise, sUv*2.35 + .41).b*.38;
+    float lap1 = sin(depth*25. - uTime*2.25 + sN*5.4);
+    float lap2 = sin(depth*42. - uTime*3.05 - sN*3.6 + 1.3);
+    float lace = smoothstep(.30, .025, depth)*smoothstep(.36, .86, lap1*.62 + lap2*.38 + (sN - .5)*.78);
+    float trail = smoothstep(.50, .14, depth)*smoothstep(.05, .18, depth)*smoothstep(.64, .93, lap1 + (sN - .5)*.45);
+    float rim = smoothstep(.085, .012, depth)*smoothstep(.28, .70, sN + .20*sin(uTime*1.8 + p.x*.7 + p.z*.6));
+    float foamAmt = sat(max(rim*.78, lace*.62 + trail*.30))*shoreFade*(1. - .38*uDull);
+    vec3 foamCol = mix(ramp(${row("foam")}, .62 + .32*s), uSkyLow*1.04, .22);
+    foamCol = mix(foamCol, uGlow.rgb*1.12, .42*evening());
+    c = mix(c, foamCol, foamAmt*.76);
+  }
+  // A thin dark wet line at the very edge of the shore.
+  c *= 1. - .30*smoothstep(.032, .0, depth);`;
 
 const RUNNING = /* glsl */ `
   float rush = smoothstep(.35, 1., speed)*(1. - fall)*smoothstep(.04, .20, small + fine*.6 - depth*.05);

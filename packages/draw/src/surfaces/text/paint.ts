@@ -2,6 +2,7 @@
 // it from three sides, so no surface needs a place of its own on a picture.
 
 import { VERSION, lightOfPixels } from "../../light/text/index.ts";
+import { WIND_WAVE } from "../../light/text/wind.ts";
 import { RAMPS } from "@gaia/palettes";
 import { PART_OF_ROW, numberOf } from "../parts.ts";
 import { STYLE } from "./corner.ts";
@@ -115,7 +116,7 @@ const COVER = /* glsl */ `(vCover >= 1. ? 1. : vCover
 export const paintedPixels = (
   paint: Paint,
   countries: Countries = "given",
-): string => /* glsl */ `${VERSION}${lightOfPixels(countries)}
+): string => /* glsl */ `${VERSION}${lightOfPixels(countries)}${paint === "shares" ? WIND_WAVE : ""}
 in vec3 vP, vN;
 flat in uint vWM;
 ${TOLD[paint].declared}
@@ -150,9 +151,27 @@ ${
   // Soft-knee gouache value grouping melts hillside turf and stone planes smoothly without harsh flat steps.
   float gs = v*5.5;
   float vGouache = (floor(gs) + smoothstep(.18, .82, fract(gs)))/5.5;
-  v = mix(v, vGouache, .26);`
+  v = mix(v, vGouache, .26);
+  float waveTint = 0.;
+  float turfUp = smoothstep(.62, .90, n.y);
+  float dWave = length(vP - uEye);
+  if (abs(uRows4.x - ${STONE_ROW}) > .5 && turfUp > .01 && dWave < 135.) {
+    float wCrest = windWave(vP).z;
+    float wFade = turfUp*(1. - smoothstep(38., 135., dWave))*(1. - gDry*.72)*(1. - uDull*.72);
+    float grassShare = clamp(vShare.w + vShare.x*.4, 0., 1.);
+    waveTint = wCrest*wFade*grassShare;
+    v += waveTint*.052;
+  }`
     : /* glsl */ `  float v = turfed(value(vP, n, vAo) + drift(vTone, n) + ((a.r + a.g)*.5 - .5)*rough*1.6 + (b.g - .5)*rough*.7, n);`
-}${COLOR[paint]}
+}${COLOR[paint]}${
+  paint === "shares"
+    ? `
+  if (waveTint > .001) {
+    float greenness = sat((c.g - c.r)*4.5 + .35);
+    c += mix(vec3(.028, .036, -.006), uGlow.rgb*.055, evening())*waveTint*greenness*beam();
+  }`
+    : ""
+}
   c *= 1. + (b.b - .5)*${paint === "shares" ? ".035" : ".05"};
   fragColor = vec4(airy(c, vP), ${paint === "limb" ? COVER : "1."});
 }

@@ -2,8 +2,10 @@
 // draws them in their order.
 
 import {
+  Atmosphere,
   type Camera,
   type Casters,
+  type ChimneyVent,
   type Drawn,
   type Dyes,
   type Exposure,
@@ -29,6 +31,7 @@ import {
   Surfaces,
   Viewer,
   cameraOf,
+  chimneysAt,
   crossroadsIn,
   cutOut,
   drawn,
@@ -41,7 +44,7 @@ import {
 } from "@gaia/draw";
 import { type Land, landWith } from "@gaia/land";
 import type { Vec3 } from "@gaia/numbers";
-import { COUNTRIES, type Country } from "@gaia/palettes";
+import { COUNTRIES, type Country, RAMPS } from "@gaia/palettes";
 import {
   Clouds,
   type Sky as PaintedSky,
@@ -82,6 +85,84 @@ const isHome = ({ kind }: Lit): boolean =>
   kind === "landmark" ||
   kind === "working" ||
   kind === "civic";
+
+const CLAY_ROW = RAMPS.indexOf("clay");
+
+const CHIMNEY_WORKING =
+  /kind=(?:lighthouse|workshop|watermill|bakery|smithy|tavern|inn)\b/;
+
+function isInhabitedChimney({ kind, build }: ThingRecord): boolean {
+  if (build.includes("|ruined|") || build.includes("age=4")) return false;
+  if (kind === "home") return true;
+  return kind === "working" && CHIMNEY_WORKING.test(build);
+}
+
+const meanOf = (list: readonly number[]): number =>
+  list.reduce((a, b) => a + b, 0) / list.length;
+
+/** Finds a compact clay chimney pot cluster (> 4 m high, < 2.2 m wide) in one geometry pool. */
+function clayPotIn(
+  pool: ThingRecord["look"]["pools"][number],
+): Vec3 | undefined {
+  const { corners, stride, low, step, up } = pool;
+  const view = new DataView(
+    corners.buffer,
+    corners.byteOffset,
+    corners.byteLength,
+  );
+  const pts: Vec3[] = [];
+  for (let o = 0; o + stride <= corners.byteLength; o += stride) {
+    if (view.getUint8(o + 8) !== CLAY_ROW) continue;
+    const y = low[1] + view.getUint16(o + 2, true) * up;
+    if (y <= 4.0) continue;
+    pts.push([
+      low[0] + view.getUint16(o, true) * step,
+      y,
+      low[2] + view.getUint16(o + 4, true) * step,
+    ]);
+  }
+  const maxY = pts.reduce((m, [, y]) => Math.max(m, y), -Infinity);
+  const top = pts.filter(([, y]) => y >= maxY - 0.38);
+  if (top.length === 0 || top.length > 220) return undefined;
+  const xs = top.map(([x]) => x);
+  const zs = top.map(([, , z]) => z);
+  const span = Math.hypot(
+    Math.max(...xs) - Math.min(...xs),
+    Math.max(...zs) - Math.min(...zs),
+  );
+  if (span > 2.2) return undefined;
+  return [meanOf(xs), maxY + 0.08, meanOf(zs)];
+}
+
+/** Finds the exact local chimney pot mouth on an inhabited building, if it has one. */
+function chimneyMouthOf(thing: ThingRecord): Vec3 | undefined {
+  if (!isInhabitedChimney(thing)) return undefined;
+  let best: Vec3 | undefined;
+  for (const pool of thing.look.pools) {
+    const pot = clayPotIn(pool);
+    if (pot !== undefined && (best === undefined || pot[1] > best[1])) {
+      best = pot;
+    }
+  }
+  return best;
+}
+
+/** Collects active world-space chimney vents across inhabited buildings, sorted nearest to `start`. */
+function chimneysOf(
+  { start, things }: LandRecord,
+  mouths: ReadonlyMap<string, Vec3>,
+): ChimneyVent[] {
+  const vents: ChimneyVent[] = [];
+  for (const [i, { build, stand }] of things.entries()) {
+    const mouth = mouths.get(build);
+    if (mouth !== undefined) vents.push(...chimneysAt([mouth], stand, i));
+  }
+  return vents.toSorted(
+    (a, b) =>
+      Math.hypot(a.at[0] - start.x, a.at[2] - start.z) -
+      Math.hypot(b.at[0] - start.x, b.at[2] - start.z),
+  );
+}
 
 function lightOf(
   gl: Gl,
@@ -260,6 +341,8 @@ interface Parts {
   readonly light: Light;
   readonly sky: Sky;
   readonly clouds: Clouds;
+  readonly atmosphere: Atmosphere;
+  readonly chimneys: ReadonlyMap<string, Vec3>;
   readonly drawers: readonly Drawn[];
   /** Says where more than two countries meet. */
   readonly crossroads: Crossroads;
@@ -337,22 +420,36 @@ export class Painter {
     const crossroads = new Crossroads();
     let marks: Marks | undefined;
     let drawers: readonly Drawn[] = [];
+    const atmosphere = new Atmosphere(gl);
+    const chimneys = new Map<string, Vec3>();
+    let currentLand: LandRecord | undefined;
     const makeDrawers = (land: LandRecord): Drawers => {
+      currentLand = land;
       crossroads.turnTo(land);
       const surfaces = new Surfaces(gl, crossroads.isIn);
       marks = new Marks(gl, crossroads.isIn);
-      drawers = [surfaces, marks];
+      drawers = [surfaces, marks, atmosphere];
       const hands = handsOf(marks, surfaces);
       return {
         ...hands,
         hold: (record): number => {
           met(record);
+          if (record.type === "thing") {
+            const mouth = chimneyMouthOf(record);
+            if (mouth !== undefined) {
+              chimneys.set(record.build, mouth);
+              if (currentLand !== undefined) {
+                atmosphere.setVents(chimneysOf(currentLand, chimneys));
+              }
+            }
+          }
           return hands.hold(record);
         },
       };
     };
     // The world keeps its options, and the sky's pictures are large and soon on the chip.
     const world = await World.open({ ...options, drawers: makeDrawers });
+    atmosphere.setVents(chimneysOf(world.land, chimneys));
     const { plan, tables } = world.land;
     const land = landWith(plan, tables);
     const { seed } = sky;
@@ -366,6 +463,8 @@ export class Painter {
         open: Math.PI / 2 - land.wild.open,
       }),
       clouds: new Clouds(seed),
+      atmosphere,
+      chimneys,
       drawers,
       crossroads,
     });
@@ -391,6 +490,9 @@ export class Painter {
     // The new one binds what it reads to the places of the old one.
     const fresh = lightOf(this.#gl, world.land, world.shells);
     light.drop();
+    this.#parts.atmosphere.setVents(
+      chimneysOf(world.land, this.#parts.chimneys),
+    );
     this.#parts = { ...this.#parts, light: fresh };
     for (const by of [this.#walker, this.#visitor]) by?.turnTo(world);
     this.#isTurning = false;
