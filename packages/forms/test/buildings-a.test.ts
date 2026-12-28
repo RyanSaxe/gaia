@@ -274,4 +274,42 @@ describe("working buildings", () => {
     },
     SLOW,
   );
+
+  it(
+    "glazes greenhouse front sidelights and vestibule with translucent mist washes",
+    () => {
+      const gh = greenhouse(
+        { weight: 2, age: 0, rand: streamOf("gh-glazing-check") },
+        new Parts(),
+      );
+      const [paint] = gh.paints;
+      const mistWashes = paint?.washes.filter((w) => w.row === R.mist) ?? [];
+      expect(mistWashes.length).toBeGreaterThanOrEqual(5);
+    },
+    SLOW,
+  );
+
+  it(
+    "scales observatory balcony garland by age and tones ruined metal to dark moss patina",
+    () => {
+      const base = {
+        weight: 2,
+        rand: streamOf("obs-craft-check"),
+        attachment: "wrap-balcony",
+        crownStyle: "copper-split-dome",
+      } as const;
+      const obs0 = observatory({ ...base, age: 0 }, new Parts());
+      const obs4 = observatory(
+        { ...base, age: 4, rand: streamOf("obs-craft-check") },
+        new Parts(),
+      );
+      const [p0] = obs0.paints;
+      const [p4] = obs4.paints;
+      expect(p0?.bags.leaves.count).toBeLessThan(p4?.bags.leaves.count ?? 0);
+      const rustWood = p4?.wood.rows.filter((r) => r === R.rust).length ?? 0;
+      const rustBuilt = p4?.built.rows.filter((r) => r === R.rust).length ?? 0;
+      expect(rustWood + rustBuilt).toBe(0);
+    },
+    SLOW,
+  );
 });

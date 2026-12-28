@@ -224,6 +224,8 @@ describe("waterfront and crossing forms", () => {
       expect(bagCount(ruined, "leaves")).toBeGreaterThan(
         bagCount(fresh, "leaves"),
       );
+      expect(bagCount(fresh, "solids")).toBeGreaterThan(200);
+      expect(bagCount(fresh, "stains")).toBeGreaterThan(10);
     },
     SLOW,
   );

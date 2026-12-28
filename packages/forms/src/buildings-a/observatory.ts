@@ -1054,7 +1054,7 @@ class ObservatoryBuilder {
   #oculusRing(center: Vec3, radius: number, count: number): void {
     const site = this.#site;
     const r = clamp(radius * 0.2, 0.42, 0.64);
-    const ringRow = site.isRuined ? R.rust : this.#vernacular.metalRow;
+    const ringRow = site.isRuined ? R.dark : this.#vernacular.metalRow;
     for (let i = 0; i < count; i++) {
       const a = ((i + 0.5) / count) * TAU;
       const pose = frameAt(
@@ -1228,7 +1228,7 @@ class ObservatoryBuilder {
     const outerR = innerR + 0.92 + site.rank * 0.08;
     const frame = frameAt(body.bodyCenter[0], y, body.bodyCenter[2], 0);
     balcony(site, frame, innerR, outerR, this.#site.draws("balcony"));
-    // Hanging ivy garland spilling over the sunlit front arc of the balcony.
+    // Age-scaled ivy garland: airy and light at thriving age 0, fuller and cascading at ages 2..4.
     const arc: Vec3[] = [];
     for (let i = 0; i <= 8; i++) {
       const a = lerp(-0.95, 0.95, i / 8);
@@ -1239,11 +1239,11 @@ class ObservatoryBuilder {
       ]);
     }
     garland(site, arc, this.#seed + 247, {
-      per: 150,
-      drop: 1.15,
-      bare: 0.28,
-      wide: 0.24,
-      size: 0.08,
+      per: at5([145, 125, 95, 65, 45], site.care),
+      drop: at5([1.15, 0.98, 0.78, 0.58, 0.42], site.care),
+      bare: at5([0.28, 0.34, 0.42, 0.54, 0.65], site.care),
+      wide: at5([0.24, 0.22, 0.2, 0.18, 0.16], site.care),
+      size: at5([0.082, 0.08, 0.076, 0.072, 0.068], site.care),
     });
     // Brass tripod spotting scope perched on the outer balcony walk.
     const sa = this.#side * 0.62;
@@ -1524,8 +1524,8 @@ class ObservatoryBuilder {
     );
     site.paint.wood.add(
       cylinderOf(0.28, 0.26, 0.08, 12).shifted(sx, sy + 0.86, sz),
-      site.isRuined ? R.rust : this.#vernacular.metalRow,
-      0.02,
+      site.isRuined ? R.moss : this.#vernacular.metalRow,
+      site.isRuined ? -0.14 : 0.02,
     );
 
     footBeds(site, site.draws("beds"), body.plinthR * 1.04, {
