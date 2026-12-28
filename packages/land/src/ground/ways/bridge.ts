@@ -93,19 +93,72 @@ interface Boards {
   readonly high: (u: number) => number;
 }
 
+/** Lowest ground height across the bridge width at a station `u`. */
+function bankLowAt(span: Span, u: number, wide: number): number {
+  return Math.min(
+    span.ground(span.at(u, -wide * 0.75, 0)),
+    span.ground(span.at(u, 0, 0)),
+    span.ground(span.at(u, wide * 0.75, 0)),
+  );
+}
+
+/** Grounds a bridge end into its grassy bank lip with a buried timber sill and sloped approach apron. */
+function bankEndOn(span: Span, { reach, wide, high }: Boards, e: number): void {
+  const { site, along, across } = span;
+  const { wood } = site.paint;
+  const uEdge = e * (reach - 0.04);
+  const deckY = high(e * reach);
+  const low = bankLowAt(span, uEdge, wide);
+  const sillH = Math.max(0.18, deckY - low + 0.24);
+  const sillPose = poseOf(
+    across,
+    UP,
+    along,
+    span.at(uEdge, 0, deckY - sillH / 2 - 0.02),
+  );
+  wood.add(boxOf(wide * 2.04, sillH, 0.2).under(sillPose), R.bark, -0.1);
+  // Sloped entry apron bridges any step between the end plank and the grassy bank.
+  const uOut = e * (reach + 0.28);
+  const outGround = bankLowAt(span, uOut, wide);
+  const drop = Math.max(0.03, deckY - (outGround - 0.03));
+  const pitch = Math.atan2(drop, 0.32);
+  const cos = Math.cos(pitch);
+  const sin = Math.sin(pitch) * e;
+  const rampAlong = normalized([along[0] * cos, -sin, along[2] * cos]);
+  const rampUp = normalized([along[0] * sin, cos, along[2] * sin]);
+  const rampPose = poseOf(
+    across,
+    rampUp,
+    rampAlong,
+    span.at(e * (reach + 0.12), 0, deckY - drop * 0.5),
+  );
+  wood.add(
+    boxOf(wide * 2.02, 0.055, Math.hypot(0.32, drop)).under(rampPose),
+    R.timber,
+    -0.02 + span.stray(0.08),
+  );
+  tuftsAbout(span, span.at(uOut, span.stray(wide * 0.5), 0));
+}
+
 /** Two bearers in short straight lengths follow the sag, and rest at both ends on stones let into the bank. */
-function bearersOn(span: Span, { reach, wide, high }: Boards): void {
+function bearersOn(span: Span, boards: Boards): void {
+  const { reach, wide, high } = boards;
   const { site, draw, c, across } = span;
   const { wood } = site.paint;
   const spans = c.half > 1.3 ? 4 : 2;
   const end = (k: number): number =>
-    lerp(0.12 - reach, reach - 0.12, k / spans);
+    lerp(-reach - 0.14, reach + 0.14, k / spans);
   for (const v of [-0.7, 0.7]) {
+    const bearerY = (u: number, isEnd: boolean): number => {
+      const y = high(u) - 0.1;
+      if (!isEnd) return y;
+      return Math.min(y, span.ground(span.at(u, v * wide, 0)) - 0.06);
+    };
     for (let k = 0; k < spans; k++) {
       const [a, b] = [end(k), end(k + 1)];
       wood.bar(
-        span.at(a, v * wide, high(a) - 0.1),
-        span.at(b, v * wide, high(b) - 0.1),
+        span.at(a, v * wide, bearerY(a, k === 0)),
+        span.at(b, v * wide, bearerY(b, k === spans - 1)),
         [0.13, 0.13],
         R.bark,
         -0.08,
@@ -113,6 +166,7 @@ function bearersOn(span: Span, { reach, wide, high }: Boards): void {
     }
   }
   for (const e of [-1, 1]) {
+    bankEndOn(span, boards, e);
     for (const v of [-0.72, 0.74]) {
       const p = span.at(e * (reach - 0.22 + 0.08 * draw()), v * wide, 0);
       const a = 0.22 + 0.08 * draw();

@@ -517,3 +517,57 @@ export function reliefOf(
     toWater: distances(n, step, (q) => wet[q] === 1),
   };
 }
+
+/** Maximum meters from a lake/pond shore or wide brook for waterfront structures. */
+export const WATERFRONT_REACH = 3.5;
+/** Minimum brook half-width in meters to host a waterfront structure. */
+export const WIDE_BROOK_HALF = 1.8;
+
+/** Nearest qualifying shoreline (lake/pond shore or wide brook) from a point. */
+export interface ShoreHit {
+  /** Meters to the nearest lake/pond shore point or wide-brook centerline point. */
+  readonly distance: number;
+  /** Nearest water shoreline point, used to orient waterfront structures toward the water. */
+  readonly wx: number;
+  readonly wz: number;
+  /** Whether the point lies inside any lake, pond, or brook channel. */
+  readonly inWater: boolean;
+}
+
+/** Measures shoreline proximity and water-facing direction from `(x, z)` to lakes, ponds, or wide brooks (`half >= 1.8m`). */
+export function shoreProximity(
+  relief: Pick<Relief, "waters" | "streams">,
+  x: number,
+  z: number,
+): ShoreHit {
+  let distance = Infinity;
+  let wx = x;
+  let wz = z;
+  let inWater = false;
+  for (const water of relief.waters) {
+    if (isIn(water, x, z)) inWater = true;
+    for (const [sx, sz] of water.shore) {
+      const d = Math.hypot(x - sx, z - sz);
+      if (d < distance) {
+        distance = d;
+        wx = sx;
+        wz = sz;
+      }
+    }
+  }
+  for (const stream of relief.streams) {
+    for (let i = 0; i < stream.points.length; i++) {
+      const [px, pz] = stream.points[i] as Point;
+      const half = stream.half[i] as number;
+      const dc = Math.hypot(x - px, z - pz);
+      if (dc < half + 0.25) inWater = true;
+      if (half < WIDE_BROOK_HALF) continue;
+      if (dc < distance) {
+        distance = dc;
+        wx = px;
+        wz = pz;
+      }
+    }
+  }
+  return { distance, wx, wz, inWater };
+}

@@ -287,7 +287,7 @@ const CIVIC_BY_HABITAT: Readonly<
   },
   "deep-wood": {
     abbey: 1.8,
-    "covered-bridge": 1.0,
+    gazebo: 0.9,
     fountain: 0.8,
     "market-stall": -1.3,
   },
@@ -298,10 +298,9 @@ const CIVIC_BY_HABITAT: Readonly<
     "market-stall": -0.9,
   },
   "waterside-haven": {
-    "covered-bridge": 1.8,
-    fountain: 1.2,
+    fountain: 1.4,
     "market-stall": 1.2,
-    gazebo: 1.0,
+    gazebo: 1.2,
     "aqueduct-arch": 1.0,
   },
 };
@@ -485,7 +484,6 @@ function civicLean(
 ): Record<string, number> {
   const lean: Record<string, number> = { ...CIVIC_BY_HABITAT[habitat] };
   if (chosen.water === "dry" && waterDist > 16) {
-    lean["covered-bridge"] = BAN;
     lean["aqueduct-arch"] = BAN;
   }
   return lean;

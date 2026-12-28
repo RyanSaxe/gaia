@@ -94,24 +94,45 @@ function front(planting: Planting, x: number, z: number, e: number): void {
   }
 }
 
+/** Trees near the wood edge, within 80m of the outskirts boundary, or on slopes > 0.35 must carry full trunks. */
+const needsWholeTree = (
+  planting: Planting,
+  x: number,
+  z: number,
+  e: number,
+  isFront: boolean,
+): boolean =>
+  isFront || e < 80 || Math.hypot(...planting.country.rise(x, z)) > 0.35;
+
+const treeHeight = (
+  planting: Planting,
+  x: number,
+  z: number,
+  kind: ReturnType<Planting["kindAt"]>,
+): number => {
+  const uneven = lerp(0.66, 1.22, planting.draw());
+  const spire = kind === "fir" && planting.draw() < 0.2 ? 1.45 : uneven;
+  return planting.country.tall(x, z) * (kind === "fir" ? spire : 0.94 * uneven);
+};
+
 function stand(planting: Planting, x: number, z: number, e: number): void {
-  const { country, draw } = planting;
+  const { country } = planting;
   if (country.cover(x, z) < 0.6) return meadow(planting, x, z, e);
   const isFront = country.wooded(...inward(x, z, 17)) < 0.6;
+  const isWhole = needsWholeTree(planting, x, z, e, isFront);
   const kind = planting.kindAt(x, z);
-  const uneven = lerp(0.66, 1.22, draw());
-  const spire = kind === "fir" && draw() < 0.2 ? 1.45 : uneven;
-  const high = country.tall(x, z) * (kind === "fir" ? spire : 0.94 * uneven);
+  const high = treeHeight(planting, x, z, kind);
   const top = (): number => country.lie(x, z)[0] + high;
-  if (!isFront && country.isHidden(x, z, e, top())) return;
+  if (!isFront && e >= 80 && country.isHidden(x, z, e, top())) return;
   planting.tree({
     x,
     z,
     kind,
     high: isFront ? high * 0.92 : high,
-    isWhole: isFront,
+    isWhole,
   });
   if (isFront) front(planting, x, z, e);
+  else if (isWhole && e < 120) planting.shade(x, z, high * 0.36);
 }
 
 /** Plants the trees on an uneven grid. */

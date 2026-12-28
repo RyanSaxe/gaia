@@ -14,13 +14,13 @@ import { lastKept } from "./running.ts";
 /** Meters from one point of the hillside's line to the next. */
 const PACE = 2;
 /** How far its line swings in and out, and over how many meters each part of it changes. */
-const SWING = 8;
+const SWING = 10;
 const WAVES = { fold: 70, ridge: 95, long: 230, back: 62 } as const;
 /** How steep the bank stands at its steepest, in meters up for each meter along: more than a person can climb and no more than grass can hold. */
 const PITCH = 1.6;
 /** The least and the most height of its ridge, and how many meters before the line that stands. */
-const RIDGE = [3.6, 7.8] as const;
-const CREST = [-34, -23] as const;
+const RIDGE = [2.4, 8.4] as const;
+const CREST = [-40, -16] as const;
 /** How high the bank stands, how far its top lies under the ridge, over how many meters it bends, and how far the land falls away behind it. */
 const BANK = 7;
 const UNDER = 0.3;
@@ -121,9 +121,21 @@ export function hillLineOf({
   const inland = fromSea.map(inlandAt);
   const bends = fromSea.map((d) => smooth(90, 200, d));
   const folds = wave(WAVES.fold, 53);
-  const swung = evened(first, 14, inland).map(
-    (r, k) => r + SWING * (bends[k] as number) * (2 * (folds[k] as number) - 1),
-  );
+  // Low-frequency organic angular lobes break up the circular boundary ridge into natural spurs and saddles.
+  const organic = ringOf(n, (k) => {
+    const a = (k / n) * TAU;
+    return (
+      0.5 * Math.sin(2 * a + o * 0.7) +
+      0.35 * Math.sin(3 * a - o * 1.1) +
+      0.25 * Math.sin(5 * a + o * 1.9)
+    );
+  });
+  const swung = evened(first, 14, inland).map((r, k) => {
+    const shift =
+      (bends[k] as number) *
+      (SWING * (2 * (folds[k] as number) - 1) + 12 * (organic[k] as number));
+    return r + clamp(shift, -18, 18);
+  });
   const line = evened(swung, 8, inland);
   const px = ringOf(n, (k, sx) => sx * (line[k] as number));
   const pz = ringOf(n, (k, _, sz) => sz * (line[k] as number));
@@ -161,7 +173,13 @@ export function hillLineOf({
     lerp(
       RIDGE[0],
       RIDGE[1],
-      smooth(0.22, 0.78, 0.6 * h + 0.4 * (long[k] as number)),
+      smooth(
+        0.18,
+        0.82,
+        0.5 * h +
+          0.32 * (long[k] as number) +
+          0.18 * (0.5 + 0.45 * (organic[k] as number)),
+      ),
     ),
   );
   return {
@@ -175,7 +193,13 @@ export function hillLineOf({
     pitch: evened(leans, 14).map((g) => clamp((PITCH - g - 1) / 0.8) * 0.8 + 1),
     ridge: evened(ridge, 10),
     crest: evened(
-      wave(WAVES.back, 31).map((h) => lerp(CREST[0], CREST[1], h)),
+      wave(WAVES.back, 31).map((h, k) =>
+        lerp(
+          CREST[0],
+          CREST[1],
+          clamp(0.7 * h + 0.3 * (0.5 + 0.45 * (organic[k] as number))),
+        ),
+      ),
       8,
     ),
   };

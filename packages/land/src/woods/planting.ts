@@ -210,7 +210,9 @@ export class Planting {
     const size = high / one.h;
     const e = country.past(x, z);
     const foot = isWhole ? country.height(x, z) : country.lie(x, z)[0];
-    const p: Vec3 = [x, foot - 0.25, z];
+    const slope = isWhole ? Math.hypot(...country.rise(x, z)) : 0;
+    const sink = 0.25 + 0.5 * Math.min(1.4, slope);
+    const p: Vec3 = [x, foot - sink, z];
     const isClose = e < CLOSE;
     const farther: Range = e < 180 ? "near" : "far";
     const stock = one[isClose ? "close" : farther][isWhole ? 0 : 1];

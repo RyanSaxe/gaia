@@ -20,7 +20,7 @@ import {
 import { distances } from "./raster.ts";
 import { type Rand, type Seeds, chanceOf, rand } from "./seeds.ts";
 import type { Standing } from "./thing.ts";
-import type { Relief } from "./waters.ts";
+import { type Relief, WATERFRONT_REACH, shoreProximity } from "./waters.ts";
 import type { Point } from "./world.ts";
 
 /** What a file has gathered. */
@@ -201,6 +201,11 @@ const wishesFor = (
     ? LIGHT_WISHES
     : WISHES[sort];
 
+const canLend = (s: Standing, stayed: ReadonlySet<string>): boolean =>
+  !stayed.has(s.entity.id) &&
+  s.block.id !== "yardcraft" &&
+  s.block.requires?.includes("water") !== true;
+
 /** What each file can lend, in an order of its own. */
 function lendersOf(
   gathered: readonly Gathered[],
@@ -216,8 +221,7 @@ function lendersOf(
         .filter(
           (s) =>
             s.seat === "company" &&
-            !stayed.has(s.entity.id) &&
-            s.block.id !== "yardcraft" &&
+            canLend(s, stayed) &&
             statures.includes(statureOf(s)),
         )
         .toSorted((a, b) => orderOf(a) - orderOf(b));
@@ -235,7 +239,7 @@ function lendersOf(
       around.length === 0 &&
       focus.seat === "plot" &&
       !isHouse(focus) &&
-      !stayed.has(focus.entity.id);
+      canLend(focus, stayed);
     if (isAlone && orderOf(focus) < LEND_ALONE) spare.push(focus);
     const { x, z, region } = focus;
     return spare.length === 0 ? [] : [{ from: g, x, z, region, spare }];
@@ -362,6 +366,7 @@ function nextBest(stature: Stature): readonly Stature[] {
 class Companies {
   readonly #d: Divided;
   readonly #chosen: readonly RegionChosen[];
+  readonly #relief: Relief;
   readonly #occupied: Occupied;
   readonly #slope: Field;
   readonly #near = new Nearby();
@@ -370,6 +375,7 @@ class Companies {
   constructor(
     d: Divided,
     chosen: readonly RegionChosen[],
+    relief: Relief,
     occupied: Occupied,
     slope: Field,
     gathered: readonly Gathered[],
@@ -377,6 +383,7 @@ class Companies {
   ) {
     this.#d = d;
     this.#chosen = chosen;
+    this.#relief = relief;
     this.#occupied = occupied;
     this.#slope = slope;
     for (const { focus, around } of gathered) {
@@ -496,6 +503,17 @@ class Companies {
     return crew;
   }
 
+  #fitsGround(s: Standing, x: number, z: number): boolean {
+    const q = cellAt(this.#d, x, z);
+    if (q < 0 || (this.#d.plot[q] as number) < 0) return false;
+    if (this.#slope(x, z) > maxSlopeOf(s.block)) return false;
+    if (s.block.requires?.includes("water") !== true) return true;
+    const hit = shoreProximity(this.#relief, x, z);
+    return (
+      !hit.inWater && hit.distance >= 0.35 && hit.distance <= WATERFRONT_REACH
+    );
+  }
+
   /** Finds a place in the company: the leader at its site, and each other close by on the side people see, where it almost touches the rest. */
   #spotIn(
     s: Standing,
@@ -519,9 +537,7 @@ class Companies {
       const far = farAt(k / 44);
       const x = cents(from.x + Math.sin(turn) * far);
       const z = cents(from.z + Math.cos(turn) * far);
-      const q = cellAt(this.#d, x, z);
-      if (q < 0 || (this.#d.plot[q] as number) < 0) continue;
-      if (this.#slope(x, z) > maxSlopeOf(s.block)) continue;
+      if (!this.#fitsGround(s, x, z)) continue;
       // A sum over the company draws each newcomer into the middle of it.
       const cost =
         lead === undefined
@@ -583,7 +599,7 @@ export function gatherCompanies(
   seeds: Seeds,
 ): void {
   const homes = gathered.map((g) => g.focus).filter(isHouse);
-  new Companies(d, chosen, occupied, slope, gathered, seeds).raise([
+  new Companies(d, chosen, relief, occupied, slope, gathered, seeds).raise([
     ...approachesTo(homes, seeds),
     ...onGreens(greens, seeds),
     ...acrossLand(d, chosen, relief, homes, toWay, seeds),

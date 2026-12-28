@@ -223,9 +223,14 @@ describe("the plan of a painted world", () => {
   );
 
   it(
-    "only places waterfront pieces near a lake, pond or brook",
+    "only places waterfront pieces within 3.5m of a lake, pond or wide brook and never places covered bridges on dry land",
     () => {
-      const distanceToWater = (x: number, z: number): number => {
+      const coveredBridges = plan.placed.filter(
+        (p) => p.kind === "civic" && p.chosen.kind === "covered-bridge",
+      );
+      expect(coveredBridges).toEqual([]);
+
+      const distanceToQualifyingWater = (x: number, z: number): number => {
         let nearest = Infinity;
         for (const water of plan.ground.waters) {
           for (const [sx, sz] of water.shore) {
@@ -233,7 +238,9 @@ describe("the plan of a painted world", () => {
           }
         }
         for (const stream of plan.ground.streams) {
-          for (const [px, pz] of stream.points) {
+          for (let i = 0; i < stream.points.length; i++) {
+            if ((stream.half[i] as number) < 1.8) continue;
+            const [px, pz] = stream.points[i] as Point;
             nearest = Math.min(nearest, Math.hypot(x - px, z - pz));
           }
         }
@@ -242,7 +249,12 @@ describe("the plan of a painted world", () => {
       const waterfront = plan.placed.filter((p) => p.kind === "waterfront");
       expect(waterfront.length).toBeGreaterThan(0);
       for (const piece of waterfront) {
-        expect(distanceToWater(piece.x, piece.z)).toBeLessThanOrEqual(25);
+        expect(distanceToQualifyingWater(piece.x, piece.z)).toBeLessThanOrEqual(
+          3.5,
+        );
+        expect(
+          plan.ground.waters.some((w) => isIn(w.shore, piece.x, piece.z)),
+        ).toBe(false);
       }
     },
     SLOW,
