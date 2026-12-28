@@ -351,6 +351,7 @@ export function vegetablesPumpkin(yard: Yard, seed: number): void {
     const { paint } = site;
     const w = 2.8;
     const d = 2.0;
+    paint.built.box([0, -0.48, 0], [w + 0.1, 1.0, d + 0.1], R.stone, -0.18);
     paint.built.box([0, 0.02, 0], [w, 0.14, d], R.soil, -0.16);
     // Rustic split-log edging rails around the pumpkin patch.
     for (const sz of [-1, 1]) {
@@ -417,6 +418,7 @@ export function vegetablesHerb(yard: Yard, seed: number): void {
     const { paint } = site;
     const w = 2.6;
     const d = 1.9;
+    paint.built.box([0, -0.48, 0], [w + 0.1, 1.0, d + 0.1], R.stone, -0.18);
     paint.built.box([0, 0.02, 0], [w, 0.14, d], R.soil, -0.14);
     // Low dry-stone border kerbs around the bed.
     for (let i = 0; i < 8; i++) {

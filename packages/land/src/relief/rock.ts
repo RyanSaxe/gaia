@@ -52,6 +52,8 @@ export interface Face {
   readonly isCrag: boolean;
   /** How far it stands out, where the surface is only a rough face. */
   readonly out?: number;
+  /** How close this face lies to settled structures, 0 to 1, attenuating outward rock extrusion. */
+  readonly calm?: number;
 }
 
 /** A point of the surface: along it, up and across. */
@@ -349,15 +351,17 @@ class Breaking {
           0.1 * flaked) +
       (e.isCrag ? 0.5 : 1.7) * tall * smooth(0.1, 0.95, high) -
       0.75 * tall * (1 - e.joint);
+    // Attenuate outward cliff extrusion near settled structures so rock ledges never swallow adjacent buildings or yards.
+    const settle = 1 - 0.85 * smooth(0.1, 0.55, e.calm ?? 0);
     if (e.out !== undefined) {
       const most = kind.isWet === true ? 0.12 : 0.4;
-      return (e.out + Math.max(-0.3, Math.min(most, out))) * stand;
+      return (e.out + Math.max(-0.3, Math.min(most, out))) * settle * stand;
     }
     // The earth of a far square is coarser and comes out farther, so the rock stands farther before it.
     const before = [0, 0.2, 0.4, 0.8][this.#fine] as number;
     return lerp(
       lerp(-0.5, 0.3, low),
-      0.5 + before + Math.max(-0.38, out),
+      (0.5 + before + Math.max(-0.38, out)) * settle,
       stand,
     );
   }

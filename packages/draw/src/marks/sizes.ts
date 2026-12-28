@@ -11,7 +11,7 @@ const POINT = {
   /** Plain marks, and elongated marks of parts. */
   usual: 14,
   /** In CSS pixels: those of parts that are about as wide as high, and soft ones. */
-  compact: 22,
+  compact: 8,
   soft: 6,
 } as const;
 /** The share of the largest point that the chip can draw, up to which marks of parts are points. */

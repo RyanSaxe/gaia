@@ -133,14 +133,45 @@ const CHOSEN_IN: Readonly<Record<Seat, Round>> = {
   company: ASKED_IN.company,
 };
 
+const SECONDARY_BUILDINGS = new Set(["working", "civic"]);
+
+function meetsRequires(
+  requires: readonly Near[],
+  near: ReadonlySet<Near> | undefined,
+  seat: Seat,
+): boolean {
+  return requires.every(
+    (need) =>
+      near?.has(need) === true || (need === "garden" && seat === "garden"),
+  );
+}
+
+function isAtLimit(
+  b: Block,
+  beside: ReadonlyMap<string, number> | undefined,
+): boolean {
+  return (beside?.get(b.id) ?? 0) >= (b.most ?? Infinity);
+}
+
+const requiresBonus = (requires: readonly Near[]): number => {
+  if (requires.includes("water")) return 1.4;
+  return requires.includes("path") ? 0.6 : 0;
+};
+
+const requiresPenalty = (requires: readonly Near[]): number =>
+  requires.includes("water") ? -99 : -7.5;
+
 function leaningOf(b: Block, offer: Offer): number {
-  const { beside, lean, near, was } = offer;
-  if ((beside?.get(b.id) ?? 0) >= (b.most ?? Infinity)) return -99;
+  const { beside, lean, near, seat, was } = offer;
+  if (isAtLimit(b, beside)) return -99;
+  const kept = b.id === was;
+  if (seat === "heart" && SECONDARY_BUILDINGS.has(b.id)) return kept ? 0 : -7.5;
   const base = lean?.[b.body.stature] ?? 0;
   if (b.requires === undefined) return base;
-  const met = b.requires.every((need) => near?.has(need) === true);
-  if (met) return base + 1.4;
-  return b.id === was ? base : -99;
+  if (meetsRequires(b.requires, near, seat)) {
+    return base + requiresBonus(b.requires);
+  }
+  return kept ? base : requiresPenalty(b.requires);
 }
 
 function chooseBlock(

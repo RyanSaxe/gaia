@@ -35,19 +35,52 @@ function slopeAt({ normal }: Ground, x: number, z: number): Slope {
   return [-n[0] / up, -n[2] / up];
 }
 
-/** A house stands upright, as high as the lowest ground under it, but no more than so many meters below where it stands. */
-const DEEPEST = 1.2;
-function underHouse({ height }: Ground, { x, z, scale }: Placed): number {
-  const r = Math.min(5, 5.5 * 0.45 * scale);
+/** A house stands upright, anchored down to the lowest ground under its footprint so no corner floats. */
+const DEEPEST = 1.6;
+function underHouse({ height }: Ground, { x, z, foot, scale }: Placed): number {
+  const outer = Math.min(6.5, Math.max(foot * 0.85, 5.5 * 0.45 * scale));
   const here = height(x, z);
-  const lowest = Math.min(
-    here,
-    height(x + r, z),
-    height(x - r, z),
-    height(x, z + r),
-    height(x, z - r),
-  );
+  let lowest = here;
+  for (const r of [outer * 0.5, outer]) {
+    for (let k = 0; k < 8; k++) {
+      const a = (k * Math.PI) / 4;
+      lowest = Math.min(
+        lowest,
+        height(x + Math.sin(a) * r, z + Math.cos(a) * r),
+      );
+    }
+  }
   return Math.max(lowest, here - DEEPEST);
+}
+
+/** Placed kinds backed by deep stone or masonry retaining plinths that sit level (`lean = 0`) rather than shearing along a slope. */
+const TERRACED_KINDS: ReadonlySet<string> = new Set([
+  "yardcraft",
+  "vegetables",
+  "well",
+]);
+
+function isTerraced(thing: Placed): boolean {
+  if (TERRACED_KINDS.has(thing.kind)) return true;
+  return (
+    thing.kind === "wilding" && thing.chosen["kind"] === "sunflower-scarecrow"
+  );
+}
+
+/** A level terrace with a retaining plinth skirt: upright (`lean = 0`), cut gently into the uphill bank while its sub-grade skirt anchors into the downhill slope. */
+function terraced({ height }: Ground, { x, z, foot }: Placed): Footing {
+  const r = Math.max(0.8, foot * 0.72);
+  const center = height(x, z);
+  let low = center;
+  for (const rad of [r * 0.5, r]) {
+    for (let k = 0; k < 8; k++) {
+      const a = (k * Math.PI) / 4;
+      low = Math.min(low, height(x + Math.sin(a) * rad, z + Math.cos(a) * rad));
+    }
+  }
+  // Keep at least 0.08 m above the downhill lip while staying well within the 1.0–1.2 m retaining plinth depth.
+  const y = Math.min(center, low + 0.82);
+  return { y: Math.max(low, y), lean: 0 };
 }
 
 /** Something stiff that people have set down, `foot` meters from its middle to its end. It leans as the land under the whole of it does, and lies low enough that no end hangs in the air. */
@@ -70,10 +103,14 @@ function setDown({ height }: Ground, { x, z, foot }: Placed): Footing {
 
 export function footingOf(land: Ground, thing: Placed): Footing {
   const { x, z, kind, seat, stature } = thing;
-  if (seat === "garden") return setDown(land, thing);
   if (stature === "walls") return { y: underHouse(land, thing), lean: 0 };
-  const slope = kind === "tree" ? treeSlope(land, x, z) : slopeAt(land, x, z);
-  return { y: land.height(x, z), lean: packSlope(slope) };
+  if (isTerraced(thing)) return terraced(land, thing);
+  if (seat === "garden") return setDown(land, thing);
+  if (kind === "tree") {
+    return { y: land.height(x, z), lean: packSlope(treeSlope(land, x, z)) };
+  }
+  if (kind === "wilding" || kind === "rock") return setDown(land, thing);
+  return { y: land.height(x, z), lean: packSlope(slopeAt(land, x, z)) };
 }
 
 /** The land as a house sees it from its own middle. */

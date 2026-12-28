@@ -36,6 +36,7 @@ class Beds {
         ? site.about.toWay(x, z) > 0.45
         : isInside(site, outline, x, z, m);
     if (!isIn || site.shape.covers(x, z, 0.75)) return;
+    if (site.isWet(x, z)) return;
     if (toPath(this.#laid.path, x, z) < clear) return;
     if (site.isBeside(x, z, 0.3, true)) return;
     const off = (q: { readonly x: number; readonly z: number }): number =>

@@ -16,13 +16,7 @@ import {
   lotId,
   pointOf,
 } from "./divide.ts";
-import {
-  type Facing,
-  type Green,
-  type Field,
-  type Outlook,
-  facingOf,
-} from "./facing.ts";
+import { type Green, type Field, type Outlook, facingOf } from "./facing.ts";
 import { type Focus, NoRoom, isHouse, scaleOf, statureOf } from "./focus.ts";
 import { evidenceOf, scoresOf } from "./ideas.ts";
 import { ASKED_IN, decide } from "./judge.ts";
@@ -35,7 +29,7 @@ import {
   parentOf,
 } from "./model.ts";
 import { cents, heldIn, known, mostOf } from "./numbers.ts";
-import type { Disc, Occupied } from "./occupied.ts";
+import { type Disc, type Occupied, holdOf, maxSlopeOf } from "./occupied.ts";
 import { distances } from "./raster.ts";
 import type { Stood } from "./remembered.ts";
 import { type Seeds, chanceIn, chanceOf, rand } from "./seeds.ts";
@@ -43,6 +37,7 @@ import { standAgain } from "./stay.ts";
 import { byImportance, sizeOf } from "./steps.ts";
 import { gatheringLean } from "./thing.ts";
 import type { Relief } from "./waters.ts";
+import type { RoadGuide } from "./ways.ts";
 import { GATHERINGS, type Gathering, type Point, type Water } from "./world.ts";
 
 /** The radius of a green by how many homes stand round it. */
@@ -64,6 +59,7 @@ export interface Land {
   readonly chosen: readonly RegionChosen[];
   readonly relief: Relief;
   readonly height: Field;
+  readonly slope: Field;
   readonly choosing: Choosing;
   /** What stands on the ground of each file and directory. */
   readonly stands: Stands;
@@ -263,20 +259,26 @@ export class Settler {
     });
   }
 
-  /** Stands the landmarks of the regions, then the homes. */
-  raise(between: (stood: readonly Focus[]) => void): Focus[] {
-    const { model, stands, choosing } = this.#land;
+  #heartWanted(): Wanted[] {
+    const { model, choosing } = this.#land;
     const dirs = dirsOf(model.root);
-    const homes = dirs.filter(
-      (dir) => !this.#leads.has(dir) && isHouse(this.#standing(dir)),
-    );
-    const wanted: Wanted[] = [
+    return [
       ...this.#files.filter((f) => f.lead).map((f) => wantedFile(f, "heart")),
       ...dirs
         .filter((dir) => this.#leads.has(dir))
         .map((dir) =>
           this.#wantedDir(dir, choosing.block(dir, "heart"), "heart", "garden"),
         ),
+    ];
+  }
+
+  #homeWanted(): Wanted[] {
+    const { model, stands } = this.#land;
+    const dirs = dirsOf(model.root);
+    const homes = dirs.filter(
+      (dir) => !this.#leads.has(dir) && isHouse(this.#standing(dir)),
+    );
+    return [
       ...homes.map((dir) =>
         this.#wantedDir(dir, known(stands, dir.entity.id), "plot", "garden"),
       ),
@@ -284,7 +286,42 @@ export class Settler {
         .filter((f) => !f.lead && isHouse(f))
         .map((f) => wantedFile(f, "plot")),
     ];
-    return this.#inTurn(wanted, NO_WAY, between);
+  }
+
+  /**
+   * Stands the landmarks of the regions, lets the caller lay the primary arterial
+   * spine between them (or recover remembered ways), and then settles the homes
+   * aligned along the resulting road guide.
+   */
+  raiseRoadFirst(
+    onHearts: (hearts: readonly Focus[]) => RoadGuide,
+    onRemembered: (stood: readonly Focus[]) => RoadGuide,
+  ): Focus[] {
+    const heartW = this.#heartWanted();
+    const homeW = this.#homeWanted();
+    const allW = [...heartW, ...homeW];
+    const stood = new Map<Wanted, Focus>();
+    for (const w of allW) {
+      const again = this.#again(w);
+      if (again !== undefined) stood.set(w, again);
+    }
+    if (stood.size > 0) {
+      const road = onRemembered([...stood.values()]);
+      return allW.map((w) => stood.get(w) ?? this.#settle(w, NO_WAY, road));
+    }
+    const hearts = heartW.map((w) => this.#settle(w, NO_WAY));
+    const road = onHearts(hearts);
+    const homes = homeW.map((w) => this.#settle(w, NO_WAY, road));
+    return [...hearts, ...homes];
+  }
+
+  /** Stands the landmarks of the regions, then the homes. */
+  raise(between: (stood: readonly Focus[]) => void): Focus[] {
+    return this.#inTurn(
+      [...this.#heartWanted(), ...this.#homeWanted()],
+      NO_WAY,
+      between,
+    );
   }
 
   /** Settles what stood here before first, where it stood, and then what is new. */
@@ -422,8 +459,8 @@ export class Settler {
     return home;
   }
 
-  #settle(wanted: Wanted, wayAt: Field): Focus {
-    const { d, occupied, chosen, relief, height, small } = this.#land;
+  #settle(wanted: Wanted, wayAt: Field, road?: RoadGuide): Focus {
+    const { d, occupied, chosen, relief, height } = this.#land;
     const { member, block, seat, by, region, plot } = wanted;
     const { entity, facts } = member;
     const own = d.plots[plot] as Plot;
@@ -440,34 +477,17 @@ export class Settler {
       lakeside: house && own.yard >= 0 && own.yard === this.#lakeYard,
       home: [Math.round(mx / 8) * 8, Math.round(mz / 8) * 8],
     };
-    const spots = this.#spotsFor(seeking, wayAt);
+    const spots = this.#spotsFor(seeking, wayAt, road);
     const seed = this.#seeds(`stand:${entity.id}`);
     const { settling } = chosen[region] as RegionChosen;
-    const outlook: Outlook = { d, relief, height, occupied };
-    const facingAt = ({ x, z }: Spot): readonly [number, number] => {
-      if (!house) {
-        return [Math.round(chanceIn(seed, "turn") * 628) / 100, 0];
-      }
-      const facing: Facing = {
-        x,
-        z,
-        foot: size.foot,
-        seed,
-        green: seeking.lakeside ? undefined : green,
-        settling: seeking.lakeside ? "waterside" : settling,
-      };
-      const [turn, view] = facingOf(outlook, facing);
-      return [turn, view - IN_WAY * small.crowd(x, z, size.foot + 1)];
+    const outlook: Outlook = {
+      d,
+      relief,
+      height,
+      occupied,
+      ...(seat === "heart" || road === undefined ? {} : { road }),
     };
-    // The best few spots for a house are then judged by how a front would really look out from them.
-    let best = { x: 0, z: 0, turn: 0 };
-    let most = -Infinity;
-    for (const spot of spots.slice(0, house ? 40 : 1)) {
-      const [turn, view] = facingAt(spot);
-      if (spot.worth + view <= most) continue;
-      most = spot.worth + view;
-      best = { x: spot.x, z: spot.z, turn };
-    }
+    const best = this.#bestFacing(spots, seeking, seed, settling, outlook);
     const { turn } = best;
     const [x, z] = this.#nudged(seeking, best, seed);
     occupied.add({ ...discOf(seeking), x, z });
@@ -488,6 +508,39 @@ export class Settler {
       ...(wanted.file === undefined ? {} : { file: wanted.file }),
       turn,
     };
+  }
+
+  #bestFacing(
+    spots: readonly Spot[],
+    seeking: Seeking,
+    seed: number,
+    settling: RegionChosen["settling"],
+    outlook: Outlook,
+  ): { readonly x: number; readonly z: number; readonly turn: number } {
+    const house = isHouse(seeking);
+    const { small } = this.#land;
+    let best = { x: 0, z: 0, turn: 0 };
+    let most = -Infinity;
+    for (const spot of spots.slice(0, house ? 40 : 1)) {
+      const [turn, view] = house
+        ? facingOf(outlook, {
+            x: spot.x,
+            z: spot.z,
+            foot: seeking.foot,
+            seed,
+            green: seeking.lakeside ? undefined : seeking.green,
+            settling: seeking.lakeside ? "waterside" : settling,
+          })
+        : ([Math.round(chanceIn(seed, "turn") * 628) / 100, 0] as const);
+      const total =
+        spot.worth +
+        view -
+        (house ? IN_WAY * small.crowd(spot.x, spot.z, seeking.foot + 1) : 0);
+      if (total <= most) continue;
+      most = total;
+      best = { x: spot.x, z: spot.z, turn };
+    }
+    return best;
   }
 
   /** Moves a focus a little off the raster, where that fits. */
@@ -535,24 +588,29 @@ export class Settler {
       .toSorted((a, b) => b.worth - a.worth || a.q - b.q);
   }
 
-  /** Whether something fits here, and, for a house, whether the ground reaches past it on every side, so none hangs over the coast. */
-  #fits(seeking: Seeking, x: number, z: number): boolean {
-    const { occupied, height } = this.#land;
+  /** Whether something fits here, clears steep grades, and, for a house, whether the ground reaches past it on every side. */
+  #fits(seeking: Seeking, x: number, z: number, strictSlope = true): boolean {
+    const { occupied, height, slope } = this.#land;
     if (!occupied.fits({ ...discOf(seeking), x, z })) return false;
+    if (strictSlope && slope(x, z) > maxSlopeOf(seeking.block)) return false;
     if (!isHouse(seeking)) return true;
     const far = seeking.foot + 3;
+    let lo = Infinity;
+    let hi = -Infinity;
     for (let k = 0; k < 8; k++) {
       const y = height(
         x + Math.sin(k * EIGHTH) * far,
         z + Math.cos(k * EIGHTH) * far,
       );
       if (Number.isNaN(y)) return false;
+      lo = Math.min(lo, y);
+      hi = Math.max(hi, y);
     }
-    return true;
+    return !strictSlope || hi - lo <= Math.max(3.2, seeking.foot * 0.62);
   }
 
   /** The spots for something, the best first. */
-  #spotsFor(seeking: Seeking, wayAt: Field): Spot[] {
+  #spotsFor(seeking: Seeking, wayAt: Field, road?: RoadGuide): Spot[] {
     const { d, had } = this.#land;
     const { by, green, plot, member } = seeking;
     const { id } = member.entity;
@@ -570,7 +628,7 @@ export class Settler {
     const spots = cells.flatMap((q) => {
       const [x, z] = pointOf(d, q);
       return this.#fits(seeking, x, z)
-        ? [{ q, x, z, worth: this.#worthOf(seeking, q, x, z, wayAt) }]
+        ? [{ q, x, z, worth: this.#worthOf(seeking, q, x, z, wayAt, road) }]
         : [];
     });
     if (spots.length > 0) return this.#ranked(id, spots);
@@ -590,15 +648,21 @@ export class Settler {
     const { region, foot, member } = seeking;
     const canHold = (q: number): boolean =>
       (d.plot[q] as number) >= 0 && (relief.toWater[q] as number) >= foot;
-    let best: Spot | undefined;
-    for (let q = 0; q < d.n * d.n; q++) {
-      if (!canHold(q)) continue;
-      const [x, z] = pointOf(d, q);
-      const far =
-        Math.hypot(x - cx, z - cz) + (d.region[q] === region ? 0 : 60);
-      if (best !== undefined && far >= -best.worth) continue;
-      if (this.#fits(seeking, x, z)) best = { q, x, z, worth: -far };
-    }
+    const search = (strictSlope: boolean): Spot | undefined => {
+      let best: Spot | undefined;
+      for (let q = 0; q < d.n * d.n; q++) {
+        if (!canHold(q)) continue;
+        const [x, z] = pointOf(d, q);
+        const far =
+          Math.hypot(x - cx, z - cz) + (d.region[q] === region ? 0 : 60);
+        if (best !== undefined && far >= -best.worth) continue;
+        if (this.#fits(seeking, x, z, strictSlope)) {
+          best = { q, x, z, worth: -far };
+        }
+      }
+      return best;
+    };
+    const best = search(true) ?? search(false);
     if (best === undefined) throw new NoRoom(member.entity.id);
     return best;
   }
@@ -609,81 +673,185 @@ export class Settler {
     x: number,
     z: number,
     wayAt: Field,
+    road?: RoadGuide,
   ): number {
-    if (isHouse(seeking)) return this.#worthOfHouse(seeking, q, x, z);
+    if (isHouse(seeking)) return this.#worthOfHouse(seeking, q, x, z, road);
     const { by, green, foot, member } = seeking;
     const way = wayAt(x, z);
+    const grade = this.#land.slope(x, z);
     // What keeps a home company stands at its walls or along its path, and never in a ring round it.
     if (by !== undefined) {
       const side = Math.round(Math.atan2(x - by.x, z - by.z) * 1.6);
       const far = Math.hypot(x - by.x, z - by.z);
       return (
         -Math.abs(far - by.foot - foot - 1.2) / 5 -
-        0.5 * Math.min(1, Math.abs(way - 3) / 14) +
+        0.5 * Math.min(1, Math.abs(way - 3) / 14) -
+        2.5 * grade +
         0.9 * chanceOf(this.#seeds(`${member.entity.id}|${side}`))
       );
     }
     // A plain directory's own tree or stone stands on its green.
-    if (green !== undefined) return -Math.hypot(x - green.x, z - green.z) / 6;
+    if (green !== undefined) {
+      return -Math.hypot(x - green.x, z - green.z) / 6 - 2 * grade;
+    }
     const water = this.#land.relief.toWater[q] as number;
     const room = Math.min(14, foot + 5);
     const heart = this.#hearts.get(dirOf(member));
     let worth =
       0.7 * Math.min(1, (this.#rim[q] as number) / room) -
-      0.9 * Math.min(1, Math.abs(way - 6) / 34);
+      0.9 * Math.min(1, Math.abs(way - 6) / 34) -
+      2 * grade;
     if (heart !== undefined) {
       worth -= Math.hypot(x - heart[0], z - heart[1]) / 20;
     }
     return water < 30 ? worth + 0.4 * (1 - water / 30) : worth;
   }
 
-  /** Homes stand round their green. By water they stand along it, and on a hillside along one level, as a street does. */
+  /** Homes align along their road spine with a short front garden setback, or stand round their green. By water they follow the shore, on a hillside one contour, and apart they keep generous meadow between them. */
   #worthOfHouse(
-    { foot, seat, region, green, lakeside, home }: Seeking,
+    seeking: Seeking,
     q: number,
     x: number,
     z: number,
+    road?: RoadGuide,
   ): number {
-    const { chosen, occupied, relief, height } = this.#land;
+    const { foot, seat, region, green, lakeside, home } = seeking;
+    const { chosen, occupied, relief, height, slope } = this.#land;
+    const { settling } = chosen[region] as RegionChosen;
+    const flat = -3 * slope(x, z);
     const own = Math.hypot(x - home[0], z - home[1]);
     const middle =
       green === undefined ? 0 : Math.hypot(x - green.x, z - green.z);
-    const ring =
-      (green === undefined
-        ? 0
-        : -Math.abs(middle - green.radius - foot - 1) / 9) -
-      own / 13;
-    const company = (): number => {
-      const e = occupied.toward("walls", x, z, 48) - foot;
-      return e > 40 ? 0 : -Math.abs(e - 7) / 26;
-    };
-    // The first hamlet by the lake gathers on its shore, so every world has a house to see across the water.
+    const { worth: roadWorth, nearRoad } = roadParcelWorth(
+      seat,
+      road,
+      x,
+      z,
+      foot,
+      settling,
+    );
+    const company = companyWorth(occupied, x, z, foot, settling);
     if (lakeside) {
       const toLake = (relief.waters[0] as Water).shore.reduce(
         (n, [a, b]) => Math.min(n, Math.hypot(a - x, b - z)),
         1e6,
       );
-      return company() - Math.abs(toLake - foot - 9) / 7 - own / 24;
-    }
-    if (seat === "heart") return ring + 0.06 * height(x, z);
-    const { settling } = chosen[region] as RegionChosen;
-    const water = relief.toWater[q] as number;
-    if (settling === "waterside" && water < 60) {
       return (
-        company() - Math.abs(water - foot - 8) / 9 - middle / 26 - own / 24
+        company +
+        0.5 * roadWorth -
+        Math.abs(toLake - foot - 9) / 7 -
+        own / 24 +
+        flat
       );
     }
-    if (settling === "hillside" && green !== undefined) {
-      return (
-        company() -
-        0.8 * Math.abs(height(x, z) - height(green.x, green.z)) -
-        Math.max(0, middle - green.radius) / 18 -
-        (middle < green.radius + foot ? 2 : 0) -
-        own / 24
-      );
-    }
-    return company() + ring;
+    const ring = ringWorth(green, middle, foot, own, nearRoad) + flat;
+    if (seat === "heart") return ring + 0.12 * height(x, z);
+    return (
+      company +
+      settlingWorth(
+        settling,
+        {
+          green,
+          middle,
+          foot,
+          own,
+          roadWorth,
+          ring,
+          flat,
+          water: relief.toWater[q] as number,
+        },
+        height,
+        x,
+        z,
+      )
+    );
   }
+}
+
+const ringWorth = (
+  green: Green | undefined,
+  middle: number,
+  foot: number,
+  own: number,
+  nearRoad: boolean,
+): number =>
+  (green === undefined
+    ? 0
+    : -Math.abs(middle - green.radius - foot - 1.5) / 9) -
+  own / (nearRoad ? 22 : 14);
+
+function settlingWorth(
+  settling: RegionChosen["settling"],
+  s: {
+    readonly green: Green | undefined;
+    readonly middle: number;
+    readonly foot: number;
+    readonly own: number;
+    readonly roadWorth: number;
+    readonly ring: number;
+    readonly flat: number;
+    readonly water: number;
+  },
+  height: Field,
+  x: number,
+  z: number,
+): number {
+  if (settling === "waterside" && s.water < 60) {
+    return (
+      0.75 * s.roadWorth -
+      Math.abs(s.water - s.foot - 8) / 9 -
+      s.middle / 26 -
+      s.own / 24 +
+      s.flat
+    );
+  }
+  if (settling === "hillside" && s.green !== undefined) {
+    return (
+      s.roadWorth -
+      0.8 * Math.abs(height(x, z) - height(s.green.x, s.green.z)) -
+      Math.max(0, s.middle - s.green.radius) / 18 -
+      (s.middle < s.green.radius + s.foot ? 2 : 0) -
+      s.own / 24 +
+      s.flat
+    );
+  }
+  if (settling === "apart") return s.roadWorth - s.own / 20 + s.flat;
+  return s.ring + s.roadWorth;
+}
+
+/** Road-frontage setback worth: pulls village homes to a 4-8m front garden beside the passing lane. */
+function roadParcelWorth(
+  seat: Seat,
+  road: RoadGuide | undefined,
+  x: number,
+  z: number,
+  foot: number,
+  settling: RegionChosen["settling"],
+): { readonly worth: number; readonly nearRoad: boolean } {
+  const hit = seat === "heart" ? undefined : road?.nearest(x, z);
+  if (hit === undefined) return { worth: 0, nearRoad: false };
+  const setback = hit.dist - foot - hit.half;
+  if (setback < 2.2) return { worth: -4.5 * (2.2 - setback), nearRoad: true };
+  if (hit.dist >= foot + 44) return { worth: 0, nearRoad: false };
+  const pull = settling === "apart" ? 0.5 : 1.55;
+  return {
+    worth: pull * (1.85 - Math.abs(setback - 5.5) / 7.5),
+    nearRoad: true,
+  };
+}
+
+function companyWorth(
+  occupied: Occupied,
+  x: number,
+  z: number,
+  foot: number,
+  settling: RegionChosen["settling"],
+): number {
+  const e = occupied.toward("walls", x, z, 65) - foot;
+  if (settling === "apart") {
+    return e > 55 ? 0.6 : -Math.max(0, 34 - e) / 10;
+  }
+  return e > 40 ? 0 : -Math.abs(e - 9.5) / 24;
 }
 
 const wantedFile = (f: AskedFile, seat: Seat): Wanted => ({
@@ -699,7 +867,7 @@ const wantedFile = (f: AskedFile, seat: Seat): Wanted => ({
 const discOf = (s: Seeking): Omit<Disc, "x" | "z"> => ({
   foot: s.foot,
   reach: s.reach,
-  as: statureOf(s),
+  as: holdOf(s.block),
 });
 
 /** How far a directory lies above another, by the letters of the path between them, or undefined when it does not. */

@@ -274,7 +274,7 @@ export function dovecote(asked: DovecoteAsked, parts: Parts): Form {
       steps: 1,
       shape: "circular",
       stone,
-      sink: 0.45,
+      sink: 1.2,
       hasApron: true,
     },
     parts,
@@ -299,5 +299,5 @@ export function dovecote(asked: DovecoteAsked, parts: Parts): Form {
     height: plinthH + spec.towerH,
   });
   dressFoot(paint, draw, plinthR + 0.45, age, 6 + weight * 2, R.daisy);
-  return finishFixture(paint, weight, solids, { sink: 0.45, frontPad: 1.4 });
+  return finishFixture(paint, weight, solids, { sink: 1.2, frontPad: 1.4 });
 }

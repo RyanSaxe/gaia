@@ -20,6 +20,7 @@ import {
   type Stands,
   cellAt,
   divide,
+  fixedIn,
   pointOf,
 } from "./divide.ts";
 import type { Green, Field } from "./facing.ts";
@@ -65,7 +66,14 @@ import {
   type WorldVisionChosen,
   visionOf,
 } from "./vision.ts";
-import { type Paths, bentRound, waysFor, waysOf } from "./ways.ts";
+import {
+  type Paths,
+  bentRound,
+  roadGuideOf,
+  spineWaysOf,
+  waysFor,
+  waysOf,
+} from "./ways.ts";
 import {
   type Place,
   type Placed,
@@ -203,6 +211,63 @@ function floodInto(occupied: Occupied, d: Divided, relief: Relief): void {
   }
 }
 
+/** Local terrain grade (rise/run) sampled from the bare heightfield. */
+function slopeField(height: Field, step: number): Field {
+  const e = Math.max(1.5, step * 0.5);
+  return (x, z) => {
+    const h = height(x, z);
+    if (Number.isNaN(h)) return 10;
+    const hpx = height(x + e, z);
+    const hmx = height(x - e, z);
+    const hpz = height(x, z + e);
+    const hmz = height(x, z - e);
+    if (
+      Number.isNaN(hpx) ||
+      Number.isNaN(hmx) ||
+      Number.isNaN(hpz) ||
+      Number.isNaN(hmz)
+    ) {
+      return 10;
+    }
+    return Math.hypot(hpx - hmx, hpz - hmz) / (2 * e);
+  };
+}
+
+/** Stamps cliff and scarp cells into `occupied` with a downhill extrusion buffer so rock outcrops never swallow buildings or garden beds. */
+function cliffInto(
+  occupied: Occupied,
+  d: Divided,
+  relief: Relief,
+  height: Field,
+): void {
+  const e = 2;
+  for (let q = 0; q < d.n * d.n; q++) {
+    if ((d.region[q] as number) < 0 || (relief.toWater[q] as number) < 4) {
+      continue;
+    }
+    const [x, z] = pointOf(d, q);
+    const gx = (height(x + e, z) - height(x - e, z)) / (2 * e);
+    const gz = (height(x, z + e) - height(x, z - e)) / (2 * e);
+    const g = Math.hypot(gx, gz);
+    if (Number.isNaN(g) || g < 0.48) continue;
+    const dx = gx / g;
+    const dz = gz / g;
+    const rise = Math.abs(
+      height(x + dx * 3, z + dz * 3) - height(x - dx * 3, z - dz * 3),
+    );
+    if (g <= 0.54 && (Number.isNaN(rise) || rise <= 3.6)) continue;
+    occupied.add({ x, z, foot: 3.2, reach: 0, as: "cliff" });
+    // Downhill margin accounts for 3D cliff extrusion in `@gaia/land` rock meshes.
+    occupied.add({
+      x: x - dx * 2.2,
+      z: z - dz * 2.2,
+      foot: 2.8,
+      reach: 0,
+      as: "cliff",
+    });
+  }
+}
+
 /** Marks the ways as taken, with a disc at each point and one halfway to the next. */
 function treadInto(occupied: Occupied, ways: readonly Way[]): void {
   for (const { points, weight } of ways) {
@@ -216,8 +281,33 @@ function treadInto(occupied: Occupied, ways: readonly Way[]): void {
   }
 }
 
-/** Keeps each hamlet's green open, and the view from a region's first green to its landmark. */
-function openGreens(
+/** Keeps each hamlet's dry green open before homes settle so neither walls nor ways invade it. */
+function reserveGreens(occupied: Occupied, greens: readonly Green[]): void {
+  for (const g of greens) {
+    if (g.wet) continue;
+    occupied.add({
+      x: g.x,
+      z: g.z,
+      foot: 0.88 * g.radius,
+      reach: 0,
+      as: "green",
+    });
+  }
+}
+
+/** Quiet breathing-meadow budget per region woodland type: [count, radius]. */
+const MEADOW_BUDGET: Readonly<
+  Record<RegionChosen["woodland"], readonly [number, number]>
+> = {
+  open: [2, 18],
+  "lone-trees": [2, 18],
+  copses: [2, 15.5],
+  orchard: [2, 15.5],
+  "old-wood": [1, 13],
+  "pine-stand": [1, 13],
+};
+
+function openGreenVistas(
   occupied: Occupied,
   d: Divided,
   greens: readonly Green[],
@@ -227,15 +317,143 @@ function openGreens(
     occupied.add({ x, z, foot, reach: 0, as: "green" });
   for (const [i, h] of d.hamlets.entries()) {
     const { x, z, radius } = greens[i] as Green;
-    add(x, z, 0.92 * radius);
+    add(x, z, 0.94 * radius);
     if (!h.first) continue;
     const { lead } = d.regions[h.region] as RegionDir;
     const mark = foci.find((f) => f.entity === lead.entity) as Focus;
     const far = Math.hypot(mark.x - x, mark.z - z);
     for (let t = 0; t < far - mark.foot; t += 4) {
-      add(x + ((mark.x - x) * t) / far, z + ((mark.z - z) * t) / far, 4);
+      const u = far > 1 ? t / far : 0;
+      add(
+        x + ((mark.x - x) * t) / (far || 1),
+        z + ((mark.z - z) * t) / (far || 1),
+        4.5 + 4.5 * u,
+      );
     }
   }
+}
+
+function approachPointFor(
+  mark: Focus,
+  ways: readonly Way[],
+): Point | undefined {
+  let best: Point | undefined;
+  let bestScore = -Infinity;
+  for (const way of ways) {
+    for (const p of way.points) {
+      const far = Math.hypot(p[0] - mark.x, p[1] - mark.z);
+      if (far < mark.foot + 18 || far > mark.foot + 58) continue;
+      const score = -Math.abs(far - (mark.foot + 34));
+      if (score > bestScore) {
+        bestScore = score;
+        best = p;
+      }
+    }
+  }
+  return best;
+}
+
+function openRoadVistas(
+  occupied: Occupied,
+  d: Divided,
+  foci: readonly Focus[],
+  ways: readonly Way[],
+): void {
+  for (const r of d.regions) {
+    const mark = foci.find((f) => f.entity === r.lead.entity);
+    const from = mark === undefined ? undefined : approachPointFor(mark, ways);
+    if (mark === undefined || from === undefined) continue;
+    const far = Math.hypot(mark.x - from[0], mark.z - from[1]);
+    for (let t = 4; t < far - mark.foot - 2; t += 4.5) {
+      occupied.add({
+        x: from[0] + ((mark.x - from[0]) * t) / far,
+        z: from[1] + ((mark.z - from[1]) * t) / far,
+        foot: 4.5,
+        reach: 0,
+        as: "green",
+      });
+    }
+  }
+}
+
+function cellsByRegion(d: Divided): number[][] {
+  const by = d.regions.map((): number[] => []);
+  for (let q = 0; q < d.n * d.n; q++) {
+    const ri = d.region[q] as number;
+    if (ri >= 0 && (d.plot[q] as number) >= 0) by[ri]?.push(q);
+  }
+  return by;
+}
+
+function reserveOpenPlots(occupied: Occupied, d: Divided): void {
+  for (const plot of d.plots) {
+    if (!plot.id.startsWith("open:") || plot.cells.length === 0) continue;
+    let x = 0;
+    let z = 0;
+    for (const q of plot.cells) {
+      const [px, pz] = pointOf(d, q);
+      x += px / plot.cells.length;
+      z += pz / plot.cells.length;
+    }
+    const radius = Math.min(
+      24,
+      0.62 * Math.sqrt((plot.cells.length * d.step * d.step) / Math.PI),
+    );
+    if (radius >= 6) {
+      occupied.add({ x, z, foot: radius, reach: 0, as: "meadow" });
+    }
+  }
+}
+
+function openBreathingMeadows(
+  occupied: Occupied,
+  d: Divided,
+  chosen: readonly RegionChosen[],
+  relief: Relief,
+  seeds: CodeModel["seeds"],
+): void {
+  reserveOpenPlots(occupied, d);
+  for (const [ri, cells] of cellsByRegion(d).entries()) {
+    const [count, radius] = MEADOW_BUDGET[chosen[ri]?.woodland ?? "copses"];
+    const candidates = fixedIn(d, cells, 16)
+      .map((q) => {
+        const [x, z] = pointOf(d, q);
+        const toWall = occupied.toward("walls", x, z, 40);
+        const toWater = relief.toWater[q] as number;
+        const tie = (seeds(`meadow:${ri}:${q}`) % 1000) / 1000;
+        return { x, z, toWall, toWater, score: toWall + 0.15 * toWater + tie };
+      })
+      .filter((c) => c.toWall > 15 && c.toWater > 7)
+      .toSorted((a, b) => b.score - a.score);
+    let placed = 0;
+    for (const c of candidates) {
+      if (placed >= count) break;
+      if (occupied.toward("meadow", c.x, c.z, radius * 2.2) < radius * 1.9) {
+        continue;
+      }
+      occupied.add({ x: c.x, z: c.z, foot: radius, reach: 0, as: "meadow" });
+      placed++;
+    }
+  }
+}
+
+/**
+ * Reserves Triangle-Rule landmark sightline wedges and quiet breathing meadows
+ * so landmarks stand proud against the sky and every district keeps restful open grass.
+ */
+function openVistas(
+  occupied: Occupied,
+  d: Divided,
+  chosen: readonly RegionChosen[],
+  relief: Relief,
+  greens: readonly Green[],
+  foci: readonly Focus[],
+  ways: readonly Way[],
+  seeds: CodeModel["seeds"],
+): void {
+  openGreenVistas(occupied, d, greens, foci);
+  openRoadVistas(occupied, d, foci, ways);
+  openBreathingMeadows(occupied, d, chosen, relief, seeds);
 }
 
 /** How many of each block every house keeps for other files. */
@@ -268,23 +486,32 @@ function placedOf(
   gathered: readonly Gathered[],
 ): Placed[] {
   const says = new Map<string, Evidence>();
-  const settingOf = ({ x, z }: Standing, f: Focus): Setting => ({
+  const regionAt = (x: number, z: number, fallback: number): Settled => {
+    const q = cellAt(d, x, z);
+    const ri = q >= 0 ? (d.region[q] as number) : -1;
+    return (regions[ri >= 0 ? ri : fallback] ?? regions[fallback]) as Settled;
+  };
+  const settingOf = ({ x, z }: Standing, f: Focus, phys: Settled): Setting => ({
     water: relief.toWater[cellAt(d, x, z)] as number,
     home: occupied.toward("walls", x, z, 10),
     way: toWay(x, z),
     gathering: f.gathering,
-    woodland: (regions[f.region] as Settled).chosen.woodland,
+    woodland: phys.chosen.woodland,
   });
   return gathered.flatMap(({ focus, around }) => {
-    const country = regions[focus.region] as Settled;
+    const ownCountry = regions[focus.region] as Settled;
     return [focus, ...around].map((thing) => {
       const { file, directory } = thing.entity;
       const from = file ?? directory;
+      const phys =
+        thing.seat === "heart"
+          ? ownCountry
+          : regionAt(thing.x, thing.z, focus.region);
       return placedAs(
         thing,
-        heldIn(says, from, () => blended(country.says, evidenceOf([from]))),
-        country,
-        settingOf(thing, focus),
+        heldIn(says, from, () => blended(phys.says, evidenceOf([from]))),
+        phys,
+        settingOf(thing, focus, phys),
         judge,
         model.seeds,
       );
@@ -354,7 +581,11 @@ interface Given {
   readonly had: Remembered | undefined;
 }
 
-/** Lays ways between homes. Those that were there come first, and every house keeps clear of them. */
+/**
+ * Road-first layout: landmarks settle first, then arterial spine ways sweep
+ * between them around the reserved hamlet greens, then village homes align to
+ * those lanes before local connector lanes finish the network.
+ */
 function pathsFor(
   { model, had }: Given,
   d: Divided,
@@ -362,17 +593,36 @@ function pathsFor(
   settler: Settler,
   occupied: Occupied,
 ): { readonly homes: readonly Focus[]; readonly paths: Paths } {
-  let there: readonly Way[] = [];
-  const homes = settler.raise((stood) => {
-    there = bentRound(waysFor(had?.ways ?? [], stood), stood);
-    treadInto(occupied, there);
-  });
-  const joined = (had?.joined ?? []).filter((ends) =>
-    ends.every((id) => settler.stayed.has(id)),
+  let baseWays: readonly Way[] = [];
+  let baseJoined: readonly (readonly [string, string])[] = [];
+  if (had === undefined) reserveGreens(occupied, settler.greens);
+  const homes = settler.raiseRoadFirst(
+    (hearts) => {
+      const spine = spineWaysOf(model, d, relief, hearts, settler.greens);
+      baseWays = spine.ways;
+      baseJoined = spine.joined;
+      treadInto(occupied, baseWays);
+      return roadGuideOf(baseWays);
+    },
+    (stood) => {
+      baseWays = bentRound(waysFor(had?.ways ?? [], stood), stood);
+      baseJoined = (had?.joined ?? []).filter((ends) =>
+        ends.every((id) => settler.stayed.has(id)),
+      );
+      treadInto(occupied, baseWays);
+      return roadGuideOf(baseWays);
+    },
   );
-  const ways = bentRound(there, homes);
-  const paths = waysOf(model, d, relief, homes, { ways, joined });
-  const trodden = new Set(there.map((way) => way.points));
+  const ways = bentRound(baseWays, homes);
+  const paths = waysOf(
+    model,
+    d,
+    relief,
+    homes,
+    { ways, joined: baseJoined },
+    settler.greens,
+  );
+  const trodden = new Set(baseWays.map((way) => way.points));
   treadInto(
     occupied,
     paths.ways.filter((way) => !trodden.has(way.points)),
@@ -416,16 +666,19 @@ function laidOut(given: Given, wider: number): Composed {
   const chosen = settled.map((s) => s.chosen);
   const relief = reliefOf(d, chosen, seeds, had, outskirts.waters);
 
-  // Water comes first, then what each place centers on, then the ways between them, then everything that gathers around.
+  // Water and cliffs come first, then what each place centers on, then the ways between them, then everything that gathers around.
   const occupied = new Occupied();
   floodInto(occupied, d, relief);
   const height = landOf(d, chosen, relief, seed, outskirts);
+  cliffInto(occupied, d, relief, height);
+  const slope = slopeField(height, d.step);
   const settler = new Settler({
     model,
     d,
     chosen,
     relief,
     height,
+    slope,
     choosing,
     stands,
     occupied,
@@ -441,6 +694,8 @@ function laidOut(given: Given, wider: number): Composed {
   );
   const field = distances(d.n, d.step, (q) => trodden.has(q));
   const toWay: Field = (x, z) => field[cellAt(d, x, z)] ?? 1e6;
+  // Open greens, Triangle-Rule landmark sightlines, and quiet breathing meadows before smaller things gather.
+  openVistas(occupied, d, chosen, relief, settler.greens, homes, ways, seeds);
   // What the files hold stands again before anything new looks for ground.
   let again: ReturnType<typeof definitionsAgain> = new Map();
   const foci = [
@@ -450,7 +705,6 @@ function laidOut(given: Given, wider: number): Composed {
       again = definitionsAgain(model, had, choosing, occupied);
     }),
   ];
-  openGreens(occupied, d, settler.greens, foci);
   const quiets = foci.map((f) => {
     const { cells } = d.plots[f.plot] as Plot;
     return quietOf(f, cells.length * d.step * d.step, foci);
@@ -473,6 +727,7 @@ function laidOut(given: Given, wider: number): Composed {
             quiet: quiets[i] as Quiet,
             woodland: (chosen[region] as RegionChosen).woodland,
             toWater,
+            slope,
             kept: kept.get(id) ?? new Map(),
             stood,
             isCrowded: had !== undefined,
@@ -497,6 +752,7 @@ function laidOut(given: Given, wider: number): Composed {
     relief,
     occupied,
     toWay,
+    slope,
     seeds,
   );
   const laid = { model, judge, d, relief, regions: settled, occupied, toWay };

@@ -3,6 +3,7 @@
 // ends there.
 
 import { type Divided, cellAt, pointOf } from "./divide.ts";
+import type { Green } from "./facing.ts";
 import type { Focus } from "./focus.ts";
 import { type CodeModel, parentOf } from "./model.ts";
 import type { Joined } from "./memory.ts";
@@ -193,11 +194,37 @@ function wanted(
   return wants.all;
 }
 
-/** What a stride costs on each cell: more through a brook, beside water and close to a house, and Infinity where nobody can go. */
+/** Adds stride cost across dry village greens so lanes curve around them instead of cutting through. */
+function avoidGreens(
+  d: Divided,
+  greens: readonly Green[],
+  cost: Float64Array,
+): void {
+  const { n, step, min } = d;
+  for (const g of greens) {
+    if (g.wet || g.radius < 4) continue;
+    const keep = g.radius * 0.82;
+    const k = Math.ceil(keep / step);
+    const ci = Math.floor((g.x - min) / step);
+    const cj = Math.floor((g.z - min) / step);
+    for (let j = Math.max(0, cj - k); j <= Math.min(n - 1, cj + k); j++) {
+      for (let i = Math.max(0, ci - k); i <= Math.min(n - 1, ci + k); i++) {
+        const q = j * n + i;
+        if (cost[q] === Infinity) continue;
+        const [x, z] = pointOf(d, q);
+        const far = Math.hypot(x - g.x, z - g.z);
+        if (far < keep) cost[q] = (cost[q] as number) + 4.5 * (1 - far / keep);
+      }
+    }
+  }
+}
+
+/** What a stride costs on each cell: more through a brook, beside water, across a dry village green and close to a house, and Infinity where nobody can go. */
 function strideCosts(
   d: Divided,
   relief: Relief,
   homes: readonly Focus[],
+  greens: readonly Green[] = [],
 ): Float64Array {
   const { n, step, min } = d;
   const toStill = distances(n, step, (q) =>
@@ -213,6 +240,7 @@ function strideCosts(
     return (relief.toWater[q] as number) < 5 ? 2.2 : 1;
   };
   const cost = Float64Array.from({ length: n * n }, (_, q) => costOf(q));
+  avoidGreens(d, greens, cost);
   for (const f of homes) {
     const reach = f.foot + 6;
     const k = Math.ceil(reach / step);
@@ -262,12 +290,13 @@ class Network {
     d: Divided,
     relief: Relief,
     homes: readonly Focus[],
+    greens: readonly Green[] = [],
   ) {
     this.#model = model;
     this.#d = d;
     this.#relief = relief;
     this.#homes = homes;
-    this.#cost = strideCosts(d, relief, homes);
+    this.#cost = strideCosts(d, relief, homes, greens);
     this.#owner = new Int32Array(d.n * d.n).fill(-1);
   }
 
@@ -502,11 +531,93 @@ export function waysFor(
   }
 }
 
+/** Nearest lane segment seen from a parcel candidate. */
+export interface RoadHit {
+  readonly dist: number;
+  /** Unit vector from the query point toward the nearest point on the lane. */
+  readonly dx: number;
+  readonly dz: number;
+  readonly px: number;
+  readonly pz: number;
+  readonly half: number;
+}
+
+/** Spatial query over the primary arterial lanes, used before village parcels settle. */
+export interface RoadGuide {
+  readonly nearest: (x: number, z: number) => RoadHit | undefined;
+}
+
+/** Builds a fast lane query from already-laid arterial spine ways. */
+export function roadGuideOf(ways: readonly Way[]): RoadGuide {
+  const segs: readonly (readonly [
+    ax: number,
+    az: number,
+    bx: number,
+    bz: number,
+    half: number,
+  ])[] = ways.flatMap(({ points, weight }) => {
+    const half = wayHalf(weight);
+    return points.slice(1).map(([bx, bz], i) => {
+      const [ax, az] = points[i] as Point;
+      return [ax, az, bx, bz, half] as const;
+    });
+  });
+  return {
+    nearest(x: number, z: number): RoadHit | undefined {
+      if (segs.length === 0) return undefined;
+      let bestDist = Infinity;
+      let bestPx = 0;
+      let bestPz = 0;
+      let bestHalf = 0.5;
+      for (const [ax, az, bx, bz, half] of segs) {
+        const ex = bx - ax;
+        const ez = bz - az;
+        const len2 = ex * ex + ez * ez;
+        const t =
+          len2 > 1e-9
+            ? Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / len2))
+            : 0;
+        const px = ax + ex * t;
+        const pz = az + ez * t;
+        const dist = Math.hypot(px - x, pz - z);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestPx = px;
+          bestPz = pz;
+          bestHalf = half;
+        }
+      }
+      if (!Number.isFinite(bestDist)) return undefined;
+      const len = bestDist || 1;
+      return {
+        dist: bestDist,
+        dx: (bestPx - x) / len,
+        dz: (bestPz - z) / len,
+        px: bestPx,
+        pz: bestPz,
+        half: bestHalf,
+      };
+    },
+  };
+}
+
 /** What there is to walk on. */
 export interface Paths {
   readonly ways: readonly Way[];
   readonly crossings: readonly Crossing[];
   readonly joined: readonly Joined[];
+}
+
+/** Lays the primary arterial spine ways connecting region landmarks before village homes settle. */
+export function spineWaysOf(
+  model: CodeModel,
+  d: Divided,
+  relief: Relief,
+  hearts: readonly Focus[],
+  greens: readonly Green[] = [],
+): Paths {
+  if (hearts.length < 2) return { ways: [], crossings: [], joined: [] };
+  return waysOf(model, d, relief, hearts, { ways: [], joined: [] }, greens);
 }
 
 export function waysOf(
@@ -516,8 +627,9 @@ export function waysOf(
   homes: readonly Focus[],
   /** The ways there are already. They come first in what this returns. */
   had: Pick<Paths, "ways" | "joined">,
+  greens: readonly Green[] = [],
 ): Paths {
-  const network = new Network(model, d, relief, homes);
+  const network = new Network(model, d, relief, homes, greens);
   network.keep(had.ways);
   const wants = wanted(model, d, homes, had.joined);
   for (const want of wants) network.lay(want);

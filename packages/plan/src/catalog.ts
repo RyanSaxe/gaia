@@ -24,6 +24,8 @@ const BLOCKS: readonly Block[] = [
       stature: "walls",
       foot: [3.2, 6, 8.6, 11, 13.5],
       reach: [4.5, 8, 11, 14, 17],
+      maxSlope: 0.34,
+      grounding: "pad",
     },
     choices: {
       tradition: {
@@ -82,6 +84,8 @@ const BLOCKS: readonly Block[] = [
       stature: "walls",
       foot: [4.5, 6.8, 10, 13.5, 17.5],
       reach: [6, 9, 13, 16, 20],
+      maxSlope: 0.34,
+      grounding: "pad",
     },
     choices: {
       form: {
@@ -136,7 +140,7 @@ const BLOCKS: readonly Block[] = [
     says: "A working building where a craft or trade is carried on: a mill, glasshouse, beacon, observatory, smithy, granary, belfry or hall of records. For code that drives an engine, builds, observes, stores, indexes, serves or keeps watch over the rest.",
     stands: ["plot", "heart"],
     rank: [0.45, 1],
-    often: 0.08,
+    often: 0.055,
     speaks: {
       acts: 2.0,
       needed: 1.6,
@@ -150,6 +154,8 @@ const BLOCKS: readonly Block[] = [
       stature: "walls",
       foot: [5.2, 6.4, 7.8, 9.2, 10.6],
       reach: [6.4, 7.8, 9.4, 11.2, 13.0],
+      maxSlope: 0.34,
+      grounding: "pad",
     },
     choices: {
       kind: {
@@ -183,7 +189,7 @@ const BLOCKS: readonly Block[] = [
     says: "A shared civic structure where paths meet, people gather or cross: a stall, pavilion, fountain, bridge, abbey, sundial or stone arch. For code that connects parts, mediates exchanges, shares state or anchors older foundations.",
     stands: ["plot", "heart"],
     rank: [0.3, 0.95],
-    often: 0.14,
+    often: 0.07,
     speaks: {
       tells: 1.2,
       needed: 1.4,
@@ -195,6 +201,8 @@ const BLOCKS: readonly Block[] = [
       stature: "walls",
       foot: [3.0, 3.6, 4.4, 5.4, 6.4],
       reach: [3.8, 4.6, 5.6, 6.8, 8.0],
+      maxSlope: 0.34,
+      grounding: "pad",
     },
     choices: {
       kind: {
@@ -240,6 +248,8 @@ const BLOCKS: readonly Block[] = [
       stature: "hard",
       foot: [2.2, 2.8, 3.5, 4.2, 4.9],
       reach: [3.0, 3.8, 4.6, 5.4, 6.2],
+      maxSlope: 0.32,
+      grounding: "upright",
     },
     choices: {
       kind: {
@@ -270,8 +280,9 @@ const BLOCKS: readonly Block[] = [
     id: "wayfinding",
     says: "A wayside fixture that guides travelers, posts notices or marks a threshold: a lantern, noticeboard, milestone, lychgate or stone bench alcove. For code that routes, exports entry points, documents usage or welcomes callers.",
     stands: ["plot", "company", "garden"],
+    requires: ["path"],
     rank: [0, 0.65],
-    often: 0.24,
+    often: 0.18,
     speaks: {
       tells: 1.6,
       needs: 1.0,
@@ -284,6 +295,8 @@ const BLOCKS: readonly Block[] = [
       stature: "hard",
       foot: [1.3, 1.6, 2.0, 2.3, 2.7],
       reach: [1.7, 2.1, 2.5, 2.9, 3.4],
+      maxSlope: 0.26,
+      grounding: "terrace",
     },
     choices: {
       kind: {
@@ -316,8 +329,9 @@ const BLOCKS: readonly Block[] = [
     id: "yardcraft",
     says: "A piece of homestead craft kept beside a house or lane: a vine pergola, dovecote, brick oven, haystack or orchard trellis. For helper code that bakes fixtures, tends caches, dispatches small notes or keeps tidy rows.",
     stands: ["garden", "company"],
+    requires: ["garden"],
     rank: [0, 0.7],
-    often: 0.35,
+    often: 0.24,
     speaks: {
       keeps: 1.4,
       acts: 0.8,
@@ -329,6 +343,8 @@ const BLOCKS: readonly Block[] = [
       stature: "hard",
       foot: [1.5, 1.8, 2.1, 2.4, 2.8],
       reach: [1.9, 2.3, 2.7, 3.1, 3.6],
+      maxSlope: 0.26,
+      grounding: "terrace",
     },
     choices: {
       kind: {
@@ -353,7 +369,7 @@ const BLOCKS: readonly Block[] = [
     says: "A lively natural stand or outcrop beyond the garden fence: bamboo, a mossy fallen log, sunflowers and scarecrow, cypress windbreak, mushroom ring or chalk ledge. For small utility code, test fixtures, guards and odd helpers.",
     stands: ["plot", "company"],
     rank: [0, 0.7],
-    often: 0.18,
+    often: 0.11,
     speaks: {
       checks: 0.6,
       shapes: 0.8,
@@ -365,6 +381,8 @@ const BLOCKS: readonly Block[] = [
       stature: "full",
       foot: [1.3, 1.6, 2.0, 2.5, 3.0],
       reach: [1.6, 2.1, 2.7, 3.4, 4.1],
+      maxSlope: 0.26,
+      grounding: "terrace",
     },
     choices: {
       kind: {
@@ -633,6 +651,8 @@ const BLOCKS: readonly Block[] = [
       stature: "hard",
       foot: [0.6, 1, 1.6, 2.6, 4],
       reach: [0.7, 1.2, 1.9, 3, 4.6],
+      maxSlope: 0.65,
+      grounding: "drape",
     },
     choices: {
       form: {
@@ -689,6 +709,8 @@ const BLOCKS: readonly Block[] = [
       stature: "hard",
       foot: [1.1, 1.1, 1.1, 1.1, 1.1],
       reach: [1.1, 1.1, 1.1, 1.1, 1.1],
+      maxSlope: 0.26,
+      grounding: "terrace",
     },
   },
   {
@@ -701,7 +723,13 @@ const BLOCKS: readonly Block[] = [
     rank: [0, 1],
     copies: 3,
     choices: {},
-    body: { stature: "hard", foot: [1, 1, 1, 1, 1], reach: [1, 1, 1, 1, 1] },
+    body: {
+      stature: "hard",
+      foot: [1, 1, 1, 1, 1],
+      reach: [1, 1, 1, 1, 1],
+      maxSlope: 0.26,
+      grounding: "terrace",
+    },
   },
   {
     id: "bench",
@@ -717,6 +745,8 @@ const BLOCKS: readonly Block[] = [
       stature: "hard",
       foot: [0.85, 0.85, 0.85, 0.85, 0.85],
       reach: [0.85, 0.85, 0.85, 0.85, 0.85],
+      maxSlope: 0.26,
+      grounding: "terrace",
     },
   },
   {
@@ -733,6 +763,8 @@ const BLOCKS: readonly Block[] = [
       stature: "hard",
       foot: [1.75, 1.75, 1.75, 1.75, 1.75],
       reach: [1.75, 1.75, 1.75, 1.75, 1.75],
+      maxSlope: 0.26,
+      grounding: "terrace",
     },
   },
   {
@@ -749,6 +781,8 @@ const BLOCKS: readonly Block[] = [
       stature: "hard",
       foot: [1.7, 1.7, 1.7, 1.7, 1.7],
       reach: [1.7, 1.7, 1.7, 1.7, 1.7],
+      maxSlope: 0.26,
+      grounding: "terrace",
     },
   },
   {
@@ -761,7 +795,13 @@ const BLOCKS: readonly Block[] = [
     rank: [0, 0.6],
     copies: 3,
     choices: {},
-    body: { stature: "hard", foot: [1, 1, 1, 1, 1], reach: [1, 1, 1, 1, 1] },
+    body: {
+      stature: "hard",
+      foot: [1, 1, 1, 1, 1],
+      reach: [1, 1, 1, 1, 1],
+      maxSlope: 0.26,
+      grounding: "terrace",
+    },
   },
   {
     id: "barrow",
@@ -777,6 +817,8 @@ const BLOCKS: readonly Block[] = [
       stature: "hard",
       foot: [0.8, 0.8, 0.8, 0.8, 0.8],
       reach: [0.8, 0.8, 0.8, 0.8, 0.8],
+      maxSlope: 0.26,
+      grounding: "terrace",
     },
   },
   {

@@ -71,6 +71,9 @@ export type Traits = Readonly<Record<Exclude<Trait, "weight">, number>>;
 /** How a thing takes up room: walls with a door, a crown one can stand under, full and soft to the hip or higher, hard and by itself, or low as a bed of flowers. */
 export type Stature = "walls" | "crown" | "full" | "hard" | "low";
 
+/** How a placed structure meets sloped terrain: a leveled pad, a level stone terrace with retaining skirt, upright seating, or draped along the ground. */
+export type Grounding = "pad" | "terrace" | "upright" | "drape";
+
 export interface Block {
   readonly id: string;
   /** What it tells about the code it stands for, for whoever chooses. */
@@ -92,6 +95,10 @@ export interface Block {
     readonly stature: Stature;
     readonly foot: readonly number[];
     readonly reach: readonly number[];
+    /** Steepest ground grade (rise/run) where this block may settle. */
+    readonly maxSlope?: number;
+    /** How the form meets sloped ground when placed. */
+    readonly grounding?: Grounding;
   };
   /** How many things its garden has room for, from trivial to vital, if it keeps one. */
   readonly garden?: readonly number[];

@@ -109,17 +109,45 @@ interface PlinthSpec {
   readonly age: Age;
 }
 
-/** Solid stepped stone core grounded down to `-sink` so the plinth never floats on slopes. */
+/** Solid stepped stone core grounded down to `-sink` with dressed retaining courses so the plinth anchors cleanly into sloped ground. */
 function buildCore(spec: PlinthSpec): void {
-  const { paint, radius, height, tiers, sides, hue, sink } = spec;
+  const { paint, draw, radius, height, tiers, sides, hue, sink, decay } = spec;
   // Sub-grade foundation drum extending down to `-sink`.
   const skirtH = sink + 0.08;
-  const skirt = cylinderOf(radius * 1.01, radius * 1.04, skirtH, sides).shifted(
+  const skirt = cylinderOf(radius * 1.01, radius * 1.05, skirtH, sides).shifted(
     0,
     -sink + skirtH * 0.5,
     0,
   );
   paint.wood.add(skirt, hue.main, hue.tone - 0.14);
+  // Coursed retaining ashlar blocks along the upper sub-grade skirt for exposed downhill slopes.
+  if (sink >= 0.8) {
+    const count =
+      sides === 8 ? 8 : Math.max(10, Math.round((TAU * radius) / 0.62));
+    const segW = (TAU * (radius * 1.02)) / count;
+    for (const courseY of [-0.52, -0.2]) {
+      for (let i = 0; i < count; i++) {
+        const a = ((i + (courseY < -0.3 ? 0.5 : 0)) / count) * TAU;
+        const pose = new Matrix4()
+          .makeTranslation(
+            Math.sin(a) * (radius * 0.96),
+            courseY,
+            Math.cos(a) * (radius * 0.96),
+          )
+          .multiply(new Matrix4().makeRotationY(a));
+        dressedBlock(
+          paint,
+          draw,
+          pose,
+          [segW * 0.96, 0.3, 0.24],
+          draw() < 0.7 ? hue.main : hue.alt,
+          hue.tone - 0.09 + wobble(draw, 0.08),
+          0.03 + decay * 0.02,
+          0.04,
+        );
+      }
+    }
+  }
   for (let t = 0; t < tiers; t++) {
     const frac = t / tiers;
     const r = radius * lerp(1, 0.72, frac);

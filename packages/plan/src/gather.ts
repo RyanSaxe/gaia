@@ -10,7 +10,7 @@ import type { Field } from "./facing.ts";
 import { type Focus, NoRoom, isHouse, scaleOf, statureOf } from "./focus.ts";
 import type { CodeFile, Coded } from "./model.ts";
 import { byText, cents, sumOf } from "./numbers.ts";
-import type { Hold, Occupied } from "./occupied.ts";
+import { type Hold, type Occupied, holdOf, maxSlopeOf } from "./occupied.ts";
 import { type Rand, type Seeds, chanceIn, rand, seedOf } from "./seeds.ts";
 import { SMALLER } from "./stay.ts";
 import { byImportance, sizeOf } from "./steps.ts";
@@ -41,7 +41,7 @@ const HOUSEHOLD = 16;
 const CLOSE = 45;
 const NOWHERE: ReadonlySet<Hold> = new Set();
 /** What gives way where a thing finds no room on its own ground. */
-const GIVES_WAY: ReadonlySet<Hold> = new Set<Hold>(["quiet"]);
+const GIVES_WAY: ReadonlySet<Hold> = new Set<Hold>(["quiet", "meadow"]);
 
 /** Splits a count into odd groups of mixed size: 9 gives 5, 3 and 1. A person sees odd groups as natural and pairs as planted. */
 function oddGroups(count: number, most: number, seed: number): number[] {
@@ -71,7 +71,7 @@ export function quietOf(
   ground: number,
   foci: readonly Focus[],
 ): Quiet {
-  let radius = Math.min(12, Math.max(3.5, 0.34 * Math.sqrt(ground / Math.PI)));
+  let radius = Math.min(13, Math.max(4.2, 0.38 * Math.sqrt(ground / Math.PI)));
   const at = (r: number): Point => [
     f.x + Math.sin(f.turn) * (f.foot + r + 0.5),
     f.z + Math.cos(f.turn) * (f.foot + r + 0.5),
@@ -87,9 +87,9 @@ export function quietOf(
   return { x: cents(x), z: cents(z), radius: cents(radius) };
 }
 
-/** Maximum distance in meters from a focus to water for waterfront pieces to be offered there. */
+/** Maximum distance in meters from a focus to water or a lane for spatial-gated pieces to be offered there. */
 const WATER_REACH = 14;
-const NEAR_WATER: ReadonlySet<Near> = new Set(["water"]);
+const PATH_REACH = 10;
 
 export interface Gathers {
   readonly focus: Focus & { readonly file: CodeFile };
@@ -97,6 +97,8 @@ export interface Gathers {
   readonly woodland: RegionChosen["woodland"];
   /** Meters from any point to the nearest lake, pond or brook. */
   readonly toWater: Field;
+  /** Local terrain grade (rise/run). */
+  readonly slope: Field;
   /** How many of each block the focus keeps for other files already. */
   readonly kept: ReadonlyMap<string, number>;
   /** What of the file stands already, where it stood before. */
@@ -169,10 +171,14 @@ class Gatherer {
     const inGarden = stood.filter((s) => s.seat === "garden").length;
     const shown = byRank.slice(0, Math.max(0, this.#room() - inGarden));
     const lean = tallIn(gathering, this.#gathers.woodland);
-    const near =
-      this.#gathers.toWater(this.#f.x, this.#f.z) <= WATER_REACH
-        ? NEAR_WATER
-        : undefined;
+    const nearSet = new Set<Near>();
+    if (this.#gathers.toWater(this.#f.x, this.#f.z) <= WATER_REACH) {
+      nearSet.add("water");
+    }
+    if (this.#toWay(this.#f.x, this.#f.z) - this.#f.foot <= PATH_REACH) {
+      nearSet.add("path");
+    }
+    const near = nearSet.size > 0 ? nearSet : undefined;
     // Also chosen for what the garden may have no room for. Whoever judges over a network can then answer all of it at once.
     const company = byRank.map((def) =>
       this.#member(
@@ -221,8 +227,15 @@ class Gatherer {
    */
   #keepHouse(shown: readonly Coded[]): Set<string> {
     const beside = new Map(this.#gathers.kept);
+    const near =
+      this.#toWay(this.#f.x, this.#f.z) - this.#f.foot <= PATH_REACH
+        ? new Set<Near>(["path"])
+        : undefined;
     const household = shown.map((def) => {
-      const block = this.#choosing.block(def, "garden", { beside });
+      const block = this.#choosing.block(def, "garden", {
+        beside,
+        ...(near !== undefined && { near }),
+      });
       beside.set(block.id, (beside.get(block.id) ?? 0) + 1);
       return this.#member(def, "garden", block);
     });
@@ -254,6 +267,28 @@ class Gatherer {
     );
   }
 
+  #tooFarFromWater(m: Member, x: number, z: number): boolean {
+    return (
+      m.block.requires?.includes("water") === true &&
+      this.#gathers.toWater(x, z) > WATER_REACH + 8
+    );
+  }
+
+  #canStandAt(
+    m: Member,
+    x: number,
+    z: number,
+    keepsToOwn: boolean,
+    strictSlope: boolean,
+  ): number | undefined {
+    const q = cellAt(this.#d, x, z);
+    if (q < 0 || (this.#d.plot[q] as number) < 0) return undefined;
+    if (keepsToOwn && !this.#isOwn(q)) return undefined;
+    if (strictSlope && this.#tooFarFromWater(m, x, z)) return undefined;
+    const grade = this.#gathers.slope(x, z);
+    return strictSlope && grade > maxSlopeOf(m.block) ? undefined : grade;
+  }
+
   /** The best spot for a member on one ring round a point, if it fits anywhere on it. */
   #onRing(
     m: Member,
@@ -262,10 +297,12 @@ class Gatherer {
     keepsToOwn: boolean,
     worth: Worth,
     r: Rand,
+    strictSlope: boolean,
   ): Point | undefined {
     const tries = Math.min(40, 5 + Math.ceil(ring * 1.7));
     const turn = r.next() * Math.PI * 2;
     const but = keepsToOwn ? NOWHERE : GIVES_WAY;
+    const slopeWeight = m.block.body.grounding === "terrace" ? 2.5 : 0;
     let best: Point | undefined;
     let most = -Infinity;
     for (let k = 0; k < tries; k++) {
@@ -273,10 +310,9 @@ class Gatherer {
       const far = ring + 0.3 * r.next();
       const x = cents(ax + Math.sin(a) * far);
       const z = cents(az + Math.cos(a) * far);
-      const q = cellAt(this.#d, x, z);
-      if (q < 0 || (this.#d.plot[q] as number) < 0) continue;
-      if (keepsToOwn && !this.#isOwn(q)) continue;
-      const w = worth(x, z) + 0.4 * r.next();
+      const grade = this.#canStandAt(m, x, z, keepsToOwn, strictSlope);
+      if (grade === undefined) continue;
+      const w = worth(x, z) - slopeWeight * grade + 0.4 * r.next();
       if (w <= most || !this.#occupied.fits(discOf(m, x, z), but)) continue;
       most = w;
       best = [x, z];
@@ -313,20 +349,33 @@ class Gatherer {
     }
     const r = rand(this.#seeds(m.entity.id)).fork("stand");
     const most = Math.min(within, this.#d.size);
-    for (
-      let ring = start;
-      ring < most;
-      ring += 0.35 + 0.35 * m.foot + 0.02 * ring
-    ) {
-      const keepsToOwn = ring < start + this.#limit;
-      const spot = this.#onRing(m, at, ring, keepsToOwn, score, r);
-      if (spot === undefined) continue;
-      const [x, z] = spot;
-      this.#occupied.add(discOf(m, x, z));
-      this.#stood.push({ ...m, ...this.#turned(m, x, z, r), x, z });
-      return true;
-    }
+    const search = (strictSlope: boolean): boolean => {
+      for (
+        let ring = start;
+        ring < most;
+        ring += 0.35 + 0.35 * m.foot + 0.02 * ring
+      ) {
+        const keepsToOwn = ring < start + this.#limit;
+        const spot = this.#onRing(
+          m,
+          at,
+          ring,
+          keepsToOwn,
+          score,
+          r,
+          strictSlope,
+        );
+        if (spot === undefined) continue;
+        const [x, z] = spot;
+        this.#occupied.add(discOf(m, x, z));
+        this.#stood.push({ ...m, ...this.#turned(m, x, z, r), x, z });
+        return true;
+      }
+      return false;
+    };
+    if (search(true)) return true;
     if (within < this.#d.size) return false;
+    if (search(false)) return true;
     throw new NoRoom(m.entity.id);
   }
 
@@ -609,7 +658,7 @@ class Gatherer {
   ): void {
     const r = this.#rand;
     const { turn: front, foot } = this.#f;
-    const isRock = (m: Member): boolean => statureOf(m) === "hard";
+    const isRock = (m: Member): boolean => m.block.id === "rock";
     const groups: Group[] = [this.#itself];
     const rocks = this.#split(middles.filter(isRock), 5, "rocks");
     for (const [i, g] of rocks.entries()) {
@@ -709,7 +758,7 @@ const discOf = (
   z,
   foot: m.foot,
   reach: m.reach,
-  as: statureOf(m),
+  as: holdOf(m.block),
 });
 
 /** Stands what a file holds round its focus, and returns it. */

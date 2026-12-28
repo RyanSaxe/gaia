@@ -107,6 +107,8 @@ export interface Land {
   readonly stony: (x: number, z: number) => number;
   /** How far a place is bare rock by its shape alone, 0 to 1: a cliff, and steep right there. */
   readonly face: (x: number, z: number) => number;
+  /** How close a place is to settled structures or ways where crags stay hushed, 0 to 1. */
+  readonly calm: (x: number, z: number) => number;
   /** 1 on a beach, where nothing grows. */
   readonly sand: (x: number, z: number) => number;
   readonly regions: (x: number, z: number) => Between;
@@ -205,11 +207,13 @@ export function landFrom(
 ): Land {
   const { regions: areas } = plan;
   const planned = plannedOf(plan);
+  const calmNear = calmIn(held.calm.near, plan, notes);
+  const calmFeet = calmIn(held.calm.feet, plan, notes);
   const bare = bareLandOf(
     planned,
     held.rasters,
     notes,
-    calmFor(held.calm, plan, notes),
+    { near: calmNear, feet: calmFeet },
     held.wild,
   );
   const { waters, wild, edge, o, dry } = bare;
@@ -333,6 +337,7 @@ export function landFrom(
     },
     cliff,
     face,
+    calm: calmNear,
     rock: (x, z) =>
       face(x, z) *
       wild.rocky(x, z) *

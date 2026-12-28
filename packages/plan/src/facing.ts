@@ -6,6 +6,7 @@ import { type Divided, cellAt } from "./divide.ts";
 import type { Occupied } from "./occupied.ts";
 import { chanceOf } from "./seeds.ts";
 import type { Relief } from "./waters.ts";
+import type { RoadGuide } from "./ways.ts";
 
 /** A number for every place, such as its meters above the lake or to the nearest way. NaN where there is none. */
 export type Field = (x: number, z: number) => number;
@@ -25,6 +26,8 @@ export interface Outlook {
   readonly relief: Relief;
   readonly height: Field;
   readonly occupied: Occupied;
+  /** Primary road spine when settling road-aligned village parcels. */
+  readonly road?: RoadGuide;
 }
 
 /** A house that looks for the way to face. */
@@ -68,9 +71,24 @@ function unevenness(
   return { bank: 0.7 * Math.max(0, high - low - 1), edge };
 }
 
+/** How strongly a house's front turns toward a passing lane, and which way that lane lies. */
+function roadPullOf(
+  road: RoadGuide | undefined,
+  { x, z, foot, settling }: Facing,
+  water: number,
+): { readonly dx: number; readonly dz: number; readonly pull: number } {
+  const hit = road?.nearest(x, z);
+  if (hit === undefined || hit.dist >= foot + 36) {
+    return { dx: 0, dz: 0, pull: 0 };
+  }
+  const near = Math.max(0, 1 - Math.max(0, hit.dist - foot - 7) / 29);
+  const weight = settling === "waterside" && water < 16 ? 1.5 : 2.8;
+  return { dx: hit.dx, dz: hit.dz, pull: near * weight };
+}
+
 /** Returns the best way to face, and what it is worth. */
 export function facingOf(
-  { d, relief, height, occupied }: Outlook,
+  { d, relief, height, occupied, road }: Outlook,
   house: Facing,
 ): readonly [turn: number, worth: number] {
   const { x, z, foot, green, settling, seed } = house;
@@ -84,6 +102,7 @@ export function facingOf(
   const gz = (green?.z ?? z) - z;
   const away = Math.hypot(gx, gz) || 1;
   const [middle, shore, down] = pullsOf(settling, water);
+  const lane = roadPullOf(road, house, water);
 
   /** What the lie of the land ahead is worth. */
   const slopeAhead = (sx: number, sz: number, start: number): number => {
@@ -108,7 +127,10 @@ export function facingOf(
   };
   const worthOf = (k: number, sx: number, sz: number): number => {
     const wet = wetAt(x + sx * 9, z + sz * 9);
-    let s = middle * ((sx * gx + sz * gz) / away) + 0.12 * chanceOf(seed + k);
+    let s =
+      middle * ((sx * gx + sz * gz) / away) +
+      lane.pull * (sx * lane.dx + sz * lane.dz) +
+      0.12 * chanceOf(seed + k);
     if (water < 60 && !Number.isNaN(wet)) s += shore * ((water - wet) / 9);
     if (wetAt(x + sx * (foot + 3), z + sz * (foot + 3)) < 4) s -= 3;
     s = slopeAhead(sx, sz, s);
