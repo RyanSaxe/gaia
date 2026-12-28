@@ -122,9 +122,11 @@ export function steepOn(site: Site, i: number, j: number): void {
       const nearest =
         Math.min(WIDE - 2, Math.floor(v)) * WIDE +
         Math.min(WIDE - 2, Math.floor(u));
+      const x = x0 + u * CELL;
+      const z = z0 + v * CELL;
       return {
-        x: x0 + u * CELL,
-        z: z0 + v * CELL,
+        x,
+        z,
         lo: read(wall.foot),
         hi: read(wall.lip),
         kind: kindAt(u, v),
@@ -133,6 +135,7 @@ export function steepOn(site: Site, i: number, j: number): void {
         rock: read(wall.rock),
         turf: read(wall.turf),
         isCrag: (crag[nearest] as number) < CRAG,
+        calm: land.calm(x, z),
       };
     },
   });

@@ -4,6 +4,17 @@
 import { lerp, smooth } from "@gaia/numbers";
 import type { Notes, Plan } from "@gaia/plan";
 
+/** Placed fixture kinds whose ground must stay clear of cliff scarps. */
+const HUSHED_KINDS: ReadonlySet<string> = new Set([
+  "yardcraft",
+  "wayfinding",
+  "waterfront",
+  "wilding",
+]);
+
+const isHushed = (p: Plan["placed"][number]): boolean =>
+  p.seat === "garden" || HUSHED_KINDS.has(p.kind);
+
 /** Meters across one cell. */
 const CELL = 2.5;
 
@@ -67,9 +78,12 @@ export function calmOf({
   for (const { x, z, radius, blend } of pads) {
     hush(x, z, radius + 5, radius + blend + 12);
   }
-  for (const { x, z, turn, stature, seat } of placed) {
-    if (stature !== "walls" || seat === "heart") continue;
-    hush(x + 12 * Math.sin(turn), z + 12 * Math.cos(turn), 8, 18);
+  for (const p of placed) {
+    if (p.stature === "walls") {
+      hush(p.x + 12 * Math.sin(p.turn), p.z + 12 * Math.cos(p.turn), 8, 18);
+    } else if (isHushed(p)) {
+      hush(p.x, p.z, p.foot + 3.5, p.foot + 9);
+    }
   }
   for (const { points } of ways) for (const [x, z] of points) hush(x, z, 4, 12);
   const feet = near.slice();

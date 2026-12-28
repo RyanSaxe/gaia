@@ -94,6 +94,28 @@ function biasedRegionJudge({
 
 describe("the plan of a painted world", () => {
   it(
+    "keeps buildings and terraced fixtures clear of rock outcrops",
+    () => {
+      const rocks = plan.placed.filter((p) => p.kind === "rock");
+      const structures = plan.placed.filter(
+        (p) =>
+          p.stature === "walls" ||
+          p.kind === "yardcraft" ||
+          p.kind === "vegetables" ||
+          (p.kind === "wilding" && p.chosen["kind"] === "sunflower-scarecrow"),
+      );
+      for (const s of structures) {
+        for (const r of rocks) {
+          const clearance = between(s, r) - s.foot - Math.max(r.foot, r.reach);
+          const minClear = s.stature === "walls" ? 2.4 : 1.5;
+          expect(clearance).toBeGreaterThanOrEqual(minClear);
+        }
+      }
+    },
+    SLOW,
+  );
+
+  it(
     "is the same whenever it is made, and another project's with the same files is not",
     () => {
       expect(compose(graph, CATALOG).plan).toEqual(plan);

@@ -16,6 +16,8 @@ import {
   WEIGHT_SCALE,
   dressFoot,
   finishFixture,
+  mossCushion,
+  roughBlock,
 } from "../wayfinding/shared.ts";
 
 export interface SunflowerScarecrowAsked {
@@ -287,7 +289,113 @@ function buildSunflower(
   }
 }
 
-/** Builds a sunflower patch with purple lavender rows and a straw-hat scarecrow. */
+/** One dressed fieldstone course wrapping all four retaining faces of a terraced bed. */
+function buildTerraceCourse(
+  paint: Paint,
+  draw: Draw,
+  outerW: number,
+  outerD: number,
+  courseY: number,
+): void {
+  const stepX = Math.max(3, Math.round(outerW / 0.56));
+  const stepZ = Math.max(2, Math.round(outerD / 0.56));
+  const segW = outerW / stepX;
+  const segD = outerD / stepZ;
+  for (const sz of [-1, 1]) {
+    for (let i = 0; i < stepX; i++) {
+      const bx = -outerW * 0.5 + (i + 0.5) * segW;
+      const pose = new Matrix4().makeTranslation(
+        bx,
+        courseY,
+        sz * (outerD * 0.5 - 0.04),
+      );
+      roughBlock(
+        paint,
+        draw,
+        pose,
+        [segW * 0.96, 0.28, 0.22],
+        draw() < 0.72 ? R.stone : R.earth,
+        -0.06 + wobble(draw, 0.08),
+        0.035,
+        0.06,
+      );
+    }
+  }
+  for (const sx of [-1, 1]) {
+    for (let i = 0; i < stepZ; i++) {
+      const bz = -outerD * 0.5 + (i + 0.5) * segD;
+      const pose = new Matrix4().makeTranslation(
+        sx * (outerW * 0.5 - 0.04),
+        courseY,
+        bz,
+      );
+      roughBlock(
+        paint,
+        draw,
+        pose,
+        [0.22, 0.28, segD * 0.96],
+        draw() < 0.72 ? R.stone : R.earth,
+        -0.06 + wobble(draw, 0.08),
+        0.035,
+        0.06,
+      );
+    }
+  }
+}
+
+/** Coursed dry-stone retaining terrace plinth extending to `y = -1.15` with beveled coping and cut front steps so sloped beds never hover. */
+function buildTerracePlinth(
+  paint: Paint,
+  draw: Draw,
+  bedW: number,
+  bedD: number,
+  age: Age,
+  decay: number,
+): void {
+  const outerW = bedW + 0.16;
+  const outerD = bedD + 0.16;
+  // Solid sub-grade retaining masonry core down to y = -1.15 m.
+  paint.built.box([0, -0.53, 0], [outerW, 1.24, outerD], R.stone, -0.18);
+  for (const courseY of [-0.48, -0.18]) {
+    buildTerraceCourse(paint, draw, outerW, outerD, courseY);
+  }
+  // Cut-stone entry steps on the +Z front edge descending cleanly into the slope.
+  const frontSteps: readonly (readonly [number, number, number, number])[] = [
+    [-0.04, outerD * 0.5 + 0.2, bedW * 0.44, 0.24],
+    [-0.24, outerD * 0.5 + 0.46, bedW * 0.48, 0.34],
+  ];
+  for (const [stepIdx, [sy, sz, sw, sh]] of frontSteps.entries()) {
+    const pose = new Matrix4().makeTranslation(wobble(draw, 0.03), sy, sz);
+    roughBlock(
+      paint,
+      draw,
+      pose,
+      [sw, sh, 0.34],
+      stepIdx === 0 ? R.bone : R.stone,
+      0.02 - decay * 0.05,
+      0.03,
+      0.08,
+    );
+  }
+  // Moss cushions nestled along the stone terrace joints.
+  const mossCount = 3 + age * 2;
+  for (let i = 0; i < mossCount; i++) {
+    const a = draw() * TAU;
+    const mx = Math.cos(a) * (outerW * 0.48);
+    const mz = Math.sin(a) * (outerD * 0.48);
+    paint.part("fixture/moss-cushion", i % 6, mossCushion, {
+      bag: "leaves",
+      p: [mx, 0.02 + wobble(draw, 0.08), mz],
+      turn: draw() * TAU,
+      size: lerp(0.16, 0.28, draw()),
+      full: lerp(0.55, 1, decay),
+      row: R.moss,
+      tone: -0.06,
+    });
+  }
+}
+
+/** Builds a sunflower patch with purple lavender rows and a straw-hat scarecrow on a level stone-terraced bed. */
 export function sunflowerScarecrow(
   asked: SunflowerScarecrowAsked,
   parts: Parts,
@@ -300,12 +408,13 @@ export function sunflowerScarecrow(
   const scale = WEIGHT_SCALE[weight];
   const bedW = 2.35 * scale;
   const bedD = 1.75 * scale;
-  // Rustic timber-framed earth bed beneath the flowers.
-  paint.built.box([0, 0.01, 0], [bedW, 0.12, bedD], R.soil, -0.14);
+  buildTerracePlinth(paint, draw, bedW, bedD, age, decay);
+  // Rustic timber-framed earth bed seated level atop the stone retaining terrace.
+  paint.built.box([0, 0.05, 0], [bedW, 0.14, bedD], R.soil, -0.14);
   for (const sz of [-1, 1]) {
     paint.built.bar(
-      [-bedW * 0.51, 0.06, sz * bedD * 0.5],
-      [bedW * 0.51, 0.06, sz * bedD * 0.5],
+      [-bedW * 0.51, 0.1, sz * bedD * 0.5],
+      [bedW * 0.51, 0.1, sz * bedD * 0.5],
       [0.075, 0.11],
       R.timber,
       -0.05,
@@ -313,8 +422,8 @@ export function sunflowerScarecrow(
   }
   for (const sx of [-1, 1]) {
     paint.built.bar(
-      [sx * bedW * 0.5, 0.06, -bedD * 0.5],
-      [sx * bedW * 0.5, 0.06, bedD * 0.5],
+      [sx * bedW * 0.5, 0.1, -bedD * 0.5],
+      [sx * bedW * 0.5, 0.1, bedD * 0.5],
       [0.075, 0.11],
       R.timber,
       -0.05,
@@ -357,8 +466,7 @@ export function sunflowerScarecrow(
   }
   dressFoot(paint, draw, Math.max(bedW, bedD) * 0.58, age, 6 + weight * 2);
   return finishFixture(paint, weight, [scareSolid], {
-    sink: 0.05,
-    drape: 0.5,
+    sink: 1.15,
     frontPad: 1.2,
   });
 }

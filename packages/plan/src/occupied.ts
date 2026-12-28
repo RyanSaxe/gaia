@@ -1,11 +1,30 @@
 // What already stands on the land, as discs, and whether another thing fits
 // beside them.
 
-import type { Stature } from "./blocks.ts";
+import type { Block, Stature } from "./blocks.ts";
 import { heldIn } from "./numbers.ts";
 
 /** What takes up ground. `quiet` ground gives way when a place runs out of room. A hamlet's `green` and the ground before a `door` never do. */
-export type Hold = Stature | "way" | "water" | "quiet" | "green" | "door";
+export type Hold =
+  | Stature
+  | "rock"
+  | "cliff"
+  | "way"
+  | "water"
+  | "quiet"
+  | "green"
+  | "door";
+
+/** How a block occupies ground: rocks keep a dedicated clearance band around buildings and garden fixtures. */
+export const holdOf = (block: Pick<Block, "id" | "body">): Hold =>
+  block.id === "rock" ? "rock" : block.body.stature;
+
+/** Steepest grade (rise/run) where a block may settle when none is explicitly set. */
+export const maxSlopeOf = (block: Pick<Block, "body">): number => {
+  if (block.body.maxSlope !== undefined) return block.body.maxSlope;
+  if (block.body.stature === "walls") return 0.34;
+  return block.body.stature === "hard" ? 0.32 : 0.55;
+};
 
 export interface Disc {
   readonly x: number;
@@ -45,6 +64,35 @@ function besideTall(a: Disc, b: Disc): number | undefined {
   return b.as === "crown" ? besideCrown(b, a) : undefined;
 }
 
+/** Clearance between a rock outcrop and another thing: wide enough that buildings and terraced beds never clip rock faces. */
+function besideRock(rock: Disc, other: Disc): number {
+  if (other.as === "rock") return rock.foot + other.foot + 0.12;
+  const rockOuter = Math.max(rock.foot, rock.reach);
+  if (other.as === "walls") return other.foot + rockOuter + 2.5;
+  if (other.as === "hard" || other.as === "full") {
+    return other.foot + rockOuter + 1.6;
+  }
+  return rock.foot + other.foot + 0.25;
+}
+
+/** Clearance between a cliff/scarp cell and another thing: keeps buildings and props outside rock extrusion. */
+function besideCliff(cliff: Disc, other: Disc): number {
+  if (other.as === "cliff" || other.as === "rock") return 0;
+  const feet = cliff.foot + other.foot;
+  if (other.as === "walls") return feet + 3.5;
+  if (other.as === "crown" || other.as === "low") return feet + 0.6;
+  return feet + 1.6;
+}
+
+/** Distance rules for terrain features (cliffs and rock outcrops) and tall structures. */
+function besideSpecial(a: Disc, b: Disc): number | undefined {
+  if (a.as === "cliff") return besideCliff(a, b);
+  if (b.as === "cliff") return besideCliff(b, a);
+  if (a.as === "rock") return besideRock(a, b);
+  if (b.as === "rock") return besideRock(b, a);
+  return besideTall(a, b);
+}
+
 /** The least distance allowed between the centers of two discs. */
 function apart(a: Disc, b: Disc): number {
   const feet = a.foot + b.foot;
@@ -54,7 +102,7 @@ function apart(a: Disc, b: Disc): number {
   }
   if (either("way")) return feet + (either("crown") ? 0.9 : 0.25);
   if (either("water")) return feet + 0.4;
-  return besideTall(a, b) ?? feet + 0.12;
+  return besideSpecial(a, b) ?? feet + 0.12;
 }
 
 /** Discs of about one size, by square. Wide discs live on a coarser level, so a search among small things stays short. */
@@ -154,12 +202,12 @@ export class Occupied {
     allowance: Allowance = NONE,
   ): boolean {
     const wide = widthOf(d);
-    // Two houses keep 2 m between them, the most any two discs ask for beyond their own size.
-    const beyond = wide + (d.as === "walls" ? 2 : 1);
+    // Buildings, cliffs and rocks ask for up to 3.5 m beyond their own reach.
+    const beyond = wide + 4;
     for (const level of this.#levels) {
       for (const o of near(level, d.x, d.z, beyond + level.widest)) {
         const away = (d.x - o.x) ** 2 + (d.z - o.z) ** 2;
-        const most = wide + widthOf(o) + 2;
+        const most = wide + widthOf(o) + 4;
         if (away >= most * most || but.has(o.as)) continue;
         const need = apartAllowed(d, o, allowance);
         if (need > 0 && away < need * need) return false;

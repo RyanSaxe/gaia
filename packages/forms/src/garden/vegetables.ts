@@ -65,6 +65,8 @@ function earthOf({ site }: Bed): void {
 const at = (u: number, v: number): Vec3 => [u, 0.06, v];
 
 function edged({ site }: Bed): void {
+  // Sub-grade dry-stone retaining plinth so rectangular vegetable beds never hover on sloped yards.
+  site.paint.built.box([0, -0.48, 0], [W + 0.1, 1.0, D + 0.1], R.stone, -0.18);
   const size = { wide: 0.17, thick: 0.04, across: UP, row: R.timber };
   for (const e of [-1, 1]) {
     const v = (e * D) / 2;

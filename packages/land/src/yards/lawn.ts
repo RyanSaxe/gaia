@@ -27,7 +27,7 @@ const climbs = (
     const before = path[i - 2];
     if (before === undefined) return false;
     const up = Math.abs(rough(x, z) - rough(...before));
-    return up > 0.16 * Math.hypot(x - before[0], z - before[1]);
+    return up > 0.12 * Math.hypot(x - before[0], z - before[1]);
   });
 
 /** The paths of all yards as ways. */

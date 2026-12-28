@@ -7,14 +7,19 @@ import type { Choosing } from "./choosing.ts";
 import { scaleOf } from "./focus.ts";
 import { type CodeModel, type Coded, dirsOf } from "./model.ts";
 import { cents, heldIn } from "./numbers.ts";
-import { type Hold, Occupied } from "./occupied.ts";
+import { type Hold, Occupied, holdOf } from "./occupied.ts";
 import type { Remembered, Stood } from "./remembered.ts";
 import type { Seeds } from "./seeds.ts";
 import { sizeOf } from "./steps.ts";
 import type { Standing } from "./thing.ts";
 
 /** Ground that is kept open for what is new, and not from what stood there first. */
-const OPEN: ReadonlySet<Hold> = new Set<Hold>(["quiet", "green", "door"]);
+const OPEN: ReadonlySet<Hold> = new Set<Hold>([
+  "quiet",
+  "green",
+  "door",
+  "cliff",
+]);
 /** Places are kept in whole centimeters, so two things that just touched may overlap by one. */
 const SLACK = 0.02;
 /** Meters between the walls of two houses that both stood there before one of them grew. */
@@ -36,7 +41,7 @@ export function standAgain(
   for (const share of stature === "walls" ? [1] : SMALLER) {
     const scale = share === 1 ? full : cents(full * share);
     const size = sizeOf(block, entity, scale);
-    const disc = { x, z, ...size, as: stature };
+    const disc = { x, z, ...size, as: holdOf(block) };
     if (!occupied.fits(disc, OPEN, { slack: SLACK, walls: NARROW })) continue;
     occupied.add(disc);
     return {

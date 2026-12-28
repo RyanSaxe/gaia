@@ -159,14 +159,19 @@ export class Site {
       );
   }
 
-  /** Whether a place is at the water, or far above or below the house. Places in one square of 0.9 meters share an answer. */
+  /** Whether a place is at the water, on a steep scarp, or far above or below the house. Uses `rough` so yards stay fast and never trigger square baking. */
   isWet(x: number, z: number): boolean {
     const { p } = this;
     const id = Math.round((x - p.x) / 0.9) * 997 + Math.round((z - p.z) / 0.9);
     const had = this.#wet.get(id);
     if (had !== undefined) return had;
     const { shore, rough } = this.about.land;
-    const own = shore(x, z) < 1.1 || Math.abs(rough(x, z) - this.#level) > 4.5;
+    const drop = Math.abs(rough(x, z) - this.#level);
+    const e = 1.5;
+    const gx = (rough(x + e, z) - rough(x - e, z)) / (2 * e);
+    const gz = (rough(x, z + e) - rough(x, z - e)) / (2 * e);
+    const grade = Math.hypot(gx, gz);
+    const own = shore(x, z) < 1.1 || drop > 2.4 || grade > 0.5;
     this.#wet.set(id, own);
     return own;
   }

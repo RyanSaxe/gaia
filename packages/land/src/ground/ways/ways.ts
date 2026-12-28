@@ -175,7 +175,7 @@ export class Ways {
 
   /** Over 0 where the way climbs by steps. */
   steep(walk: Walk, s: number): number {
-    const slope = smooth(0.17, 0.24, Math.abs(walk.slope(s)));
+    const slope = smooth(0.12, 0.19, Math.abs(walk.slope(s)));
     if (slope === 0 || this.crossings.length === 0) return slope;
     const { x, z } = walk.at(s);
     const isBy = (c: Crossing): boolean =>

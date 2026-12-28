@@ -35,7 +35,7 @@ import {
   parentOf,
 } from "./model.ts";
 import { cents, heldIn, known, mostOf } from "./numbers.ts";
-import type { Disc, Occupied } from "./occupied.ts";
+import { type Disc, type Occupied, holdOf, maxSlopeOf } from "./occupied.ts";
 import { distances } from "./raster.ts";
 import type { Stood } from "./remembered.ts";
 import { type Seeds, chanceIn, chanceOf, rand } from "./seeds.ts";
@@ -64,6 +64,7 @@ export interface Land {
   readonly chosen: readonly RegionChosen[];
   readonly relief: Relief;
   readonly height: Field;
+  readonly slope: Field;
   readonly choosing: Choosing;
   /** What stands on the ground of each file and directory. */
   readonly stands: Stands;
@@ -535,20 +536,25 @@ export class Settler {
       .toSorted((a, b) => b.worth - a.worth || a.q - b.q);
   }
 
-  /** Whether something fits here, and, for a house, whether the ground reaches past it on every side, so none hangs over the coast. */
-  #fits(seeking: Seeking, x: number, z: number): boolean {
-    const { occupied, height } = this.#land;
+  /** Whether something fits here, clears steep grades, and, for a house, whether the ground reaches past it on every side. */
+  #fits(seeking: Seeking, x: number, z: number, strictSlope = true): boolean {
+    const { occupied, height, slope } = this.#land;
     if (!occupied.fits({ ...discOf(seeking), x, z })) return false;
+    if (strictSlope && slope(x, z) > maxSlopeOf(seeking.block)) return false;
     if (!isHouse(seeking)) return true;
     const far = seeking.foot + 3;
+    let lo = Infinity;
+    let hi = -Infinity;
     for (let k = 0; k < 8; k++) {
       const y = height(
         x + Math.sin(k * EIGHTH) * far,
         z + Math.cos(k * EIGHTH) * far,
       );
       if (Number.isNaN(y)) return false;
+      lo = Math.min(lo, y);
+      hi = Math.max(hi, y);
     }
-    return true;
+    return !strictSlope || hi - lo <= Math.max(3.2, seeking.foot * 0.62);
   }
 
   /** The spots for something, the best first. */
@@ -590,15 +596,21 @@ export class Settler {
     const { region, foot, member } = seeking;
     const canHold = (q: number): boolean =>
       (d.plot[q] as number) >= 0 && (relief.toWater[q] as number) >= foot;
-    let best: Spot | undefined;
-    for (let q = 0; q < d.n * d.n; q++) {
-      if (!canHold(q)) continue;
-      const [x, z] = pointOf(d, q);
-      const far =
-        Math.hypot(x - cx, z - cz) + (d.region[q] === region ? 0 : 60);
-      if (best !== undefined && far >= -best.worth) continue;
-      if (this.#fits(seeking, x, z)) best = { q, x, z, worth: -far };
-    }
+    const search = (strictSlope: boolean): Spot | undefined => {
+      let best: Spot | undefined;
+      for (let q = 0; q < d.n * d.n; q++) {
+        if (!canHold(q)) continue;
+        const [x, z] = pointOf(d, q);
+        const far =
+          Math.hypot(x - cx, z - cz) + (d.region[q] === region ? 0 : 60);
+        if (best !== undefined && far >= -best.worth) continue;
+        if (this.#fits(seeking, x, z, strictSlope)) {
+          best = { q, x, z, worth: -far };
+        }
+      }
+      return best;
+    };
+    const best = search(true) ?? search(false);
     if (best === undefined) throw new NoRoom(member.entity.id);
     return best;
   }
@@ -613,24 +625,29 @@ export class Settler {
     if (isHouse(seeking)) return this.#worthOfHouse(seeking, q, x, z);
     const { by, green, foot, member } = seeking;
     const way = wayAt(x, z);
+    const grade = this.#land.slope(x, z);
     // What keeps a home company stands at its walls or along its path, and never in a ring round it.
     if (by !== undefined) {
       const side = Math.round(Math.atan2(x - by.x, z - by.z) * 1.6);
       const far = Math.hypot(x - by.x, z - by.z);
       return (
         -Math.abs(far - by.foot - foot - 1.2) / 5 -
-        0.5 * Math.min(1, Math.abs(way - 3) / 14) +
+        0.5 * Math.min(1, Math.abs(way - 3) / 14) -
+        2.5 * grade +
         0.9 * chanceOf(this.#seeds(`${member.entity.id}|${side}`))
       );
     }
     // A plain directory's own tree or stone stands on its green.
-    if (green !== undefined) return -Math.hypot(x - green.x, z - green.z) / 6;
+    if (green !== undefined) {
+      return -Math.hypot(x - green.x, z - green.z) / 6 - 2 * grade;
+    }
     const water = this.#land.relief.toWater[q] as number;
     const room = Math.min(14, foot + 5);
     const heart = this.#hearts.get(dirOf(member));
     let worth =
       0.7 * Math.min(1, (this.#rim[q] as number) / room) -
-      0.9 * Math.min(1, Math.abs(way - 6) / 34);
+      0.9 * Math.min(1, Math.abs(way - 6) / 34) -
+      2 * grade;
     if (heart !== undefined) {
       worth -= Math.hypot(x - heart[0], z - heart[1]) / 20;
     }
@@ -644,7 +661,8 @@ export class Settler {
     x: number,
     z: number,
   ): number {
-    const { chosen, occupied, relief, height } = this.#land;
+    const { chosen, occupied, relief, height, slope } = this.#land;
+    const flat = -3 * slope(x, z);
     const own = Math.hypot(x - home[0], z - home[1]);
     const middle =
       green === undefined ? 0 : Math.hypot(x - green.x, z - green.z);
@@ -652,7 +670,8 @@ export class Settler {
       (green === undefined
         ? 0
         : -Math.abs(middle - green.radius - foot - 1) / 9) -
-      own / 13;
+      own / 13 +
+      flat;
     const company = (): number => {
       const e = occupied.toward("walls", x, z, 48) - foot;
       return e > 40 ? 0 : -Math.abs(e - 7) / 26;
@@ -699,7 +718,7 @@ const wantedFile = (f: AskedFile, seat: Seat): Wanted => ({
 const discOf = (s: Seeking): Omit<Disc, "x" | "z"> => ({
   foot: s.foot,
   reach: s.reach,
-  as: statureOf(s),
+  as: holdOf(s.block),
 });
 
 /** How far a directory lies above another, by the letters of the path between them, or undefined when it does not. */

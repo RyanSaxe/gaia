@@ -10,7 +10,7 @@ import type { Field } from "./facing.ts";
 import { type Focus, NoRoom, isHouse, scaleOf, statureOf } from "./focus.ts";
 import type { CodeFile, Coded } from "./model.ts";
 import { byText, cents, sumOf } from "./numbers.ts";
-import type { Hold, Occupied } from "./occupied.ts";
+import { type Hold, type Occupied, holdOf, maxSlopeOf } from "./occupied.ts";
 import { type Rand, type Seeds, chanceIn, rand, seedOf } from "./seeds.ts";
 import { SMALLER } from "./stay.ts";
 import { byImportance, sizeOf } from "./steps.ts";
@@ -97,6 +97,8 @@ export interface Gathers {
   readonly woodland: RegionChosen["woodland"];
   /** Meters from any point to the nearest lake, pond or brook. */
   readonly toWater: Field;
+  /** Local terrain grade (rise/run). */
+  readonly slope: Field;
   /** How many of each block the focus keeps for other files already. */
   readonly kept: ReadonlyMap<string, number>;
   /** What of the file stands already, where it stood before. */
@@ -254,6 +256,20 @@ class Gatherer {
     );
   }
 
+  #canStandAt(
+    m: Member,
+    x: number,
+    z: number,
+    keepsToOwn: boolean,
+    strictSlope: boolean,
+  ): number | undefined {
+    const q = cellAt(this.#d, x, z);
+    if (q < 0 || (this.#d.plot[q] as number) < 0) return undefined;
+    if (keepsToOwn && !this.#isOwn(q)) return undefined;
+    const grade = this.#gathers.slope(x, z);
+    return strictSlope && grade > maxSlopeOf(m.block) ? undefined : grade;
+  }
+
   /** The best spot for a member on one ring round a point, if it fits anywhere on it. */
   #onRing(
     m: Member,
@@ -262,10 +278,12 @@ class Gatherer {
     keepsToOwn: boolean,
     worth: Worth,
     r: Rand,
+    strictSlope: boolean,
   ): Point | undefined {
     const tries = Math.min(40, 5 + Math.ceil(ring * 1.7));
     const turn = r.next() * Math.PI * 2;
     const but = keepsToOwn ? NOWHERE : GIVES_WAY;
+    const slopeWeight = m.block.body.grounding === "terrace" ? 2.5 : 0;
     let best: Point | undefined;
     let most = -Infinity;
     for (let k = 0; k < tries; k++) {
@@ -273,10 +291,9 @@ class Gatherer {
       const far = ring + 0.3 * r.next();
       const x = cents(ax + Math.sin(a) * far);
       const z = cents(az + Math.cos(a) * far);
-      const q = cellAt(this.#d, x, z);
-      if (q < 0 || (this.#d.plot[q] as number) < 0) continue;
-      if (keepsToOwn && !this.#isOwn(q)) continue;
-      const w = worth(x, z) + 0.4 * r.next();
+      const grade = this.#canStandAt(m, x, z, keepsToOwn, strictSlope);
+      if (grade === undefined) continue;
+      const w = worth(x, z) - slopeWeight * grade + 0.4 * r.next();
       if (w <= most || !this.#occupied.fits(discOf(m, x, z), but)) continue;
       most = w;
       best = [x, z];
@@ -313,20 +330,33 @@ class Gatherer {
     }
     const r = rand(this.#seeds(m.entity.id)).fork("stand");
     const most = Math.min(within, this.#d.size);
-    for (
-      let ring = start;
-      ring < most;
-      ring += 0.35 + 0.35 * m.foot + 0.02 * ring
-    ) {
-      const keepsToOwn = ring < start + this.#limit;
-      const spot = this.#onRing(m, at, ring, keepsToOwn, score, r);
-      if (spot === undefined) continue;
-      const [x, z] = spot;
-      this.#occupied.add(discOf(m, x, z));
-      this.#stood.push({ ...m, ...this.#turned(m, x, z, r), x, z });
-      return true;
-    }
+    const search = (strictSlope: boolean): boolean => {
+      for (
+        let ring = start;
+        ring < most;
+        ring += 0.35 + 0.35 * m.foot + 0.02 * ring
+      ) {
+        const keepsToOwn = ring < start + this.#limit;
+        const spot = this.#onRing(
+          m,
+          at,
+          ring,
+          keepsToOwn,
+          score,
+          r,
+          strictSlope,
+        );
+        if (spot === undefined) continue;
+        const [x, z] = spot;
+        this.#occupied.add(discOf(m, x, z));
+        this.#stood.push({ ...m, ...this.#turned(m, x, z, r), x, z });
+        return true;
+      }
+      return false;
+    };
+    if (search(true)) return true;
     if (within < this.#d.size) return false;
+    if (search(false)) return true;
     throw new NoRoom(m.entity.id);
   }
 
@@ -609,7 +639,7 @@ class Gatherer {
   ): void {
     const r = this.#rand;
     const { turn: front, foot } = this.#f;
-    const isRock = (m: Member): boolean => statureOf(m) === "hard";
+    const isRock = (m: Member): boolean => m.block.id === "rock";
     const groups: Group[] = [this.#itself];
     const rocks = this.#split(middles.filter(isRock), 5, "rocks");
     for (const [i, g] of rocks.entries()) {
@@ -709,7 +739,7 @@ const discOf = (
   z,
   foot: m.foot,
   reach: m.reach,
-  as: statureOf(m),
+  as: holdOf(m.block),
 });
 
 /** Stands what a file holds round its focus, and returns it. */

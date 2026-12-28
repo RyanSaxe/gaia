@@ -10,7 +10,13 @@ import { type Divided, cellAt, pointOf } from "./divide.ts";
 import type { Green, Field } from "./facing.ts";
 import { type Focus, isHouse, statureOf } from "./focus.ts";
 import { byText, cents, heldIn, sumOf } from "./numbers.ts";
-import type { Disc, Hold, Occupied } from "./occupied.ts";
+import {
+  type Disc,
+  type Hold,
+  type Occupied,
+  holdOf,
+  maxSlopeOf,
+} from "./occupied.ts";
 import { distances } from "./raster.ts";
 import { type Rand, type Seeds, chanceOf, rand } from "./seeds.ts";
 import type { Standing } from "./thing.ts";
@@ -135,7 +141,7 @@ const discOf = (s: Standing): Disc => ({
   z: s.z,
   foot: s.foot,
   reach: s.reach,
-  as: statureOf(s),
+  as: holdOf(s.block),
 });
 
 /** Things by square, to ask how far the nearest one is. */
@@ -213,6 +219,7 @@ function lendersOf(
           (s) =>
             s.seat === "company" &&
             !stayed.has(s.entity.id) &&
+            s.block.id !== "yardcraft" &&
             statures.includes(statureOf(s)),
         )
         .toSorted((a, b) => orderOf(a) - orderOf(b));
@@ -358,6 +365,7 @@ class Companies {
   readonly #d: Divided;
   readonly #chosen: readonly RegionChosen[];
   readonly #occupied: Occupied;
+  readonly #slope: Field;
   readonly #near = new Nearby();
   readonly #lenders: readonly Lender[];
 
@@ -365,12 +373,14 @@ class Companies {
     d: Divided,
     chosen: readonly RegionChosen[],
     occupied: Occupied,
+    slope: Field,
     gathered: readonly Gathered[],
     seeds: Seeds,
   ) {
     this.#d = d;
     this.#chosen = chosen;
     this.#occupied = occupied;
+    this.#slope = slope;
     for (const { focus, around } of gathered) {
       this.#near.add(focus);
       for (const s of around) this.#near.add(s);
@@ -502,6 +512,7 @@ class Companies {
       const z = cents(from.z + Math.cos(turn) * far);
       const q = cellAt(this.#d, x, z);
       if (q < 0 || (this.#d.plot[q] as number) < 0) continue;
+      if (this.#slope(x, z) > maxSlopeOf(s.block)) continue;
       // A sum over the company draws each newcomer into the middle of it.
       const cost =
         lead === undefined
@@ -559,10 +570,11 @@ export function gatherCompanies(
   relief: Relief,
   occupied: Occupied,
   toWay: Field,
+  slope: Field,
   seeds: Seeds,
 ): void {
   const homes = gathered.map((g) => g.focus).filter(isHouse);
-  new Companies(d, chosen, occupied, gathered, seeds).raise([
+  new Companies(d, chosen, occupied, slope, gathered, seeds).raise([
     ...approachesTo(homes, seeds),
     ...onGreens(greens, seeds),
     ...acrossLand(d, chosen, relief, homes, toWay, seeds),

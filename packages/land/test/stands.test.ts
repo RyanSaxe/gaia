@@ -40,6 +40,25 @@ describe("things on a slope", () => {
     expect(y).toBeCloseTo(10);
   });
 
+  it("seats terraced beds and towers level atop their retaining plinth on a slope", () => {
+    for (const sample of [
+      thing({ kind: "yardcraft", chosen: { kind: "dovecote" }, foot: 1.8 }),
+      thing({
+        kind: "wilding",
+        stature: "full",
+        chosen: { kind: "sunflower-scarecrow" },
+        foot: 2.2,
+      }),
+      thing({ kind: "vegetables", seat: "garden", foot: 1.7 }),
+    ]) {
+      const { y, lean } = footingOf(SLOPE, sample);
+      expect(lean).toBe(0);
+      const lowEdge = SLOPE.height(sample.x - sample.foot * 0.72);
+      expect(y - lowEdge).toBeGreaterThanOrEqual(0);
+      expect(y - lowEdge).toBeLessThanOrEqual(0.85);
+    }
+  });
+
   it("know the ground from their own middle, turned as they are", () => {
     const house = thing({ stature: "walls", turn: Math.PI / 2, scale: 2 });
     const footing = footingOf(SLOPE, house);

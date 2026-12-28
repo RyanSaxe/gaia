@@ -203,6 +203,63 @@ function floodInto(occupied: Occupied, d: Divided, relief: Relief): void {
   }
 }
 
+/** Local terrain grade (rise/run) sampled from the bare heightfield. */
+function slopeField(height: Field, step: number): Field {
+  const e = Math.max(1.5, step * 0.5);
+  return (x, z) => {
+    const h = height(x, z);
+    if (Number.isNaN(h)) return 10;
+    const hpx = height(x + e, z);
+    const hmx = height(x - e, z);
+    const hpz = height(x, z + e);
+    const hmz = height(x, z - e);
+    if (
+      Number.isNaN(hpx) ||
+      Number.isNaN(hmx) ||
+      Number.isNaN(hpz) ||
+      Number.isNaN(hmz)
+    ) {
+      return 10;
+    }
+    return Math.hypot(hpx - hmx, hpz - hmz) / (2 * e);
+  };
+}
+
+/** Stamps cliff and scarp cells into `occupied` with a downhill extrusion buffer so rock outcrops never swallow buildings or garden beds. */
+function cliffInto(
+  occupied: Occupied,
+  d: Divided,
+  relief: Relief,
+  height: Field,
+): void {
+  const e = 2;
+  for (let q = 0; q < d.n * d.n; q++) {
+    if ((d.region[q] as number) < 0 || (relief.toWater[q] as number) < 4) {
+      continue;
+    }
+    const [x, z] = pointOf(d, q);
+    const gx = (height(x + e, z) - height(x - e, z)) / (2 * e);
+    const gz = (height(x, z + e) - height(x, z - e)) / (2 * e);
+    const g = Math.hypot(gx, gz);
+    if (Number.isNaN(g) || g < 0.48) continue;
+    const dx = gx / g;
+    const dz = gz / g;
+    const rise = Math.abs(
+      height(x + dx * 3, z + dz * 3) - height(x - dx * 3, z - dz * 3),
+    );
+    if (g <= 0.54 && (Number.isNaN(rise) || rise <= 3.6)) continue;
+    occupied.add({ x, z, foot: 3.2, reach: 0, as: "cliff" });
+    // Downhill margin accounts for 3D cliff extrusion in `@gaia/land` rock meshes.
+    occupied.add({
+      x: x - dx * 2.2,
+      z: z - dz * 2.2,
+      foot: 2.8,
+      reach: 0,
+      as: "cliff",
+    });
+  }
+}
+
 /** Marks the ways as taken, with a disc at each point and one halfway to the next. */
 function treadInto(occupied: Occupied, ways: readonly Way[]): void {
   for (const { points, weight } of ways) {
@@ -416,16 +473,19 @@ function laidOut(given: Given, wider: number): Composed {
   const chosen = settled.map((s) => s.chosen);
   const relief = reliefOf(d, chosen, seeds, had, outskirts.waters);
 
-  // Water comes first, then what each place centers on, then the ways between them, then everything that gathers around.
+  // Water and cliffs come first, then what each place centers on, then the ways between them, then everything that gathers around.
   const occupied = new Occupied();
   floodInto(occupied, d, relief);
   const height = landOf(d, chosen, relief, seed, outskirts);
+  cliffInto(occupied, d, relief, height);
+  const slope = slopeField(height, d.step);
   const settler = new Settler({
     model,
     d,
     chosen,
     relief,
     height,
+    slope,
     choosing,
     stands,
     occupied,
@@ -473,6 +533,7 @@ function laidOut(given: Given, wider: number): Composed {
             quiet: quiets[i] as Quiet,
             woodland: (chosen[region] as RegionChosen).woodland,
             toWater,
+            slope,
             kept: kept.get(id) ?? new Map(),
             stood,
             isCrowded: had !== undefined,
@@ -497,6 +558,7 @@ function laidOut(given: Given, wider: number): Composed {
     relief,
     occupied,
     toWay,
+    slope,
     seeds,
   );
   const laid = { model, judge, d, relief, regions: settled, occupied, toWay };
