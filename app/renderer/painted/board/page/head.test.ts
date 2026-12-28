@@ -102,4 +102,30 @@ describe("the head of a page", () => {
     const end = title.x + "a-very-long-name.test.ts".length * size;
     expect(end).toBeLessThanOrEqual(340);
   });
+
+  it("splits folder paths into clickable breadcrumb segments and includes Walk there when standing in the world", () => {
+    const withPlace = factsOf({
+      judgment: { quality: 0.8, importance: null },
+      users: 0,
+      places: 0,
+      hasPlace: true,
+    });
+    expect(withPlace.map(textOf)).toEqual(["quality 80", "Walk there"]);
+    expect(withPlace[1]?.[0]).toEqual({ text: "Walk there", mark: "walk" });
+
+    const { lines } = head("view.ts", "app/renderer/board", 1000, withPlace);
+    const folderWords = lines.find((l) => l.is === "folder")?.words ?? [];
+    expect(folderWords).toEqual([
+      { text: "app", mark: "folder-part", path: "app/" },
+      { text: "/" },
+      { text: "renderer", mark: "folder-part", path: "app/renderer/" },
+      { text: "/" },
+      { text: "board", mark: "folder-part", path: "app/renderer/board/" },
+    ]);
+
+    const root = head("src", "/", 1000, []);
+    expect(root.lines.find((l) => l.is === "folder")?.words).toEqual([
+      { text: "/", mark: "folder-part", path: "/" },
+    ]);
+  });
 });

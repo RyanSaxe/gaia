@@ -116,7 +116,15 @@ function canvas(
     const stained = 0.12 * wild * noise(i * 0.13, o);
     return -0.03 - stained + (strip % 2 > 0 ? 0.012 : -0.012);
   });
-  const cloth = new Surface(whole.positions, whole.normals, index, tone);
+  const flex = Float32Array.from({ length: whole.count }, (_, i) => {
+    const col = i % (ACROSS + 1);
+    const row = Math.floor(i / (ACROSS + 1));
+    if (col === 0 || col === ACROSS || row === 0 || row === DOWN) return 0;
+    const u = col / ACROSS;
+    const v = row / DOWN;
+    return Math.sin(Math.PI * u) * (0.35 + 0.25 * Math.sin(Math.PI * v));
+  });
+  const cloth = new Surface(whole.positions, whole.normals, index, tone, flex);
   site.joiner(frame).add(cloth, R.white, 0.02 - 0.1 * decay);
   const own = drawsFrom(o * 90 + 3);
   const n = outOf(frame);

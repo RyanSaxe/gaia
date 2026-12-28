@@ -24,6 +24,8 @@ export interface Stand {
 
 /** The painter's own pixels for one spot he looked at. */
 const FINE = 8;
+/** Milliseconds the painted map footpath + X stays clearly visible before the first brush stroke sweeps over it (runs in parallel with look()). */
+const TRAIL_SHOW_MS = 480;
 /** The layers over the page: what stands round the canvas, the canvas, and the lantern. */
 const LAYERS = { around: 5, canvas: 6, lantern: 7 } as const;
 
@@ -50,11 +52,11 @@ function copyOf(from: HTMLCanvasElement, box: Box): HTMLCanvasElement {
     ?.drawImage(from, x, y, width, height, 0, 0, width, height);
   return copy;
 }
-const scaled = ({ x, y, width, height }: Box, by: number): Box => ({
-  x: x * by,
-  y: y * by,
-  width: width * by,
-  height: height * by,
+const scaled = ({ x, y, width, height }: Box, byX: number, byY = byX): Box => ({
+  x: x * byX,
+  y: y * byY,
+  width: width * byX,
+  height: height * byY,
 });
 
 /** Gives the owner of an easel a painter. */
@@ -62,17 +64,18 @@ export const coverOf =
   (stand: Stand, painter: Painter): CoverWith =>
   (look, light) => {
     const { canvas: easel } = stand;
-    const density = easel.width / innerWidth;
+    const densityX = easel.width / innerWidth;
+    const densityY = easel.height / innerHeight;
     const opening = stand.opening();
     const [left, right] = [opening.left, opening.right].map((share) =>
-      Math.round(share * innerWidth * density),
+      Math.round(share * easel.width),
     ) as [number, number];
     const [top, bottom] = [opening.top, opening.bottom].map((share) =>
-      Math.round(share * innerHeight * density),
+      Math.round(share * easel.height),
     ) as [number, number];
     // In real pixels, so that the painting meets the easel without a seam.
     const real = { x: left, y: top, width: right - left, height: bottom - top };
-    const box = scaled(real, 1 / density);
+    const box = scaled(real, 1 / densityX, 1 / densityY);
 
     const frame = layer(document.createElement("div"), box, LAYERS.canvas);
     frame.append(painter.canvas);
@@ -81,22 +84,28 @@ export const coverOf =
     if (hung !== undefined) {
       const { canvas: picture, x, y } = hung;
       const { width, height } = picture;
-      const place = scaled({ x, y, width, height }, 1 / density);
+      const place = scaled({ x, y, width, height }, 1 / densityX, 1 / densityY);
       lantern.push(layer(picture, place, LAYERS.lantern));
     }
 
-    painter.size({ width: box.width, height: box.height, density });
+    painter.size({ width: box.width, height: box.height, density: densityX });
     let isGone = false;
     let isDry = false;
     /** What he was told before he had something to paint. */
     let told: Told = {};
     let isBegun = false;
+    let wakeBeat: (() => void) | undefined;
+    const beat = new Promise<void>((resolve) => {
+      wakeBeat = resolve;
+      setTimeout(resolve, TRAIL_SHOW_MS);
+    });
     const tell = (now: Told): void => {
       told = { ...told, ...now };
+      if (now.isEager) wakeBeat?.();
       if (isBegun) painter.tell(now);
     };
     const paint = async (): Promise<void> => {
-      const seen = await look(opening);
+      const [seen] = await Promise.all([look(opening), beat]);
       if (isGone) return;
       const { dry } = painter.paint({
         is: "place",
@@ -142,13 +151,17 @@ export const coverOf =
           isMelting: true,
           ended: () => clear(),
         }),
-      leave({ isCalm, isHurried }): Leaving {
+      leave({ isCalm, isHurried, onLeap }): Leaving {
         const window = { x: 0, y: 0, width: easel.width, height: easel.height };
         const around = copyOf(easel, window);
         around
           .getContext("2d")
           ?.clearRect(real.x, real.y, real.width, real.height);
-        layer(around, scaled(window, 1 / density), LAYERS.around);
+        layer(
+          around,
+          scaled(window, 1 / densityX, 1 / densityY),
+          LAYERS.around,
+        );
         const under = copyOf(easel, real);
         under.style.cssText =
           "position:absolute;inset:0;width:100%;height:100%";
@@ -158,6 +171,7 @@ export const coverOf =
           canvas: frame,
           isCalm,
           isHurried,
+          ...(onLeap !== undefined && { onLeap }),
           ended: () => clear(around),
         });
       },

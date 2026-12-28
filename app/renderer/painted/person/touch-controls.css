@@ -1,0 +1,160 @@
+/* Quiet, painterly touch controls shown only on touch screens (never on desktop). */
+
+.gaia-touch-root {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  pointer-events: none;
+  display: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.gaia-touch-root[data-touch="true"] {
+  display: block;
+}
+
+/* Subtle top-right icon seals (Map / Close) blending with wood and sky. */
+.gaia-touch-actions {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  display: flex;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.gaia-touch-btn {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid rgb(239 231 212 / 36%);
+  background: rgb(20 28 26 / 44%);
+  color: #efe7d4;
+  box-shadow: 0 2px 8px rgb(8 14 12 / 24%);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  opacity: 0.78;
+  touch-action: manipulation;
+  cursor: pointer;
+  transition:
+    transform 110ms ease-out,
+    opacity 140ms ease-out,
+    background-color 140ms ease-out;
+}
+
+.gaia-touch-btn:active {
+  transform: scale(0.92);
+  opacity: 1;
+  background: rgb(20 28 26 / 70%);
+}
+
+.gaia-touch-btn[hidden] {
+  display: none;
+}
+
+.gaia-touch-btn svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+/* Compact, airy bottom-right thumbstick (quiet at rest, brightens under thumb). */
+.gaia-touch-stick {
+  position: absolute;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: max(22px, env(safe-area-inset-bottom));
+  width: 74px;
+  height: 74px;
+  border-radius: 999px;
+  border: 1px solid rgb(242 234 216 / 48%);
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgb(22 28 24 / 22%) 0%,
+    rgb(22 28 24 / 10%) 72%,
+    rgb(242 234 216 / 14%) 100%
+  );
+  box-shadow: 0 3px 12px rgb(10 14 12 / 18%);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  opacity: 0.48;
+  pointer-events: auto;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    opacity 160ms ease-out,
+    border-color 140ms ease-out;
+}
+
+/* Generous invisible touch halo so a small ring stays effortless to catch. */
+.gaia-touch-stick::after {
+  content: "";
+  position: absolute;
+  inset: -14px;
+  border-radius: 999px;
+}
+
+.gaia-touch-stick[data-active="true"] {
+  opacity: 0.9;
+}
+
+.gaia-touch-stick[hidden] {
+  display: none;
+}
+
+.gaia-touch-knob {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid rgb(250 242 222 / 76%);
+  background: radial-gradient(
+    circle at 35% 30%,
+    rgb(242 226 190 / 92%) 0%,
+    rgb(190 152 102 / 86%) 65%,
+    rgb(138 104 64 / 88%) 100%
+  );
+  box-shadow: 0 2px 6px rgb(12 10 8 / 30%);
+  pointer-events: none;
+  transform: translate3d(0, 0, 0);
+  will-change: transform;
+}
+
+.gaia-touch-stick[data-active="false"] .gaia-touch-knob {
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gaia-touch-stick[data-running="true"] {
+  border-color: rgb(246 216 146 / 84%);
+  box-shadow:
+    0 3px 14px rgb(10 14 12 / 24%),
+    0 0 10px rgb(242 204 124 / 26%);
+}
+
+/* Compact thumbstick and vertical action rail on short landscape phones so they clear the easel frame. */
+@media (max-height: 440px) {
+  .gaia-touch-actions {
+    flex-direction: column;
+    top: max(8px, env(safe-area-inset-top));
+    right: max(8px, env(safe-area-inset-right));
+    gap: 6px;
+  }
+
+  .gaia-touch-stick {
+    width: 64px;
+    height: 64px;
+    right: max(14px, env(safe-area-inset-right));
+    bottom: max(14px, env(safe-area-inset-bottom));
+  }
+
+  .gaia-touch-knob {
+    width: 24px;
+    height: 24px;
+  }
+}

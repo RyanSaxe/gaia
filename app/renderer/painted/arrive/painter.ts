@@ -60,12 +60,14 @@ export class Painter {
   readonly #worker = new BrushWorker();
   #open: Open | undefined;
   #count = 0;
+  /** Last size posted to the brush worker so identical height-only mobile shifts never flicker the offscreen canvas. */
+  #lastSize: Size | undefined;
   /** Why he can't paint any more. */
   #lost: Error | undefined;
 
   constructor() {
     this.canvas.style.cssText =
-      "position:absolute;inset:0;width:100%;height:100%;pointer-events:none";
+      "position:absolute;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none";
     this.#worker.addEventListener(
       "message",
       ({ data }: MessageEvent<FromPainter>) => this.#hear(data),
@@ -79,6 +81,16 @@ export class Painter {
 
   /** The size of the canvas on the page, and the real pixels for one of the page's. */
   size(size: Size): void {
+    const prev = this.#lastSize;
+    if (
+      prev !== undefined &&
+      prev.width === size.width &&
+      prev.height === size.height &&
+      prev.density === size.density
+    ) {
+      return;
+    }
+    this.#lastSize = size;
     this.#send({ type: "size", size });
   }
   /** Begins a picture. Whatever he painted before is gone. */

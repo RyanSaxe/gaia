@@ -118,7 +118,9 @@ function bindPool(
   pool: Pool,
   buffers: { readonly corners: WebGLBuffer; readonly box: WebGLBuffer },
 ): void {
-  const { stride, hasShare, hasPalettes } = pool;
+  const { stride, hasShare, hasPalettes, hasFlex } = pool;
+  const palettesAt = hasShare ? 16 : 12;
+  const flexAt = hasPalettes ? palettesAt + 4 : palettesAt;
   const byte = (
     at: number,
     size: number,
@@ -131,7 +133,8 @@ function bindPool(
   making.attribute(AT.way, 4, gl.BYTE, { stride, from: 4, isShare: true });
   byte(AT.paint, 4, 8, true);
   if (hasShare) byte(AT.share, 4, 12, true);
-  if (hasPalettes) byte(AT.palettes, 3, hasShare ? 16 : 12, false);
+  if (hasPalettes) byte(AT.palettes, 3, palettesAt, false);
+  if (hasFlex) byte(AT.flex, 1, flexAt, true);
   gl.bindBuffer(gl.ARRAY_BUFFER, buffers.box);
   for (const [i, at] of [AT.fit, AT.range].entries()) {
     const from = i * 4 * FLOAT;

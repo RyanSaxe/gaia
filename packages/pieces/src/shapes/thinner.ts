@@ -192,8 +192,12 @@ class Difference {
       second / allowed.share,
       off / allowed.place,
     );
-    const { share, palettes } = this.#corners;
+    const { share, palettes, flex } = this.#corners;
     let most = own;
+    if (flex !== undefined) {
+      const bend = Math.abs(byByte(flex, 1, 0) - (flex[s] as number)) / 255;
+      most = Math.max(most, bend / allowed.share);
+    }
     if (share !== undefined) {
       for (let k = 0; k < 4; k++) {
         const past = byByte(share, 4, k) - (share[s * 4 + k] as number);

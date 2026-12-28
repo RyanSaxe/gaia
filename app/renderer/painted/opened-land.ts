@@ -10,10 +10,12 @@ import type { Arrival } from "./arrival.ts";
 import { lightAt } from "./arrive/room/hours.ts";
 import { MATERIAL_DYES } from "./arrive/materials.ts";
 import type { Seen } from "./arrive/seen.ts";
+import type { LeapPose } from "./arrive/ending.ts";
 import { type Frame, HOURS, type Remembered } from "./arrive/last/view.ts";
 import { type Surroundings, seenIn, seenSlowly } from "./arrive/spots.ts";
 import { rest } from "./beat/rest.ts";
 import { viewOf } from "./board/code-board.ts";
+import type { Library } from "./board/code/library.ts";
 import type { Change } from "./change.ts";
 import type { Ground as Furnished } from "./easel/furniture.ts";
 import type { HeldKey, HeldKeys } from "./easel/held.ts";
@@ -64,6 +66,8 @@ export interface OpenedLandOptions extends Charted {
   readonly isCalm: () => boolean;
   /** Turns the sound off, and on again. */
   readonly silence: () => void;
+  /** Code library for opportunistic hover pre-warming before double-click. */
+  readonly code?: Pick<Library, "page" | "placeOf">;
 }
 
 function countryOf(
@@ -126,6 +130,8 @@ export class OpenedLand implements Land {
   #isLooking = false;
   /** Whether the land changed at the start of this jump, and somebody who gave it up would see that. */
   #isOther = false;
+  /** Last hovered code target pre-warmed so steady hovering doesn't repeat worker lookups. */
+  #warmed: string | undefined;
 
   constructor(options: OpenedLandOptions) {
     this.#options = options;
@@ -137,6 +143,7 @@ export class OpenedLand implements Land {
     own.guide.takeOver(this.#known.guide);
     this.#known = knownOf(own, this.#options.ground.floor);
     this.#coming = undefined;
+    this.#warmed = undefined;
   }
 
   hold(isStill: boolean, held: readonly HeldKey[] = []): void {
@@ -192,10 +199,19 @@ export class OpenedLand implements Land {
   }
   #point(): void {
     this.#isLooking = false;
-    const { canvas, stroll } = this.#options;
+    const { canvas, stroll, code } = this.#options;
     if (this.#pointed === undefined || !stroll.isWalking) return;
     const { x, y } = this.#pointed;
-    canvas.style.cursor = this.pick(x, y) === undefined ? "" : "pointer";
+    const met = this.pick(x, y);
+    canvas.style.cursor = met === undefined ? "" : "pointer";
+    if (met?.is === "code" && code !== undefined) {
+      const { path, thing } = met.view;
+      const key = thing === undefined ? path : `${path}\0${thing}`;
+      if (this.#warmed === key) return;
+      this.#warmed = key;
+      void code.page(path).catch(() => undefined);
+      if (thing !== undefined) void code.placeOf(thing).catch(() => undefined);
+    }
   }
 
   *find(to: Destination): Generator<void, Place | undefined> {
@@ -261,10 +277,19 @@ export class OpenedLand implements Land {
     return { ...eye, pitch: clamp(eye.pitch, ...PITCH) };
   }
 
-  draw(place?: Place): void {
+  draw(place?: Place | "eye"): void {
     this.#options.change().finish();
-    const eye = place === undefined ? this.#level : eyeOf(place);
+    const { person } = this.#options.stroll;
+    let eye: Eye;
+    if (place === "eye" || person.isLeaping) eye = person.eye;
+    else if (place === undefined) eye = this.#level;
+    else eye = eyeOf(place);
     this.#options.stroll.paintFrom(eye);
+  }
+
+  /** Renders the live unclamped standing or leaping eye so portal handoffs never snap back. */
+  drawEye(): void {
+    this.draw("eye");
   }
 
   async look(place: Place, opening: Opening): Promise<Seen> {
@@ -328,6 +353,10 @@ export class OpenedLand implements Land {
   arrive({ x, z, yaw, pitch }: Place): void {
     this.#isOther = false;
     this.#options.stroll.person.standAt({ x, z, yaw, pitch });
+  }
+
+  leap(pose: LeapPose): void {
+    this.#options.stroll.person.leapThroughPortal(pose);
   }
 
   ground(): Furnished {

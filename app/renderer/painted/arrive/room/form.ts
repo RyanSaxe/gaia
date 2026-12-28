@@ -22,34 +22,43 @@ export interface RoomForm {
   readonly aspect: number;
   /** Where the canvas hangs in it. */
   readonly canvas: Part;
+  /** Symmetrical share of the room's width kept visible so tubes, lantern, and brush jar stay framed. */
+  readonly span: number;
 }
 
 export const ROOMS: Readonly<Record<Form, RoomForm>> = {
   wide: {
     aspect: 16 / 9,
     canvas: { left: 0.1581, top: 0.1611, right: 0.8419, bottom: 0.8389 },
+    span: 1,
   },
   even: {
     aspect: 1.1423,
     canvas: { left: 0.2461, top: 0.1611, right: 0.7539, bottom: 0.8389 },
+    span: 0.98,
   },
   tall: {
     aspect: 0.8,
     canvas: { left: 0.2699, top: 0.1596, right: 0.7301, bottom: 0.8404 },
+    span: 0.88,
   },
 };
 const WIDEST_FIRST = ["wide", "even", "tall"] as const;
 /** What the frame takes beside the canvas, as a share of the room's height. */
 const FRAME = 0.07;
+/** Minimum window aspect ratio (width / height) for each room form. Portrait phones stay in `tall` across browser toolbars. */
+const MIN_ASPECT: Readonly<Record<Form, number>> = {
+  wide:
+    (ROOMS.wide.canvas.right - ROOMS.wide.canvas.left) * ROOMS.wide.aspect +
+    FRAME,
+  even: 0.72,
+  tall: 0,
+};
 
 /** The room with the widest canvas that hangs in a window with its whole frame. */
 export function formFor(window: { width: number; height: number }): Form {
   const shape = window.width / window.height;
-  const fits = (form: Form): boolean => {
-    const { aspect, canvas } = ROOMS[form];
-    return (canvas.right - canvas.left) * aspect + FRAME <= shape;
-  };
-  return WIDEST_FIRST.find(fits) ?? "tall";
+  return WIDEST_FIRST.find((form) => shape >= MIN_ASPECT[form]) ?? "tall";
 }
 
 /** What of a view with such an upright angle the canvas shows. It hangs in the middle of the window. */
@@ -77,8 +86,8 @@ export function hangingIn(
   form: Form,
   density: number,
 ): { room: Box; canvas: Box } {
-  const { aspect, canvas } = ROOMS[form];
-  const needs = (canvas.right - canvas.left) * aspect + FRAME;
+  const { aspect, canvas, span } = ROOMS[form];
+  const needs = span * aspect;
   const height = Math.min(window.height, window.width / needs);
   const width = height * aspect;
   const x = (window.width - width) / 2;
@@ -91,8 +100,8 @@ export function hangingIn(
     canvas: {
       x: left,
       y: top,
-      width: snap(x + canvas.right * width) - left,
-      height: snap(y + canvas.bottom * height) - top,
+      width: snap((canvas.right - canvas.left) * width),
+      height: snap((canvas.bottom - canvas.top) * height),
     },
   };
 }

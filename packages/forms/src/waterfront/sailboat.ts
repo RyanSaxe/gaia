@@ -3,7 +3,7 @@
 // cream canvas sail lashed with dark ties, rigging stays, cockpit coaming, and
 // a warm stern riding lantern. Lists low with tattered rags & cracked mast at age 4.
 
-import { TAU, type Vec3, drawsFrom, lerp, noise } from "@gaia/numbers";
+import { TAU, type Vec3, clamp, drawsFrom, lerp, noise } from "@gaia/numbers";
 import { type Draw, wobble } from "../beds/chance.ts";
 import { boxOf, cylinderOf, torusOf, turnedOf } from "../bodies.ts";
 import type { Age, Block, Form, Lamp, Post, Weight } from "../form.ts";
@@ -226,24 +226,39 @@ function buildMastAndSpars(spec: SloopSpec): {
     );
     mastTop = breakPt;
   } else {
-    // Masthead truck ball finial & tiny swallowtail pennant.
+    // Masthead truck ball finial & streaming swallowtail pennant (pinned at hoist, billowing to tail).
     paint.wood.add(
       cylinderOf(0.07, 0.07, 0.05, 10).shifted(0, deckY + mastH + 0.03, mastZ),
       R.gold,
       0.06,
       pose,
     );
-    const pennant: Vec3[] = [
-      [0, deckY + mastH + 0.14, mastZ],
-      [0, deckY + mastH + 0.04, mastZ],
-      [0, deckY + mastH + 0.09, mastZ - 0.48],
-    ];
-    paint.wood.add(
-      Surface.of(pennant, [0, 1, 2, 0, 2, 1]),
-      R.poppy,
-      0.05,
-      pose,
+    const hoistY = deckY + mastH + 0.09;
+    const segs = 4;
+    const pFront = gridOf(
+      (u, v) => [
+        0,
+        hoistY + (v - 0.5) * 0.1 * (1 - 0.85 * u),
+        mastZ - 0.48 * u,
+      ],
+      segs,
+      1,
+    ).withFlex((_, i) => {
+      const col = i % (segs + 1);
+      return col === 0 ? 0 : (col / segs) ** 1.2;
+    });
+    const pBack = new Surface(
+      pFront.positions,
+      pFront.normals.map((v) => -v),
+      pFront.index.map((v, i, a) => {
+        if (i % 3 === 0) return a[i + 1] as number;
+        return i % 3 === 1 ? (a[i - 1] as number) : v;
+      }),
+      pFront.tone,
+      pFront.flex,
     );
+    paint.wood.add(pFront, R.poppy, 0.05, pose);
+    paint.wood.add(pBack, R.poppy, 0.05, pose);
   }
   // Wooden mast hoops stacked above the boom gooseneck.
   const boomY = deckY + 0.62;
@@ -324,7 +339,12 @@ function buildTatteredRags(
     const tipA: Vec3 = [outX, a[1] - drop, a[2] - 0.06];
     const tipB: Vec3 = [outX - 0.06, b[1] - drop * 0.75, b[2] + 0.04];
     paint.wood.add(
-      Surface.of([a, b, tipB, tipA], [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]),
+      Surface.of(
+        [a, b, tipB, tipA],
+        [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2],
+        undefined,
+        [0, 0, 0.85, 0.85],
+      ),
       R.bone,
       -0.05 + wobble(draw, 0.07),
       pose,
@@ -351,7 +371,7 @@ function buildTatteredRags(
       p1[2] - 0.1,
     ];
     paint.wood.add(
-      Surface.of([p0, p1, tail], [0, 1, 2, 0, 2, 1]),
+      Surface.of([p0, p1, tail], [0, 1, 2, 0, 2, 1], undefined, [0, 0, 0.9]),
       R.bone,
       -0.06 + wobble(draw, 0.06),
       pose,
@@ -383,6 +403,7 @@ function buildFurledSail(
       lerp(boomStart[2], boomTip[2], t),
     ]);
   }
+  const spanZ = Math.max(0.1, boomStart[2] - boomTip[2]);
   const bundle = tubeOf(
     line,
     (t) => {
@@ -390,7 +411,12 @@ function buildFurledSail(
       return (0.1 + 0.03 * noise(t * 9, 3)) * taper + 0.035;
     },
     { sides: 10, uneven: 0.1, seed: 55 },
-  );
+  ).withFlex(([, py, pz]) => {
+    const t = clamp((boomStart[2] - pz) / spanZ);
+    const boomYAt = lerp(boomStart[1], boomTip[1], t);
+    const top = clamp((py - (boomYAt + 0.1)) / 0.12);
+    return 0.08 * top * Math.abs(Math.sin(t * Math.PI * 6));
+  });
   const sailRow = age >= 3 ? R.bone : R.cream;
   paint.wood.add(bundle, sailRow, 0.05 - decay * 0.1, pose);
   // Dark rope sail-ties cinching the furled canvas to the boom at intervals.

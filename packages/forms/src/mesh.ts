@@ -20,6 +20,8 @@ export interface Mesh {
   readonly positions: ArrayLike<number>;
   readonly normals: ArrayLike<number>;
   readonly index: readonly number[];
+  /** Per-vertex cloth wind weight in [0, 1]. Omitted on rigid meshes. */
+  readonly flex?: ArrayLike<number> | undefined;
 }
 
 /** The three numbers of vertex `i` in positions or normals. */
@@ -186,10 +188,18 @@ export function merged(list: readonly Mesh[]): Mesh {
     before += m.positions.length / 3;
     return m.index.map((i) => i + from);
   });
+  const hasFlex = list.some((m) => m.flex !== undefined);
   return {
     positions: list.flatMap((m) => Array.from(m.positions)),
     normals: list.flatMap((m) => Array.from(m.normals)),
     index,
+    ...(hasFlex && {
+      flex: list.flatMap((m) =>
+        m.flex === undefined
+          ? Array.from({ length: m.positions.length / 3 }, () => 0)
+          : Array.from(m.flex),
+      ),
+    }),
   };
 }
 

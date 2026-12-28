@@ -115,7 +115,7 @@ describe("a line that is too long for the list", () => {
   });
   it("begins where its code begins if the match is seen there", () => {
     expect(clipped({ text, marks: [[10, 15]] }, 60)).toMatchObject({
-      text: text.slice(4, 64),
+      text: `${text.slice(4, 63)}…`,
       marks: [[6, 11]],
     });
   });

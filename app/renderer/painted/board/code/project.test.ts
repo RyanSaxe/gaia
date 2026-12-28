@@ -244,11 +244,26 @@ describe("a page", () => {
   });
 
   it("lists what lies in a folder, folders first, each leading on", () => {
-    const files = { "src/z.ts": "", "src/deep/a.ts": "", "b.ts": "" };
+    const files = {
+      "src/z.ts": "",
+      "src/a.ts": "",
+      "src/deep/a.ts": "",
+      "b.ts": "",
+    };
     const project = projectOf({ files });
-    expect(project.page("src/")?.lines).toEqual(["deep/", "z.ts"]);
+    expect(project.page("src/")?.lines).toEqual(["deep/", "a.ts", "z.ts"]);
     expect(project.page("/")?.lines).toEqual(["src/", "b.ts"]);
     expect(leadOf(project, "src/", 1, "deep/")).toBe("src/deep/:1");
+    expect(project.page("src/z.ts")?.siblings).toEqual([
+      { name: "deep/", path: "src/deep/", isFolder: true },
+      { name: "a.ts", path: "src/a.ts", isFolder: false },
+      { name: "z.ts", path: "src/z.ts", isFolder: false },
+    ]);
+    expect(project.page("src/")?.siblings).toEqual([
+      { name: "src/", path: "src/", isFolder: true },
+      { name: "b.ts", path: "b.ts", isFolder: false },
+    ]);
+    expect(project.page("/")?.siblings).toEqual([]);
   });
 });
 

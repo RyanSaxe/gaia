@@ -1,7 +1,7 @@
 // Renders a live gouache brush study of a single unique world item on its own thread:
 // `Alone.picture()` captures that exact item in the world's current light and region
-// palette, and Gaia's brush engine (`arrive/hand/plan.ts` + `arrive/brush/sheet.ts`)
-// paints it onto primed linen with smooth 60fps alla-prima tip-to-tail brushwork.
+// palette, and Gaia's shared brush engine (`arrive/hand/plan.ts`, `arrive/brush/rhythm.ts`,
+// `arrive/brush/sheet.ts`) streams strokes incrementally onto primed linen at 60 fps.
 
 import {
   Alone,
@@ -11,26 +11,20 @@ import {
   type StandingLamp,
   contextOf,
 } from "@gaia/draw";
-import { drawsFrom } from "@gaia/numbers";
+import { clamp, drawsFrom } from "@gaia/numbers";
 import { Day } from "@gaia/palettes";
 import type { Blend, Look, Stand } from "@gaia/pieces";
 import { moonAt, sunAt } from "@gaia/sky";
-import { groundOf } from "../../arrive/brush/ground.ts";
 import { Notes } from "../../arrive/brush/notes.ts";
+import { PORTRAIT_PACES, Rhythm } from "../../arrive/brush/rhythm.ts";
 import { Sheet } from "../../arrive/brush/sheet.ts";
 import { plan } from "../../arrive/hand/plan.ts";
-import {
-  type Color,
-  STAGES,
-  type Stage,
-  type Stroke,
-} from "../../arrive/hand/stroke.ts";
+import type { Color, Step } from "../../arrive/hand/stroke.ts";
 import {
   STUDY,
-  type StagedStroke,
   frameFor,
   isBoxInFront,
-  scheduleStudyStrokes,
+  sampleDry,
   seenFromPortrait,
 } from "./framing.ts";
 
@@ -43,25 +37,29 @@ export interface HeightPatch {
   readonly heights: Float32Array;
 }
 
+export type LandMessage = {
+  readonly type: "land";
+  readonly dry: DryMap;
+  readonly countries: CountryMap;
+  readonly lamps: readonly StandingLamp[];
+  readonly air: Blend;
+};
+
+export type PaintMessage = {
+  readonly type: "paint";
+  readonly id: number;
+  readonly lone: Lone;
+  readonly stand: Stand;
+  readonly height: HeightPatch;
+  readonly colors: Blend;
+  readonly hour: number;
+  readonly tint: Color;
+  readonly calm: boolean;
+};
+
 export type ToPortraitWorker =
-  | {
-      readonly type: "land";
-      readonly dry: DryMap;
-      readonly countries: CountryMap;
-      readonly lamps: readonly StandingLamp[];
-      readonly air: Blend;
-    }
-  | {
-      readonly type: "paint";
-      readonly id: number;
-      readonly lone: Lone;
-      readonly stand: Stand;
-      readonly height: HeightPatch;
-      readonly colors: Blend;
-      readonly hour: number;
-      readonly tint: Color;
-      readonly calm: boolean;
-    }
+  | LandMessage
+  | PaintMessage
   | { readonly type: "cancel"; readonly id: number };
 
 export type FromPortraitWorker =
@@ -74,14 +72,21 @@ export type FromPortraitWorker =
   | { readonly type: "empty"; readonly id: number }
   | { readonly type: "failed"; readonly id: number; readonly reason: string };
 
-const USUAL = 1984 * 1116;
 const SEED = 11;
-/** Run through `refined` (capped safely inside `Notes`'s 2600 ring buffer) for crisp gables, windows, beams and foliage. */
-const MAX_STUDY_STROKES = 1850;
+/** First graphite strokes planned immediately after `Alone.picture()` (~15 ms) so sketching starts right away. */
+const PREPLAN_STROKES = 32;
+/** Max milliseconds spent advancing `plan()` during a single rAF animation tick. */
+const THINK_BUDGET_MS = 7;
+/** Seconds the planner tries to stay ahead of the brush clock during streaming. */
+const AHEAD_S = 0.6;
 /** Longest single animation step (seconds) so a frame hiccup never teleports past visible brushwork. */
 const MAX_FRAME_STEP_S = 0.045;
 /** Maximum horizontal ratio of a yard relative to its subject before omitting peripheral yard sprawl. */
-const MAX_YARD_SPAN_RATIO = 1.45;
+const MAX_YARD_SPAN_RATIO = 1.85;
+/** Maximum backlit yaw nudge (radians) so a building never spins away from its real front facade. */
+const MAX_BACKLIT_YAW_RAD = 0.65;
+
+const wrapAngle = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** Bilinear lookup inside a local height patch, supporting an optional studio yaw turn around `pivot`. */
 function samplePatch(
@@ -113,24 +118,6 @@ function samplePatch(
   return a * (1 - fz) + b * fz;
 }
 
-/** Collects gouache study strokes tagged by painter stage through `refined`. */
-function collectStudyStrokes(
-  seen: ReturnType<typeof seenFromPortrait>,
-): StagedStroke[] {
-  const strokes: StagedStroke[] = [];
-  let stage: Stage = "sketched";
-  for (const step of plan(seen, { canvas: STUDY.canvas, isOver: false })) {
-    if (step.is === "reached") {
-      if (step.stage === "refined") break;
-      stage = STAGES[STAGES.indexOf(step.stage) + 1] ?? "refined";
-      continue;
-    }
-    strokes.push({ stroke: step.stroke, stage });
-    if (strokes.length >= MAX_STUDY_STROKES) break;
-  }
-  return strokes;
-}
-
 /** Schedules the next animation tick at ~60fps inside a dedicated worker. */
 function nextFrame(callback: (now: number) => void): number {
   if (typeof requestAnimationFrame === "function") {
@@ -147,7 +134,107 @@ function cancelFrame(handle: number): void {
   }
 }
 
+/** Incremental portrait painting session backed by `plan(seen, { style: "portrait" })` + `Rhythm` + `Notes`. */
+class PortraitSession {
+  readonly #sheet: Sheet;
+  readonly #steps: Iterator<Step>;
+  readonly #rhythm: Rhythm;
+  readonly #notes = new Notes();
+  #isPlanned = false;
+  #clock = 0;
+
+  constructor(
+    sheet: Sheet,
+    seen: ReturnType<typeof seenFromPortrait>,
+    tint: Color,
+  ) {
+    this.#sheet = sheet;
+    this.#rhythm = new Rhythm(
+      STUDY.canvas.width,
+      false,
+      drawsFrom(SEED),
+      PORTRAIT_PACES,
+    );
+    this.#steps = plan(seen, {
+      canvas: STUDY.canvas,
+      isOver: false,
+      style: "portrait",
+    });
+    sheet.stretch({ canvas: STUDY.canvas, onto: "linen", tint });
+  }
+
+  /** Finishes planning and lays every stroke in one pass for `prefers-reduced-motion`. */
+  paintAll(): void {
+    while (!this.#isPlanned) this.#advanceOne();
+    this.#sheet.take(this.#notes);
+    if (this.#notes.count > 0) {
+      const end = this.#finalEnd();
+      this.#sheet.lay([0, this.#notes.count], 0, end + 1e-3);
+    }
+    this.#sheet.show();
+  }
+
+  /** Pre-plans only the opening graphite lines so the first frame lands within ~100 ms. */
+  preplan(): void {
+    while (!this.#isPlanned && this.#notes.count < PREPLAN_STROKES) {
+      this.#advanceOne();
+    }
+    this.#sheet.take(this.#notes);
+  }
+
+  /** Advances planning within `THINK_BUDGET_MS` and lays strokes for `dt` seconds. Returns `true` when done. */
+  step(dt: number): boolean {
+    if (!this.#isPlanned && this.#rhythm.time - this.#clock < AHEAD_S) {
+      this.#think(THINK_BUDGET_MS);
+    }
+    const ceiling = this.#isPlanned ? this.#finalEnd() : this.#rhythm.time;
+    const nextClock = Math.min(ceiling, this.#clock + dt);
+    if (nextClock > this.#clock && this.#notes.count > 0) {
+      const range = this.#notes.between(
+        this.#clock,
+        nextClock,
+        this.#notes.count,
+      );
+      this.#sheet.lay(range, this.#clock, nextClock);
+      this.#clock = nextClock;
+    }
+    this.#sheet.show();
+    return this.#isPlanned && this.#clock >= this.#finalEnd() - 1e-5;
+  }
+
+  #think(budgetMs: number): void {
+    const before = this.#notes.count;
+    const until = performance.now() + budgetMs;
+    while (!this.#isPlanned && performance.now() < until) {
+      this.#advanceOne();
+    }
+    if (this.#notes.count > before) this.#sheet.take(this.#notes);
+  }
+
+  #advanceOne(): void {
+    const next = this.#steps.next();
+    if (next.done === true) {
+      this.#isPlanned = true;
+      return;
+    }
+    if (next.value.is === "reached") {
+      this.#rhythm.reach(next.value.stage);
+      return;
+    }
+    const { stroke } = next.value;
+    this.#notes.add(stroke, this.#rhythm.place(stroke));
+  }
+
+  #finalEnd(): number {
+    return this.#notes.count > 0
+      ? this.#notes.ends(this.#notes.count - 1)
+      : this.#rhythm.time;
+  }
+}
+
 class PortraitStudio {
+  #land: LandMessage | undefined;
+  #aloneCanvas: OffscreenCanvas | undefined;
   #alone: Promise<Alone> | undefined;
   #sheetCanvas: OffscreenCanvas | undefined;
   #sheet: Promise<Sheet> | undefined;
@@ -156,23 +243,52 @@ class PortraitStudio {
   #patchUnturn: readonly [number, number] | undefined;
   #currentId = 0;
   #rafHandle: number | undefined;
+  #pendingOrder: PaintMessage | undefined;
+  #isDraining = false;
 
-  setLand(message: Extract<ToPortraitWorker, { type: "land" }>): void {
+  setLand(message: LandMessage): void {
+    this.#land = message;
     void this.#alone?.then((old) => old.drop());
-    this.#alone = Alone.open(contextOf(new OffscreenCanvas(1, 1)), {
-      heightAt: (x, z) =>
-        samplePatch(this.#patch, x, z, this.#patchPivot, this.#patchUnturn),
-      dry: message.dry,
-      air: message.air,
-      countries: message.countries,
-      lamps: message.lamps,
-    });
+    this.#alone = undefined;
+    this.#aloneCanvas = undefined;
+    void this.#readyAlone();
   }
 
   cancel(id: number): void {
+    if (this.#pendingOrder?.id === id) this.#pendingOrder = undefined;
     if (this.#currentId === id) {
       this.#currentId = 0;
       this.#stopAnimation();
+    }
+  }
+
+  requestPaint(order: PaintMessage): void {
+    this.#stopAnimation();
+    this.#currentId = order.id;
+    this.#pendingOrder = order;
+    if (!this.#isDraining) void this.#drain();
+  }
+
+  async #drain(): Promise<void> {
+    this.#isDraining = true;
+    try {
+      while (this.#pendingOrder !== undefined) {
+        const order = this.#pendingOrder;
+        this.#pendingOrder = undefined;
+        await this.#runOrder(order);
+      }
+    } finally {
+      this.#isDraining = false;
+    }
+  }
+
+  async #runOrder(order: PaintMessage): Promise<void> {
+    try {
+      await this.#paint(order);
+    } catch (error: unknown) {
+      if (this.#currentId !== order.id) return;
+      const reason = error instanceof Error ? error.message : String(error);
+      this.#post({ type: "failed", id: order.id, reason });
     }
   }
 
@@ -183,14 +299,36 @@ class PortraitStudio {
     }
   }
 
+  #readyAlone(): Promise<Alone> | undefined {
+    const land = this.#land;
+    if (land === undefined) return undefined;
+    if (this.#alone === undefined || this.#aloneCanvas === undefined) {
+      const canvas = new OffscreenCanvas(1, 1);
+      canvas.addEventListener("webglcontextlost", () => {
+        this.#alone = undefined;
+        this.#aloneCanvas = undefined;
+      });
+      this.#aloneCanvas = canvas;
+      this.#alone = Alone.open(contextOf(canvas), {
+        heightAt: (x, z) =>
+          samplePatch(this.#patch, x, z, this.#patchPivot, this.#patchUnturn),
+        dry: land.dry,
+        air: land.air,
+        countries: land.countries,
+        lamps: land.lamps,
+      });
+    }
+    return this.#alone;
+  }
+
   async #readySheet(): Promise<{
     readonly sheet: Sheet;
     readonly canvas: OffscreenCanvas;
   }> {
     if (this.#sheet === undefined || this.#sheetCanvas === undefined) {
       const canvas = new OffscreenCanvas(
-        STUDY.canvas.width,
-        STUDY.canvas.height,
+        STUDY.output.width,
+        STUDY.output.height,
       );
       this.#sheetCanvas = canvas;
       this.#sheet = Sheet.open(canvas, () => {
@@ -199,34 +337,23 @@ class PortraitStudio {
       });
     }
     const sheet = await this.#sheet;
-    sheet.size = { ...STUDY.canvas, density: 1 };
+    sheet.size = { ...STUDY.output, density: 1 };
     return { sheet, canvas: this.#sheetCanvas };
   }
 
-  async paint(
-    order: Extract<ToPortraitWorker, { type: "paint" }>,
-  ): Promise<void> {
+  async #paint(order: PaintMessage): Promise<void> {
     const { id, lone, stand, height, colors, hour, tint, calm } = order;
-    this.#stopAnimation();
-    this.#currentId = id;
-    if (this.#alone === undefined) {
+    if (this.#currentId !== id) return;
+    const aloneReady = this.#readyAlone();
+    if (aloneReady === undefined) {
       this.#post({ type: "empty", id });
       return;
     }
     const [alone, { sheet, canvas }] = await Promise.all([
-      this.#alone,
+      aloneReady,
       this.#readySheet(),
     ]);
     if (this.#currentId !== id) return;
-
-    // Immediately show the genuine woven primed-linen underwash so there is zero placeholder-to-canvas pop.
-    const unit = Math.sqrt((STUDY.canvas.height * STUDY.canvas.width) / USUAL);
-    const draw = drawsFrom(SEED);
-    const prime = [...groundOf(STUDY.canvas, { unit, tint, draw })];
-    if (!calm) {
-      this.#layPrimeOnly(sheet, prime, tint);
-      this.#sendBitmap(id, canvas, false);
-    }
 
     const { subject, framed } = this.#prepareSubject(lone, stand, height, hour);
     const portrait = await alone.picture(subject, {
@@ -246,17 +373,61 @@ class PortraitStudio {
       return;
     }
 
+    const dryness = sampleDry(this.#land?.dry, stand.at[0], stand.at[2]);
     const seen = seenFromPortrait(portrait, STUDY.seen, {
       kind: lone.thing.kind,
       hour,
       colors,
       distance: framed.distance,
       horizon: framed.horizon,
+      dryness,
     });
-    const staged = collectStudyStrokes(seen);
     if (this.#currentId !== id) return;
 
-    this.#renderStrokes(id, sheet, canvas, prime, staged, tint, calm);
+    const session = new PortraitSession(sheet, seen, tint);
+    this.#deliverSession(id, session, canvas, calm);
+  }
+
+  #deliverSession(
+    id: number,
+    session: PortraitSession,
+    canvas: OffscreenCanvas,
+    calm: boolean,
+  ): void {
+    if (calm) {
+      session.paintAll();
+      if (this.#currentId !== id) return;
+      this.#sendBitmap(id, canvas, true);
+      return;
+    }
+    session.preplan();
+    if (this.#currentId !== id) return;
+    this.#streamSession(id, session, canvas);
+  }
+
+  #streamSession(
+    id: number,
+    session: PortraitSession,
+    canvas: OffscreenCanvas,
+  ): void {
+    let lastNow = performance.now();
+    const tick = (now: number): void => {
+      this.#rafHandle = undefined;
+      if (this.#currentId !== id) return;
+      const dt = Math.max(
+        1 / 120,
+        Math.min(MAX_FRAME_STEP_S, (now - lastNow) / 1000),
+      );
+      lastNow = now;
+      const isDone = session.step(dt);
+      if (this.#currentId !== id) return;
+      this.#sendBitmap(id, canvas, isDone);
+      if (!isDone) {
+        this.#rafHandle = nextFrame(tick);
+      }
+    };
+    // Land the first opening graphite strokes immediately without waiting a full frame.
+    tick(lastNow + 16);
   }
 
   /** Computes terrain-safe, sun-lit framing and optional compact yard attachment for `Alone`. */
@@ -282,7 +453,7 @@ class PortraitStudio {
       return { subject: { ...withoutYard, stand, yard }, framed: baseFramed };
     }
 
-    // Rotate strongly backlit standalone items toward warm 3/4 sunlight while counter-rotating terrain heights.
+    // Gently nudge strongly backlit standalone items toward warm 3/4 sunlight without ever turning past the front facade.
     const flat = Math.hypot(keyDir[0], keyDir[2]) || 1;
     const sunDot =
       (Math.sin(stand.yaw) * keyDir[0] + Math.cos(stand.yaw) * keyDir[2]) /
@@ -290,8 +461,13 @@ class PortraitStudio {
     if (keyDir[1] <= 0.05 || sunDot >= 0.15) {
       return { subject: { ...withoutYard, stand }, framed: baseFramed };
     }
-    const targetFrontYaw = Math.atan2(keyDir[0], keyDir[2]) - 0.52;
-    const delta = targetFrontYaw - stand.yaw;
+    const desiredYaw = Math.atan2(keyDir[0], keyDir[2]) - 0.52;
+    const delta = clamp(
+      wrapAngle(desiredYaw - stand.yaw),
+      -MAX_BACKLIT_YAW_RAD,
+      MAX_BACKLIT_YAW_RAD,
+    );
+    const targetFrontYaw = stand.yaw + delta;
     const [cos, sin] = [Math.cos(delta), Math.sin(delta)];
     const litStand: Stand = {
       ...stand,
@@ -319,7 +495,7 @@ class PortraitStudio {
     stand: Stand,
   ): { readonly look: Look } | undefined {
     if (yard === undefined) return undefined;
-    if (!isBoxInFront(yard.look, framed, 0.55)) return undefined;
+    if (!isBoxInFront(yard.look, framed, 0.45)) return undefined;
     const subjectSpan = Math.max(
       1.5,
       Math.hypot(
@@ -332,84 +508,6 @@ class PortraitStudio {
       yard.look.high[2] - yard.look.low[2],
     );
     return yardSpan <= subjectSpan * MAX_YARD_SPAN_RATIO ? yard : undefined;
-  }
-
-  #layPrimeOnly(sheet: Sheet, prime: readonly Stroke[], tint: Color): void {
-    sheet.stretch({ canvas: STUDY.canvas, onto: "linen", tint });
-    if (prime.length > 0) {
-      const notes = new Notes();
-      prime.forEach((stroke, i) =>
-        notes.add(stroke, { begins: i, ends: i + 1 }),
-      );
-      sheet.take(notes);
-      sheet.lay([0, prime.length], 0, prime.length);
-    }
-    sheet.show();
-  }
-
-  #renderStrokes(
-    id: number,
-    sheet: Sheet,
-    canvas: OffscreenCanvas,
-    prime: readonly Stroke[],
-    staged: readonly StagedStroke[],
-    tint: Color,
-    calm: boolean,
-  ): void {
-    sheet.stretch({ canvas: STUDY.canvas, onto: "linen", tint });
-    const notes = new Notes();
-    // Place primed linen wash in negative pre-roll time [-1, -0.01] so the live clock begins cleanly at 0.
-    const primeCount = prime.length;
-    prime.forEach((stroke, i) => {
-      const t0 = -1 + (i / Math.max(1, primeCount)) * 0.85;
-      const t1 = t0 + 0.08;
-      notes.add(stroke, { begins: t0, ends: t1 });
-    });
-
-    const { timed, duration } = scheduleStudyStrokes(staged);
-    for (const item of timed) {
-      notes.add(item.stroke, { begins: item.begins, ends: item.ends });
-    }
-    sheet.take(notes);
-
-    // Lay primed linen underwash first.
-    if (primeCount > 0) sheet.lay([0, primeCount], -1.01, 0);
-
-    if (calm || timed.length === 0 || duration <= 0) {
-      if (timed.length > 0) {
-        sheet.lay([primeCount, notes.count], 0, duration + 1e-3);
-      }
-      sheet.show();
-      this.#sendBitmap(id, canvas, true);
-      return;
-    }
-
-    let laidClock = 0;
-    let lastNow = performance.now();
-    const tick = (now: number): void => {
-      this.#rafHandle = undefined;
-      if (this.#currentId !== id) return;
-      const dt = Math.max(
-        1 / 120,
-        Math.min(MAX_FRAME_STEP_S, (now - lastNow) / 1000),
-      );
-      lastNow = now;
-      const nextClock = Math.min(duration, laidClock + dt);
-      const [first, end] = notes.between(laidClock, nextClock, notes.count);
-      const clampedFirst = Math.max(primeCount, first);
-      if (end > clampedFirst) {
-        sheet.lay([clampedFirst, end], laidClock, nextClock);
-      }
-      laidClock = nextClock;
-      sheet.show();
-      const isDone = laidClock >= duration - 1e-5;
-      this.#sendBitmap(id, canvas, isDone);
-      if (!isDone) {
-        this.#rafHandle = nextFrame(tick);
-      }
-    };
-    // Kick off the first gentle brushstrokes immediately without waiting a full frame.
-    tick(lastNow + 16);
   }
 
   #sendBitmap(id: number, canvas: OffscreenCanvas, isDone: boolean): void {
@@ -433,10 +531,5 @@ self.addEventListener("message", ({ data }: MessageEvent<ToPortraitWorker>) => {
     studio.cancel(data.id);
     return;
   }
-  studio.paint(data).catch((error: unknown) => {
-    const reason = error instanceof Error ? error.message : String(error);
-    const failed: FromPortraitWorker = { type: "failed", id: data.id, reason };
-    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- A worker's postMessage takes no target origin.
-    self.postMessage(failed);
-  });
+  studio.requestPaint(data);
 });

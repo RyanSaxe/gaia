@@ -17,6 +17,7 @@ import {
   type Lighting,
   Marks,
   Mosaic,
+  type MoteHabitat,
   Paper,
   type Program,
   type Part,
@@ -43,7 +44,7 @@ import {
   smallerOn,
 } from "@gaia/draw";
 import { type Land, landWith } from "@gaia/land";
-import type { Vec3 } from "@gaia/numbers";
+import { type Vec3, clamp, smooth } from "@gaia/numbers";
 import { COUNTRIES, type Country, RAMPS } from "@gaia/palettes";
 import {
   Clouds,
@@ -162,6 +163,51 @@ function chimneysOf(
       Math.hypot(a.at[0] - start.x, a.at[2] - start.z) -
       Math.hypot(b.at[0] - start.x, b.at[2] - start.z),
   );
+}
+
+const HABITAT_GRID = 128;
+
+/** Lush-land suitability (0 over water, steep rock or worn paths; 1 on calm vegetated ground) using only `rough`, `water`, `shore` and `worn`. */
+function lushMaskAt(land: Land, x: number, z: number, h: number): number {
+  if (land.water(x, z, h) !== undefined) return 0;
+  const gx = land.rough(x + 2, z) - land.rough(x - 2, z);
+  const gz = land.rough(x, z + 2) - land.rough(x, z - 2);
+  const roughSlope = Math.hypot(gx, gz) / 4;
+  return (
+    smooth(0.5, 3.5, land.shore(x, z)) *
+    (1 - smooth(0.42, 0.8, roughSlope)) *
+    (1 - 0.65 * smooth(0.55, 0.9, land.worn(x, z)))
+  );
+}
+
+/** Bakes a 128×128 RG8 terrain-elevation and lush-land habitat texture without touching lazy fine `Squares`. */
+function habitatOf(land: Land, span: number): MoteHabitat {
+  const n = HABITAT_GRID;
+  const count = n * n;
+  const heights = new Float32Array(count);
+  const masks = new Float32Array(count);
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (let j = 0; j < n; j++) {
+    const z = ((j + 0.5) / n - 0.5) * span;
+    for (let i = 0; i < n; i++) {
+      const x = ((i + 0.5) / n - 0.5) * span;
+      const k = j * n + i;
+      const h = land.rough(x, z);
+      heights[k] = h;
+      if (h < minY) minY = h;
+      if (h > maxY) maxY = h;
+      masks[k] = lushMaskAt(land, x, z, h);
+    }
+  }
+  const rangeY = Math.max(1, maxY - minY);
+  const data = new Uint8Array(count * 2);
+  for (let k = 0; k < count; k++) {
+    const normH = clamp(((heights[k] as number) - minY) / rangeY);
+    data[k * 2] = Math.round(normH * 255);
+    data[k * 2 + 1] = Math.round(clamp(masks[k] as number) * 255);
+  }
+  return { n, span, minY, rangeY, data };
 }
 
 function lightOf(
@@ -452,6 +498,7 @@ export class Painter {
     atmosphere.setVents(chimneysOf(world.land, chimneys));
     const { plan, tables } = world.land;
     const land = landWith(plan, tables);
+    atmosphere.setHabitat(habitatOf(land, world.land.dry.span));
     const { seed } = sky;
     const painter = new Painter(gl, {
       world,
@@ -493,6 +540,7 @@ export class Painter {
     this.#parts.atmosphere.setVents(
       chimneysOf(world.land, this.#parts.chimneys),
     );
+    this.#parts.atmosphere.setHabitat(habitatOf(land, world.land.dry.span));
     this.#parts = { ...this.#parts, light: fresh };
     for (const by of [this.#walker, this.#visitor]) by?.turnTo(world);
     this.#isTurning = false;

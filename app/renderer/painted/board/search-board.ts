@@ -98,10 +98,14 @@ interface Opened {
   /** Whether somebody chose the row. Then it stays chosen when more is found. */
   isChosen: boolean;
   preview: PageView | undefined;
+  /** Outgoing previews currently cross-fading out so `#drop()` can clean them up. */
+  readonly fading: Set<PageView>;
   /** The row whose code is shown, or on its way. */
   previewed: string | undefined;
   /** The line that is drawn while one waits for the first answer. */
   sign: HTMLElement | undefined;
+  /** Quiet chalk hint shown only when the search input is empty. */
+  readonly hint: HTMLElement;
 }
 
 export class SearchBoard implements SearchPiece {
@@ -149,6 +153,11 @@ export class SearchBoard implements SearchPiece {
       this.#ask(opened, (rows) => rows.findIndex(isLeft));
     }
     if (left === undefined) this.#startAnew(opened);
+    this.#syncHint(opened);
+    // Touch taps fire synthetic click on the canvas right after pointerup; re-focus once it settles.
+    setTimeout(() => {
+      if (this.#opened === opened) opened.field.focus();
+    }, 0);
   }
   close(): void {
     this.#drop();
@@ -247,9 +256,28 @@ export class SearchBoard implements SearchPiece {
     const layer = this.#layer;
     const { sheet, box } = layer.place;
     const layout = layOut(layer.place);
-    const { sizes, list } = layout;
-    const element = add(sheet, "section", "board-page board-search");
+    const { sizes, list, code } = layout;
+    const element = add(
+      sheet,
+      "section",
+      "board-page board-search board-settle",
+    );
     place(element, box);
+    if (sizes.isNarrow && code !== undefined) {
+      const divider = add(element, "div", "search-divider");
+      place(divider, {
+        left: 12,
+        top: list.top + list.height + 1,
+        width: Math.max(0, box.width - 24),
+        height: 1,
+      });
+    }
+    const hint = add(element, "div", "search-hint");
+    hint.textContent = "Type a file, symbol, or place";
+    place(hint, {
+      left: sizes.isNarrow ? 20 : sizes.title.x,
+      top: list.top + 8,
+    });
     const field = new Field(element, {
       label: "Search",
       word: this.#word,
@@ -285,14 +313,20 @@ export class SearchBoard implements SearchPiece {
       isTyping: false,
       isChosen: false,
       preview: undefined,
+      fading: new Set(),
       previewed: undefined,
       sign: undefined,
+      hint,
     };
   }
   #drop(): void {
     const opened = this.#opened;
     this.#opened = undefined;
     this.#library.endSearch();
+    if (opened !== undefined) {
+      for (const view of opened.fading) view.close();
+      opened.fading.clear();
+    }
     opened?.preview?.close();
     opened?.sign?.remove();
     opened?.element.remove();
@@ -314,10 +348,15 @@ export class SearchBoard implements SearchPiece {
     opened.isTyping = true;
     opened.isChosen = false;
     opened.wide.clear();
+    this.#syncHint(opened);
     if (word.trim() === "") {
       this.#library.endSearch();
       this.#receive(opened, NO_ANSWER);
     } else this.#ask(opened);
+  }
+  #syncHint(opened: Opened): void {
+    const isEmpty = this.#word.trim() === "" && opened.uses === undefined;
+    opened.hint.hidden = !isEmpty;
   }
   /** Asks for the word, or for the users of what one came for. `wanted` finds the row one left, or gives -1. */
   #ask(
@@ -346,7 +385,14 @@ export class SearchBoard implements SearchPiece {
   ): Promise<void> {
     try {
       const first = await this.#library.uses(uses, FIRST);
-      if (opened.uses === uses) hear(first);
+      if (opened.uses !== uses) return;
+      // Fall back to project-wide symbol search instead of trapping the user on an empty 0-result board.
+      if (first.matches === 0 && this.#word.trim() !== "") {
+        opened.uses = undefined;
+        this.#library.search(this.#word, hear);
+        return;
+      }
+      hear(first);
       if (!first.more) return;
       const all = await this.#library.uses(uses);
       if (opened.uses === uses) hear(all);
@@ -409,10 +455,10 @@ export class SearchBoard implements SearchPiece {
 
   // Choosing
 
-  #choose(opened: Opened, row: number): void {
+  #choose(opened: Opened, row: number, isKeyboard = false): void {
     if (row === opened.chosen || opened.rows[row] === undefined) return;
     opened.chosen = row;
-    opened.list.choose(row);
+    opened.list.choose(row, isKeyboard);
     this.#tell(opened);
     this.#preview(opened);
     this.#shine(opened);
@@ -422,7 +468,7 @@ export class SearchBoard implements SearchPiece {
     while (row in opened.rows && !isChoosable(opened.rows[row] as ListRow)) {
       row += by;
     }
-    this.#choose(opened, row);
+    this.#choose(opened, row, true);
   }
   #click(row: number): void {
     const opened = this.#opened;
@@ -499,12 +545,36 @@ export class SearchBoard implements SearchPiece {
         const isWanted = this.#opened === opened && opened.previewed === key;
         if (!isWanted || page === undefined) return;
         const old = opened.preview;
-        opened.preview = this.#pageAround(row, page, box, opened.layout.sizes);
-        old?.close();
+        const next = this.#pageAround(row, page, box, opened.layout.sizes);
+        next.element.classList.add("board-preview-settle");
+        opened.preview = next;
+        if (old !== undefined) this.#fadePreviewOut(opened, old);
       },
       (error: Error) =>
         console.error(`gaia: ${row.path} could not be read: ${error.message}`),
     );
+  }
+  #fadePreviewOut(opened: Opened, old: PageView): void {
+    old.element.style.pointerEvents = "none";
+    const isCalm =
+      typeof matchMedia === "function" &&
+      matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (isCalm || typeof old.element.animate !== "function") {
+      old.close();
+      return;
+    }
+    opened.fading.add(old);
+    const done = (): void => {
+      if (!opened.fading.delete(old)) return;
+      old.close();
+    };
+    const animation = old.element.animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: 80,
+      easing: "ease-out",
+      fill: "forwards",
+    });
+    animation.addEventListener("finish", done);
+    animation.addEventListener("cancel", done);
   }
   #pageAround(
     { line, match, path }: ListRow,

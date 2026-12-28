@@ -18,8 +18,10 @@ const USUAL = 1984 * 1116;
 const SEED = 4;
 /** Searching graphite lines put down first on bare linen. */
 const PENCIL = 52;
+const PORTRAIT_PENCIL = 32;
 /** Windows that are painted for themselves. */
 const WINDOWS = 16;
+const PORTRAIT_WINDOWS = 12;
 /** Rounds he goes on for a world that takes its time. */
 const ROUNDS = 16;
 
@@ -276,11 +278,67 @@ const SMALL: How = {
 const MENDS = ["form", "things", "form"] as const;
 const SMALLS = ["around", "bloom", "form", "post"] as const;
 
+/** Adaptive shape-fitting block-in for square hung portraits: hugs silhouettes cleanly on bare linen. */
+const PORTRAIT_COAT: Work = [
+  "cover",
+  amount(128, 128, 48, 3, 6),
+  {
+    fit: 2.9,
+    reach: 0.18,
+    long: 5,
+    stop: 0.14,
+    down: 0.5,
+    isUnder: true,
+    wet: 0.26,
+    pick: 0.04,
+    body: 0.34,
+    dry: 0.08,
+    load: 1.55,
+  },
+];
+const PORTRAIT_ROOF: Work = [
+  "roof",
+  amount(46, 42, 20, 4, 8),
+  { reach: 0.11, long: 6, stop: 0.11, ...CRISP_WET },
+];
+const PORTRAIT_PLANES: Work = [
+  "planes",
+  amount(46, 46, 22, 5, 9),
+  { reach: 0.11, long: 7, stop: 0.1, ...CRISP_WET },
+];
+const PORTRAIT_LAND: Work = [
+  "land",
+  amount(54, 72, 34, 5, 9),
+  { reach: 0.14, long: 5.5, stop: 0.08, ...CRISP_WET },
+];
+const PORTRAIT_THINGS: Work = [
+  "things",
+  amount(64, 42, 20, 4, 9),
+  { reach: 0.11, long: 4.5, stop: 0.095, ...CRISP_WET },
+];
+const PORTRAIT_FORMS: Work = ["form", amount(56, 28, 15, 5, 9), FORMS[2]];
+const PORTRAIT_FOOT: Work = ["foot", amount(14, 20, 12, 4, 8), FOOT[2]];
+const PORTRAIT_BEAMS: Work = ["beam", amount(44, 9, 6, 6, 11), BEAMS[2]];
+const PORTRAIT_DOOR: Work = ["door", amount(8, 14, 8, 3, 5), DOOR[2]];
+const PORTRAIT_FRAMES: Work = ["frame", amount(32, 5.2, 3.6, 4, 9), FRAMES[2]];
+const PORTRAIT_AROUND: Work = ["around", amount(32, 16, 8, 4, 9), AROUND[2]];
+const PORTRAIT_ACCENTS: Work = [
+  "accent",
+  amount(30, 7.2, 4.4, 3, 7),
+  ACCENTS[2],
+];
+const PORTRAIT_FINER = [
+  ["form", 64, 18, 10, 4, 8],
+  ["small", 96, 9.5, 5.5, 4, 8],
+] as const;
+
 export interface PlanOrder {
   /** The size of the canvas in the pixels that strokes are given in, about four for a spot. */
   readonly canvas: Grid;
   /** Whether another picture hangs there already. Then there is no pencil, and first of all it is painted shut. */
   readonly isOver?: boolean;
+  /** Full-screen scene painting (default) or compact 4-stage alla-prima portrait study. */
+  readonly style?: "scene" | "portrait";
 }
 
 class Plan {
@@ -289,8 +347,12 @@ class Plan {
   readonly #hand: Hand;
   readonly #sketched: () => Generator<Stroke>;
   readonly #isOver: boolean;
+  readonly #style: "scene" | "portrait";
 
-  constructor(seen: Seen, { canvas: size, isOver = false }: PlanOrder) {
+  constructor(
+    seen: Seen,
+    { canvas: size, isOver = false, style = "scene" }: PlanOrder,
+  ) {
     const draw = drawsFrom(SEED);
     const scale = size.width / seen.width;
     const unit = Math.sqrt((size.height * size.width) / USUAL);
@@ -302,10 +364,15 @@ class Plan {
     this.#hand = new Hand(tools);
     this.#sketched = (): Generator<Stroke> => sketch(tools);
     this.#isOver = isOver;
+    this.#style = style;
   }
 
   *steps(): Generator<Step> {
-    if (!this.#isOver) yield* this.#strokes(this.#pencil());
+    if (this.#style === "portrait") {
+      yield* this.#portraitSteps();
+      return;
+    }
+    if (!this.#isOver) yield* this.#strokes(this.#pencil(PENCIL));
     yield reached("sketched");
     if (this.#isOver) yield* this.#strokes(this.#washes());
     yield reached("washed");
@@ -325,11 +392,53 @@ class Plan {
     yield reached("ended");
   }
 
-  *#pencil(): Generator<Stroke> {
+  *#portraitSteps(): Generator<Step> {
+    yield* this.#strokes(this.#pencil(PORTRAIT_PENCIL));
+    yield reached("sketched");
+    yield reached("washed");
+    yield* this.#work(PORTRAIT_COAT);
+    yield reached("covered");
+    this.#canvas.look();
+    yield* this.#strokes(this.#portraitFocal());
+    yield reached("closed");
+    yield* this.#strokes(this.#portraitStructure());
+    yield reached("painted");
+    this.#canvas.look();
+    for (const [name, strokes, from, to, least, most] of PORTRAIT_FINER) {
+      yield* this.#work([name, amount(strokes, from, to, least, most), THIN]);
+    }
+    yield reached("refined");
+  }
+
+  *#portraitFocal(): Generator<Stroke> {
+    const { parts, panes } = this.#eyes.house;
+    if (parts !== undefined) yield* this.#hand.work(...PORTRAIT_ROOF);
+    yield* this.#hand.work(...PORTRAIT_PLANES);
+    yield* this.#hand.work(...PORTRAIT_LAND);
+    yield* this.#hand.work(...PORTRAIT_THINGS);
+    if (parts !== undefined) {
+      yield* this.#hand.windows(panes.slice(0, PORTRAIT_WINDOWS));
+    }
+    yield* this.#hand.work(...PORTRAIT_FORMS);
+  }
+
+  *#portraitStructure(): Generator<Stroke> {
+    const { parts } = this.#eyes.house;
+    yield* this.#hand.work(...PORTRAIT_FOOT);
+    if (parts !== undefined) {
+      yield* this.#hand.work(...PORTRAIT_BEAMS);
+      yield* this.#hand.work(...PORTRAIT_DOOR);
+      yield* this.#hand.work(...PORTRAIT_FRAMES);
+    }
+    yield* this.#hand.work(...PORTRAIT_AROUND);
+    yield* this.#hand.work(...PORTRAIT_ACCENTS);
+  }
+
+  *#pencil(limit: number): Generator<Stroke> {
     let count = 0;
     for (const stroke of this.#sketched()) {
       yield stroke;
-      if (++count >= PENCIL) return;
+      if (++count >= limit) return;
     }
   }
   *#strokes(some: Iterable<Stroke>): Generator<Step> {

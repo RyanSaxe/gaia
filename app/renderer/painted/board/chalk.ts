@@ -248,6 +248,7 @@ export function waitingLine(
   parent: HTMLElement,
   [x, y]: Point,
   long: number,
+  delay = 400,
 ): HTMLCanvasElement {
   const { canvas, g }: Sheet = sheetOf(long, 12, density());
   const n = Math.ceil(long / 6);
@@ -265,7 +266,7 @@ export function waitingLine(
   canvas.animate(
     [{ clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0)" }],
     {
-      delay: 400,
+      delay,
       duration: 12_000,
       easing: "cubic-bezier(.15,.55,.4,1)",
       fill: "backwards",

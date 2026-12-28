@@ -5,7 +5,7 @@
 import { type HeldKey, HeldKeys } from "../easel/held.ts";
 import type { Leaving } from "../easel/owner.ts";
 import type { Opening } from "../easel/piece.ts";
-import { Ending } from "./ending.ts";
+import { Ending, type LeapPose } from "./ending.ts";
 import type { MapOrder, PlaceOrder } from "./brush/serve.ts";
 import type { Painter, Picture } from "./painter.ts";
 import { type Hanging, Room } from "./room/room.ts";
@@ -21,8 +21,8 @@ import MapWorker from "./wait/worker.ts?worker";
 const FINE = { view: 4, over: 8 } as const;
 /** Spots of a map that is painted, about, for a wide canvas and for an upright one. */
 const MAP = { wide: 672_000, tall: 389_000 } as const;
-/** Milliseconds after which the canvas goes, whatever he is at. */
-const LATEST = 800;
+/** Milliseconds after which the canvas goes, whatever he is at (remembered views finish the current brush load; cold over-paintings run the agreed 7s study, skippable on tap or key). */
+const LATEST = { remembered: 800, over: 7200 } as const;
 
 /** From where the map is seen, and how many spots it has. */
 export interface MapView extends Setting {
@@ -63,7 +63,7 @@ export class Arrival {
     const { into, hour } = order;
     this.#order = order;
     this.#room = new Room({ into, hour });
-    this.#frame.style.position = "absolute";
+    this.#frame.style.cssText = "position:absolute;visibility:hidden";
     into.append(this.#frame);
     this.#listen();
   }
@@ -72,11 +72,13 @@ export class Arrival {
   get opening(): Opening {
     const { x, y, width, height } = this.#room.hanging;
     const { clientWidth, clientHeight } = this.#room.layer;
+    const viewW = clientWidth > 0 ? clientWidth : innerWidth;
+    const viewH = clientHeight > 0 ? clientHeight : innerHeight;
     return {
-      left: x / clientWidth,
-      right: (x + width) / clientWidth,
-      top: y / clientHeight,
-      bottom: (y + height) / clientHeight,
+      left: x / viewW,
+      right: (x + width) / viewW,
+      top: y / viewH,
+      bottom: (y + height) / viewH,
     };
   }
   /** Begins to paint a view on the bare canvas, for a world that somebody has seen before. Resolves with the first strokes. */
@@ -103,7 +105,8 @@ export class Arrival {
     const map = await mapOf({ laid, form: width / height });
     if (map === null || this.#isLate) return;
     if (!this.#isMap) {
-      await this.#begin({ ...this.#mapOrder, onto: "painting" });
+      const onto = this.#picture === undefined ? "linen" : "painting";
+      await this.#begin({ ...this.#mapOrder, onto });
     }
     const { painter } = this.#order;
     const { eye, large } = map;
@@ -135,15 +138,27 @@ export class Arrival {
   async leave(
     begun: Promise<void>,
     look?: (opening: Opening) => Promise<Seen>,
+    onLeap?: (pose: LeapPose) => void,
   ): Promise<Leaving> {
-    const finish = async (): Promise<void> => {
+    const limit = look === undefined ? LATEST.remembered : LATEST.over;
+    let paintedOver = false;
+    const prepare = async (): Promise<void> => {
       await begun;
       if (this.#isLate) return;
-      if (look !== undefined) {
+      if (look !== undefined && !this.#isEager) {
         const seen = await look(this.opening);
-        if (this.#isLate) return;
-        this.#paintOver(seen);
+        if (this.#isLate || this.#isEager) return;
+        paintedOver = await this.#paintOver(seen);
       }
+    };
+    await Promise.race([
+      prepare().catch((error: Error) => {
+        console.error(`gaia: the view can't be painted: ${error.message}`);
+      }),
+      passed(LATEST.over),
+    ]);
+    const finish = async (): Promise<void> => {
+      if (this.#isLate) return;
       const { painter } = this.#order;
       painter.tell({ isReady: true, isEager: this.#isEager });
       if (this.#isEager || this.#picture === undefined) return;
@@ -159,7 +174,10 @@ export class Arrival {
       // A painter who can't go on lets one through all the same.
       console.error(`gaia: the painting stays unfinished: ${error.message}`);
     });
-    await Promise.race([finished, passed(LATEST)]);
+    await Promise.race([
+      finished,
+      passed(paintedOver ? limit : LATEST.remembered),
+    ]);
     this.#isLate = true;
     const { into, isCalm } = this.#order;
     into.style.background = "none";
@@ -169,6 +187,7 @@ export class Arrival {
       canvas: this.#frame,
       isCalm: isCalm() || this.#picture === undefined,
       isHurried: this.#isEager,
+      ...(onLeap !== undefined && { onLeap }),
       ended: (): void => this.#clear(),
     });
     return this.#ending;
@@ -185,16 +204,31 @@ export class Arrival {
     return this.#keys.all;
   }
 
-  #paintOver(seen: Seen): void {
+  async #paintOver(seen: Seen): Promise<boolean> {
     const canvas = scaledUp(seen, FINE.over);
-    const tint = this.#room.light;
+    if (this.#picture === undefined) {
+      const glow = await this.#room.glow();
+      if (this.#isLate || this.#isEager) return false;
+      this.#hang();
+      this.#picture = this.#order.painter.paint({
+        is: "place",
+        seen,
+        canvas,
+        onto: "linen",
+        isStudy: true,
+        tint: this.#room.light,
+        glow,
+      });
+      return true;
+    }
     this.#picture = this.#order.painter.paint({
       is: "place",
       seen,
       canvas,
       onto: "painting",
-      tint,
+      tint: this.#room.light,
     });
+    return true;
   }
   #hang(): void {
     const { painter } = this.#order;
@@ -205,6 +239,9 @@ export class Arrival {
       style.top = `${y}px`;
       style.width = `${width}px`;
       style.height = `${height}px`;
+      if (!this.#isLate) {
+        style.visibility = this.#room.isReady ? "visible" : "hidden";
+      }
       painter.size({ width, height, density });
     });
   }

@@ -6,6 +6,7 @@ import {
   type Vec3,
   add,
   along,
+  clamp,
   drawsFrom,
   fbm,
   lerp,
@@ -448,12 +449,10 @@ export function washingQuilt(yard: Yard): void {
             const qy = lerp(1.32, 0.62, (r + 0.5) / 3);
             const qz = side * (0.04 + (r + 0.5) * 0.055);
             const row = quiltColors[(r * 4 + c) % quiltColors.length] as number;
-            paint.built.box(
-              [qx, qy, qz],
-              [0.33, 0.24, 0.025],
-              row,
-              0.03 - decay * 0.08,
-            );
+            const patch = boxOf(0.33, 0.24, 0.025)
+              .shifted(qx, qy, qz)
+              .withFlex(([, py]) => clamp((1.44 - py) / 0.95) ** 1.4 * 0.45);
+            paint.built.add(patch, row, 0.03 - decay * 0.08);
           }
         }
       }
@@ -472,7 +471,13 @@ const SHEET_ACROSS = 10;
 const SHEET_DOWN = 8;
 
 /** Builds the back face of a billowing cloth sheet, sewn to its front along the hem. */
-function sheetBack({ positions, normals, index }: Surface): Surface {
+function sheetBack({
+  positions,
+  normals,
+  index,
+  tone,
+  flex,
+}: Surface): Surface {
   const places = Float32Array.from(positions);
   const away = normals.map((v) => -v);
   for (let j = 0; j < positions.length / 3; j++) {
@@ -484,7 +489,7 @@ function sheetBack({ positions, normals, index }: Surface): Surface {
       places[i] = (positions[i] as number) + by;
     }
   }
-  return new Surface(places, away, flipped(index));
+  return new Surface(places, away, flipped(index), tone, flex);
 }
 
 /** Washing variant "sheets": twin laundry lines braced by a center prop pole + grounded wash tub. */
@@ -549,7 +554,7 @@ export function washingSheets(yard: Yard, seed: number): void {
       ];
       for (const s of sheets) {
         const phase = draw() * TAU;
-        const blow = lerp(0.14, 0.24, draw());
+        const blow = lerp(0.05, 0.11, draw());
         const front = gridOf(
           (a, b) => {
             const x = s.x + (a - 0.5) * s.w * (1 - 0.05 * b);
@@ -561,7 +566,10 @@ export function washingSheets(yard: Yard, seed: number): void {
           },
           SHEET_ACROSS,
           SHEET_DOWN,
-        );
+        ).withFlex((_, j) => {
+          const row = Math.floor(j / (SHEET_ACROSS + 1));
+          return row === 0 ? 0 : (row / SHEET_DOWN) ** 1.35;
+        });
         const tone = Array.from({ length: front.count }, (_, j) => {
           const a = (j % (SHEET_ACROSS + 1)) / SHEET_ACROSS;
           const down = Math.floor(j / (SHEET_ACROSS + 1));

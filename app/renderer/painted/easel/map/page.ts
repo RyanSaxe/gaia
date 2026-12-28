@@ -18,6 +18,7 @@ import { Glow } from "./glow.ts";
 import type { WrittenName } from "./names.ts";
 import { type MapPlace, type Under, placesIn, under } from "./places.ts";
 import { type LeaningEasel, SmallMap } from "./small.ts";
+import { type MapSpot, paintTrail } from "../wood/trail.ts";
 
 /** The least radius of a light, as a share of the painting's height. */
 const LEAST = 0.021;
@@ -26,6 +27,8 @@ const SIZE = 0.0215;
 const SEED = 5;
 /** How far a name keeps from the edge of the painting. */
 const EDGE = 0.015;
+/** Milliseconds over which the painted vermilion footpath dashes stride out to the X. */
+const TRAIL_MS = 260;
 
 /** The easel as the map uses it. What is laid over a picture belongs to that one: another picture takes all of it away. */
 export interface MapEasel extends Easel, LeaningEasel {
@@ -35,6 +38,8 @@ export interface MapEasel extends Easel, LeaningEasel {
   note(name?: Lettering, x?: number, y?: number): void;
   /** Paints the one who walks there, turned by so much from the way one looks at the picture. */
   figure(at: Seen, turn: number): void;
+  /** Paints a vermilion footpath and X directly onto the canvas (no glow), or clears it. */
+  trail?(picture?: OffscreenCanvas): void;
 }
 
 /** A finished map. */
@@ -66,6 +71,10 @@ export class MapPage implements MapPiece {
   #hand: Hand | undefined;
   /** The ID of the building whose name one reads. */
   #pointed: string | undefined;
+  /** Where the traveller stands on the painted map, for drawing the vermilion footpath. */
+  #hereSpot: MapSpot | undefined;
+  /** Active vermilion footpath animation from the traveller to a chosen destination. */
+  #trail: { readonly to: MapSpot; elapsed: number } | undefined;
 
   constructor(order: MapOrder) {
     const { map, placed, height } = order;
@@ -98,11 +107,19 @@ export class MapPage implements MapPiece {
     this.#shine();
     const { x, z, yaw } = here();
     const at = projection(map.eye, map.form)(x, height(x, z), z);
+    this.#hereSpot =
+      at.u >= 0.01 && at.u <= 0.99 && at.v >= 0.02 && at.v <= 0.99
+        ? [at.u, at.v]
+        : undefined;
+    this.#trail = undefined;
+    easel.trail?.();
     easel.figure(at, yaw - map.eye.yaw);
   }
 
   close(): void {
     this.#order.easel.note();
+    this.#order.easel.trail?.();
+    this.#trail = undefined;
     this.#hand = undefined;
     this.#view = undefined;
   }
@@ -115,6 +132,13 @@ export class MapPage implements MapPiece {
 
   frame(milliseconds: number): void {
     if (this.#glow.step(milliseconds)) this.#shine();
+    if (this.#trail !== undefined && this.#trail.elapsed < TRAIL_MS) {
+      this.#trail.elapsed = Math.min(
+        TRAIL_MS,
+        this.#trail.elapsed + Math.max(0, milliseconds),
+      );
+      this.#paintTrail();
+    }
   }
 
   pointer(gesture: Gesture, { u, v, isOnPicture, event }: Pointed): boolean {
@@ -128,18 +152,23 @@ export class MapPage implements MapPiece {
       setCursor(event, at ? "pointer" : "default");
     }
     if (gesture !== "click" || at === undefined) return false;
-    this.#choose(at, isFinger);
+    this.#choose(at, [u, v]);
     return true;
   }
 
-  /** A finger can't rest on a house. Its first touch says the name, and the second goes there. */
-  #choose({ place, to }: Under, isFinger: boolean): void {
-    if (isFinger && this.#isNew(place)) this.#point(place);
-    else this.#hand?.go(to);
+  /** Clicking or tapping any house, landmark, or open ground paints the vermilion footpath + X (no glow) and travels there. */
+  #choose({ to }: Under, spot: MapSpot): void {
+    this.#trail = { to: spot, elapsed: 45 };
+    this.#paintTrail();
+    this.#hand?.go(to);
   }
 
-  #isNew(place: MapPlace | undefined): boolean {
-    return place !== undefined && place.id !== this.#pointed;
+  #paintTrail(): void {
+    if (this.#trail === undefined) return;
+    const { map, easel } = this.#order;
+    if (easel.trail === undefined) return;
+    const progress = Math.min(1, this.#trail.elapsed / TRAIL_MS);
+    easel.trail(paintTrail(map.form, this.#trail.to, this.#hereSpot, progress));
   }
 
   shot(): undefined {

@@ -4,6 +4,7 @@
 import type { ToRenderer } from "../../world-service/protocol.ts";
 import type { WorldService } from "../service.ts";
 import { Arrival } from "./arrive/arrival.ts";
+import type { LeapPose } from "./arrive/ending.ts";
 import type { Painter } from "./arrive/painter.ts";
 import type { Seen } from "./arrive/seen.ts";
 import { viewIn } from "./arrive/last/bytes.ts";
@@ -38,6 +39,9 @@ const BACK = 15;
 const isClose = (a: Standpoint, b: Standpoint): boolean =>
   Math.hypot(a.x - b.x, a.z - b.z) < BACK;
 
+/** Milliseconds to wait after `world.progress` before priming bare linen on a cold build. */
+const PRIME_DELAY_MS = 450;
+
 type Remembered = Extract<ToRenderer, { type: "world.remembered" }>;
 
 const nextFrame = (): Promise<number> =>
@@ -59,19 +63,24 @@ export class Entrance implements Foyer {
   #sitting = new AbortController();
   /** Whether nothing hides the world any more. What is left of the room goes by itself. */
   #isAway = false;
+  /** Whether a built world has already arrived (cached load — never prime). */
+  #isBuilt = false;
+  /** Whether priming or mapping has already started for a cold build. */
+  #hasPrimed = false;
+  /** Cancellable timer that delays canvas priming until a cold build is confirmed. */
+  #primeTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor({ painter, hour, isCalm, service }: EntranceOrder) {
     const into = document.createElement("div");
-    into.style.cssText = "position:fixed;inset:0;overflow:hidden";
+    into.style.cssText =
+      "position:fixed;top:0;left:0;width:100%;height:100%;height:100dvh;overflow:hidden";
     document.body.append(into);
     this.#service = service;
     this.#hour = hour;
     this.#arrival = new Arrival({ into, hour, painter, isCalm });
+    // Hold quiet bare linen until world-service tells us whether this is a cached load or a cold build.
+    this.#begun = Promise.resolve();
     this.#end = service.on((message) => this.#hear(message));
-    // The world opens without him, too.
-    this.#begun = this.#arrival.prime().catch((error: Error) => {
-      console.error(`gaia: nobody paints: ${error.message}`);
-    });
   }
   /** Has him begin something once he is at work on what came before. */
   #next(begin: () => Promise<void>, what: string): void {
@@ -86,19 +95,48 @@ export class Entrance implements Foyer {
   say(line: string | undefined): void {
     this.#arrival.say(line);
   }
+  get #mayPrime(): boolean {
+    return (
+      !this.#isOver &&
+      !this.#isBuilt &&
+      !this.#hasPrimed &&
+      this.#view === undefined
+    );
+  }
+  #cancelPrime(): void {
+    if (this.#primeTimer === undefined) return;
+    clearTimeout(this.#primeTimer);
+    this.#primeTimer = undefined;
+  }
+  #schedulePrime(): void {
+    if (!this.#mayPrime || this.#primeTimer !== undefined) return;
+    this.#primeTimer = setTimeout(() => {
+      this.#primeTimer = undefined;
+      if (!this.#mayPrime) return;
+      this.#hasPrimed = true;
+      this.#next(() => this.#arrival.prime(), "nobody paints");
+    }, PRIME_DELAY_MS);
+  }
+
   #hear(message: ToRenderer): void {
     if (message.type === "world.building" && this.#view === undefined) {
       this.#arrival.tell(message.done / message.total);
-    }
-    if (message.type === "world.remembered") {
+    } else if (message.type === "world.remembered") {
+      this.#cancelPrime();
       this.#next(() => this.#recall(message), "the last view can't be painted");
-    }
-    if (message.type === "world.laid") {
+    } else if (message.type === "world.built") {
+      this.#cancelPrime();
+      this.#isBuilt = true;
+    } else if (message.type === "world.laid") {
+      this.#cancelPrime();
+      this.#hasPrimed = true;
       const { land } = message;
       this.#sitting.abort();
       this.#sitting = new AbortController();
       const { signal } = this.#sitting;
       this.#next(() => this.#lay(land, signal), "there is no first map");
+    } else if (message.type === "world.progress") {
+      this.#schedulePrime();
     }
   }
   /** What somebody saw last of this world, in the light of now, but only if they begin there. He never paints a place where nobody arrives. */
@@ -138,14 +176,19 @@ export class Entrance implements Foyer {
   async open(
     from: Standpoint,
     look: (opening: Opening) => Promise<Seen>,
+    onLeap?: (pose: LeapPose) => void,
   ): Promise<Leaving> {
     this.#listenNoMore();
     const isThere = this.#view !== undefined && isNear(this.#view, from);
-    return this.#arrival.leave(this.#begun, isThere ? undefined : look);
+    return this.#arrival.leave(this.#begun, isThere ? undefined : look, onLeap);
   }
   /** Resolves with the keys that are held down, once nothing hides the world any more. */
   async away(leaving: Leaving): Promise<readonly HeldKey[]> {
-    const finish = (): void => leaving.finish();
+    const startWidth = innerWidth;
+    // Ignore iOS Safari URL-bar height-only bounces; only abort the leap on a true width or orientation change.
+    const finish = (): void => {
+      if (Math.abs(innerWidth - startWidth) > 2) leaving.finish();
+    };
     addEventListener("resize", finish);
     while (!leaving.isAway) await nextFrame();
     removeEventListener("resize", finish);
@@ -159,6 +202,7 @@ export class Entrance implements Foyer {
   }
   #listenNoMore(): void {
     this.#isOver = true;
+    this.#cancelPrime();
     this.#end();
     this.#sitting.abort();
   }

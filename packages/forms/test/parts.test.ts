@@ -284,6 +284,29 @@ describe("shared sub-part builders", () => {
     expect(ruined.paints[0]?.washes.some((w) => w.row === R.coral)).toBe(false);
   });
 
+  it("awning pins canopy edges and valance tops at flex 0 while billowing mid-canopy and valance tips", () => {
+    const fresh = awning({ age: 0, seed: 19, stripe: "coral" }, new Parts());
+    const [paint] = fresh.paints;
+    if (paint === undefined) throw new Error("expected awning paint");
+    expect(paint.washes.length).toBeGreaterThanOrEqual(10);
+    // Every canopy top & underside stripe pairs identical flex, pinned to 0 at ledger & front bar.
+    for (let i = 0; i < paint.washes.length; i += 2) {
+      const top = Array.from(paint.washes[i]?.mesh.flex ?? []);
+      const under = Array.from(paint.washes[i + 1]?.mesh.flex ?? []);
+      expect(top.length).toBeGreaterThan(0);
+      expect(under).toEqual(top);
+      expect(top.slice(0, 3)).toEqual([0, 0, 0]);
+      expect(top.slice(-3)).toEqual([0, 0, 0]);
+      expect(Math.max(...top)).toBeGreaterThan(0.2);
+      expect(Math.max(...top)).toBeLessThanOrEqual(0.26);
+    }
+    // Hanging valance tabs pin at 0 along the front eaves bar and flutter at their bottom tips.
+    const valanceFlex = paint.wood.flex ?? [];
+    expect(valanceFlex.length).toBeGreaterThan(0);
+    expect(Math.min(...valanceFlex)).toBe(0);
+    expect(Math.max(...valanceFlex)).toBeGreaterThanOrEqual(0.5);
+  });
+
   it("stonePlinth supports 1.2 m slope sink and 0.05 m pad sink, and weathers at age 4", () => {
     const deep = stonePlinth({ age: 0, seed: 23, sink: 1.2 }, new Parts());
     const pad = stonePlinth({ age: 0, seed: 23, sink: 0.05 }, new Parts());

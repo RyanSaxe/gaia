@@ -2,10 +2,16 @@
 
 Start with the [README](../../README.md) and
 [Jev setup](../getting-started/connect-jev.md). The project uses Node 26, pnpm
-10, Git and stable Rust from rustup. Install `curl` and CMake as well. The
-engine uses `curl` for OpenRouter requests and grammar downloads, and one of its
-dependencies builds with CMake. `pnpm engine` selects rustup's cargo through
+10, Git and stable Rust from rustup. Install `curl` and `cmake` as well: the
+engine uses `curl` for OpenRouter requests and grammar downloads, and `cmake` is
+a native build prerequisite for `tree-sitter`'s WASM grammar runtime
+(`wasmtime-c-api-impl`). `pnpm engine` selects rustup's cargo through
 `tools/cargo-env.ts`.
+
+With Nix, `nix develop` enters a shell that provides `cmake`, `pkg-config`,
+`curl`, Node 26, pnpm 10 and `rustup` from [`flake.nix`](../../flake.nix). If
+you use `direnv`, run `direnv allow` once to load the shell automatically from
+[`.envrc`](../../.envrc) whenever you enter a checkout or worktree.
 
 ## Run the app
 

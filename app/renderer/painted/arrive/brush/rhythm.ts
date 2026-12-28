@@ -16,20 +16,30 @@ export interface Pace {
 }
 const PACES: Readonly<Record<Stage, Pace>> = {
   sketched: { seconds: 0.42, many: 52, seen: 1, gap: 0, rest: 0 },
-  washed: { seconds: 2.2, many: 95, seen: 2.2, gap: 0, rest: 0.6 },
-  covered: { seconds: 0.78, many: 64, seen: 1.9, gap: 0.02, rest: 0.8 },
-  closed: { seconds: 1.8, many: 340, seen: 1.8, gap: 0.06, rest: 1.2 },
-  painted: { seconds: 2.0, many: 430, seen: 1.7, gap: 0.1, rest: 1.6 },
-  refined: { seconds: 5.0, many: 660, seen: 1.6, gap: 0.16, rest: 2.0 },
-  ended: { seconds: 200, many: 480, seen: 1.6, gap: 0.9, rest: 1.4 },
+  washed: { seconds: 2.2, many: 95, seen: 2.2, gap: 0, rest: 0.18 },
+  covered: { seconds: 0.78, many: 64, seen: 1.9, gap: 0.01, rest: 0.22 },
+  closed: { seconds: 1.8, many: 340, seen: 1.8, gap: 0.02, rest: 0.28 },
+  painted: { seconds: 2.0, many: 430, seen: 1.7, gap: 0.03, rest: 0.35 },
+  refined: { seconds: 5.0, many: 660, seen: 1.6, gap: 0.05, rest: 0.45 },
+  ended: { seconds: 200, many: 480, seen: 1.6, gap: 0.25, rest: 0.4 },
+};
+/** Alla-prima rhythm for hung code-easel portraits (~2.0 s total across 4 natural stages). */
+export const PORTRAIT_PACES: Readonly<Record<Stage, Pace>> = {
+  sketched: { seconds: 0.26, many: 32, seen: 1.2, gap: 0, rest: 0 },
+  washed: { seconds: 0.01, many: 1, seen: 1, gap: 0, rest: 0 },
+  covered: { seconds: 0.48, many: 78, seen: 1.8, gap: 0.01, rest: 0.18 },
+  closed: { seconds: 0.58, many: 220, seen: 1.7, gap: 0.02, rest: 0.24 },
+  painted: { seconds: 0.38, many: 150, seen: 1.6, gap: 0.02, rest: 0.28 },
+  refined: { seconds: 0.34, many: 160, seen: 1.5, gap: 0.03, rest: 0.32 },
+  ended: { seconds: 0.34, many: 160, seen: 1.5, gap: 0.03, rest: 0.32 },
 };
 /** While he paints a map: the ground of the canvas, the land, what is done of the world, and what he does while nothing new can be seen. */
 export const MAP_PACES = {
-  prime: { seconds: 3.2, many: 40, seen: 1.5, gap: 0.08, rest: 0.35 },
-  land: { seconds: 10, many: 950, seen: 1.9, gap: 0.08, rest: 0.9 },
-  due: { seconds: 26, many: 950, seen: 1.9, gap: 0.16, rest: 1.8 },
-  calm: { seconds: 135, many: 300, seen: 1.6, gap: 0.9, rest: 0.4 },
-  leaves: { seconds: 6, many: 110, seen: 2, gap: 0.3, rest: 0 },
+  prime: { seconds: 3.2, many: 40, seen: 1.5, gap: 0.04, rest: 0.18 },
+  land: { seconds: 10, many: 950, seen: 1.9, gap: 0.04, rest: 0.3 },
+  due: { seconds: 26, many: 950, seen: 1.9, gap: 0.06, rest: 0.45 },
+  calm: { seconds: 135, many: 300, seen: 1.6, gap: 0.35, rest: 0.25 },
+  leaves: { seconds: 6, many: 110, seen: 2, gap: 0.15, rest: 0 },
 } as const satisfies Record<string, Pace>;
 /** What to expect of a stage before it is planned, in seconds. */
 const EXPECTED = {
@@ -58,17 +68,24 @@ export class Rhythm implements Planned {
   time = 0;
   readonly #width: number;
   readonly #draw: () => number;
+  readonly #paces: Readonly<Record<Stage, Pace>>;
   #stage: Stage = "sketched";
   #dip: number | undefined;
   #end = 0;
 
   /** `width` is that of the canvas. */
-  constructor(width: number, isOver: boolean, draw: () => number) {
+  constructor(
+    width: number,
+    isOver: boolean,
+    draw: () => number,
+    paces: Readonly<Record<Stage, Pace>> = PACES,
+  ) {
     this.marks = isOver
       ? { ...EXPECTED_OVER, sketched: 0 }
       : { ...EXPECTED, sketched: SKETCHING };
     this.#width = width;
     this.#draw = draw;
+    this.#paces = paces;
   }
 
   reach(stage: Stage): void {
@@ -76,7 +93,7 @@ export class Rhythm implements Planned {
     this.#stage = STAGES[STAGES.indexOf(stage) + 1] ?? "ended";
   }
   /** Gives the next stroke its moment, in the pace of the stage he is at or in another one. */
-  place(stroke: Stroke, pace: Pace = PACES[this.#stage]): Moment {
+  place(stroke: Stroke, pace: Pace = this.#paces[this.#stage]): Moment {
     const { seconds, many, seen, gap, rest } = pace;
     const beat = seconds / (many * (1.2 + gap + rest / 6.5));
     const way = Math.sqrt(lengthOf(stroke.way) / this.#width);

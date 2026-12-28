@@ -14,11 +14,19 @@ const viewOf = ({ corners }: Skin): DataView =>
 const trianglesOf = ({ index, count }: Skin): number =>
   Math.trunc((index?.length ?? count) / 3);
 
+function keptFlexOf(
+  flex: Uint8Array | undefined,
+  kept: readonly number[],
+): Uint8Array | undefined {
+  if (flex === undefined) return undefined;
+  return Uint8Array.from(kept, (from) => flex[from] as number);
+}
+
 /** The same surface with all its corners in one cell of a grid put together, or nothing where that saves little. It stays closed, for corners of any facing are joined. */
 export function coarsened(skin: Skin, cell: number): Skin | undefined {
   const triangles = trianglesOf(skin);
   if (triangles < LEAST) return undefined;
-  const { corners, stride, count, index, mixes: _, ...rest } = skin;
+  const { corners, stride, count, index, mixes: _, flex, ...rest } = skin;
   const view = viewOf(skin);
   const fine = 1 / cell;
   const known = new Map<string, number>();
@@ -27,7 +35,7 @@ export function coarsened(skin: Skin, cell: number): Skin | undefined {
     const o = i * stride;
     const at = (axis: number): number =>
       Math.round(view.getFloat32(o + axis * 4, true) * fine);
-    const key = `${at(0)},${at(1)},${at(2)}|${corners[o + 15]}`;
+    const key = `${at(0)},${at(1)},${at(2)}|${corners[o + 15]}|${flex?.[i] ?? 0}`;
     const had = known.get(key);
     if (had !== undefined) return had;
     known.set(key, kept.length);
@@ -48,12 +56,14 @@ export function coarsened(skin: Skin, cell: number): Skin | undefined {
     const o = from * stride;
     own.set(corners.subarray(o, o + stride), i * stride);
   }
+  const ownFlex = keptFlexOf(flex, kept);
   return {
     ...rest,
     stride,
     corners: own,
     count: kept.length,
     index: indexOf(left, kept.length),
+    ...(ownFlex === undefined ? {} : { flex: ownFlex }),
   };
 }
 
@@ -68,9 +78,9 @@ const PLAIN = {
   apart: false,
 } as const;
 
-/** Whether a surface mixes ramps, which one that is put together cannot. */
-function isMixed({ corners, stride, count, style }: Skin): boolean {
-  if (stride !== 20) return true;
+/** Whether a surface mixes ramps or bends in wind, which one that is put together cannot. */
+function isMixed({ corners, stride, count, style, flex }: Skin): boolean {
+  if (stride !== 20 || flex !== undefined) return true;
   if (style.second === 0) return false;
   for (let i = 0; i < count; i++) {
     if ((corners[i * stride + 19] as number) > 1) return true;

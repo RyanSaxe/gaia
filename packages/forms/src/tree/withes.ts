@@ -7,6 +7,7 @@ import {
   along,
   drawsFrom,
   lerp,
+  mix,
   oneOf,
   scale,
   sub,
@@ -103,7 +104,7 @@ function behind(draw: Draw, i: number): Mark {
   const t = 0.1 + (0.8 * (i - FRONT + draw())) / 7;
   const wide = 1 - 0.18 * t;
   return {
-    p: add(hang(t), [-0.12 - 0.12 * draw(), 0, (draw() - 0.5) * 0.2]),
+    p: add(hang(t), [-0.018 - 0.018 * draw(), 0, (draw() - 0.5) * 0.036]),
     n: [0, 0, 0],
     dir: [0.2 * (draw() - 0.5), -1, 0.2 * (draw() - 0.5)],
     w: 0.3 * wide * (0.8 + 0.4 * draw()),
@@ -122,7 +123,7 @@ function before(draw: Draw, i: number): Mark {
   const t = 0.16 + (0.72 * (i + draw())) / FRONT;
   const q = 1 - 0.35 * t;
   return {
-    p: add(hang(t), [(draw() - 0.5) * 0.12, 0, (draw() - 0.5) * 0.12]),
+    p: add(hang(t), [(draw() - 0.5) * 0.024, 0, (draw() - 0.5) * 0.024]),
     n: [0, 0, 0],
     dir: [0.12, -1, 0],
     w: 0.2 * q * 1.25,
@@ -182,14 +183,16 @@ export function lock(
   ]);
   const k = Math.sqrt(size);
   const side: Vec3 = [-out[2], 0, out[0]];
+  const spread = Math.min(wide, 0.12);
   for (let w = 0; w < withes; w++) {
     const a = draw() * TAU;
     const ring: Vec3 = [Math.cos(a), 0, Math.sin(a)];
-    const p = add(top, scale(ring, wide * Math.sqrt(draw())));
+    const p = w === 0 ? top : add(top, scale(ring, spread * Math.sqrt(draw())));
     const l = long * (0.7 + 0.32 * draw());
-    const line = [0, 0.25, 0.5, 0.75, 1].map((t) => {
+    const line = [0, 0.2, 0.48, 0.75, 1].map((t) => {
       const [x, y] = hang(t);
-      return add(along(p, out, x * l), [0, y * l, 0]);
+      const base = t === 0 ? top : mix(top, p, Math.min(1, t * 4));
+      return add(along(base, out, x * l), [0, y * l, 0]);
     });
     strand(of, "canopy", line, {
       half: (t) => 0.011 * (1 - 0.5 * t),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LOAD_BEAT, type Planned, Tempo } from "./tempo.ts";
+import { LOAD_BEAT, OVER_STUDY, type Planned, Tempo } from "./tempo.ts";
 
 const BEAT = 1 / 60;
 const LOADING = {
@@ -137,24 +137,37 @@ describe("while a world loads", () => {
 });
 
 describe("over another picture", () => {
-  it("finishes the first big shapes, if that takes but a moment", () => {
+  it("paints a balanced 7-second study through full detail before opening the portal", () => {
     const end = endOf({ there: 0, isOver: true });
-    expect(end.clock).toBeGreaterThanOrEqual(OVER.washed);
-    expect(end.since).toBeLessThan(0.75);
+    expect(end.clock).toBeGreaterThanOrEqual(OVER.closed);
+    expect(end.since).toBeGreaterThanOrEqual(OVER_STUDY - 0.1);
+    expect(end.since).toBeLessThanOrEqual(OVER_STUDY + 0.1);
   });
-  it("doesn't finish even those if that takes long", () => {
-    const slow = { ...OVER, washed: 40, closed: 50 };
-    const tempo = new Tempo({ marks: slow }, true);
+  it("stops early once refined when a shorter study finishes before 7 seconds", () => {
+    const compact = {
+      ...OVER,
+      washed: 1.2,
+      covered: 2.4,
+      closed: 3.6,
+      painted: 5.0,
+      refined: 7.0,
+    };
+    const tempo = new Tempo({ marks: compact }, true);
     let since = 0;
     while (!tempo.isDry && since < 9) {
       tempo.step(BEAT, { since, share: 1, isReady: true, isEager: false });
       since += BEAT;
     }
-    expect(since).toBeLessThan(0.8);
+    expect(tempo.isDry).toBe(true);
+    expect(tempo.clock).toBeGreaterThanOrEqual(compact.refined);
+    expect(since).toBeLessThanOrEqual(OVER_STUDY + 0.1);
   });
-  it.each([0.7, 1.2, 4])("stops as soon as the place is ready: %d", (there) => {
-    expect(waitOf({ there, isOver: true })).toBeLessThan(0.25);
-  });
+  it.each([0.7, 1.2, 4])(
+    "skips the map study immediately when the person taps or presses a key once ready: %d",
+    (there) => {
+      expect(waitOf({ there, wish: there, isOver: true })).toBeLessThan(0.1);
+    },
+  );
 });
 
 describe("finishing the brush load in hand", () => {

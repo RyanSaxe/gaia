@@ -2,7 +2,7 @@
 // triangles between them. It is moved and lit exactly as three.js moves and lights
 // a geometry, so what is painted on it lies where it is drawn.
 
-import type { Vec3 } from "@gaia/numbers";
+import { type Vec3, clamp } from "@gaia/numbers";
 import { Matrix3, Matrix4, Vector3 } from "./three.ts";
 
 /** Reads place or normal `i` into a vector. */
@@ -170,17 +170,21 @@ export class Surface {
   readonly index: readonly number[];
   /** Each place's own shift in value, where it has one. */
   readonly tone: Float32Array | undefined;
+  /** Each place's cloth wind weight in [0, 1], where it has one. */
+  readonly flex: Float32Array | undefined;
 
   constructor(
     positions: Float32Array,
     normals: Float32Array,
     index: readonly number[],
     tone?: Float32Array,
+    flex?: Float32Array,
   ) {
     this.positions = positions;
     this.normals = normals;
     this.index = index;
     this.tone = tone;
+    this.flex = flex;
   }
 
   /** A surface whose normals follow from its triangles. */
@@ -188,6 +192,7 @@ export class Surface {
     points: readonly Vec3[],
     index: readonly number[],
     tone?: readonly number[],
+    flex?: readonly number[],
   ): Surface {
     const positions = Float32Array.from(points.flat());
     return new Surface(
@@ -195,6 +200,7 @@ export class Surface {
       normalsOf(positions, index),
       index,
       tone && Float32Array.from(tone),
+      flex && Float32Array.from(flex, (v) => clamp(v)),
     );
   }
 
@@ -221,6 +227,26 @@ export class Surface {
       changed(this.normals, (v) => v.applyNormalMatrix(facing)),
       this.index,
       this.tone,
+      this.flex,
+    );
+  }
+
+  /** The same surface with per-vertex cloth wind weight in [0, 1]. */
+  withFlex(
+    flex: ArrayLike<number> | ((p: Vec3, i: number) => number),
+  ): Surface {
+    const weights =
+      typeof flex === "function"
+        ? Float32Array.from({ length: this.count }, (_, i) =>
+            clamp(flex(this.place(i), i)),
+          )
+        : Float32Array.from(flex, (v) => clamp(v));
+    return new Surface(
+      this.positions,
+      this.normals,
+      this.index,
+      this.tone,
+      weights,
     );
   }
 
@@ -260,6 +286,7 @@ export class Surface {
       pick(this.normals, 3),
       Array.from({ length: this.index.length }, (_, i) => i),
       this.tone && pick(this.tone, 1),
+      this.flex && pick(this.flex, 1),
     );
   }
 
@@ -270,6 +297,7 @@ export class Surface {
       normalsOf(this.positions, this.index),
       this.index,
       this.tone,
+      this.flex,
     );
   }
 
@@ -280,6 +308,7 @@ export class Surface {
       smoothNormalsOf(this.positions, this.index, creaseCos, radial),
       this.index,
       this.tone,
+      this.flex,
     );
   }
 }

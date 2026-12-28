@@ -37,11 +37,11 @@ void main() {
   gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4. - 1., 0., 1.);
 }`,
   fragment: `${HEAD}
-uniform sampler2D kept, painting, glow, note, figure;
+uniform sampler2D kept, painting, prevPainting, glow, note, figure, trail;
 // Boxes in pixels: the opening, and the name and the figure as shares of it.
 uniform vec4 hole, noteAt, figureAt;
 uniform vec2 size;
-uniform float quiet, lit;
+uniform float quiet, lit, uShiftY, uAlpha, uMix;
 uniform vec3 light, lamp, lampAt;
 uniform vec4 feet[${MOST_FEET}];
 uniform float wet[${MOST_FEET}];
@@ -85,6 +85,8 @@ vec3 shaded(vec3 land, vec2 p) {
   vec2 e = (p - middle) / vec2(max(1., feet[1].x - feet[0].x) * .62, feet[0].w * 3.4);
   float wide = .40 - .09 * (wet[0] + wet[1] + wet[2]);
   dark = 1. - (1. - dark) * (1. - wide * exp(-dot(e, e) * 1.6));
+  dark *= quiet;
+  ring *= quiet;
   land *= mix(vec3(1.), vec3(.20, .34, .36), dark);
   return land + ring * (.10 + .30 * land) * vec3(.92, 1., 1.02);
 }
@@ -93,9 +95,12 @@ bool isWithin(vec2 t) {
   return all(greaterThan(t, vec2(0))) && all(lessThan(t, vec2(1)));
 }
 
-vec3 pictureAt(vec2 t, vec2 p) {
-  vec3 paint = texture(painting, t).rgb;
+vec3 pictureAt(vec2 t, vec2 p, vec4 h) {
+  vec3 curr = texture(painting, t).rgb;
+  vec3 paint = uMix >= .999 ? curr : mix(texture(prevPainting, t).rgb, curr, uMix);
   float pale = paleness(paint);
+  vec4 tr = texture(trail, t);
+  paint = paint * (1. - tr.a) + tr.rgb;
   vec2 f = (t - figureAt.xy) / figureAt.zw;
   if (isWithin(f)) {
     vec4 s = texture(figure, f);
@@ -117,23 +122,27 @@ vec3 pictureAt(vec2 t, vec2 p) {
   paint = lightOver(paint, glows * (.80 + .20 * pale));
   // The weave of the canvas, and a recessed four-sided timber rabbet shadow around it.
   paint *= .985 + .03 * noise(p * .55);
-  float topShadow = .24 * exp(-max(0., hole.w - p.y) / (size.y * .018));
-  float leftShadow = .18 * exp(-max(0., p.x - hole.x) / (size.y * .014));
-  float rightShadow = .11 * exp(-max(0., hole.z - p.x) / (size.y * .010));
-  float bottomShadow = .16 * exp(-max(0., p.y - hole.y) / (size.y * .012));
+  float topShadow = .24 * exp(-max(0., h.w - p.y) / (size.y * .018));
+  float leftShadow = .18 * exp(-max(0., p.x - h.x) / (size.y * .014));
+  float rightShadow = .11 * exp(-max(0., h.z - p.x) / (size.y * .010));
+  float bottomShadow = .16 * exp(-max(0., p.y - h.y) / (size.y * .012));
   float rabbet = clamp(1. - topShadow - leftShadow - rightShadow - bottomShadow, .62, 1.);
   return paint * rabbet;
 }
 
 void main() {
   vec2 p = gl_FragCoord.xy;
-  vec2 d = min(p - hole.xy, hole.zw - p);
-  vec2 q = (p - hole.xy) / (hole.zw - hole.xy);
+  float shiftPx = uShiftY * size.y * .5;
+  vec4 h = hole + vec4(0., shiftPx, 0., shiftPx);
+  vec2 d = min(p - h.xy, h.zw - p);
+  vec2 q = (p - h.xy) / (h.zw - h.xy);
   vec3 land = shaded(landAt(p / size), p);
-  vec3 paint = pictureAt(vec2(q.x, 1. - q.y), p);
-  vec3 color = mix(land, paint, clamp(min(d.x, d.y) + .5, 0., 1.));
-  float near = length(p - lampAt.xy) / lampAt.z;
-  color += lamp * (.34 * exp(-near * near * 4.5) + .18 * exp(-near * 2.2));
+  vec3 paint = pictureAt(vec2(q.x, 1. - q.y), p, h);
+  float inHole = clamp(min(d.x, d.y) + .5, 0., 1.);
+  vec3 color = mix(land, paint, inHole * uAlpha);
+  vec2 lampPos = lampAt.xy + vec2(0., shiftPx);
+  float near = length(p - lampPos) / lampAt.z;
+  color += lamp * uAlpha * (.34 * exp(-near * near * 4.5) + .18 * exp(-near * 2.2));
   o = vec4(color, 1.);
 }`,
 };
@@ -144,10 +153,11 @@ export const WOODEN: ProgramText = {
   vertex: `#version 300 es
 layout(location = 0) in vec4 a;
 layout(location = 1) in vec4 b;
+uniform float uShiftY;
 out vec4 v;
 flat out float grain;
 void main() {
-  gl_Position = vec4(a.xy, 0., 1.);
+  gl_Position = vec4(a.x, a.y + uShiftY, 0., 1.);
   v = vec4(a.zw, b.xy);
   grain = b.z;
 }`,
@@ -155,7 +165,7 @@ void main() {
 in vec4 v;
 flat in float grain;
 uniform vec3 light;
-uniform float warm;
+uniform float warm, uAlpha;
 out vec4 o;
 ${NOISE}
 void main() {
@@ -191,7 +201,8 @@ void main() {
     float innerRim = smoothstep(.52, .98, abs(across));
     c = mix(c, c * vec3(1.22, 1.13, .97) + vec3(.22, .15, .055) * (rim * .80 + innerRim * .45), warm);
   }
-  o = vec4(c * edge, edge);
+  float alpha = edge * uAlpha;
+  o = vec4(c * alpha, alpha);
 }`,
 };
 
@@ -203,10 +214,11 @@ layout(location = 0) in vec4 a;
 layout(location = 1) in vec4 b;
 uniform sampler2D kept;
 uniform vec3 light;
+uniform float uShiftY;
 out vec3 v;
 flat out vec4 tone;
 void main() {
-  gl_Position = vec4(a.xy, 0., 1.);
+  gl_Position = vec4(a.x, a.y + uShiftY, 0., 1.);
   v = vec3(a.zw, b.x);
   vec3 c = textureLod(kept, b.yz, 3.).rgb;
   // Its color by daylight says whether grass grows there, also when the moon makes a path look green.
@@ -217,21 +229,24 @@ void main() {
   fragment: `${HEAD}
 in vec3 v;
 flat in vec4 tone;
+uniform float uAlpha;
 out vec4 o;
 void main() {
   float edge = smoothstep(0., 1., (1. - abs(v.y)) * v.z) * tone.a;
   edge *= smoothstep(0., .28, v.x) * smoothstep(1.04, .80, v.x);
+  float alpha = edge * uAlpha;
   vec3 c = tone.rgb * mix(.70, 1.13, v.x) * mix(vec3(1.), vec3(1.04, 1.01, .92), v.x);
-  o = vec4(min(c, 1.) * edge, edge);
+  o = vec4(min(c, 1.) * alpha, alpha);
 }`,
 };
 
 const FLAT = `#version 300 es
 layout(location = 0) in vec4 a;
 layout(location = 1) in vec4 b;
+uniform float uShiftY;
 out vec2 t;
 void main() {
-  gl_Position = a;
+  gl_Position = vec4(a.x, a.y + uShiftY * a.w, a.z, a.w);
   t = b.xy;
 }`;
 
@@ -243,7 +258,7 @@ export const LEANING: ProgramText = {
 in vec2 t;
 uniform sampler2D painting, glow;
 uniform vec3 light;
-uniform float warm;
+uniform float warm, uAlpha;
 out vec4 o;
 ${SCREEN}
 void main() {
@@ -260,7 +275,7 @@ void main() {
     vec3 rimTint = vec3(.98, .88, .64) * (.28 * edge + .11 * topGlow);
     c = lightOver(c * mix(vec3(1.), vec3(1.10, 1.06, .97), warm), rimTint * warm);
   }
-  o = vec4(c, 1.);
+  o = vec4(c * uAlpha, uAlpha);
 }`,
 };
 
@@ -272,9 +287,10 @@ export const PAPER: ProgramText = {
 in vec2 t;
 uniform sampler2D painting;
 uniform vec3 light;
+uniform float uAlpha;
 out vec4 o;
 void main() {
   vec4 c = texture(painting, t);
-  o = vec4(c.rgb * light, c.a);
+  o = vec4(c.rgb * light * uAlpha, c.a * uAlpha);
 }`,
 };

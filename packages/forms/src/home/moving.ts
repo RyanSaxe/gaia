@@ -40,7 +40,13 @@ export function moveWashes(paint: Paint, from: number, move: Moves): void {
     const positions = Float32Array.from(wash.mesh.positions);
     moveNumbers(positions, 3, 0, move);
     const normals = Float32Array.from(wash.mesh.normals);
-    const mesh = new Surface(positions, normals, wash.mesh.index);
+    const mesh = new Surface(
+      positions,
+      normals,
+      wash.mesh.index,
+      undefined,
+      wash.mesh.flex && Float32Array.from(wash.mesh.flex),
+    );
     paint.washes[i] = { ...wash, mesh };
   }
 }

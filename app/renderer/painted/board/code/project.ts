@@ -21,6 +21,13 @@ export interface Defined {
   readonly name: string;
 }
 
+/** A file or subfolder that stands beside this page in the same folder. */
+export interface Sibling {
+  readonly name: string;
+  readonly path: string;
+  readonly isFolder: boolean;
+}
+
 /** A file as the board shows it, or a folder, whose lines are the names of what lies in it. */
 export interface Page {
   /** That of a folder ends with a slash, and a slash alone is the project. */
@@ -29,6 +36,8 @@ export interface Page {
   readonly lines: readonly string[];
   readonly openings: Openings;
   readonly definitions: readonly Defined[];
+  /** Files and subfolders in the same directory (folders first, sorted). */
+  readonly siblings: readonly Sibling[];
   readonly links: readonly Lead[];
   readonly imported: readonly Lead[];
   /** How many files use it, and on how many of their lines: just what the list of its uses counts. */
@@ -46,6 +55,12 @@ const lastPart = (name: string): string =>
   name.slice(name.lastIndexOf(".") + 1);
 const isMarkdown = (path: string): boolean =>
   /\.(md|mdx|markdown)$/i.test(path);
+const parentInsideOf = (path: string): string | undefined => {
+  if (path === "/") return undefined;
+  const trimmed = path.replace(/\/$/, "");
+  const slash = trimmed.lastIndexOf("/");
+  return slash < 0 ? "" : `${trimmed.slice(0, slash)}/`;
+};
 
 /** The page of what can't be read. Its name is still on the board. */
 export const emptyPage = (path: string): Page => ({
@@ -54,6 +69,7 @@ export const emptyPage = (path: string): Page => ({
   lines: [],
   openings: { cases: [""], at: new Uint16Array() },
   definitions: [],
+  siblings: [],
   links: [],
   imported: [],
   users: 0,
@@ -137,6 +153,8 @@ export class Project {
     const parts = this.#partsOf(file);
     const { quality, importance } = code;
     const leading = [...this.#linesInto(file).values()];
+    const slash = path.lastIndexOf("/");
+    const inside = slash < 0 ? "" : path.slice(0, slash + 1);
     return {
       ...emptyPage(path),
       lines,
@@ -144,6 +162,7 @@ export class Project {
       definitions: all
         .map(({ line, end, name }) => ({ line, end, name: lastPart(name) }))
         .toSorted((a, b) => a.line - b.line),
+      siblings: this.#siblingsIn(inside),
       links: this.#links.get(file).map((l) => this.#leadOf(l)),
       imported: this.#importedBy(file).map((l) => this.#leadOf(l)),
       users: leading.length,
@@ -201,20 +220,34 @@ export class Project {
     return { line, name, goal: { path: this.#pathOf(to), line: toLine } };
   }
 
-  #folder(path: string): Page {
-    const inside = path === "/" ? "" : path;
+  #entriesIn(inside: string): string[] {
     const names = this.#code.files
       .filter((f) => f.path.startsWith(inside))
       .map((f) => f.path.slice(inside.length))
       .map((rest) => /^[^/]*\/?/.exec(rest)?.[0] ?? rest);
-    const lines = [...new Set(names)].toSorted((a, b) => {
+    return [...new Set(names)].toSorted((a, b) => {
       const foldersFirst = Number(b.endsWith("/")) - Number(a.endsWith("/"));
       return foldersFirst || (a < b ? -1 : 1);
     });
+  }
+
+  #siblingsIn(inside: string): Sibling[] {
+    return this.#entriesIn(inside).map((name) => ({
+      name,
+      path: inside + name,
+      isFolder: name.endsWith("/"),
+    }));
+  }
+
+  #folder(path: string): Page {
+    const inside = path === "/" ? "" : path;
+    const lines = this.#entriesIn(inside);
+    const parent = parentInsideOf(path);
     return {
       ...emptyPage(path),
       lines,
       openings: { cases: [""], at: new Uint16Array(lines.length) },
+      siblings: parent === undefined ? [] : this.#siblingsIn(parent),
       links: lines.map((name, i) => ({
         line: i + 1,
         name,

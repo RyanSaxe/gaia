@@ -37,9 +37,9 @@ const spotOf = ({ clientX, clientY }: MouseEvent): ScreenSpot => {
   return { x: clientX / width, y: clientY / height, width, height };
 };
 
-/** Only the first finger and the left button count. */
-const isMeant = ({ isPrimary, button }: PointerEvent): boolean =>
-  isPrimary && button === 0;
+/** Left mouse button or any touch finger (so a second finger can look around while a thumb holds the joystick). */
+const isMeant = ({ isPrimary, button, pointerType }: PointerEvent): boolean =>
+  button === 0 && (isPrimary || pointerType === "touch");
 
 /** Pixels a held pointer must travel before turning the view, so tremors during a double-click never rotate the camera. */
 export const DRAG_DEADZONE = 6;
@@ -64,6 +64,7 @@ function onPointer({ canvas, owner, person }: Listeners): void {
   };
   canvas.addEventListener("pointerdown", (event) => {
     if (!isMeant(event)) return;
+    if (held !== undefined && event.pointerType === "touch") return;
     isDown = true;
     if (owner.pointer("down", event, spotOf(event))) return;
     held = {
@@ -99,12 +100,14 @@ function onPointer({ canvas, owner, person }: Listeners): void {
   // The letters of a board lie over the land, and a press beside them may end there.
   window.addEventListener("pointerup", (event) => {
     if (!isDown || !isMeant(event)) return;
+    if (held !== undefined && event.pointerId !== held.pointerId) return;
     isDown = false;
     if (held) letGo();
     owner.pointer("up", event, spotOf(event));
   });
-  canvas.addEventListener("pointercancel", ({ isPrimary }) => {
-    if (!isPrimary) return;
+  canvas.addEventListener("pointercancel", ({ isPrimary, pointerId }) => {
+    if (held !== undefined && pointerId !== held.pointerId) return;
+    if (held === undefined && !isPrimary) return;
     isDown = false;
     letGo();
   });

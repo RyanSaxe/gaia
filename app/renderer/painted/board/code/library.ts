@@ -19,6 +19,8 @@ export class Library {
   readonly #waiting = new Map<number, Waiting>();
   readonly #pages = new Map<string, Promise<Page | undefined>>();
   readonly #read = new Map<string, Page>();
+  readonly #placePromises = new Map<string, Promise<Goal | undefined>>();
+  readonly #places = new Map<string, Goal | undefined>();
   #lastId = 0;
   #edition = 0;
   #search: { readonly id: number; readonly say: (a: Answer) => void } | null =
@@ -34,6 +36,8 @@ export class Library {
     this.#edition++;
     this.#pages.clear();
     this.#read.clear();
+    this.#placePromises.clear();
+    this.#places.clear();
     this.#send({ type: "code", code });
   }
   /** Grows with every code that is brought. A board that shows an earlier one is out of date. */
@@ -47,7 +51,26 @@ export class Library {
 
   /** Where a thing of the world stands in the code, by its ID. */
   placeOf(id: string): Promise<Goal | undefined> {
-    return this.#ask("place", id);
+    if (this.#places.has(id)) return Promise.resolve(this.#places.get(id));
+    const known = this.#placePromises.get(id);
+    if (known !== undefined) return known;
+    const promise = this.#ask("place", id);
+    this.#placePromises.set(id, promise);
+    promise.then(
+      (goal) => {
+        if (this.#placePromises.get(id) === promise) this.#places.set(id, goal);
+      },
+      () => {
+        if (this.#placePromises.get(id) === promise) {
+          this.#placePromises.delete(id);
+        }
+      },
+    );
+    return promise;
+  }
+  /** Where a thing stands at once, if it was resolved before. */
+  placeAtHand(id: string): Goal | undefined {
+    return this.#places.get(id);
   }
   uses(goal: Goal, most?: number): Promise<Answer> {
     return this.#ask("uses", most === undefined ? { goal } : { goal, most });

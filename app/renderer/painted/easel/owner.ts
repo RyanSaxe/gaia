@@ -7,6 +7,7 @@
 
 import { KEYS } from "../../../keys.ts";
 import type { Seen } from "../arrive/seen.ts";
+import type { LeapPose } from "../arrive/ending.ts";
 import type { Ground } from "./furniture.ts";
 import { type HeldKey, HeldKeys } from "./held.ts";
 import type {
@@ -61,10 +62,14 @@ export interface Land {
   tend(): boolean;
   /** Draws one frame from a place, or from where one stands. */
   draw(place?: Place): void;
+  /** Draws one frame from the live unclamped eye (during and right after a portal leap). */
+  drawEye?(): void;
   /** A small picture for the painter, of the part of the view that lies in the opening. What the screen showed is lost at once, and the picture comes some frames later. */
   look(place: Place, opening: Opening): Promise<Seen>;
   /** One stands there now. */
   arrive(place: Place): void;
+  /** Advances the live 3D camera during the first-person leap through an open easel portal. */
+  leap?(pose: LeapPose): void;
   /** How the land lies where the easel will stand. */
   ground(): Ground;
   light(): HourLight;
@@ -74,6 +79,13 @@ export interface Land {
   silence(): void;
 }
 
+/** Motion context passed to `OwnEasel.stand()`. */
+export interface StandOptions {
+  readonly presence?: number;
+  readonly isCalm?: boolean;
+  readonly passed?: number;
+}
+
 /** The easel as only its owner uses it. */
 export interface OwnEasel extends Easel {
   /** Whether something on it has changed since it was drawn. */
@@ -81,7 +93,9 @@ export interface OwnEasel extends Easel {
   /** Keeps the frame that was just drawn as what stands around it. */
   keep(ground: Ground): void;
   /** Draws what it kept, itself and what hangs on it. `quiet` says from 0 to 1 how far the land has stepped back. */
-  stand(light: HourLight, quiet: number): void;
+  stand(light: HourLight, quiet: number, options?: StandOptions): void;
+  /** Captures the current easel frame for a zero-latency closing dissolve. */
+  snapshot?(): HTMLCanvasElement | undefined;
   /** Leans a small picture in the grass, or takes it away. */
   beside(picture?: Picture): void;
   /** Where that is on the screen. */
@@ -111,6 +125,7 @@ export interface Cover {
 interface Farewell {
   readonly isCalm: boolean;
   readonly isHurried: boolean;
+  readonly onLeap?: (pose: LeapPose) => void;
 }
 export interface Leaving {
   /** Whether nothing hides the place any more. */
@@ -150,8 +165,13 @@ const MIDDLE = [
   [0.5, 0.7],
 ] as const;
 
-/** Milliseconds in which the land steps back behind the easel, and in which warm light settles over what leans beside it. */
-const SETTLE = 220;
+/** Milliseconds in which the easel rises and settles into the grass, and in which warm light settles over what leans beside it. */
+const EASEL_OPEN_MS = 240;
+const CALM_OPEN_MS = 120;
+const EASEL_CLOSE_MS = 170;
+const CALM_CLOSE_MS = 100;
+/** Max milliseconds to stage `piece.prepare()` before revealing the easel. */
+const STAGE_MAX_MS = 180;
 const FOCUS = 135;
 /** So often the land behind an open page is drawn anew. The hour goes on there, and in this time it changes less than anybody sees. */
 const ANEW = 20_000;
@@ -231,7 +251,17 @@ export class Owner implements Hand {
   readonly #pieces: Pieces = {};
   /** The way one came, the front one last. */
   #way: Step[] = [];
+  /** Steps popped via `back()` that `forward()` can restore. */
+  #forward: Step[] = [];
   #stepping: Stepping | undefined;
+  /** Monotonic token cancelling stale staged `prepare()` opens. */
+  #openToken = 0;
+  /** Active closing dissolve overlay, cancelled if the easel re-opens mid-fade. */
+  #closing:
+    | { readonly element: HTMLElement; readonly animation: Animation }
+    | undefined;
+  /** Window mouseup listener for hardware Back/Forward buttons (3 & 4) while easel is open. */
+  #mouseHistory: ((event: MouseEvent) => void) | undefined;
   /** Whether somebody asked for the map before it was there. It opens as soon as it comes, unless they went on to something else or asked once more. */
   #wantsMap = false;
   /** What hangs there as long as there is no map. */
@@ -240,8 +270,6 @@ export class Owner implements Hand {
   #newer: MapPiece | undefined;
   /** The map that leans beside a board. */
   #small: Small | undefined;
-  /** Whether the small map comes with the next frame. Whoever opens a board out of the land waits for the board alone. */
-  #isSmallDue = false;
   /** The board one read or searched on last. It leans beside the map until one opens it again. */
   #last: Step | undefined;
   /** Whether somebody points at what leans there, and how warmly it is highlighted for that. */
@@ -264,12 +292,30 @@ export class Owner implements Hand {
         readonly state: State;
       })
     | undefined;
+  /** Listeners notified whenever `this.is` transitions. */
+  readonly #stateListeners = new Set<(state: State) => void>();
+  #lastState: State = "walking";
   /** When the first page opened, when the last frame was, and when the land behind the page was drawn. */
   #since = 0;
   #framed = 0;
   /** How far the land had stepped back in the last frame. Frames may be left out, so the last one before it is still may not show all of it. */
   #quiet = 0;
   #drawn = 0;
+
+  /** Registers a listener notified whenever `owner.is` changes. */
+  onState(listener: (state: State) => void): () => void {
+    this.#stateListeners.add(listener);
+    listener(this.is);
+    return (): void => {
+      this.#stateListeners.delete(listener);
+    };
+  }
+  #notifyState(): void {
+    const next = this.is;
+    if (next === this.#lastState) return;
+    this.#lastState = next;
+    for (const listener of this.#stateListeners) listener(next);
+  }
 
   constructor({
     land,
@@ -316,6 +362,7 @@ export class Owner implements Hand {
   }
   /** Nothing is open any more. */
   #leaveEasel(): void {
+    this.#detachMouseHistory();
     this.easel.rest();
     if (this.#newer !== undefined) this.plug("map", this.#newer);
   }
@@ -325,12 +372,30 @@ export class Owner implements Hand {
   }
   #show(entry: Entry): void {
     this.#allow(entry.is);
-    if (this.#pieceFor(entry.is) === undefined) {
+    const piece = this.#pieceFor(entry.is);
+    if (piece === undefined) {
       throw new Error(`There is no ${entry.is} to open.`);
     }
+    const token = ++this.#openToken;
+    if (entry.is === "code" && piece.prepare !== undefined) {
+      const ready = piece.prepare(entry.view as never).catch(() => undefined);
+      const wait = new Promise<void>((resolve) =>
+        setTimeout(resolve, STAGE_MAX_MS),
+      );
+      void Promise.race([ready, wait]).then(() => {
+        if (this.#openToken !== token) return;
+        this.#commitShow(entry);
+      });
+      return;
+    }
+    this.#commitShow(entry);
+  }
+  #commitShow(entry: Entry): void {
+    this.#cancelClosing();
     this.#wantsMap = false;
     this.#pending = undefined;
     this.#first = undefined;
+    this.#forward = [];
     const before = this.#front;
     if (entry.is === "map") this.#remember();
     else this.#leaveMark();
@@ -347,25 +412,49 @@ export class Owner implements Hand {
 
   /** More steps than there are lead back into the land. */
   back(steps = 1): void {
-    if (this.#stepping?.phase.is === "leaving") return;
+    this.#openToken++;
     if (this.#stepping !== undefined) {
-      // Behind the easel they would see that the land has changed.
-      if (this.#land.mayStay()) this.#endStepping();
-      else this.#hurry(this.#stepping);
+      this.#backStepping(this.#stepping);
       return;
     }
     const before = this.#front;
-    const way = this.#way.slice(0, Math.max(0, this.#way.length - steps));
-    if ((way.at(-1)?.entry.is ?? "map") === "map") this.#remember();
-    this.#way = way;
+    const nextLength = Math.max(0, this.#way.length - steps);
+    const nextFront = this.#way[nextLength - 1];
+    if ((nextFront?.entry.is ?? "map") === "map") this.#remember();
+    else this.#leaveMark();
+    const popped = this.#way.slice(nextLength);
+    this.#way = this.#way.slice(0, nextLength);
+    if (this.#way.length === 0) this.#forward = [];
+    else this.#forward.push(...popped.toReversed());
     this.#bringUp(before);
   }
+  #backStepping(stepping: Stepping): void {
+    if (stepping.phase.is === "leaving") return;
+    // Behind the easel they would see that the land has changed.
+    if (this.#land.mayStay()) this.#endStepping();
+    else this.#hurry(stepping);
+  }
+
+  /** Moves forward along steps popped via `back()`. */
+  forward(): void {
+    if (this.#stepping !== undefined || this.#way.length === 0) return;
+    const next = this.#forward.pop();
+    if (next === undefined) return;
+    this.#openToken++;
+    const before = this.#front;
+    if (next.entry.is === "map") this.#remember();
+    else this.#leaveMark();
+    this.#way = [...this.#way, next];
+    this.#bringUp(before);
+  }
+
   light(lights: readonly Light[]): void {
     const front = this.#way.at(-1);
     if (front !== undefined) front.lights = lights;
     this.#small?.light(lights);
   }
   go(to: Destination): void {
+    this.#openToken++;
     this.#allow("stepping");
     const from = this.#front;
     if (from === undefined) return;
@@ -379,10 +468,12 @@ export class Owner implements Hand {
       isHurried: false,
       phase: { is: "seeking", search: this.#land.find(to) },
     };
+    this.#notifyState();
   }
 
   /** To the map with the light of what one chose, and from the map back to where one was. */
   turn(): void {
+    this.#openToken++;
     const { is } = this;
     if (this.#pieceFor("map") === undefined) this.#wantsMap = !this.#wantsMap;
     else if (is === "map") this.back();
@@ -416,6 +507,7 @@ export class Owner implements Hand {
   /** Tab is asked before the piece that hangs there, and all others only if that has no use for them. */
   #openPieceKey(event: KeyboardEvent): boolean {
     return (
+      this.#historyKey(event) ||
       this.#turnKey(event, KEYS.map[1]) ||
       this.#front?.key(event) === true ||
       this.#findKey(event) ||
@@ -423,6 +515,22 @@ export class Owner implements Hand {
       this.#openKey(event) ||
       this.#soundKey(event)
     );
+  }
+  /** Alt+ArrowLeft / Alt+ArrowRight step back and forward through easel history. */
+  #historyKey(event: KeyboardEvent): boolean {
+    if (this.is === "walking" || event.repeat || !event.altKey) return false;
+    if (event.metaKey || event.ctrlKey) return false;
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      this.back(1);
+      return true;
+    }
+    if (event.key === "ArrowRight") {
+      event.preventDefault();
+      this.forward();
+      return true;
+    }
+    return false;
   }
   /** Every release of a key, so that one somebody still holds when they arrive walks on. */
   release(event: KeyboardEvent): void {
@@ -442,21 +550,43 @@ export class Owner implements Hand {
     spot: ScreenSpot,
   ): boolean {
     const begun = this.#follow(gesture, event, spot);
-    if (this.is === "walking") {
-      if (
-        gesture === "move" &&
-        this.#press !== undefined &&
-        awayFrom(this.#press, spot) >= CLICK.far
-      ) {
-        this.#pending = undefined;
-      }
-      this.#hoverLand(gesture, spot);
-      return begun !== undefined && this.#clickLand(spot, begun);
+    if (this.is === "walking") return this.#pointerLand(gesture, spot, begun);
+    if (this.#stepping !== undefined) {
+      if (gesture === "down") this.#hurry(this.#stepping);
+      return true;
     }
-    if (this.#stepping === undefined) {
-      this.#pointAt(begun === undefined ? gesture : "click", event, spot);
-    } else if (gesture === "down") this.#hurry(this.#stepping);
+    if (gesture === "down" && this.#mouseHistoryButton(event)) return true;
+    this.#pointAt(begun === undefined ? gesture : "click", event, spot);
     return true;
+  }
+  #pointerLand(
+    gesture: Exclude<Gesture, "click">,
+    spot: ScreenSpot,
+    begun: number | undefined,
+  ): boolean {
+    if (
+      gesture === "move" &&
+      this.#press !== undefined &&
+      awayFrom(this.#press, spot) >= CLICK.far
+    ) {
+      this.#pending = undefined;
+    }
+    this.#hoverLand(gesture, spot);
+    return begun !== undefined && this.#clickLand(spot, begun);
+  }
+  #mouseHistoryButton(event: PointerEvent | WheelEvent): boolean {
+    if (!("button" in event)) return false;
+    if (event.button === 3) {
+      event.preventDefault();
+      this.back(1);
+      return true;
+    }
+    if (event.button === 4) {
+      event.preventDefault();
+      this.forward();
+      return true;
+    }
+    return false;
   }
   /** Follows a press, and says when it began if it ends as a click. */
   #follow(
@@ -493,12 +623,17 @@ export class Owner implements Hand {
     this.#focus(passed);
     const isLit = this.#land.tend();
     if (isLit && now - this.#drawn > ANEW) this.#surround();
-    this.#leanMap();
     this.#moveOn(passed);
-    const quiet = Math.min(1, Math.max(0, (now - this.#since) / SETTLE));
+    const isCalm = this.#land.isCalm();
+    const duration = isCalm ? CALM_OPEN_MS : EASEL_OPEN_MS;
+    const presence = Math.min(1, Math.max(0, (now - this.#since) / duration));
     if (this.easel.isStale || this.#quiet < 1) {
-      this.easel.stand(this.#land.light(), quiet);
-      this.#quiet = quiet;
+      this.easel.stand(this.#land.light(), presence, {
+        presence,
+        isCalm,
+        passed,
+      });
+      this.#quiet = presence;
     }
     return true;
   }
@@ -513,6 +648,7 @@ export class Owner implements Hand {
 
   /** Settles any active easel fade-out overlay at once without affecting interactive fades. */
   settle(): void {
+    this.#cancelClosing();
     const stepping = this.#stepping;
     if (stepping?.phase.is === "leaving") {
       stepping.phase.leaving.finish();
@@ -522,6 +658,7 @@ export class Owner implements Hand {
 
   /** The window has another size. What is open begins anew in it, and so does the painter. If he is done, one is simply there. */
   resize(): void {
+    this.#openToken++;
     const stepping = this.#stepping;
     if (stepping?.phase.is === "leaving") {
       stepping.phase.leaving.finish();
@@ -579,29 +716,96 @@ export class Owner implements Hand {
   #bringUp(before?: AnyPiece): void {
     const front = this.#way.at(-1);
     const piece = this.#front;
+    const hasNext = front !== undefined && piece !== undefined;
+    if (before !== undefined && !hasNext) this.#captureClosing();
     for (const old of [before, this.#coming]) if (old !== piece) old?.close();
     this.#small = undefined;
-    this.#isSmallDue = false;
     this.#isPointed = false;
     this.#focused = 0;
     this.easel.focus(0);
-    if (front === undefined || piece === undefined) {
+    if (!hasNext) {
       this.#leaveEasel();
       this.#land.hold(false);
+      this.#notifyState();
       return;
     }
+    this.#attachMouseHistory();
     this.easel.beside();
-    this.#isSmallDue = front.entry.is !== "map";
-    if (before !== undefined) this.#leanMap();
+    // Lean the small map synchronously on open so it rises with the easel without a 1-frame pop.
+    if (front.entry.is !== "map") this.#leanMap();
     this.#openPiece(front.entry);
     if (front.entry.is === "map") this.#leanBoard();
+    this.#notifyState();
   }
-  /** Leans the map beside a board, if it is due. */
+  /** Leans the map beside a board. */
   #leanMap(): void {
-    if (!this.#isSmallDue) return;
-    this.#isSmallDue = false;
     this.#small = this.#pieces.map?.lean();
     this.#small?.light(this.#way.at(-1)?.lights ?? []);
+  }
+  #attachMouseHistory(): void {
+    if (this.#mouseHistory !== undefined || typeof window === "undefined") {
+      return;
+    }
+    const onMouseUp = (event: MouseEvent): void => {
+      if (this.is === "walking" || this.#stepping !== undefined) return;
+      if (event.button === 3) {
+        event.preventDefault();
+        this.back(1);
+      } else if (event.button === 4) {
+        event.preventDefault();
+        this.forward();
+      }
+    };
+    window.addEventListener("mouseup", onMouseUp);
+    this.#mouseHistory = onMouseUp;
+  }
+  #detachMouseHistory(): void {
+    if (this.#mouseHistory === undefined || typeof window === "undefined") {
+      return;
+    }
+    window.removeEventListener("mouseup", this.#mouseHistory);
+    this.#mouseHistory = undefined;
+  }
+  #captureClosing(): void {
+    this.#cancelClosing();
+    if (typeof document === "undefined") return;
+    const snapshot = this.easel.snapshot?.();
+    const layers = [...document.querySelectorAll(".board-layer")].filter(
+      (el) => el.closest(".easel-closing") === null,
+    );
+    const lantern = document.querySelector(".easel-lantern");
+    if (snapshot === undefined && layers.length === 0) return;
+    const wrapper = buildClosingWrapper(snapshot, layers, lantern);
+    document.body.append(wrapper);
+    if (typeof wrapper.animate !== "function") {
+      wrapper.remove();
+      return;
+    }
+    const isCalm = this.#land.isCalm();
+    const duration = isCalm ? CALM_CLOSE_MS : EASEL_CLOSE_MS;
+    const dy = isCalm ? 0 : 10;
+    const animation = wrapper.animate(
+      [
+        { opacity: 1, transform: "translate3d(0, 0, 0)" },
+        { opacity: 0, transform: `translate3d(0, ${dy}px, 0)` },
+      ],
+      { duration, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "forwards" },
+    );
+    const closing = { element: wrapper, animation };
+    this.#closing = closing;
+    const cleanup = (): void => {
+      wrapper.remove();
+      if (this.#closing === closing) this.#closing = undefined;
+    };
+    animation.addEventListener("finish", cleanup);
+    animation.addEventListener("cancel", cleanup);
+  }
+  #cancelClosing(): void {
+    const closing = this.#closing;
+    if (closing === undefined) return;
+    this.#closing = undefined;
+    closing.animation.cancel();
+    closing.element.remove();
   }
   #openPiece(entry: Entry): void {
     const { map = this.#coming, code, search } = this.#pieces;
@@ -782,13 +986,21 @@ export class Owner implements Hand {
     if (phase.is === "leaving") phase.leaving.hurry();
   }
   #stepOn(stepping: Stepping, now: number): void {
+    const passed = Math.max(0, now - this.#framed);
+    this.#framed = now;
     const { phase } = stepping;
     if (phase.is === "leaving") {
-      this.#land.draw(phase.there);
-      if (phase.leaving.isAway) this.#arrive(stepping);
+      if (phase.leaving.isAway) {
+        this.#arrive(stepping);
+        this.#drawEye();
+        return;
+      }
+      this.#drawEye(phase.there);
       return;
     }
+    stepping.from.frame?.(passed);
     if (phase.is === "seeking") {
+      if (this.easel.isStale) this.easel.stand(this.#land.light(), 1);
       this.#seek(stepping, phase.search);
       return;
     }
@@ -804,13 +1016,19 @@ export class Owner implements Hand {
     this.easel.stand(this.#land.light(), 1);
     if (phase.there === undefined || !cover.isDry) return;
     const { there } = phase;
+    this.#land.arrive(there);
     const leaving = cover.leave({
       isCalm: this.#land.isCalm(),
       isHurried: stepping.isHurried,
+      onLeap: (pose) => this.#land.leap?.(pose),
     });
     stepping.phase = { is: "leaving", there, leaving };
-    this.#land.arrive(there);
-    this.#land.draw(there);
+    this.#drawEye(there);
+  }
+  /** Renders the live unclamped standing/leaping eye when supported, falling back cleanly for minimal test mocks. */
+  #drawEye(fallback?: Place): void {
+    if (this.#land.drawEye === undefined) this.#land.draw(fallback);
+    else this.#land.drawEye();
   }
   /** Looks for the place for a while, and lets the painter begin once it is found. */
   #seek(stepping: Stepping, search: Iterator<void, Place | undefined>): void {
@@ -835,10 +1053,60 @@ export class Owner implements Hand {
   #arrive({ from, held }: Stepping): void {
     from.close();
     this.#way = [];
+    this.#forward = [];
     this.#stepping = undefined;
     this.#leaveEasel();
     this.#land.hold(false, held.all);
+    this.#notifyState();
   }
+}
+
+/** Clones an element along with any descendant `<canvas>` bitmaps for a non-interactive closing dissolve. */
+function cloneWithCanvases(source: Element): HTMLElement {
+  const clone = source.cloneNode(true) as HTMLElement;
+  const srcCanvases =
+    source instanceof HTMLCanvasElement
+      ? [source]
+      : [...source.querySelectorAll("canvas")];
+  const dstCanvases =
+    clone instanceof HTMLCanvasElement
+      ? [clone]
+      : [...clone.querySelectorAll("canvas")];
+  for (const [i, src] of srcCanvases.entries()) {
+    const dst = dstCanvases[i];
+    if (dst === undefined || src.width === 0 || src.height === 0) continue;
+    dst.width = src.width;
+    dst.height = src.height;
+    dst.getContext("2d")?.drawImage(src, 0, 0);
+  }
+  return clone;
+}
+
+function buildClosingWrapper(
+  snapshot: HTMLCanvasElement | undefined,
+  layers: readonly Element[],
+  lantern: Element | null,
+): HTMLDivElement {
+  const wrapper = document.createElement("div");
+  wrapper.className = "easel-closing";
+  wrapper.style.cssText =
+    "position:fixed;inset:0;width:100%;height:100%;z-index:14;pointer-events:none;";
+  if (snapshot !== undefined) {
+    snapshot.style.cssText =
+      "position:fixed;inset:0;width:100%;height:100%;pointer-events:none;mask-image:linear-gradient(to bottom,transparent 0,#000 14px);";
+    wrapper.append(snapshot);
+  }
+  for (const layer of layers) {
+    const copy = cloneWithCanvases(layer);
+    copy.style.pointerEvents = "none";
+    wrapper.append(copy);
+  }
+  if (lantern !== null) {
+    const copy = cloneWithCanvases(lantern);
+    copy.style.pointerEvents = "none";
+    wrapper.append(copy);
+  }
+  return wrapper;
 }
 
 /** Shows that a click does something there, and clears the hand cursor once the pointer leaves. */

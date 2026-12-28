@@ -54,6 +54,17 @@ describe("the project's code in its worker", () => {
     expect((await code.page("a.ts"))?.lines).toEqual(["new"]);
   });
 
+  it("caches resolved entity places for synchronous lookup and clears them on bring()", async () => {
+    const code = library();
+    code.bring(packed("old\n"));
+    expect(code.placeAtHand("file:a.ts")).toBeUndefined();
+    const goal = await code.placeOf("file:a.ts");
+    expect(goal).toEqual({ path: "a.ts", line: 1 });
+    expect(code.placeAtHand("file:a.ts")).toEqual({ path: "a.ts", line: 1 });
+    code.bring(packed("new\n"));
+    expect(code.placeAtHand("file:a.ts")).toBeUndefined();
+  });
+
   it("tells everybody who asks why there is no code", async () => {
     const code = library();
     const early = code.page("a.ts");

@@ -34,10 +34,17 @@ export class Corners {
   share: Bytes | undefined;
   /** The two palettes a corner stands between and the share of the second, where any does. */
   palettes: Floats | undefined;
+  /** Per-corner cloth wind weight (0..255), where any corner has one. */
+  flex: Bytes | undefined;
   /** For a corner on the back of a pressed sheet the one before it. They share no point, but the two sides are one piece. */
   readonly sewn = new Map<number, number>();
 
-  constructor(room: number, hasShare: boolean, hasPalettes: boolean) {
+  constructor(
+    room: number,
+    hasShare: boolean,
+    hasPalettes: boolean,
+    hasFlex = false,
+  ) {
     this.places = new Float64Array(room * 3);
     this.normals = new Float32Array(room * 3);
     this.rows = new Uint8Array(room);
@@ -46,13 +53,14 @@ export class Corners {
     this.mix = new Uint8Array(room);
     this.share = hasShare ? new Uint8Array(room * 4) : undefined;
     this.palettes = hasPalettes ? new Float32Array(room * 3) : undefined;
+    this.flex = hasFlex ? new Uint8Array(room) : undefined;
   }
 
   /** Makes room for so many corners, and for some more, so that it is seldom asked. */
   hold(room: number): void {
     if (room <= this.rows.length) return;
     const size = Math.ceil(room * 1.2);
-    const { share, palettes } = this;
+    const { share, palettes, flex } = this;
     this.places = grown(this.places, new Float64Array(size * 3));
     this.normals = grown(this.normals, new Float32Array(size * 3));
     this.rows = grown(this.rows, new Uint8Array(size));
@@ -61,6 +69,7 @@ export class Corners {
     this.mix = grown(this.mix, new Uint8Array(size));
     this.share = share && grown(share, new Uint8Array(size * 4));
     this.palettes = palettes && grown(palettes, new Float32Array(size * 3));
+    this.flex = flex && grown(flex, new Uint8Array(size));
   }
 
   /** Adds the middle of an edge. Between two corners a surface can move although both stay. */
@@ -86,6 +95,9 @@ export class Corners {
     this.tone[i] = (of(this.tone, a) + of(this.tone, b)) / 2;
     this.open[i] = (of(this.open, a) + of(this.open, b)) / 2;
     this.mix[i] = (of(this.mix, a) + of(this.mix, b)) / 2;
+    if (this.flex !== undefined) {
+      this.flex[i] = Math.round((of(this.flex, a) + of(this.flex, b)) / 2);
+    }
     for (let k = 0; k < 4; k++) {
       if (share === undefined) break;
       share[i * 4 + k] = (of(share, a * 4 + k) + of(share, b * 4 + k)) / 2;
@@ -100,6 +112,7 @@ interface Read {
   readonly at: number;
   readonly tone: number;
   readonly palettes: ArrayLike<number> | undefined;
+  readonly flex: number;
 }
 
 /** Reads the corners of skins into one list, alike ones once, and their triangles. */
@@ -109,7 +122,8 @@ export function gathered(
 ): { readonly corners: Corners; readonly triangles: Triangles } {
   const room = skins.reduce((n, { count }) => n + count, 0);
   const hasShare = skins.some(({ stride }) => stride === 24);
-  const corners = new Corners(room, hasShare, hasPalettes);
+  const hasFlex = skins.some(({ flex }) => flex !== undefined);
+  const corners = new Corners(room, hasShare, hasPalettes, hasFlex);
   const known = new Map<string, number>();
   const triangles: Triangles = new Map();
   for (const [group, skin] of skins.entries()) {
@@ -133,7 +147,7 @@ export function gathered(
 }
 
 function readCorner(
-  { stride, style, mixes, palette }: Skin,
+  { stride, style, mixes, palette, flex }: Skin,
   view: DataView,
   i: number,
   hasPalettes: boolean,
@@ -145,6 +159,7 @@ function readCorner(
   const tone = fromHalf(view.getUint16(at + 16, true)) + style.shift;
   const usual = hasPalettes ? (palette ?? [0, 0, 0]) : undefined;
   const palettes = mixes?.subarray(i * 3, i * 3 + 3) ?? usual;
+  const bend = flex?.[i] ?? 0;
   const place = `${Math.round(x * 1e4)},${Math.round(y * 1e4)},${Math.round(z * 1e4)}`;
   const look = `${view.getUint32(at + 12, true)},${Math.round(tone * 400)},${view.getUint16(at + 18, true)}`;
   const share = stride === 24 ? view.getUint32(at + 20, true) : "";
@@ -152,14 +167,20 @@ function readCorner(
     palettes === undefined
       ? ""
       : `${palettes[0]},${palettes[1]},${Math.round(palettes[2] * 255)}`;
-  return { key: `${place},${look},${share},${between}`, at, tone, palettes };
+  return {
+    key: `${place},${look},${share},${between},${bend}`,
+    at,
+    tone,
+    palettes,
+    flex: bend,
+  };
 }
 
 function write(
   corners: Corners,
   id: number,
   view: DataView,
-  { at, tone, palettes }: Read,
+  { at, tone, palettes, flex }: Read,
 ): void {
   const facing = [0, 1, 2].map((k) => view.getInt8(at + 12 + k));
   const long = Math.hypot(...facing) || 1;
@@ -175,6 +196,7 @@ function write(
     corners.share[id * 4 + k] = view.getUint8(at + 20 + k);
   }
   if (palettes !== undefined) corners.palettes?.set(palettes, id * 3);
+  if (corners.flex !== undefined) corners.flex[id] = flex;
 }
 
 function trianglesOf({ index, count }: Skin, numbers: Int32Array): number[] {

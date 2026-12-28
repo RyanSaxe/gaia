@@ -36,7 +36,10 @@ function onPress(
     pressed = undefined;
     return was;
   };
-  element.addEventListener("pointerdown", () => {
+  element.addEventListener("pointerdown", (event) => {
+    if ((event.target as Element | null)?.closest(".trail-trigger") !== null) {
+      return;
+    }
     pressed = setTimeout(() => {
       pressed = undefined;
       long?.();
@@ -87,20 +90,30 @@ export function addBehind(
   strip.style.bottom = "auto";
   strip.style.setProperty("--frame", `${frame}px`);
   place(strip, { top: stripAt, height: high });
-  writeOn(strip, entry, { high, frame, isNarrow, nameOf });
+  writeOn(strip, entry, {
+    high,
+    frame,
+    isNarrow,
+    nameOf,
+    boards,
+    ...(list !== undefined && { list }),
+  });
   onPress(behind, () => back(trail.length - nearest), list);
+}
+
+interface StripOrder {
+  readonly high: number;
+  readonly frame: number;
+  readonly isNarrow: boolean;
+  readonly nameOf: (path: string) => string;
+  readonly boards: number;
+  readonly list?: () => void;
 }
 
 function writeOn(
   strip: HTMLElement,
   entry: Entry,
-  {
-    high,
-    frame,
-    isNarrow,
-    nameOf,
-  }: Pick<BehindOrder, "nameOf"> &
-    Pick<Place, "frame" | "isNarrow"> & { readonly high: number },
+  { high, frame, isNarrow, nameOf, boards, list }: StripOrder,
 ): void {
   const text = titleOf(entry, nameOf);
   const x = frame + (isNarrow ? 12 : 34);
@@ -111,12 +124,46 @@ function writeOn(
       ? 0
       : write(strip, text, { size, x, y, color: CHALK, seed: 6 }).width;
   const line = entry.is === "code" ? (entry.view.line ?? 1) : 1;
+  const bottom = high - y - 1;
+  const right = addLineAside(strip, line, x + width, bottom, isNarrow);
+  if (boards >= 2 && list !== undefined) {
+    addTrailTrigger(strip, boards, right, bottom, isNarrow, list);
+  }
+}
+
+function addLineAside(
+  strip: HTMLElement,
+  line: number,
+  right: number,
+  bottom: number,
+  isNarrow: boolean,
+): number {
   // Line 0 stands for the whole file.
-  if (line <= 1) return;
+  if (line <= 1) return right;
   const number = add(strip, "span", "aside");
-  number.append(`${line}`);
+  const label = `${line}`;
+  number.append(label);
   number.style.fontSize = `${isNarrow ? 9.5 : 12}px`;
-  place(number, { left: x + width + 12, bottom: high - y - 1 });
+  place(number, { left: right + 12, bottom });
+  return right + 12 + label.length * (isNarrow ? 6 : 7.5);
+}
+
+function addTrailTrigger(
+  strip: HTMLElement,
+  boards: number,
+  right: number,
+  bottom: number,
+  isNarrow: boolean,
+  list: () => void,
+): void {
+  const trigger = add(strip, "span", "aside trail-trigger");
+  trigger.append(`·  ${boards} back`);
+  trigger.style.fontSize = `${isNarrow ? 9.5 : 11.5}px`;
+  place(trigger, { left: right + 14, bottom });
+  trigger.addEventListener("click", (event) => {
+    event.stopPropagation();
+    list();
+  });
 }
 
 /** What is written on a board that one left. */

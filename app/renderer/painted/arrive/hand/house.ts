@@ -47,14 +47,31 @@ export interface House {
 
 /** A roof smaller than this share of the picture is none. */
 const LEAST_ROOF = 0.003;
+/** Reference spot count of a full-screen scene picture used to scale window thresholds. */
+const SCENE_SPOTS = 248 * 140;
+
+function hasWindowSize(
+  { width, height, spots }: Piece,
+  grid: Grid,
+  confirmedGlass: boolean,
+): boolean {
+  const areaScale = Math.min(1, (grid.width * grid.height) / SCENE_SPOTS);
+  if (confirmedGlass) {
+    const minSpots = Math.max(10, Math.round(10 * areaScale));
+    return spots.length >= minSpots && width >= 3 && height >= 3;
+  }
+  return spots.length > Math.round(30 * areaScale) && width > 5 && height > 6;
+}
 
 /** Whether a piece of glass is a window: large enough, full enough, and with a white frame round it. */
 function isWindow(
-  { x, y, width, height, spots }: Piece,
+  piece: Piece,
   grid: Grid,
   isWhite: (i: number) => boolean,
+  isGlass: (i: number) => boolean,
 ): boolean {
-  if (spots.length <= 30 || width <= 5 || height <= 6) return false;
+  const { x, y, width, height, spots } = piece;
+  if (!hasWindowSize(piece, grid, spots.some(isGlass))) return false;
   if (spots.length <= 0.45 * width * height) return false;
   const left = Math.max(0, x - 3);
   const right = Math.min(grid.width, x + width + 3);
@@ -131,9 +148,13 @@ export function houseIn(seen: Seen, isHouse: (i: number) => boolean): House {
   const isOwn = (i: number): boolean => own[i] === 1;
 
   const white = masked((i) => isWhite(i) && isOwn(i));
+  const ownRed = masked((i) => isRed(i) && isOwn(i));
+  const hasRedRoof = sumOf(ownRed) > LEAST_ROOF * whole.length;
+  const roofSource = hasRedRoof
+    ? ownRed
+    : masked((i) => (isRed(i) || isWood(i)) && isOwn(i));
   const roof = new Uint8Array(whole.length);
-  const wood = masked((i) => (isRed(i) || isWood(i)) && isOwn(i));
-  for (const { spots } of piecesOf(thick(wood, seen, 7), seen)) {
+  for (const { spots } of piecesOf(thick(roofSource, seen, 7), seen)) {
     if (spots.length <= LEAST_ROOF * whole.length) continue;
     for (const i of spots) roof[i] = 1;
   }
@@ -142,7 +163,7 @@ export function houseIn(seen: Seen, isHouse: (i: number) => boolean): House {
     (i) => (isGlass(i) || isRed(i)) && isOwn(i) && nearRoof[i] === 0,
   );
   const panes = piecesOf(shut(dark, seen, 5), seen)
-    .filter((piece) => isWindow(piece, seen, isWhite))
+    .filter((piece) => isWindow(piece, seen, isWhite, isGlass))
     .toSorted(largestFirst)
     .map((piece) => ({ ...piece, color: middleColor(piece, colors) }));
   const window = new Uint8Array(whole.length);

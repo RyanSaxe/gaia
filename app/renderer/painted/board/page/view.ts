@@ -50,6 +50,8 @@ export interface PageOrder {
   readonly follow: (goal: Goal, from: number) => void;
   /** Somebody asks who uses what is defined on a line, or the whole file if it is 0. */
   readonly who: (line: number, name: string) => void;
+  /** Walks directly to where this file or entity stands in the world. */
+  readonly go?: () => void;
 }
 
 /** How many matches there are of a word somebody looks for, and the how manieth one looks at, from 1. */
@@ -65,11 +67,20 @@ export function bringHairs(): void {
   for (const color of Object.values(HAIRS)) lineTile(color, density());
 }
 
-function headFor({ page, name, box }: PageOrder, sizes: Sizes): Head {
+function folderFor(path: string, name: string, isFolder: boolean): string {
+  if (!isFolder) return besideName(path, name);
+  if (path === "/") return "";
+  const trimmed = path.replace(/\/$/, "");
+  const slash = trimmed.lastIndexOf("/");
+  return slash < 0 ? "/" : trimmed.slice(0, slash);
+}
+
+function headFor({ page, name, box, go }: PageOrder, sizes: Sizes): Head {
   return headOf({
     name,
-    folder: besideName(page.path, name),
-    facts: factsOf(page),
+    folder: folderFor(page.path, name, page.isFolder),
+    pagePath: page.path,
+    facts: factsOf({ ...page, hasPlace: go !== undefined }),
     title: sizes.title,
     font: sizes.font,
     width: box.width,
@@ -291,20 +302,38 @@ export class PageView {
   #writeLine({ is, x, y, words }: HeadLine): HTMLElement {
     const line = add(this.element, "div", is);
     place(line, { left: x, top: y });
-    for (const { text, mark } of words) {
+    for (const { text, mark, path } of words) {
       if (mark === undefined) {
         line.append(text);
         continue;
       }
       const word = add(line, "span", mark);
       word.append(text);
-      if (mark === "users") {
-        word.addEventListener("click", () =>
-          this.#order.who(0, this.#order.name),
-        );
-      }
+      this.#wireHeadWord(word, mark, path);
     }
     return line;
+  }
+  #wireHeadWord(
+    word: HTMLElement,
+    mark: NonNullable<HeadLine["words"][number]["mark"]>,
+    path: string | undefined,
+  ): void {
+    if (mark === "users") {
+      word.addEventListener("click", (event) => {
+        event.stopPropagation();
+        this.#order.who(0, this.#order.name);
+      });
+    } else if (mark === "walk") {
+      word.addEventListener("click", (event) => {
+        event.stopPropagation();
+        this.#order.go?.();
+      });
+    } else if (mark === "folder-part" && path !== undefined) {
+      word.addEventListener("click", (event) => {
+        event.stopPropagation();
+        this.#order.follow({ path, line: 1 }, 1);
+      });
+    }
   }
 
   /** The place for marks, left of the numbers. */

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { PORTAL_LEAP } from "../arrive/ending.ts";
 import { HeldKeys } from "../easel/held.ts";
 import { Person, type PersonGround } from "./person.ts";
 
@@ -102,5 +103,89 @@ describe("a person", () => {
     keys.press(key("w"));
     goOn(person, 3);
     expect(person.eye).toMatchObject({ yaw, pitch });
+  });
+
+  it("walks smoothly with analog steer() input and clears it on halt()", () => {
+    const { person } = set();
+    person.steer(0.8, 0.25, false);
+    goOn(person, 2);
+    const [x, , z] = person.eye.at;
+    expect(z).toBeLessThan(-4);
+    expect(x).toBeGreaterThan(0.5);
+
+    person.halt();
+    const afterHalt = person.place;
+    goOn(person, 1);
+    expect(person.place.x).toBeCloseTo(afterHalt.x, 3);
+    expect(person.place.z).toBeCloseTo(afterHalt.z, 3);
+  });
+
+  it("makes leapThroughPortal strictly idempotent on repeated isDone: true", () => {
+    const { person } = set();
+    person.leapThroughPortal({ forward: 0.5, lift: 0.1, isDone: false });
+    person.leapThroughPortal({
+      forward: PORTAL_LEAP.maxForward,
+      lift: 0,
+      isDone: true,
+    });
+    const landed = person.place;
+    expect(landed.z).toBeCloseTo(-PORTAL_LEAP.maxForward, 5);
+
+    // A second isDone: true must not spawn a new leap or advance 2× distance.
+    person.leapThroughPortal({
+      forward: PORTAL_LEAP.maxForward,
+      lift: 0,
+      isDone: true,
+    });
+    expect(person.place).toEqual(landed);
+    expect(person.isLeaping).toBe(false);
+  });
+
+  it("matches person.eye seamlessly across the final leap frame into standing", () => {
+    // Sloped terrain with a slight lateral clear push and destination porch lift.
+    const porchGround: PersonGround = {
+      ...MEADOW,
+      floor: (x, z) => 0.15 * x - 0.1 * z,
+      clear: (x, z) => ({
+        x: x + (z < -1.5 ? 0.06 : 0),
+        z,
+        lift: z < -1.5 ? 0.22 : 0,
+      }),
+    };
+    const keys = new HeldKeys();
+    const person = new Person(
+      porchGround,
+      { x: 0, z: 0, yaw: 0, pitch: 0.12 },
+      { keys, isCalm: (): boolean => false },
+    );
+    // Advance breathing/sway before the leap starts.
+    goOn(person, 0.7);
+    person.leapThroughPortal({ forward: 0.4, lift: 0.15, isDone: false });
+    // goOn() during an active leap must not drift the walker or eye.
+    keys.press(key("w"));
+    expect(person.goOn(1 / 60)).toBeUndefined();
+    keys.forget();
+
+    person.leapThroughPortal({
+      forward: PORTAL_LEAP.maxForward,
+      lift: 0,
+      isDone: false,
+    });
+    const beforeDone = person.eye;
+    person.leapThroughPortal({
+      forward: PORTAL_LEAP.maxForward,
+      lift: 0,
+      isDone: true,
+    });
+    const afterDone = person.eye;
+
+    expect(Math.abs(beforeDone.at[0] - afterDone.at[0])).toBeLessThan(1e-6);
+    expect(Math.abs(beforeDone.at[1] - afterDone.at[1])).toBeLessThan(1e-6);
+    expect(Math.abs(beforeDone.at[2] - afterDone.at[2])).toBeLessThan(1e-6);
+    expect(Math.abs(beforeDone.yaw - afterDone.yaw)).toBeLessThan(1e-6);
+    expect(Math.abs(beforeDone.pitch - afterDone.pitch)).toBeLessThan(1e-6);
+    expect(
+      Math.abs((beforeDone.roll ?? 0) - (afterDone.roll ?? 0)),
+    ).toBeLessThan(1e-6);
   });
 });

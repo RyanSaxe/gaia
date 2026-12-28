@@ -21,12 +21,14 @@ const LOST = 0.5;
 /** Reads the corners of a list as they were before they were stored, but for the rounding. */
 function reopened(pool: Pool): Corners {
   const { corners: bytes, stride, low, step, up, tone } = pool;
-  const { hasShare, hasPalettes } = pool;
+  const { hasShare, hasPalettes, hasFlex = false } = pool;
   const count = bytes.length / stride;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const corners = new Corners(count, hasShare, hasPalettes);
+  const corners = new Corners(count, hasShare, hasPalettes, hasFlex);
   corners.count = count;
   const byte = (o: number): number => bytes[o] as number;
+  const palettesAt = hasShare ? 16 : 12;
+  const flexAt = hasPalettes ? palettesAt + 4 : palettesAt;
   for (let i = 0; i < count; i++) {
     const o = i * stride;
     const place: Vec3 = [
@@ -42,8 +44,9 @@ function reopened(pool: Pool): Corners {
     corners.open[i] = byte(o + 10);
     corners.mix[i] = byte(o + 11);
     corners.share?.set(bytes.subarray(o + 12, o + 16), i * 4);
-    const p = o + (hasShare ? 16 : 12);
+    const p = o + palettesAt;
     corners.palettes?.set([byte(p), byte(p + 1), byte(p + 2) / 255], i * 3);
+    if (corners.flex !== undefined) corners.flex[i] = byte(o + flexAt);
   }
   return corners;
 }

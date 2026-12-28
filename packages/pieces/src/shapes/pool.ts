@@ -18,6 +18,7 @@ export interface Pool extends Lattice {
   readonly tone: { readonly low: number; readonly span: number };
   readonly hasShare: boolean;
   readonly hasPalettes: boolean;
+  readonly hasFlex?: boolean;
 }
 
 const MOST = 65_535;
@@ -87,6 +88,37 @@ function facingCode(
   return best;
 }
 
+/** Offsets and stride of optional tail attributes in a pool corner. */
+function tailLayout({ share, palettes, flex }: Corners): {
+  readonly shareAt: number;
+  readonly palettesAt: number;
+  readonly flexAt: number;
+  readonly stride: number;
+} {
+  const shareAt = 12;
+  const palettesAt = share === undefined ? 12 : 16;
+  const flexAt = palettes === undefined ? palettesAt : palettesAt + 4;
+  const stride = flex === undefined ? flexAt : flexAt + 4;
+  return { shareAt, palettesAt, flexAt, stride };
+}
+
+function writeTail(
+  bytes: Uint8Array,
+  o: number,
+  c: number,
+  { share, palettes, flex }: Corners,
+  { shareAt, palettesAt, flexAt }: ReturnType<typeof tailLayout>,
+): void {
+  if (share !== undefined) {
+    bytes.set(share.subarray(c * 4, c * 4 + 4), o + shareAt);
+  }
+  if (palettes !== undefined) {
+    bytes.set(palettes.subarray(c * 3, c * 3 + 2), o + palettesAt);
+    bytes[o + palettesAt + 2] = toByte((palettes[c * 3 + 2] as number) * 255);
+  }
+  if (flex !== undefined) bytes[o + flexAt] = flex[c] as number;
+}
+
 /** Writes the corners of a list. */
 export function poolOf(
   corners: Corners,
@@ -94,7 +126,7 @@ export function poolOf(
   isStill: boolean,
   lattice: Lattice,
 ): Pool {
-  const { places: P, normals: N, tone, share, palettes } = corners;
+  const { places: P, normals: N, tone, share, palettes, flex } = corners;
   const { low, step, up } = lattice;
   let [dark, light] = [1e9, -1e9];
   for (const c of list) {
@@ -102,9 +134,8 @@ export function poolOf(
     light = Math.max(light, tone[c] as number);
   }
   const span = Math.max(1e-4, light - dark);
-  const shareAt = 12;
-  const palettesAt = share === undefined ? 12 : 16;
-  const stride = palettes === undefined ? palettesAt : palettesAt + 4;
+  const layout = tailLayout(corners);
+  const { stride } = layout;
   const bytes = new Uint8Array(list.length * stride);
   const view = new DataView(bytes.buffer);
   const put = (o: number, v: number): void =>
@@ -129,14 +160,7 @@ export function poolOf(
     bytes[o + 9] = toByte((((tone[c] as number) - dark) / span) * 255);
     bytes[o + 10] = corners.open[c] as number;
     bytes[o + 11] = corners.mix[c] as number;
-    if (share !== undefined) {
-      bytes.set(share.subarray(c * 4, c * 4 + 4), o + shareAt);
-    }
-    if (palettes !== undefined) {
-      bytes.set(palettes.subarray(c * 3, c * 3 + 2), o + palettesAt);
-      const between = palettes[c * 3 + 2] as number;
-      bytes[o + palettesAt + 2] = toByte(between * 255);
-    }
+    writeTail(bytes, o, c, corners, layout);
   }
   return {
     ...lattice,
@@ -145,5 +169,6 @@ export function poolOf(
     tone: { low: dark, span },
     hasShare: share !== undefined,
     hasPalettes: palettes !== undefined,
+    ...(flex === undefined ? {} : { hasFlex: true }),
   };
 }

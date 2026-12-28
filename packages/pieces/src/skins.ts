@@ -42,6 +42,8 @@ export interface Skin {
   /** Where the land blends: two palettes and the share of the second for each corner, or one such mix for all. */
   readonly mixes?: Float32Array;
   readonly palette?: readonly [first: number, second: number, share: number];
+  /** Per-corner cloth wind weight (0..255), present only on cloth surfaces. */
+  readonly flex?: Uint8Array;
   /** Whether it is only drawn close to, or only from farther off, where another stands for it. */
   readonly range?: "near" | "afar";
 }
@@ -56,6 +58,7 @@ interface Sheet {
   readonly open: Float32Array;
   readonly mix: Float32Array;
   readonly share?: Float32Array;
+  readonly flex?: Float32Array;
   readonly index?: ArrayLike<number>;
 }
 
@@ -101,10 +104,21 @@ function rowsOf({ row = 0 }: Wash, n: number): Float32Array {
   return new Float32Array(n).fill(row);
 }
 
+function hasAnyFlex(flex: ArrayLike<number> | undefined): boolean {
+  if (flex === undefined) return false;
+  for (let i = 0; i < flex.length; i++) {
+    if ((flex[i] as number) > 1e-4) return true;
+  }
+  return false;
+}
+
 function sheetOf(wash: Wash): Sheet {
   const { mesh, rows, second } = wash;
   const n = mesh.positions.length / 3;
   const mix = filled(second?.mix, n, 0);
+  const flex = hasAnyFlex(mesh.flex)
+    ? Float32Array.from(mesh.flex as ArrayLike<number>)
+    : undefined;
   return {
     style: styleOf(wash, mix),
     positions: Float32Array.from(mesh.positions),
@@ -115,16 +129,18 @@ function sheetOf(wash: Wash): Sheet {
     mix,
     index: mesh.index,
     ...(rows === undefined ? {} : { share: filled(wash.share, n * 4, 0) }),
+    ...(flex === undefined ? {} : { flex }),
   };
 }
 
 /** Loose triangles, three corners each. */
-type Loose = Pick<Solids, "positions" | "normals" | "rows" | "tone">;
+type Loose = Pick<Solids, "positions" | "normals" | "rows" | "tone" | "flex">;
 
 /** Cuts limbs into loose triangles and adds them to those there are. */
 function loosened(solids: Solids): Loose {
   const [positions, normals] = [[...solids.positions], [...solids.normals]];
   const [rows, tone] = [[...solids.rows], [...solids.tone]];
+  const flex = solids.flex === undefined ? undefined : [...solids.flex];
   for (const limb of solids.sweeps) {
     const { sides, row } = limb;
     const add = (corner: number): void => {
@@ -134,6 +150,7 @@ function loosened(solids: Solids): Loose {
       }
       rows.push(row);
       tone.push(limb.tone[corner] as number);
+      flex?.push(0);
     };
     for (let i = 0; i < limb.tone.length - sides; i++) {
       const next = i % sides === sides - 1 ? i + 1 - sides : i + 1;
@@ -141,7 +158,7 @@ function loosened(solids: Solids): Loose {
       for (const corner of [i, next, up, next, across, up]) add(corner);
     }
   }
-  return { positions, normals, rows, tone };
+  return { positions, normals, rows, tone, flex };
 }
 
 const near = (of: readonly number[], i: number, fine: number): number =>
@@ -150,13 +167,14 @@ const near = (of: readonly number[], i: number, fine: number): number =>
 /** Joins the corners of loose triangles that are alike to three millimeters, where that saves enough. */
 function welded(
   solids: Loose,
-): Pick<Sheet, "positions" | "normals" | "rows" | "tone" | "index"> {
-  const { positions, normals, rows, tone } = solids;
+): Pick<Sheet, "positions" | "normals" | "rows" | "tone" | "flex" | "index"> {
+  const { positions, normals, rows, tone, flex } = solids;
   const loose = {
     positions: Float32Array.from(positions),
     normals: Float32Array.from(normals),
     rows: Float32Array.from(rows),
     tone: Float32Array.from(tone),
+    ...(flex === undefined ? {} : { flex: Float32Array.from(flex) }),
   };
   if (rows.length <= 1500) return loose;
   const known = new Map<string, number>();
@@ -165,7 +183,8 @@ function welded(
     const at = i * 3;
     const place = `${near(positions, at, 333)},${near(positions, at + 1, 333)},${near(positions, at + 2, 333)}`;
     const facing = `${near(normals, at, 16)},${near(normals, at + 1, 16)},${near(normals, at + 2, 16)}`;
-    const key = `${place}|${facing}|${row}`;
+    const bend = flex === undefined ? "" : `|${near(flex, i, 255)}`;
+    const key = `${place}|${facing}|${row}${bend}`;
     const had = known.get(key);
     if (had !== undefined) return had;
     known.set(key, kept.length);
@@ -179,8 +198,51 @@ function welded(
     normals: pick(normals, 3),
     rows: pick(rows, 1),
     tone: pick(tone, 1),
+    ...(flex === undefined ? {} : { flex: pick(flex, 1) }),
     index,
   };
+}
+
+/** Splits mixed loose triangles into rigid and flexing buckets so rigid surfaces pay zero flex bytes. */
+function splitFlex(solids: Loose): readonly Loose[] {
+  const { positions, normals, rows, tone, flex } = solids;
+  if (!hasAnyFlex(flex)) {
+    return [{ positions, normals, rows, tone, flex: undefined }];
+  }
+  const rigid: Loose = {
+    positions: [],
+    normals: [],
+    rows: [],
+    tone: [],
+    flex: undefined,
+  };
+  const cloth: Loose = {
+    positions: [],
+    normals: [],
+    rows: [],
+    tone: [],
+    flex: [],
+  };
+  const copy = (into: Loose, t: number): void => {
+    for (let k = t; k < t + 3; k++) {
+      for (let a = 0; a < 3; a++) {
+        into.positions.push(positions[k * 3 + a] as number);
+        into.normals.push(normals[k * 3 + a] as number);
+      }
+      into.rows.push(rows[k] as number);
+      into.tone.push(tone[k] as number);
+      into.flex?.push((flex as number[])[k] as number);
+    }
+  };
+  for (let t = 0; t + 2 < rows.length; t += 3) {
+    const f = flex as number[];
+    const bends =
+      (f[t] as number) > 1e-4 ||
+      (f[t + 1] as number) > 1e-4 ||
+      (f[t + 2] as number) > 1e-4;
+    copy(bends ? cloth : rigid, t);
+  }
+  return [rigid, cloth].filter((part) => part.rows.length > 0);
 }
 
 function solidSheet(
@@ -188,19 +250,19 @@ function solidSheet(
   look: { readonly patch: number; readonly rough: number },
 ): Sheet[] {
   if (solids.rows.length === 0) return [];
-  const made = welded(solids);
-  const n = made.rows.length;
-  return [
-    {
+  return splitFlex(solids).map((part) => {
+    const made = welded(part);
+    const n = made.rows.length;
+    return {
       style: { ...PLAIN, ...look },
       ...made,
       open: new Float32Array(n).fill(1),
       mix: new Float32Array(n),
-    },
-  ];
+    };
+  });
 }
 
-const keyOf = ({ style, index }: Sheet): string =>
+const keyOf = ({ style, index, flex }: Sheet): string =>
   JSON.stringify([
     style.patch,
     style.rough,
@@ -211,6 +273,7 @@ const keyOf = ({ style, index }: Sheet): string =>
     style.order,
     style.apart,
     index !== undefined,
+    flex !== undefined,
   ]);
 
 const at = (of: Float32Array, i: number): number => of[i] as number;
@@ -255,12 +318,33 @@ export function ballOf(
   return [x, y, z, radius + spare];
 }
 
+/** Packs per-corner cloth wind bytes across all sheets, or undefined for rigid skins. */
+function flexBytesOf(
+  sheets: readonly Sheet[],
+  count: number,
+): Uint8Array | undefined {
+  if (sheets[0]?.flex === undefined) return undefined;
+  const flex = new Uint8Array(count);
+  let first = 0;
+  for (const sheet of sheets) {
+    const own = sheet.flex;
+    if (own !== undefined) {
+      for (let i = 0; i < sheet.rows.length; i++) {
+        flex[first + i] = toByte(at(own, i) * 255);
+      }
+    }
+    first += sheet.rows.length;
+  }
+  return flex;
+}
+
 /** One run of corners from sheets that look alike. */
 function skinOf(sheets: readonly Sheet[]): Skin {
   const { style, index } = sheets[0] as Sheet;
   const stride = style.rows === undefined ? 20 : 24;
   const count = sheets.reduce((n, { rows }) => n + rows.length, 0);
   const corners = new Uint8Array(count * stride);
+  const flex = flexBytesOf(sheets, count);
   const box = new Box();
   const joined: number[] = [];
   let first = 0;
@@ -280,6 +364,7 @@ function skinOf(sheets: readonly Sheet[]): Skin {
     ball: ballOf(box, 1),
     low: box.low,
     high: box.high,
+    ...(flex === undefined ? {} : { flex }),
     ...(index === undefined ? {} : { index: indexOf(joined, count) }),
   };
 }

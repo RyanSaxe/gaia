@@ -11,7 +11,7 @@ import {
   frameOf,
   sliceOf,
 } from "@gaia/draw";
-import { Paint, Parts, curve, limbOf, sphereOf } from "@gaia/forms";
+import { Paint, Parts, curve, gridOf, limbOf, sphereOf } from "@gaia/forms";
 import {
   DOORSTEP,
   FAR,
@@ -203,6 +203,43 @@ describe("surfaces", () => {
       sliceOf(matrix, { from: [0, 99, 0], pixels: 20, seen, time: 0 }, LIGHT),
     );
     expect(chip.drawn).toHaveLength(1);
+  });
+
+  it("wires cloth wind displacement into both painted and depth shaders and draws flexing sheets", () => {
+    const paint = new Paint(new Parts());
+    const sheetMesh = gridOf((u, v) => [u, 2 - v, 0], 4, 4).withFlex(
+      (_, i) => Math.floor(i / 5) / 4,
+    );
+    paint.washes.push({ mesh: sheetMesh, row: 3, patch: 0.6, rough: 0.08 });
+    const { shapes, pools } = shaped(skinsOf([paint]), { levels: [DOORSTEP] });
+    const clothThing: Thing = {
+      look: { shapes, pools, sweeps: [] },
+      radius: 1.5,
+    };
+    const chip = new PaperChip();
+    const surfaces = surfacesOn(chip);
+    surfaces.holdThing("cloth", clothThing);
+    const near = [group("cloth", 8)];
+    surfaces.draw(frameAt(8, { near }));
+    const matrix = Float32Array.from([
+      1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1,
+    ]);
+    surfaces.cast(
+      sliceOf(
+        matrix,
+        { from: [0, 99, 0], pixels: 20, seen: seenOf(8, { near }), time: 2.5 },
+        LIGHT,
+      ),
+    );
+    expect(chip.drawn).toHaveLength(2);
+    const [painted, shadow] = chip.drawn;
+    for (const pass of [painted, shadow]) {
+      expect(pass?.program).toContain("aFlex");
+      expect(pass?.program).toContain("clothWind");
+      expect(pass?.program).toContain("windWave");
+      expect(pass?.program).toContain("uNoise");
+    }
+    expect(shadow?.told["uTime"]).toBe(2.5);
   });
 });
 

@@ -205,7 +205,22 @@ function buildStripeRibbon(
     const fade = isColored ? -decay * 0.08 : -decay * 0.12;
     return lerp(0.06, -0.04, sv) + fade - stain;
   });
-  const cloth = new Surface(mesh.positions, mesh.normals, mesh.index, tones);
+  const flex = Float32Array.from({ length: mesh.count }, (_, i) => {
+    const rowIdx = Math.floor(i / 3);
+    if (rowIdx === rows) return 0;
+    const sv = rowIdx / rows;
+    if (maxV >= 0.94) {
+      return rowIdx === 0 ? 0 : Math.sin(Math.PI * (1 - sv)) * 0.25;
+    }
+    return (1 - sv) ** 1.3 * 0.42;
+  });
+  const cloth = new Surface(
+    mesh.positions,
+    mesh.normals,
+    mesh.index,
+    tones,
+    flex,
+  );
   paint.washes.push({
     mesh: cloth,
     row,
@@ -228,7 +243,7 @@ function buildStripeRibbon(
   }
   const underTones = Float32Array.from(tones, (t) => t - 0.1);
   paint.washes.push({
-    mesh: new Surface(underPos, underNorm, underIdx, underTones),
+    mesh: new Surface(underPos, underNorm, underIdx, underTones, flex),
     row,
     patch: 0.75,
     rough: 0.08,
@@ -291,8 +306,13 @@ function buildValance(
       [left[0], left[1] - tabDrop * 0.62, left[2] + sway],
     ];
     const index = [0, 4, 3, 0, 3, 1, 1, 3, 2];
+    const valanceFlex = [0, 0, 0.36, 0.58, 0.36];
     const row = resolveStripeRow(i % 2 === 0, stripeRow, age);
-    paint.wood.add(Surface.of(corners, index), row, -0.06 - decay * 0.1);
+    paint.wood.add(
+      Surface.of(corners, index, undefined, valanceFlex),
+      row,
+      -0.06 - decay * 0.1,
+    );
     // Ragged fringe dabs when weathered.
     if (decay > 0.35) {
       paint.bags.solids.add({

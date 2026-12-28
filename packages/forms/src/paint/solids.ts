@@ -111,6 +111,8 @@ export class Solids {
   readonly normals: number[] = [];
   readonly rows: number[] = [];
   readonly tone: number[] = [];
+  /** Per-corner cloth wind weight in [0, 1], allocated lazily only when a flexing surface is added. */
+  flex: number[] | undefined;
   readonly sweeps: Sweep[] = [];
   /** The draws its grain is laid by. */
   readonly draw = drawsFrom(77);
@@ -124,6 +126,7 @@ export class Solids {
   /** Adds a surface as loose triangles. */
   add(surface: Surface, row: number, tone = 0, pose = HERE): void {
     const { positions, normals } = surface.under(pose);
+    this.#pushFlex(surface.index, surface.flex);
     for (const v of surface.index) {
       for (let k = v * 3; k < v * 3 + 3; k++) {
         this.positions.push(positions[k] as number);
@@ -131,6 +134,15 @@ export class Solids {
       }
       this.rows.push(row);
       this.tone.push(tone + (surface.tone?.[v] ?? 0));
+    }
+  }
+
+  #pushFlex(index: readonly number[], flex: Float32Array | undefined): void {
+    if (flex !== undefined) {
+      this.flex ??= Array.from({ length: this.rows.length }, () => 0);
+      for (const v of index) this.flex.push(flex[v] ?? 0);
+    } else if (this.flex !== undefined) {
+      for (let i = 0; i < index.length; i++) this.flex.push(0);
     }
   }
 

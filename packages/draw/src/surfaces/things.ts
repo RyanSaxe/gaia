@@ -12,7 +12,7 @@ import {
   levelFor,
   pointAtStands,
 } from "./shapes.ts";
-import { depthText } from "./text/index.ts";
+import { AT, depthText } from "./text/index.ts";
 
 type Gl = WebGL2RenderingContext;
 
@@ -90,6 +90,7 @@ export class Things {
   draw(frame: Frame): void {
     const gl = this.#gl;
     const { near, far, buffer } = frame.seen;
+    gl.vertexAttrib1f(AT.flex, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     this.#painter.begin();
     for (const group of near) this.#draw(frame, group);
@@ -149,6 +150,7 @@ export class Things {
     runsOf: (group: Group, held: Held) => readonly Run[],
   ): void {
     const gl = this.#gl;
+    gl.vertexAttrib1f(AT.flex, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     this.#depth.use(values);
     for (const group of near) {

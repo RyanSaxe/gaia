@@ -48,6 +48,18 @@ const lit = ([r, g, b]: Light, [x, y, z]: Light): Light => [
 const cssOf = (color: Light): string =>
   `rgb(${color.map((v) => Math.min(255, Math.round(v))).join(" ")})`;
 
+/** Resolves once an image has decoded (or failed to load), without rejecting. */
+function settleImage(picture: HTMLImageElement): Promise<void> {
+  if (typeof picture.decode === "function") {
+    return picture.decode().catch(() => undefined);
+  }
+  if (picture.complete) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    picture.addEventListener("load", () => resolve(), { once: true });
+    picture.addEventListener("error", () => resolve(), { once: true });
+  });
+}
+
 /** The color of the wall in a light. */
 export const wallIn = (light: Light): Light => lit(light, WALL);
 
@@ -88,17 +100,23 @@ export class Room implements Foyer {
   readonly #line = document.createElement("p");
   /** The pictures that were asked for. A window that changes its form may need more than one. */
   readonly #pictures = new Map<Form, HTMLImageElement>();
+  /** Resolves once the requested room picture has decoded (or failed), so `glow()` never precedes the room. */
+  readonly #ready = new Map<Form, Promise<void>>();
+  /** Form most recently painted onto `this.layer`. */
+  #drawn: Form | undefined;
   /** The form of a canvas that is painted on. It stays, whatever becomes of the window. */
   #kept: Form | undefined;
   #hung: ((hanging: Hanging) => void) | undefined;
   #isOpen = false;
+  #isGone = false;
 
   constructor({ into, hour }: RoomOrder) {
     this.#hour = hour;
     this.#day = lightAt(hour);
     if (darkAt(hour) > 0) this.#settled = this.#light();
     const { style } = this.layer;
-    style.cssText = "position:absolute;inset:0;width:100%;height:100%";
+    style.cssText =
+      "position:absolute;inset:0;width:100%;height:100%;object-fit:fill";
     const wall = wallIn(this.#day);
     style.background = cssOf(wall);
     this.#line.style.cssText =
@@ -107,6 +125,8 @@ export class Room implements Foyer {
     into.append(this.layer, this.#line);
     this.#sized = new ResizeObserver(() => this.#furnish());
     this.#sized.observe(this.layer);
+    this.#pictureOf(this.form);
+    this.#furnish();
   }
 
   say(line = ""): void {
@@ -140,16 +160,30 @@ export class Room implements Foyer {
     return this.#lit?.onCanvas ?? this.#day;
   }
 
+  #viewport(): { readonly width: number; readonly height: number } {
+    const { clientWidth: width, clientHeight: height } = this.layer;
+    if (width > 0 && height > 0) return { width, height };
+    return { width: innerWidth, height: innerHeight };
+  }
+
+  /** Whether lighting is settled and the current room picture has been painted onto `this.layer` (or failed). */
+  get isReady(): boolean {
+    const { form } = this;
+    const picture = this.#pictures.get(form);
+    if (!this.#isLit || picture === undefined || !picture.complete) {
+      return false;
+    }
+    return picture.naturalWidth === 0 || this.#drawn === form;
+  }
+
   /** The form of the canvas that hangs here now. */
   get form(): Form {
-    const { clientWidth: width, clientHeight: height } = this.layer;
-    return this.#kept ?? formFor({ width, height });
+    return this.#kept ?? formFor(this.#viewport());
   }
   /** Where the canvas hangs now. */
   get hanging(): Hanging {
-    const { clientWidth: width, clientHeight: height } = this.layer;
     const density = Math.min(SHARPEST, devicePixelRatio);
-    const { canvas } = hangingIn({ width, height }, this.form, density);
+    const { canvas } = hangingIn(this.#viewport(), this.form, density);
     return { ...canvas, density };
   }
   /** Hangs a canvas that is painted on over the bare one. `hung` hears where that is, now and whenever the window changes its size. */
@@ -167,46 +201,71 @@ export class Room implements Foyer {
   async glow(): Promise<Glow> {
     await this.#settled;
     const { form } = this;
+    this.#pictureOf(form);
     const picture = new Image();
     picture.src = GLOWS[form];
-    await picture.decode();
+    await Promise.all([this.#ready.get(form), picture.decode()]);
+    if (!this.#isGone && this.form !== form) return this.glow();
+    this.#furnish();
     const { canvas } = ROOMS[form];
     return { picture: await createImageBitmap(picture), part: canvas };
   }
   /** The room is gone at once. */
   leave(): void {
+    this.#isGone = true;
     this.#sized.disconnect();
     this.#line.remove();
     this.layer.remove();
   }
 
+  #resizeLayer(width: number, height: number, density: number): void {
+    const pixelWidth = Math.round(width * density);
+    const pixelHeight = Math.round(height * density);
+    if (this.layer.width === pixelWidth && this.layer.height === pixelHeight) {
+      return;
+    }
+    this.layer.width = pixelWidth;
+    this.layer.height = pixelHeight;
+  }
+
   #furnish(): void {
     const { clientWidth: width, clientHeight: height } = this.layer;
-    if (width === 0 || height === 0) return;
+    if (this.#isGone || width === 0 || height === 0) return;
     const { form } = this;
     const density = Math.min(SHARPEST, devicePixelRatio);
     const { room, canvas } = hangingIn({ width, height }, form, density);
+    this.#paintLayer(form, room, canvas, { width, height }, density);
     this.#hung?.({ ...canvas, density });
+  }
+  #paintLayer(
+    form: Form,
+    room: Omit<Hanging, "density">,
+    canvas: Omit<Hanging, "density">,
+    window: { readonly width: number; readonly height: number },
+    density: number,
+  ): void {
     const picture = this.#pictureOf(form);
     // Until another picture has come the old one stays, stretched.
     if (!picture.complete || picture.naturalWidth === 0 || !this.#isLit) return;
-    this.layer.width = Math.round(width * density);
-    this.layer.height = Math.round(height * density);
+    this.#resizeLayer(window.width, window.height, density);
     const g = this.layer.getContext("2d");
     if (g === null) return;
-    g.scale(density, density);
+    g.setTransform(density, 0, 0, density, 0, 0);
     g.imageSmoothingQuality = "high";
-    this.#draw(g, picture, room, { width, height });
-    if (!this.#isOpen) return;
-    g.clearRect(canvas.x, canvas.y, canvas.width, canvas.height);
+    this.#draw(g, picture, room, window);
+    if (this.#isOpen) {
+      g.clearRect(canvas.x, canvas.y, canvas.width, canvas.height);
+    }
+    this.#drawn = form;
   }
   #pictureOf(form: Form): HTMLImageElement {
     const known = this.#pictures.get(form);
     if (known !== undefined) return known;
     const picture = new Image();
-    picture.addEventListener("load", () => this.#furnish(), { once: true });
     picture.src = PICTURES[form];
     this.#pictures.set(form, picture);
+    const decoded = settleImage(picture).then(() => this.#furnish());
+    this.#ready.set(form, decoded);
     return picture;
   }
   /** Past the edges of the picture the wall and the shelf go on as they are there. */

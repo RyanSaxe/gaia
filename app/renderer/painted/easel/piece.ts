@@ -107,6 +107,8 @@ export interface Hand {
 
 /** Something that can hang on the easel. */
 export interface Piece<P extends PieceName> {
+  /** Pre-fetches data needed so `open()` can render on frame 0 without a blank slate. */
+  prepare?(view: Views[P]): Promise<void>;
   open(view: Views[P], hand: Hand): void;
   close(): void;
   /** What it shows now, to open it again later just as one left it. */

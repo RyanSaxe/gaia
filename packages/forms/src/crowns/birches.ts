@@ -54,7 +54,7 @@ const NEAR = {
   spray: 0.26,
   per: 30,
   air: 0.33,
-  loose: 0.35,
+  loose: 0.12,
   droop: 0.7,
   broad: 0.05,
   fill: 0.03,
@@ -64,10 +64,10 @@ const FAR = {
   tone: 0.17,
   form: 0.6,
   size: 0.1,
-  spray: 0.45,
+  spray: 0.36,
   per: 20,
   air: 0.2,
-  loose: 0.3,
+  loose: 0.1,
   droop: 0.6,
   broad: 0.1,
 } as const;
@@ -75,6 +75,7 @@ const FAR = {
 class Family {
   readonly paint: Paint;
   readonly #lobes: Lobe[] = [];
+  readonly #nodes: Vec3[] = [];
   readonly #draw: () => number;
   readonly #ground: Ground;
   readonly #seed: number;
@@ -200,26 +201,30 @@ class Family {
       -0.13,
     );
     const w = high * (0.075 + 0.02 * draw());
+    this.#nodes.push(...arm.slice(2));
     this.#lobes.push({ c, r: [w, w * 0.6, w], m: c });
-    if (!isNear) return;
     this.#twigs(arm, c, w, b);
+    if (!isNear) return;
     this.#weeping(arm, b);
   }
 
-  /** Four twigs from an arm, each with a lobe of leaves at its end. */
+  /** Twigs from an arm, each with a lobe of leaves at its end. */
   #twigs(arm: Line, c: Vec3, w: number, b: number): void {
     const draw = this.#draw;
-    for (let j = 0; j < 4; j++) {
+    const isNear = this.#isNear;
+    const count = isNear ? 4 : 3;
+    for (let j = 0; j < count; j++) {
       const u = j * 1.7 + b;
       const end = add(c, [
         Math.cos(u) * w * 0.9,
         w * (0.35 * draw() - 0.5),
         Math.sin(u) * w * 0.9,
       ]);
-      const how = { lift: 0.18, steps: 6 };
+      const how = { lift: 0.18, steps: isNear ? 6 : 4 };
       const twig = leaving(draw, arm, 0.5 + 0.12 * j, end, how);
+      this.#nodes.push(...twig.slice(1));
       this.paint.wood.add(
-        boughOf(twig, (v) => lerp(0.012, 0.004, v), 4),
+        boughOf(twig, (v) => lerp(0.012, 0.004, v), isNear ? 4 : 3),
         R.bark,
         -0.06,
       );
@@ -245,6 +250,7 @@ class Family {
         Math.sin(u) * 0.14,
       ]);
       const line = curve([top, bend, low], 7);
+      this.#nodes.push(...line.slice(1));
       this.paint.wood.add(
         boughOf(line, (v) => lerp(0.007, 0.002, v), 3),
         R.bark,
@@ -259,9 +265,9 @@ class Family {
     const s = 0.042 * (0.75 + 0.5 * draw());
     this.paint.bags.canopy.add({
       p: add(pointOn(line, 0.1 + 0.9 * (m / 23) ** 0.7), [
-        (draw() - 0.5) * 0.24,
-        (draw() - 0.6) * 0.16,
-        (draw() - 0.5) * 0.24,
+        (draw() - 0.5) * 0.1,
+        (draw() - 0.55) * 0.07,
+        (draw() - 0.5) * 0.1,
       ]),
       n: normalized([
         SUN[0] + (draw() - 0.5) * 0.4,
@@ -281,6 +287,15 @@ class Family {
     });
   }
 
+  #tieTwig(from: Vec3, to: Vec3): void {
+    const line = curve([from, mix(from, to, 0.5), to], 2);
+    this.paint.wood.add(
+      boughOf(line, (v) => lerp(0.008, 0.003, v), 3),
+      R.bark,
+      -0.06,
+    );
+  }
+
   #leaves(): void {
     const lobes = this.#lobes;
     const { canopy, far } = this.paint.bags;
@@ -292,6 +307,10 @@ class Family {
       this.#seed * 7 + 3,
       { ...(this.#isNear ? NEAR : FAR), row: R.birch, under: R.leaf },
       lobes.map((lobe) => [lobe.c, lobe]),
+      {
+        nodes: this.#nodes,
+        draw: (from, to) => this.#tieTwig(from, to),
+      },
     );
   }
 }
