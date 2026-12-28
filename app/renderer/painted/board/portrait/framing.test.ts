@@ -274,10 +274,17 @@ describe("code portrait framing", () => {
     );
     expect(laidWide.codeBox.width).toBeGreaterThan(wide.width * 0.72);
 
-    const narrow = { left: 10, top: 20, width: 520, height: 600 };
+    const narrow = { left: 10, top: 20, width: 350, height: 500 };
     const laidNarrow = portraitLayout(narrow, true);
-    expect(laidNarrow.mountBox).toBeUndefined();
-    expect(laidNarrow.codeBox).toEqual(narrow);
+    expect(laidNarrow.mountBox).toBeDefined();
+    expect(laidNarrow.codeBox.width).toBe(narrow.width);
+    expect(laidNarrow.codeBox.top).toBeGreaterThanOrEqual(
+      (laidNarrow.mountBox?.top ?? 0) + (laidNarrow.mountBox?.height ?? 0) - 8,
+    );
+    expect(laidNarrow.codeBox.height).toBeGreaterThan(narrow.height * 0.6);
+
+    const tiny = { left: 10, top: 20, width: 180, height: 220 };
+    expect(portraitLayout(tiny, true)).toEqual({ codeBox: tiny });
 
     expect(portraitLayout(wide, false)).toEqual({ codeBox: wide });
     expect(STUDY.aspect).toBe(1);

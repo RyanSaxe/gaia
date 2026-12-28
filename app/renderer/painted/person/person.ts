@@ -63,6 +63,16 @@ export class Person implements Traveller {
   #isDragging = false;
   /** Pixels from where one took hold of the view. */
   #dragged: readonly [x: number, y: number] = [0, 0];
+  /** Analog touch-stick input in [-1, 1], cleared on halt. */
+  #stick: {
+    readonly ahead: number;
+    readonly aside: number;
+    readonly run: boolean;
+  } = {
+    ahead: 0,
+    aside: 0,
+    run: false,
+  };
 
   constructor(
     ground: PersonGround,
@@ -106,7 +116,17 @@ export class Person implements Traveller {
     this.#trip = undefined;
     this.#aside = AT_REST;
     this.#upward = AT_REST;
+    this.#stick = { ahead: 0, aside: 0, run: false };
     this.hold(false);
+  }
+
+  /** Sets analog movement input (for a touch thumbstick), clamped to [-1, 1]. */
+  steer(ahead: number, aside: number, run = false): void {
+    this.#stick = {
+      ahead: clamp(ahead, -1, 1),
+      aside: clamp(aside, -1, 1),
+      run,
+    };
   }
 
   /** Where the eye would be of somebody who was set down at a place. */
@@ -206,11 +226,14 @@ export class Person implements Traveller {
   #wish(): Wish {
     const isLook = this.#keys.has("alt");
     const [ahead, back] = isLook ? [[AHEAD[0]], [BACK[0]]] : [AHEAD, BACK];
+    const keyAhead = this.#side(ahead, back);
+    const keyAside = this.#side(KEYS.right, KEYS.left);
+    const hasKeys = keyAhead !== 0 || keyAside !== 0;
     return {
       yaw: this.#yaw,
-      ahead: this.#side(ahead, back),
-      aside: this.#side(KEYS.right, KEYS.left),
-      run: this.#keys.has(...KEYS.run),
+      ahead: hasKeys ? keyAhead : this.#stick.ahead,
+      aside: hasKeys ? keyAside : this.#stick.aside,
+      run: this.#keys.has(...KEYS.run) || (!hasKeys && this.#stick.run),
     };
   }
 

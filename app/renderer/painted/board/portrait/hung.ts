@@ -8,7 +8,10 @@ import { type Context, add, density, place, sheetOf } from "../sheet.ts";
 import { STUDY } from "./framing.ts";
 
 /** Minimum board width (CSS px) to reserve a left portrait rail without crowding code. */
-const MIN_BOARD_WIDTH = 620;
+const MIN_LEFT_RAIL_WIDTH = 620;
+/** Minimum board dimensions (CSS px) to mount a compact top painting on narrow portrait screens. */
+const MIN_TOP_WIDTH = 220;
+const MIN_TOP_HEIGHT = 280;
 /** Extra margin around the hanging card for cast shadows and tilt without clipping. */
 const PAD = { left: 10, right: 16, top: 8, bottom: 18 } as const;
 /** Rise from top wooden batten up to the brass tack pressed into the slate. */
@@ -19,9 +22,37 @@ export interface PortraitLayout {
   readonly mountBox?: Box;
 }
 
-/** Splits the chalkboard cleanly between an optional left hung painting and the code column. */
+/** Splits the chalkboard cleanly between an optional hung painting (left rail on wide screens, top center on narrow phones) and the code column. */
 export function portraitLayout(box: Box, hasPortrait: boolean): PortraitLayout {
-  if (!hasPortrait || box.width < MIN_BOARD_WIDTH) return { codeBox: box };
+  if (!hasPortrait) return { codeBox: box };
+  if (box.width < MIN_LEFT_RAIL_WIDTH) {
+    if (box.width < MIN_TOP_WIDTH || box.height < MIN_TOP_HEIGHT) {
+      return { codeBox: box };
+    }
+    const cardWidth = Math.max(88, Math.min(116, Math.round(box.height * 0.2)));
+    const artWidth = cardWidth - 16;
+    const artHeight = Math.round(artWidth / STUDY.aspect);
+    const cardHeight = artHeight + 20;
+    const mountWidth = cardWidth + PAD.left + PAD.right;
+    const mountHeight = HANG_RISE + cardHeight + PAD.top + PAD.bottom;
+    const reserve = Math.min(mountHeight - 6, Math.round(box.height * 0.36));
+    const left =
+      box.left + Math.max(4, Math.round((box.width - mountWidth) / 2));
+    return {
+      codeBox: {
+        left: box.left,
+        top: box.top + reserve,
+        width: box.width,
+        height: box.height - reserve,
+      },
+      mountBox: {
+        left,
+        top: box.top + 2,
+        width: Math.min(mountWidth, box.width - 8),
+        height: Math.min(mountHeight, reserve + 4),
+      },
+    };
+  }
   const isCompact = box.width < 760;
   const cardWidth = isCompact
     ? 132

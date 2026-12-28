@@ -264,12 +264,30 @@ export class Owner implements Hand {
         readonly state: State;
       })
     | undefined;
+  /** Listeners notified whenever `this.is` transitions. */
+  readonly #stateListeners = new Set<(state: State) => void>();
+  #lastState: State = "walking";
   /** When the first page opened, when the last frame was, and when the land behind the page was drawn. */
   #since = 0;
   #framed = 0;
   /** How far the land had stepped back in the last frame. Frames may be left out, so the last one before it is still may not show all of it. */
   #quiet = 0;
   #drawn = 0;
+
+  /** Registers a listener notified whenever `owner.is` changes. */
+  onState(listener: (state: State) => void): () => void {
+    this.#stateListeners.add(listener);
+    listener(this.is);
+    return (): void => {
+      this.#stateListeners.delete(listener);
+    };
+  }
+  #notifyState(): void {
+    const next = this.is;
+    if (next === this.#lastState) return;
+    this.#lastState = next;
+    for (const listener of this.#stateListeners) listener(next);
+  }
 
   constructor({
     land,
@@ -379,6 +397,7 @@ export class Owner implements Hand {
       isHurried: false,
       phase: { is: "seeking", search: this.#land.find(to) },
     };
+    this.#notifyState();
   }
 
   /** To the map with the light of what one chose, and from the map back to where one was. */
@@ -588,6 +607,7 @@ export class Owner implements Hand {
     if (front === undefined || piece === undefined) {
       this.#leaveEasel();
       this.#land.hold(false);
+      this.#notifyState();
       return;
     }
     this.easel.beside();
@@ -595,6 +615,7 @@ export class Owner implements Hand {
     if (before !== undefined) this.#leanMap();
     this.#openPiece(front.entry);
     if (front.entry.is === "map") this.#leanBoard();
+    this.#notifyState();
   }
   /** Leans the map beside a board, if it is due. */
   #leanMap(): void {
@@ -838,6 +859,7 @@ export class Owner implements Hand {
     this.#stepping = undefined;
     this.#leaveEasel();
     this.#land.hold(false, held.all);
+    this.#notifyState();
   }
 }
 
