@@ -257,7 +257,8 @@ export function placeNames(
 }
 
 const INK = "#f6eccc";
-const SHADE = "rgb(14, 40, 34)";
+const SHADE = "rgb(14, 34, 28)";
+const HALO = "rgb(20, 26, 22)";
 
 /** The strokes of a name as something that covers as much as there is paint. */
 function covering(strokes: OffscreenCanvas): ImageData {
@@ -282,7 +283,7 @@ function inked(strokes: ImageData, color: string): OffscreenCanvas {
   return canvas;
 }
 
-/** Writes names into a painting of any size, each on a little shade, only as much as pale ground needs. */
+/** Writes names into a painting of any size, each backed by a soft shadow and crisp dark ink halo so pale stone stays legible. */
 export function writeNames(
   c: OffscreenCanvasRenderingContext2D,
   names: readonly WrittenName[],
@@ -295,13 +296,28 @@ export function writeNames(
     const y = name.y * height - own.y;
     const strokes = covering(canvas);
     const shade = inked(strokes, SHADE);
+    const halo = inked(strokes, HALO);
+    const pale = smooth(0.32, 0.58, ground);
+    const drop = Math.max(0.9, size * 0.06);
     c.save();
-    c.globalAlpha = 0.3 + 0.5 * smooth(0.38, 0.58, ground);
-    c.filter = `blur(${size * 0.55}px)`;
-    c.drawImage(shade, x, y);
-    c.drawImage(shade, x, y);
+    // Broad soft backing shade lifts the label off busy or pale terrain.
+    c.globalAlpha = 0.36 + 0.5 * pale;
+    c.filter = `blur(${Math.max(1.5, size * 0.36)}px)`;
+    c.drawImage(shade, x, y + drop);
+    c.drawImage(shade, x, y + drop);
+    // Tight dark ink halo preserves crisp letter contrast over light stone areas.
+    c.globalAlpha = 0.52 + 0.38 * pale;
+    c.filter = `blur(${Math.max(0.8, size * 0.1)}px)`;
+    for (const [ox, oy] of [
+      [-drop, 0],
+      [drop, 0],
+      [0, -drop * 0.7],
+      [0, drop * 1.15],
+    ] as const) {
+      c.drawImage(halo, x + ox, y + oy);
+    }
     c.filter = "none";
-    c.globalAlpha = 0.96;
+    c.globalAlpha = 0.98;
     c.drawImage(inked(strokes, INK), x, y);
     c.restore();
   }
