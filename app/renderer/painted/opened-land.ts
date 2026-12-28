@@ -287,6 +287,11 @@ export class OpenedLand implements Land {
     this.#options.stroll.paintFrom(eye);
   }
 
+  /** Renders the live unclamped standing or leaping eye so portal handoffs never snap back. */
+  drawEye(): void {
+    this.draw("eye");
+  }
+
   async look(place: Place, opening: Opening): Promise<Seen> {
     const { stroll } = this.#options;
     const known = this.#known;

@@ -29,8 +29,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 38px;
-  height: 38px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   border-radius: 999px;
   border: 1px solid rgb(239 231 212 / 36%);
@@ -137,8 +137,15 @@
     0 0 10px rgb(242 204 124 / 26%);
 }
 
-/* Compact thumbstick on short landscape phones. */
+/* Compact thumbstick and vertical action rail on short landscape phones so they clear the easel frame. */
 @media (max-height: 440px) {
+  .gaia-touch-actions {
+    flex-direction: column;
+    top: max(8px, env(safe-area-inset-top));
+    right: max(8px, env(safe-area-inset-right));
+    gap: 6px;
+  }
+
   .gaia-touch-stick {
     width: 64px;
     height: 64px;
