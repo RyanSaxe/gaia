@@ -1502,7 +1502,7 @@ mod tests {
             &ctx_below,
             Unit::File(ctx_below.files["file:src/caller.ts"]),
         );
-        assert!(readings_below.is_empty());
+        assert_eq!(readings_below, Vec::<String>::new());
         assert_eq!(next_below, Some(1));
 
         std::fs::remove_dir_all(root).unwrap();
