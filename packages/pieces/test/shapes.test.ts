@@ -9,6 +9,7 @@ import {
   farther,
   shaped,
   skinsOf,
+  together,
 } from "@gaia/pieces";
 import { describe, expect, it } from "vitest";
 
@@ -154,5 +155,37 @@ describe("surfaces", () => {
     const rims = pools.map(leftRimOf);
     expect(rims[0]?.size).toBeGreaterThan(20);
     expect(rims[1]).toEqual(rims[0]);
+  });
+
+  it("packs cloth flex at zero cost for rigid pools and preserves pinned and hem weights across LODs", () => {
+    const rigid = shapedPaint(
+      ({ washes }) => washes.push({ ...PLAIN, mesh: boxOf(1, 1, 1) }),
+      { levels: [DOORSTEP] },
+    );
+    expect(rigid.pools[0]?.hasFlex).toBeUndefined();
+    expect(rigid.pools[0]?.stride).toBe(12);
+
+    const cloth = gridOf((u, v) => [u, 2 - v, 0], 6, 6).withFlex((_, i) => {
+      const row = Math.floor(i / 7);
+      return row === 0 ? 0 : (row / 6) ** 1.35;
+    });
+    const paint = new Paint(new Parts());
+    paint.washes.push({ ...PLAIN, mesh: cloth });
+    paint.built.box([0, 0.5, 0], [0.1, 2, 0.1], 3);
+    const skins = skinsOf([paint]);
+    // Together keeps cloth skins separate so their flex channel is never stripped.
+    expect(together(skins).some((skin) => skin.flex !== undefined)).toBe(true);
+    const { pools } = shaped(skins, { levels: [DOORSTEP, MIDDLE] });
+    const rigidPool = pools.find((p) => !p.hasFlex);
+    const clothPool = pools.find((p) => p.hasFlex === true);
+    expect(rigidPool?.stride).toBe(12);
+    expect(clothPool?.stride).toBe(16);
+    const bytes = clothPool?.corners ?? new Uint8Array(0);
+    const flexValues = Array.from(
+      { length: bytes.length / 16 },
+      (_, i) => bytes[i * 16 + 12] as number,
+    );
+    expect(Math.min(...flexValues)).toBe(0);
+    expect(Math.max(...flexValues)).toBe(255);
   });
 });

@@ -8,6 +8,7 @@ import {
   type Stream,
   TAU,
   type Vec3,
+  clamp,
   drawsFrom,
   lerp,
   oneOf,
@@ -785,21 +786,23 @@ function buildVariedScarecrow(ctx: PatchCtx, ox: number, oz: number): Post {
     age >= 4 ? R.earth : oneOf([R.canna, R.ochre, R.sky, R.rosy], draw);
   const scarfRow = age >= 4 ? R.earth : oneOf([R.coral, R.gold, R.blue], draw);
   paint.wood.add(
-    cylinderOf(0.21 * scale, 0.27 * scale, 0.66 * scale, 10).shifted(
-      0,
-      armY - 0.31 * scale,
-      0,
-    ),
+    cylinderOf(0.21 * scale, 0.27 * scale, 0.66 * scale, 10)
+      .shifted(0, armY - 0.31 * scale, 0)
+      .withFlex(([, py]) => {
+        const down = clamp((armY + 0.02 * scale - py) / (0.66 * scale));
+        return down < 0.05 ? 0 : down ** 1.6 * 0.55;
+      }),
     coatRow,
     -0.03 - decay * 0.08,
     pose,
   );
   paint.wood.add(
-    cylinderOf(0.15 * scale, 0.22 * scale, 0.09 * scale, 10).shifted(
-      0,
-      armY + 0.05 * scale,
-      0,
-    ),
+    cylinderOf(0.15 * scale, 0.22 * scale, 0.09 * scale, 10)
+      .shifted(0, armY + 0.05 * scale, 0)
+      .withFlex(([, py]) => {
+        const down = clamp((armY + 0.095 * scale - py) / (0.09 * scale));
+        return down < 0.1 ? 0 : down * 0.12;
+      }),
     scarfRow,
     0.02,
     pose,
@@ -808,7 +811,12 @@ function buildVariedScarecrow(ctx: PatchCtx, ox: number, oz: number): Post {
     paint.wood.add(
       cylinderOf(0.078 * scale, 0.092 * scale, 0.42 * scale, 8)
         .turnedZ(Math.PI / 2)
-        .shifted(side * 0.38 * scale, armY - 0.02, 0),
+        .shifted(side * 0.38 * scale, armY - 0.02, 0)
+        .withFlex(([px, py]) => {
+          const under = clamp((armY - 0.01 - py) / (0.1 * scale));
+          const outer = clamp((Math.abs(px) - 0.17 * scale) / (0.42 * scale));
+          return under * (0.1 + 0.15 * outer);
+        }),
       coatRow,
       -0.04,
       pose,

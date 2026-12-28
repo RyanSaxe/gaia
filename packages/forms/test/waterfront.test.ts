@@ -258,4 +258,17 @@ describe("waterfront and crossing forms", () => {
     },
     SLOW,
   );
+
+  it("sailboat pins pennant hoist and ruined sail rags at flex 0 while streaming free tips", () => {
+    const fresh = sailboat({ weight: 2, age: 0, seed: 7 }, new Parts());
+    const ruined = sailboat({ weight: 2, age: 4, seed: 7 }, new Parts());
+    const freshFlex = fresh.paints[0]?.wood.flex ?? [];
+    expect(freshFlex.length).toBeGreaterThan(0);
+    expect(Math.min(...freshFlex)).toBe(0);
+    expect(Math.max(...freshFlex)).toBeCloseTo(1, 2);
+    const ruinedFlex = ruined.paints[0]?.wood.flex ?? [];
+    expect(ruinedFlex.length).toBeGreaterThan(0);
+    expect(Math.min(...ruinedFlex)).toBe(0);
+    expect(Math.max(...ruinedFlex)).toBeGreaterThanOrEqual(0.85);
+  });
 });

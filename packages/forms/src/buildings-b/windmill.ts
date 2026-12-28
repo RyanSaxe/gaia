@@ -392,6 +392,8 @@ class PlotWindmill {
           [0.05, sailLen * 0.36, 0.12],
         ],
         [0, 1, 2, 0, 2, 3],
+        undefined,
+        [0, 0.72, 0.82, 0],
       );
       const rag2 = Surface.of(
         [
@@ -400,6 +402,8 @@ class PlotWindmill {
           [wide * 0.22, sailLen * 0.42, 0.19],
         ],
         [0, 1, 2],
+        undefined,
+        [0, 0.75, 0.85],
       );
       joiner.add(rag1, R.bone, -0.06);
       joiner.add(rag2, R.bone, -0.1);

@@ -10,6 +10,7 @@ export const AT = {
   place: 0,
   way: 1,
   paint: 2,
+  flex: 3,
   tone: 4,
   mix: 5,
   palettes: 6,

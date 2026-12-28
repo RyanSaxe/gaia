@@ -79,11 +79,14 @@ function clothOf({ from, wide, long, k, hasSleeves, blow }: Cloth): Surface {
     },
     ACROSS,
     DOWN,
-  );
+  ).withFlex((_, j) => {
+    const row = Math.floor(j / (ACROSS + 1));
+    return row === 0 ? 0 : (row / DOWN) ** 1.35;
+  });
 }
 
 /** The back of a cloth is a surface too. It lies a little behind the front, sewn to it at the hem: in one place, whichever is drawn last would show from both sides. */
-function backOf({ positions, normals, index }: Surface): Surface {
+function backOf({ positions, normals, index, tone, flex }: Surface): Surface {
   const places = Float32Array.from(positions);
   const away = normals.map((v) => -v);
   for (let j = 0; j < positions.length / 3; j++) {
@@ -95,7 +98,7 @@ function backOf({ positions, normals, index }: Surface): Surface {
       places[i] = (positions[i] as number) + by;
     }
   }
-  return new Surface(places, away, flipped(index));
+  return new Surface(places, away, flipped(index), tone, flex);
 }
 
 function hang({ washes }: Paint, cloth: Cloth, row: number): void {
@@ -121,7 +124,7 @@ function clothsOn({ paint }: Site, draw: Draw): void {
       long: wide > 0.8 ? 1.02 : lerp(0.45, 0.8, draw()),
       k: draw() * 9,
       hasSleeves: wide < 0.5 && draw() < 0.6,
-      blow: lerp(0.12, 0.3, draw()),
+      blow: lerp(0.05, 0.12, draw()),
     };
     hang(paint, cloth, colors[i % colors.length] as number);
     u += wide + lerp(0.1, 0.22, draw());

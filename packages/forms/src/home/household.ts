@@ -223,12 +223,15 @@ class Keeping {
       const cloth = gridOf(
         (u, v) => {
           const px = from + u * w;
-          const blown = 0.1 * v * Math.sin(u * 5 + k + v * 2);
-          return [px, sag(px) - v * h, 0.25 + blown + 0.16 * v * v];
+          const blown = 0.05 * v * Math.sin(u * 5 + k + v * 2);
+          return [px, sag(px) - v * h, 0.25 + blown + 0.06 * v * v];
         },
         10,
         8,
-      );
+      ).withFlex((_, i) => {
+        const down = Math.floor(i / 11);
+        return down === 0 ? 0 : (down / 8) ** 1.35;
+      });
       const folded = toned(
         cloth,
         (_, i) => 0.05 * Math.cos((i % 11) * 0.5 + k) - 0.04,

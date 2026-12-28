@@ -17,7 +17,13 @@ export function reshaped(surface: Surface, to: (p: Vec3) => Vec3): Surface {
   for (let i = 0; i < surface.count; i++) {
     positions.set(to(surface.place(i)), i * 3);
   }
-  return new Surface(positions, surface.normals, surface.index, surface.tone);
+  return new Surface(
+    positions,
+    surface.normals,
+    surface.index,
+    surface.tone,
+    surface.flex,
+  );
 }
 
 /** The same surface with a value of its own at each place. */
@@ -32,13 +38,20 @@ export const toned = (
     Float32Array.from({ length: surface.count }, (_, i) =>
       tone(surface.place(i), i),
     ),
+    surface.flex,
   );
 
 /** The same surface with every normal set. */
 export function allFacing(surface: Surface, n: Vec3): Surface {
   const normals = new Float32Array(surface.normals.length);
   for (let i = 0; i < normals.length; i += 3) normals.set(n, i);
-  return new Surface(surface.positions, normals, surface.index, surface.tone);
+  return new Surface(
+    surface.positions,
+    normals,
+    surface.index,
+    surface.tone,
+    surface.flex,
+  );
 }
 
 /** The same surface seen from its other side: its normals turned about. */
@@ -48,6 +61,7 @@ export const flipped = (surface: Surface): Surface =>
     surface.normals.map((x) => -x),
     surface.index,
     surface.tone,
+    surface.flex,
   );
 
 /** The same surface as if it lay in a room. No light from outside falls on what faces the ground, so a room keeps the values that are painted there. */

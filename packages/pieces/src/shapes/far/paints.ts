@@ -171,6 +171,7 @@ export class Paints {
         : tintedTone(how.ramps, row, mean.tone, area, over);
     corners.open[id] = Math.round(mean.open);
     corners.mix[id] = Math.round(mean.mix);
+    if (corners.flex !== undefined) corners.flex[id] = Math.round(mean.flex);
     corners.share?.set(mean.share.map(Math.round), id * 4);
     const first = (painted[0] as Painted[number])[0] * 3;
     const palettes = corners.palettes?.subarray(first, first + 2);
@@ -181,7 +182,7 @@ export class Paints {
 
 /** The mean of the paint at some corners. What faces the way `n` counts most, and what faces away next to nothing. */
 function meanOf(
-  { normals, tone, open, mix, share, palettes }: Corners,
+  { normals, tone, open, mix, share, palettes, flex }: Corners,
   painted: Painted,
   n: Vec3,
 ): {
@@ -191,9 +192,10 @@ function meanOf(
   readonly mix: number;
   readonly share: readonly number[];
   readonly between: number;
+  readonly flex: number;
 } {
-  // Tone, openness, share of the second ramp, normal, shares of four ramps, share of the second palette.
-  const sums = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  // Tone, openness, share of the second ramp, normal, shares of four ramps, share of the second palette, cloth flex.
+  const sums = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
   let whole = 0;
   for (const [c, area] of painted) {
     const [x, y, z] = normals.subarray(c * 3, c * 3 + 3) as unknown as Vec3;
@@ -211,6 +213,7 @@ function meanOf(
     add(5, z);
     for (let k = 0; k < 4; k++) add(6 + k, share?.[c * 4 + k]);
     add(10, palettes?.[c * 3 + 2]);
+    add(11, flex?.[c]);
   }
   const mean = (k: number): number => (sums[k] as number) / whole;
   const [sx, sy, sz] = sums.slice(3, 6) as [number, number, number];
@@ -222,5 +225,6 @@ function meanOf(
     mix: mean(2),
     share: [mean(6), mean(7), mean(8), mean(9)],
     between: mean(10),
+    flex: mean(11),
   };
 }

@@ -7,9 +7,10 @@ import { Surface } from "../surface.ts";
 
 /** The same surface with a value of its own at every place. */
 export const toned = (
-  { positions, normals, index }: Surface,
+  { positions, normals, index, flex }: Surface,
   tone: readonly number[],
-): Surface => new Surface(positions, normals, index, Float32Array.from(tone));
+): Surface =>
+  new Surface(positions, normals, index, Float32Array.from(tone), flex);
 
 /** Loose triangles, three corners each, every one of them flat to the light. */
 export function facets(corners: readonly Vec3[]): Surface {

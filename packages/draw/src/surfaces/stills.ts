@@ -135,6 +135,7 @@ export class Stills {
 
   draw(frame: Frame): void {
     const { shaded, seen } = frame;
+    this.#gl.vertexAttrib1f(AT.flex, 0);
     this.#painter.begin();
     const drawPiece = ({ name, kind, edge }: Piece): void => {
       const held = this.#held.get(name);
@@ -199,6 +200,7 @@ export class Stills {
   }
 
   hide(frame: Frame): void {
+    this.#gl.vertexAttrib1f(AT.flex, 0);
     this.#depth.use(frame.values);
     for (const { name, kind } of frame.seen.pieces) {
       const held = HIDES.has(kind) ? this.#held.get(name) : undefined;
@@ -219,6 +221,7 @@ export class Stills {
   }
 
   cast({ seen, values }: Slice): void {
+    this.#gl.vertexAttrib1f(AT.flex, 0);
     this.#depth.use(values);
     for (const { name } of seen.pieces) {
       for (const { casting } of this.#held.get(name)?.shapes ?? []) {

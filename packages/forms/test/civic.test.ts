@@ -287,6 +287,15 @@ describe("civic structure builders", () => {
     expect(bagCount(stall4, "leaves")).toBeGreaterThan(
       bagCount(stall0, "leaves"),
     );
+    // Mounted striped awning preserves both canopy wash flex and hanging valance flex.
+    const canopyFlex = stall0.paints[0]?.washes.flatMap((w) =>
+      Array.from(w.mesh.flex ?? []),
+    );
+    expect(canopyFlex?.length ?? 0).toBeGreaterThan(0);
+    expect(Math.min(...(canopyFlex ?? [1]))).toBe(0);
+    expect(Math.max(...(canopyFlex ?? [0]))).toBeGreaterThan(0.2);
+    const valanceFlex = stall0.paints[0]?.wood.flex ?? [];
+    expect(Math.max(...valanceFlex)).toBeGreaterThanOrEqual(0.5);
   });
 
   it("gazebo grows climbing ivy, blocks all 7 railing bays, and leaves +Z entry open", () => {

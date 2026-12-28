@@ -133,6 +133,8 @@ export function bunting(site: Site, a: Vec3, b: Vec3, draw: Draw): void {
       Float32Array.from(corners.flat()),
       Float32Array.from(normals),
       [0, 1, 2],
+      undefined,
+      Float32Array.of(0, 0, 0.85),
     );
     const tone = -0.02 + wobble(draw, 0.08);
     joiner.add(flag, rows[i % 4] as number, tone);

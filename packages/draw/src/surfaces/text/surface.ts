@@ -3,6 +3,7 @@
 
 import type { ProgramText } from "../../gl/program.ts";
 import { VERSION } from "../../light/text/index.ts";
+import { WIND_WAVE } from "../../light/text/wind.ts";
 import {
   AT,
   PAINT,
@@ -53,15 +54,51 @@ const HEAD = /* glsl */ `${VERSION}
 uniform mat4 uViewProj;
 `;
 
+/** Organic cloth billowing in Gaia's traveling wind field; zero cost on rigid meshes (`aFlex <= 0.001`). */
+const CLOTH_WIND = /* glsl */ `
+layout(location = ${AT.flex}) in float aFlex;
+uniform float uTime;
+uniform sampler2D uNoise;
+${WIND_WAVE}
+vec3 clothWind(vec3 p, float flex, out float rippleGrad) {
+  rippleGrad = 0.0;
+  if (flex <= 0.001) return vec3(0.0);
+  vec3 w = windWave(p);
+  float phase = uTime*5.2 + dot(p.xz, vec2(4.1, 2.7)) + p.y*3.5;
+  float gustAmp = 0.4 + 0.6*w.z;
+  float ripple = sin(phase)*0.045*gustAmp*flex;
+  rippleGrad = cos(phase)*0.14*gustAmp*flex;
+  vec2 perp = vec2(0.50, 0.86);
+  vec2 sway = w.xy*(0.28*flex) + perp*ripple;
+  float lift = 0.08*w.z*flex + 0.35*ripple;
+  return vec3(sway.x, lift, sway.y);
+}
+`;
+
+const CLOTH_NORMAL = /* glsl */ `
+vec3 clothNormal(vec3 n, float rippleGrad) {
+  vec3 axis = vec3(0.50, 0.35, 0.86);
+  float signN = dot(n, axis) >= 0.0 ? -1.0 : 1.0;
+  return normalize(n + axis*(rippleGrad*signN));
+}
+`;
+
 const THING = /* glsl */ `
   vec3 at = solidPos(), nm = solidNormal();${placeStand("uDrape")}
+  float rippleGrad = 0.0;
+  p += clothWind(p, aFlex, rippleGrad);
   vP = p;${TURN_STAND}
+  if (aFlex > 0.001) vN = clothNormal(vN, rippleGrad);
   vec2 pAB = vec2(palA, palB);
   float pW = palW;`;
 
 const LAND = /* glsl */ `
-  vP = solidPos();
+  vec3 p = solidPos();
+  float rippleGrad = 0.0;
+  p += clothWind(p, aFlex, rippleGrad);
+  vP = p;
   vN = solidNormal();
+  if (aFlex > 0.001) vN = clothNormal(vN, rippleGrad);
   vec2 pAB = aPal.xy;
   float pW = ${PALETTE_SHARE};`;
 
@@ -70,7 +107,7 @@ const placeText = (place: Place): string =>
 
 function paintedCorners(place: Place, paint: "ramps" | "shares"): string {
   const { declared, told } = TELL[paint];
-  return /* glsl */ `${HEAD}${PLACE}${PAINT}${placeText(place)}${declared}
+  return /* glsl */ `${HEAD}${PLACE}${PAINT}${placeText(place)}${CLOTH_WIND}${CLOTH_NORMAL}${declared}
 out vec3 vP, vN;
 flat out uint vWM;
 
@@ -107,15 +144,20 @@ export const depthText = (place: Place): ProgramText => ({
   label: `the depth of a ${place}`,
   vertex:
     place === "thing"
-      ? /* glsl */ `${HEAD}${PLACE}${placeText(place)}
+      ? /* glsl */ `${HEAD}${PLACE}${placeText(place)}${CLOTH_WIND}
 void main() {${readStand(false)}
   vec3 at = solidPos();${placeStand("uDrape")}
+  float rippleGrad = 0.0;
+  p += clothWind(p, aFlex, rippleGrad);
   gl_Position = uViewProj*vec4(p, 1.);
 }
 `
-      : /* glsl */ `${HEAD}${PLACE}
+      : /* glsl */ `${HEAD}${PLACE}${CLOTH_WIND}
 void main() {
-  gl_Position = uViewProj*vec4(solidPos(), 1.);
+  vec3 p = solidPos();
+  float rippleGrad = 0.0;
+  p += clothWind(p, aFlex, rippleGrad);
+  gl_Position = uViewProj*vec4(p, 1.);
 }
 `,
   fragment: NO_PIXELS,

@@ -38,7 +38,7 @@ class Spot {
     ];
   }
 
-  mesh({ positions, normals, index }: Mesh): Surface {
+  mesh({ positions, normals, index, flex }: Mesh): Surface {
     const pose = new Matrix4()
       .makeRotationY(this.#yaw)
       .setPosition(...this.#at);
@@ -46,6 +46,8 @@ class Spot {
       Float32Array.from(positions),
       Float32Array.from(normals),
       index,
+      undefined,
+      flex && Float32Array.from(flex),
     ).under(pose);
   }
 
@@ -102,10 +104,17 @@ function swept({ joins, ...sweep }: Sweep, spot: Spot): Sweep {
 }
 
 function pourSolids(to: Solids, from: Solids, spot: Spot): void {
+  const before = to.rows.length;
   threes(from.positions, (p) => spot.moved(p), to.positions);
   threes(from.normals, (n) => spot.turned(n), to.normals);
   for (const row of from.rows) to.rows.push(row);
   for (const tone of from.tone) to.tone.push(tone);
+  if (from.flex !== undefined) {
+    to.flex ??= Array.from({ length: before }, () => 0);
+    for (const f of from.flex) to.flex.push(f);
+  } else if (to.flex !== undefined) {
+    for (let i = 0; i < from.rows.length; i++) to.flex.push(0);
+  }
   for (const sweep of from.sweeps) to.sweeps.push(swept(sweep, spot));
 }
 

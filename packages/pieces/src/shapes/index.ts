@@ -102,8 +102,13 @@ function listsOf(skins: readonly Skin[]): Part[][] {
   const lists = new Map<string, Part[]>();
   for (const [turn, skin] of skins.entries()) {
     const part = { ...onePalette(skin), turn };
-    const { stride, mixes, style } = part;
-    const key = [stride, mixes === undefined, style.apart ? turn : ""].join();
+    const { stride, mixes, flex, style } = part;
+    const key = [
+      stride,
+      mixes === undefined,
+      flex === undefined,
+      style.apart ? turn : "",
+    ].join();
     listIn(lists, key).push(part);
   }
   return [...lists.values()];

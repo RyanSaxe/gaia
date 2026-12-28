@@ -528,12 +528,15 @@ function finial(site: Site, tip: Vec3, { radius, shape }: RoundRoof): void {
         0.03 + long * u,
         1.36 +
           0.34 * (v - 0.5) * (1 - 0.85 * u) * (0.7 + 0.3 * radius) +
-          0.1 * Math.sin(u * 5),
-        0.16 * Math.sin(u * 6.5) * u,
+          0.06 * Math.sin(u * 5),
+        0.07 * Math.sin(u * 6.5) * u,
       ],
       14,
       2,
-    );
+    ).withFlex((_, i) => {
+      const col = i % 15;
+      return col === 0 ? 0 : (col / 14) ** 1.15;
+    });
     joiner.add(cloth, site.rose === R.daisy ? R.coral : site.rose, 0.02);
   }
   const pole = cylinderOf(0.018, 0.025, 1.1, 5)

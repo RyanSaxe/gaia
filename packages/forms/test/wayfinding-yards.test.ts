@@ -17,6 +17,7 @@ import {
   marksOf,
   pergola,
   streetLantern,
+  sunflowerScarecrow,
   wayfinding,
   yardNature,
 } from "@gaia/forms";
@@ -329,5 +330,49 @@ describe("8 existing garden props: default backwards parity + 3 visual styles ea
       0,
     );
     expect(alcoveSolids).toBeGreaterThan(80);
+  });
+
+  it.each(["classic", "sheets"] as const)(
+    "washing '%s' pins top rope at flex 0 with lockstep front/back cloth faces",
+    (style) => {
+      const form = garden(
+        { thing: "washing", style, age: 0, rand: streamOf(`cloth-${style}`) },
+        new Parts(),
+      );
+      const washes = form.paints[0]?.washes ?? [];
+      expect(washes.length).toBeGreaterThanOrEqual(2);
+      for (let i = 0; i < washes.length; i += 2) {
+        const front = Array.from(washes[i]?.mesh.flex ?? []);
+        const back = Array.from(washes[i + 1]?.mesh.flex ?? []);
+        expect(front.length).toBeGreaterThan(0);
+        expect(back).toEqual(front);
+        expect(front[0]).toBe(0);
+        expect(Math.max(...front)).toBeCloseTo(1, 3);
+      }
+    },
+  );
+
+  it("washing 'quilt' and country scarecrow pin top edges at flex 0 and flutter hanging hems", () => {
+    const quilt = garden(
+      {
+        thing: "washing",
+        style: "quilt",
+        age: 0,
+        rand: streamOf("cloth-quilt"),
+      },
+      new Parts(),
+    );
+    const quiltFlex = quilt.paints[0]?.built.flex ?? [];
+    expect(Math.min(...quiltFlex)).toBe(0);
+    expect(Math.max(...quiltFlex)).toBeGreaterThan(0.35);
+
+    const scarecrow = sunflowerScarecrow(
+      { weight: 2, age: 0, rand: streamOf("border-0") },
+      new Parts(),
+    );
+    const coatFlex = scarecrow.paints[0]?.wood.flex ?? [];
+    expect(coatFlex.length).toBeGreaterThan(0);
+    expect(Math.min(...coatFlex)).toBe(0);
+    expect(Math.max(...coatFlex)).toBeGreaterThanOrEqual(0.5);
   });
 });
