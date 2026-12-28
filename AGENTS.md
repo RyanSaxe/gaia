@@ -48,8 +48,9 @@ fixtures and verification.
 
 - Work in an isolated branch and worktree. Run `pnpm install` in that worktree.
   Keep unrelated changes intact and stop only processes you started.
-- Obtain explicit user approval before sending requests to OpenRouter. Verify
-  the live connector against the local stand-in in the development guide.
+- Verify the live connector against the local stand-in in automated tests and
+  CI. Use live OpenRouter runs when evaluating Jev prompt and world quality, and
+  never log `OPENROUTER_API_KEY`.
 - Extend shared contract tests when adding a form. Tests should exercise public
   behavior. Do not use snapshot assertions.
 - Build expensive fixtures once per test file and clone them for mutations. Give
