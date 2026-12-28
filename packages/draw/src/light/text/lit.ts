@@ -21,8 +21,9 @@ float gapAt(vec3 p) {
 
 // A brush holds one mixed color at a time, so values lean toward a few steps without ever snapping to them.
 float gouache(float v) {
-  float s = v*uSteps;
-  return mix(v, (floor(s) + .5)/uSteps, uGouache);
+  float s = v*uSteps - .5;
+  float stepped = (floor(s) + .5 + smoothstep(.18, .82, fract(s)))/uSteps;
+  return mix(v, stepped, uGouache);
 }
 
 // Sun coming through a leaf from behind, warm and yellow-green. From beneath a crown the leaves glow too, in the same places where the crown lets the sun down to the ground. What asks the shadow or the noise is asked last, and only where it could still matter.
