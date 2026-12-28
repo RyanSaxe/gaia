@@ -85,7 +85,7 @@ export function calmOf({
       hush(p.x, p.z, p.foot + 3.5, p.foot + 9);
     }
   }
-  for (const { points } of ways) for (const [x, z] of points) hush(x, z, 4, 12);
+  for (const { points } of ways) for (const [x, z] of points) hush(x, z, 5, 18);
   const feet = near.slice();
   for (const { x, z, stature } of placed) {
     if (stature === "crown") hush(x, z, 1.2, 4.5);

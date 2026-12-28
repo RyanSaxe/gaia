@@ -320,13 +320,20 @@ class Reading implements Wall {
 
   /** A scrap that the turf has left alone on the slope goes too, for rock only shows where a good stretch of the wall is rock. What the first pass leaves of a scrap falls to the second. */
   keepStretches(): void {
-    const { rock, crag } = this;
+    const { rock, crag, lip, foot } = this;
     for (let pass = 0; pass < 2; pass++) {
       const had = rock.slice();
       this.#onRock((k, x, z) => {
         const isCrag = (crag[k] as number) < CRAG;
         const isCut = isCrag || (this.#open[k] as number) > 0;
-        if (!isCut && this.#land.wild.gap(x, z) <= 0) return;
+        const height = (lip[k] as number) - (foot[k] as number);
+        if (!isCut && this.#land.wild.gap(x, z) <= 0) {
+          // Suppress narrow isolated rock plugs on smooth interior hill knobs while keeping broad valley scarps.
+          if (height >= 8.5) return;
+          const whole = this.#wholeAbout(k, had);
+          rock[k] = (rock[k] as number) * smooth(0.24, 0.44, whole);
+          return;
+        }
         const whole = this.#wholeAbout(k, had);
         rock[k] =
           (rock[k] as number) *

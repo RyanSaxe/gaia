@@ -309,7 +309,7 @@ class Breaking {
     return id;
   }
 
-  /** How far a point stands out from the land: 100% C1-continuous boulder-slab shelves without jagged step tears. */
+  /** How far a point stands out from the land: buttressed boulder-slab shoulders seated cleanly into the earth. */
   #pushed(
     e: Spot,
     continuousOut: number,
@@ -319,13 +319,20 @@ class Breaking {
     low: number,
   ): number {
     const { kind } = e;
-    const shelfScale = Math.max(0.58, tall);
+    const shelfScale = Math.max(0.54, tall);
+    // Taper outward extrusion back into the hilltop shoulder so outcrops never overhang like blocky plugs.
+    const shoulder = smooth(0.98, 0.64, high);
+    const belly = smooth(0.08, 0.42, high) * shoulder;
     const out =
       kind.sharp *
         (1 - 0.45 * e.turf) *
-        (0.95 * tall * e.massOut +
-          0.78 * shelfScale * kind.size * continuousOut) +
-      (e.isCrag ? 0.55 : 1.15) * tall * smooth(0.1, 0.95, high) -
+        (0.75 * tall * e.massOut * shoulder +
+          0.72 *
+            shelfScale *
+            kind.size *
+            continuousOut *
+            (0.35 + 0.65 * shoulder)) +
+      (e.isCrag ? 0.35 : 0.65) * tall * belly -
       0.2 * tall * (1 - e.joint);
     const ease = stand * stand;
     // Attenuate outward cliff extrusion near settled structures so rock ledges never swallow adjacent buildings or yards.
@@ -337,8 +344,8 @@ class Breaking {
     // The earth of a far square is coarser and comes out farther, so the rock stands farther before it.
     const before = [0, 0.2, 0.4, 0.8][this.#fine] as number;
     return lerp(
-      lerp(-0.5, 0.25, low),
-      (0.46 + before + Math.max(-0.36, out) * ease) * settle,
+      lerp(-0.68, -0.18, low),
+      (0.36 + before + Math.max(-0.36, out) * ease) * settle,
       stand,
     );
   }
