@@ -125,12 +125,16 @@ export function clipped(
   const near = isBeyond ? from - Math.floor(room / 3) : indent;
   const space = text.slice(0, from).indexOf(" ", near - 1);
   const begin = isBeyond && space >= 0 ? space + 1 : near;
+  const isTruncated = begin + room < text.length && room > 1;
+  const limit = isTruncated ? room - 1 : room;
+  const slice = text.slice(begin, begin + limit);
+  const shown = isTruncated ? `${slice.trimEnd()}…` : slice;
   return {
-    text: text.slice(begin, begin + room),
+    text: shown,
     marks: marks
       .map(([a, b]): Mark => [
         Math.max(0, a - begin),
-        Math.min(room, b - begin),
+        Math.min(limit, b - begin),
       ])
       .filter(([a, b]) => b > a),
   };

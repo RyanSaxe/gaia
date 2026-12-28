@@ -281,19 +281,19 @@ const SMALLS = ["around", "bloom", "form", "post"] as const;
 /** Adaptive shape-fitting block-in for square hung portraits: hugs silhouettes cleanly on bare linen. */
 const PORTRAIT_COAT: Work = [
   "cover",
-  amount(78, 96, 36, 3, 6),
+  amount(128, 128, 48, 3, 6),
   {
-    fit: 2.6,
-    reach: 0.16,
-    long: 4.5,
-    stop: 0.15,
-    down: 0.55,
+    fit: 2.9,
+    reach: 0.18,
+    long: 5,
+    stop: 0.14,
+    down: 0.5,
     isUnder: true,
-    wet: 0.22,
-    pick: 0.05,
-    body: 0.24,
-    dry: 0.22,
-    load: 1.38,
+    wet: 0.26,
+    pick: 0.04,
+    body: 0.34,
+    dry: 0.08,
+    load: 1.55,
   },
 ];
 const PORTRAIT_ROOF: Work = [
@@ -308,12 +308,12 @@ const PORTRAIT_PLANES: Work = [
 ];
 const PORTRAIT_LAND: Work = [
   "land",
-  amount(38, 68, 32, 5, 9),
+  amount(54, 72, 34, 5, 9),
   { reach: 0.14, long: 5.5, stop: 0.08, ...CRISP_WET },
 ];
 const PORTRAIT_THINGS: Work = [
   "things",
-  amount(48, 40, 19, 4, 9),
+  amount(64, 42, 20, 4, 9),
   { reach: 0.11, long: 4.5, stop: 0.095, ...CRISP_WET },
 ];
 const PORTRAIT_FORMS: Work = ["form", amount(56, 28, 15, 5, 9), FORMS[2]];

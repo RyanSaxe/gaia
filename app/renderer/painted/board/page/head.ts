@@ -7,8 +7,8 @@ import type { Page } from "../code/project.ts";
 import { LETTER, across } from "../code/rows.ts";
 import type { TitleLine } from "./sizes.ts";
 
-/** The size of everything but the name, and a line of it, as shares of the board's letters. */
-const SMALL = 0.86;
+/** The size of everything but the name, and a line of it, as shares of the board's letters. Matches CSS 0.89em + 0.012em tracking so facts wrap cleanly before the right rail. */
+const SMALL = 0.93;
 const LINE = 1.35;
 const DOT = "  ·  ";
 
