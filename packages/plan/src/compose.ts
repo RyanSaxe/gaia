@@ -2,7 +2,7 @@
 // the same plan.
 
 import type { ArchitecturalBrief, CodeGraph } from "@gaia/schema";
-import type { Catalog } from "./blocks.ts";
+import type { Block, Catalog, Leaning } from "./blocks.ts";
 import {
   type PlanBrief,
   briefOf,
@@ -36,15 +36,8 @@ import {
 } from "./ideas.ts";
 import { type Judge, standIn } from "./judge.ts";
 import { landOf } from "./land/index.ts";
-import { type Land, landsOf } from "./lands.ts";
-import {
-  type CodeDir,
-  type CodeModel,
-  type Member,
-  dirsOf,
-  isFile,
-  modelOf,
-} from "./model.ts";
+import { type Land, landsOf, regionDisplayNames } from "./lands.ts";
+import { type CodeDir, type CodeModel, dirsOf, modelOf } from "./model.ts";
 import type { Memory } from "./memory.ts";
 import { cents, heldIn } from "./numbers.ts";
 import { Occupied } from "./occupied.ts";
@@ -128,6 +121,7 @@ function besideEach(d: Divided): ReadonlySet<number>[] {
 
 /** A region with its character, coherent architectural/ecological kit, and what a judge is told of it. */
 interface Settled extends Country {
+  readonly name: string;
   readonly says: Evidence;
   readonly palette: string;
   readonly chosen: RegionChosen;
@@ -135,9 +129,19 @@ interface Settled extends Country {
   readonly hasWater: boolean;
 }
 
+function districtNoteOf(s: Settled): Readonly<Record<string, string>> {
+  return {
+    district: s.name,
+    "district vernacular": s.kit.vernacular,
+    "district ecology": s.kit.ecology,
+    "district civic theme": s.kit.civicTheme,
+  };
+}
+
 function charactersFor(
   model: CodeModel,
   d: Divided,
+  beside: readonly ReadonlySet<number>[],
   catalog: Catalog,
   judge: Judge,
   known: number,
@@ -145,7 +149,7 @@ function charactersFor(
   vision: WorldVisionChosen,
   engineBrief?: ArchitecturalBrief,
 ): Settled[] {
-  const beside = besideEach(d);
+  const displayNames = regionDisplayNames(d.regions, model.name);
   const lands = landsOf(model, d, beside, brief);
   const asked = d.regions.map((r, i) => {
     const baseSays = namesIn(r, d);
@@ -181,6 +185,7 @@ function charactersFor(
       ] as (typeof asked)[number];
       return {
         index,
+        name: displayNames[index] as string,
         told,
         rests,
         seed,
@@ -476,16 +481,78 @@ interface Laid {
   readonly d: Divided;
   readonly relief: Relief;
   readonly regions: readonly Settled[];
+  readonly beside: readonly ReadonlySet<number>[];
   readonly occupied: Occupied;
   readonly toWay: Field;
 }
 
+function axisDiversityLeaning(
+  regionIdx: number,
+  beside: readonly ReadonlySet<number>[],
+  byRegion: ReadonlyMap<number, string>,
+  used: ReadonlyMap<string, number>,
+  share: number,
+  countPenalty: number,
+  overPenalty: number,
+  neighborPenalty: number,
+): Record<string, number> {
+  const lean: Record<string, number> = {};
+  for (const [opt, count] of used) {
+    lean[opt] =
+      -countPenalty * count - overPenalty * Math.max(0, count - share);
+  }
+  for (const neighbor of beside[regionIdx] ?? []) {
+    const picked = byRegion.get(neighbor);
+    if (picked !== undefined) {
+      lean[picked] = (lean[picked] ?? 0) - neighborPenalty;
+    }
+  }
+  return lean;
+}
+
+function landmarkDiversityLeaning(
+  regionIdx: number,
+  beside: readonly ReadonlySet<number>[],
+  totalRegions: number,
+  formByRegion: ReadonlyMap<number, string>,
+  stoneByRegion: ReadonlyMap<number, string>,
+  usedForms: ReadonlyMap<string, number>,
+  usedStones: ReadonlyMap<string, number>,
+): Readonly<Record<string, Leaning>> {
+  return {
+    form: axisDiversityLeaning(
+      regionIdx,
+      beside,
+      formByRegion,
+      usedForms,
+      Math.max(1, Math.ceil(totalRegions / 6)),
+      0.65,
+      1.15,
+      1.5,
+    ),
+    stone: axisDiversityLeaning(
+      regionIdx,
+      beside,
+      stoneByRegion,
+      usedStones,
+      Math.max(1, Math.ceil(totalRegions / 4)),
+      0.35,
+      0.6,
+      0.8,
+    ),
+  };
+}
+
 /** Gives every thing of a place its look, the focus first. */
 function placedOf(
-  { model, judge, d, relief, regions, occupied, toWay }: Laid,
+  { model, judge, d, relief, regions, beside, occupied, toWay }: Laid,
   gathered: readonly Gathered[],
 ): Placed[] {
   const says = new Map<string, Evidence>();
+  const formByRegion = new Map<number, string>();
+  const stoneByRegion = new Map<number, string>();
+  const usedForms = new Map<string, number>();
+  const usedStones = new Map<string, number>();
   const regionAt = (x: number, z: number, fallback: number): Settled => {
     const q = cellAt(d, x, z);
     const ri = q >= 0 ? (d.region[q] as number) : -1;
@@ -507,14 +574,41 @@ function placedOf(
         thing.seat === "heart"
           ? ownCountry
           : regionAt(thing.x, thing.z, focus.region);
-      return placedAs(
+      const isLandmark =
+        thing.seat === "heart" && thing.block.id === "landmark";
+      const extraLean = isLandmark
+        ? landmarkDiversityLeaning(
+            focus.region,
+            beside,
+            regions.length,
+            formByRegion,
+            stoneByRegion,
+            usedForms,
+            usedStones,
+          )
+        : undefined;
+      const placed = placedAs(
         thing,
         heldIn(says, from, () => blended(phys.says, evidenceOf([from]))),
         phys,
         settingOf(thing, focus, phys),
         judge,
         model.seeds,
+        extraLean,
       );
+      if (isLandmark) {
+        const f = placed.chosen.form;
+        if (f !== undefined) {
+          formByRegion.set(focus.region, f);
+          usedForms.set(f, (usedForms.get(f) ?? 0) + 1);
+        }
+        const st = placed.chosen.stone;
+        if (st !== undefined) {
+          stoneByRegion.set(focus.region, st);
+          usedStones.set(st, (usedStones.get(st) ?? 0) + 1);
+        }
+      }
+      return placed;
     });
   });
 }
@@ -534,17 +628,6 @@ function placeOf({ focus: f, around, lent }: Gathered, quiet: Quiet): Place {
   };
 }
 
-/** A folder called `src` says nothing about its region, so the folder that holds it gives the name. */
-function nameOf(lead: Member): string {
-  const { name, of } = lead.entity;
-  if (isFile(lead)) return name.replace(/(?<=.)\.[^.]*$/, "");
-  if (of === "package") return name;
-  const telling = lead.path
-    .split("/")
-    .findLast((s) => s !== "src" && s !== "lib");
-  return telling === undefined || telling === "" ? name : telling;
-}
-
 function regionsIn(d: Divided, settled: readonly Settled[]): Region[] {
   const cells = d.regions.map((): Point[] => []);
   for (const [q, region] of d.region.entries()) {
@@ -556,7 +639,7 @@ function regionsIn(d: Divided, settled: readonly Settled[]): Region[] {
     return {
       lead: r.lead.entity.id,
       directory: r.dir.path,
-      name: nameOf(r.lead),
+      name: s.name,
       quality: r.quality,
       importance: r.lead.entity.importance,
       palette: s.palette,
@@ -574,8 +657,12 @@ interface Given {
   readonly engineBrief?: ArchitecturalBrief | undefined;
   readonly vision: WorldVisionChosen;
   readonly outskirts: OutskirtsChosen;
+  readonly settled: readonly Settled[];
+  readonly hearts: ReadonlyMap<string, Block>;
+  readonly beside: readonly ReadonlySet<number>[];
   readonly choosing: Choosing;
   readonly choices: Choices;
+  readonly draftStands: Stands;
   readonly stands: Stands;
   /** How the land lay the last time. */
   readonly had: Remembered | undefined;
@@ -635,11 +722,14 @@ function laidOut(given: Given, wider: number): Composed {
     graph,
     model,
     catalog,
-    engineBrief,
     vision,
     outskirts,
+    settled,
+    hearts,
+    beside,
     choosing,
     choices,
+    draftStands,
     stands,
     had,
   } = given;
@@ -647,22 +737,17 @@ function laidOut(given: Given, wider: number): Composed {
   const { judge } = choosing;
   const d =
     had === undefined
-      ? divide(model, stands, catalog.blocks, wider, outskirts.waters)
-      : divideAgain(model, stands, catalog.blocks, had, wider);
+      ? divide(
+          model,
+          stands,
+          catalog.blocks,
+          wider,
+          outskirts.waters,
+          draftStands,
+        )
+      : divideAgain(model, stands, catalog.blocks, had, wider, draftStands);
   // Whole and positive wherever 32 bits hold it.
   const seed = seeds("world") >>> 1;
-  const known = had?.regions.length ?? 0;
-  const brief = briefOf(graph, model, d, engineBrief);
-  const settled = charactersFor(
-    model,
-    d,
-    catalog,
-    judge,
-    known,
-    brief,
-    vision,
-    engineBrief,
-  );
   const chosen = settled.map((s) => s.chosen);
   const relief = reliefOf(d, chosen, seeds, had, outskirts.waters);
 
@@ -681,6 +766,7 @@ function laidOut(given: Given, wider: number): Composed {
     slope,
     choosing,
     stands,
+    hearts,
     occupied,
     had: had?.at ?? new Map(),
     greens: (had?.hamlets ?? []).map((h) => h.green),
@@ -755,7 +841,16 @@ function laidOut(given: Given, wider: number): Composed {
     slope,
     seeds,
   );
-  const laid = { model, judge, d, relief, regions: settled, occupied, toWay };
+  const laid = {
+    model,
+    judge,
+    d,
+    relief,
+    regions: settled,
+    beside,
+    occupied,
+    toWay,
+  };
   const regions = regionsIn(d, settled);
   const placed = placedOf(laid, gathered);
   const plan: Plan = {
@@ -809,6 +904,32 @@ function laidOut(given: Given, wider: number): Composed {
   return { plan, memory };
 }
 
+function preliminaryDivision(
+  model: CodeModel,
+  catalog: Catalog,
+  outskirts: OutskirtsChosen,
+  had: Remembered | undefined,
+): { readonly draftD: Divided; readonly draftStands: Stands } {
+  const draftChoosing = choosingFor(model, catalog.blocks, standIn, had?.at);
+  const draftStands: Stands = new Map(
+    dirsOf(model.root)
+      .flatMap((dir) => [dir, ...dir.files])
+      .map((m) => [m.entity.id, draftChoosing.block(m, "plot")]),
+  );
+  const widest = had === undefined ? WIDEST : WIDEST_AGAIN;
+  for (let wider = 0; ; wider++) {
+    try {
+      const draftD =
+        had === undefined
+          ? divide(model, draftStands, catalog.blocks, wider, outskirts.waters)
+          : divideAgain(model, draftStands, catalog.blocks, had, wider);
+      return { draftD, draftStands };
+    } catch (error) {
+      if (!(error instanceof NoRoom) || wider === widest) throw error;
+    }
+  }
+}
+
 function givenFor(
   graph: CodeGraph,
   catalog: Catalog,
@@ -822,15 +943,53 @@ function givenFor(
   );
   const model = modelOf(graph, new Map(born));
   const choices = new Choices(judge, had?.chosen ?? new Map());
-  // Stage 0: establish cohesive World Vision and Outskirts from the Architectural Brief before plots or districts.
+  // Stage 0: establish cohesive World Vision and Outskirts from the Architectural Brief before districts or plots.
   const worldBrief = worldBriefOf(graph, model, engineBrief);
   const vision = visionOf(model, worldBrief, choices.judge, engineBrief);
   const outskirts = outskirtsOf(model, choices.judge, worldBrief, engineBrief);
   const choosing = choosingFor(model, catalog.blocks, choices.judge, had?.at);
+  // Stage 1: settle districts, their architectural/ecological kits, and region hearts before individual hero plots.
+  const { draftD, draftStands } = preliminaryDivision(
+    model,
+    catalog,
+    outskirts,
+    had,
+  );
+  const beside = besideEach(draftD);
+  const known = had?.regions.length ?? 0;
+  const planBrief = briefOf(graph, model, draftD, engineBrief);
+  const settled = charactersFor(
+    model,
+    draftD,
+    beside,
+    catalog,
+    choices.judge,
+    known,
+    planBrief,
+    vision,
+    engineBrief,
+  );
+  const hearts = new Map<string, Block>(
+    draftD.regions.map((r, i) => [
+      r.lead.entity.id,
+      choosing.block(r.lead, "heart", {
+        district: districtNoteOf(settled[i] as Settled),
+      }),
+    ]),
+  );
+  // Stage 2a: settle plot stands with full settled district kit context.
   const stands: Stands = new Map(
     dirsOf(model.root)
       .flatMap((dir) => [dir, ...dir.files])
-      .map((m) => [m.entity.id, choosing.block(m, "plot")]),
+      .map((m) => {
+        const ri = draftD.regionOf.get(m.entity.id);
+        const district =
+          ri === undefined ? undefined : districtNoteOf(settled[ri] as Settled);
+        return [
+          m.entity.id,
+          choosing.block(m, "plot", district === undefined ? {} : { district }),
+        ];
+      }),
   );
   return {
     graph,
@@ -839,8 +998,12 @@ function givenFor(
     engineBrief,
     vision,
     outskirts,
+    settled,
+    hearts,
+    beside,
     choosing,
     choices,
+    draftStands,
     stands,
     had,
   };

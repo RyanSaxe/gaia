@@ -38,6 +38,8 @@ export interface Surroundings {
   readonly beside?: ReadonlyMap<string, number>;
   /** Surroundings present at this spot, used to gate blocks that require them (such as waterfront near water). */
   readonly near?: ReadonlySet<Near>;
+  /** Settled district architectural & ecological kit context for hero plot and heart decisions. */
+  readonly district?: Readonly<Record<string, string>>;
 }
 
 interface Offer extends Surroundings, Coded {
@@ -65,7 +67,11 @@ function offered(blocks: readonly Block[], offer: Offer): Block[] {
     (b) =>
       b.stands.includes(offer.seat) &&
       (among >= b.rank[0] || b.id === offer.was) &&
-      own <= b.rank[1],
+      own <= b.rank[1] &&
+      (offer.seat !== "plot" ||
+        b.id === offer.was ||
+        b.requires === undefined ||
+        meetsRequires(b.requires, offer.near, offer.seat)),
   );
 }
 
@@ -174,12 +180,22 @@ function leaningOf(b: Block, offer: Offer): number {
   return kept ? base : requiresPenalty(b.requires);
 }
 
+function askForSeat(seat: Seat, can: readonly Block[]): string {
+  if (
+    seat === "plot" &&
+    can.some((b) => b.id === "home" || b.id === "working" || b.id === "civic")
+  ) {
+    return "What should stand on this plot for this file or folder? Balance the village naturally: choose cozy village homes (`home`) for everyday domain modules, UI components, models, handlers, and substantive helpers; choose `working` for dedicated engines, compilers, build/render pipelines, runners, stores, and analyzers; choose `civic` for shared routers, protocols, configs, marketplaces, and cross-cutting adapters; and choose trees, rocks, or flowers for lightweight standalone utilities, constants, or prose.";
+  }
+  return `What should stand for this piece of code? It stands ${SEATS[seat]}. Whatever is offered already suits how much it matters, so choose by character: whose way of being is most like what this code does?`;
+}
+
 function chooseBlock(
   judge: Judge,
   blocks: readonly Block[],
   offer: Offer,
 ): Block {
-  const { seat, facts } = offer;
+  const { seat, facts, district } = offer;
   const { id } = offer.entity;
   const can = offered(blocks, offer);
   if (can.length === 0) {
@@ -194,9 +210,12 @@ function chooseBlock(
       about: id,
       name: `stands.${seat}`,
       round: CHOSEN_IN[seat],
-      ask: `What should stand for this piece of code? It stands ${SEATS[seat]}. Whatever is offered already suits how much it matters, so choose by character: whose way of being is most like what this code does?`,
+      ask: askForSeat(seat, can),
       options: Object.fromEntries(can.map((b) => [b.id, b.says])),
-      told: toldOf(facts),
+      told:
+        district === undefined
+          ? toldOf(facts)
+          : { ...toldOf(facts), ...district },
       rests: restsOf(facts),
       guess: Object.fromEntries(can.map((b) => [b.id, guessOf(b, offer)])),
     },

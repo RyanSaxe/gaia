@@ -94,7 +94,7 @@ const withNodes = (change: (node: GraphNode) => GraphNode): CodeGraph => ({
 
 describe("asking what stands for the code", () => {
   it(
-    "completes coherent multi-stage dialogue (vision -> hero plots -> districts -> hero looks) and settles world answers",
+    "completes coherent multi-stage dialogue (vision -> districts -> packed hero plots -> hero looks) and settles world answers",
     () => {
       expect(rounds).toBe(4);
       expect(openIn(graph)).toBe(0);
@@ -150,7 +150,7 @@ describe("asking what stands for the code", () => {
   );
 
   it(
-    "asks Stage 0 World Vision first, then hero plots, then all districts with vision context, then hero looks",
+    "asks Stage 0 World Vision first, then districts with vision context, then packed hero plots with district kit context, then hero looks",
     () => {
       const allOpen = judgedSoFar({
         graph,
@@ -168,11 +168,36 @@ describe("asking what stands for the code", () => {
 
       const stage0 = perRound[0] ?? [];
       expect(stage0).toHaveLength(1);
+      expect(stage0.every(isOfVision)).toBe(true);
+
       const stage1 = perRound[1] ?? [];
-      for (const one of stage1) {
-        const files = thingsOf(one).flatMap(([, { path }]) => path ?? []);
-        expect(new Set(files).size).toBeLessThanOrEqual(1);
+      expect(stage1).toHaveLength(1);
+      expect(stage1.every(isOfRegions)).toBe(true);
+
+      const stage2 = perRound[2] ?? [];
+      expect(stage2.length).toBeGreaterThan(0);
+      // Hero plots are packed into multi-file requests and every plot carries its settled district kit.
+      const totalGroundQuestions = stage2.reduce(
+        (n, one) => n + Object.keys(one.questions).length,
+        0,
+      );
+      expect(stage2.length).toBeLessThan(totalGroundQuestions);
+      for (const one of stage2) {
+        const entries = Object.values(
+          (
+            one.request.state as {
+              things: Record<string, Record<string, unknown>>;
+            }
+          ).things,
+        );
+        expect(entries.length).toBeGreaterThan(0);
+        for (const told of entries) {
+          expect(told).toHaveProperty("district vernacular");
+          expect(told).toHaveProperty("district ecology");
+          expect(told).toHaveProperty("district civic theme");
+        }
       }
+
       const allCriteria = perRound.flat().flatMap(criteriaIn);
       expect(allCriteria.every(([opt, desc]) => desc.length > opt.length)).toBe(
         true,

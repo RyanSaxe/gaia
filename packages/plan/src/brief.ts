@@ -625,18 +625,30 @@ export function worldBriefOf(
   };
 }
 
+const isIsolatedUtility = (fileCount: number, churn: ChurnRegime): boolean =>
+  fileCount <= 4 || churn === "fossilized";
+
+function connectedLayer(usedBy: number, uses: number): DistrictLayer {
+  if (uses === 0) return usedBy >= 3 ? "foundation" : "domain";
+  if (usedBy >= 2 && uses >= 2) return "orchestrator";
+  return uses >= 2 ? "adapter" : "domain";
+}
+
 function layerOf(
   isRoot: boolean,
   usedBy: number,
   uses: number,
   testRatio: number,
+  fileCount: number,
+  churn: ChurnRegime,
 ): DistrictLayer {
   if (testRatio >= 0.65) return "test-suite";
   if (isRoot) return "entrypoint";
-  if (usedBy === 0) return uses > 0 ? "entrypoint" : "isolated-utility";
-  if (uses === 0) return usedBy >= 3 ? "foundation" : "domain";
-  if (usedBy >= 2) return uses >= 2 ? "orchestrator" : "domain";
-  return uses >= 2 ? "adapter" : "domain";
+  if (usedBy === 0) {
+    if (uses > 0) return "entrypoint";
+    return isIsolatedUtility(fileCount, churn) ? "isolated-utility" : "domain";
+  }
+  return connectedLayer(usedBy, uses);
 }
 
 function couplingOf(
@@ -668,19 +680,19 @@ function churnOf(files: readonly CodeFile[]): ChurnRegime {
 
 const LAYER_HINTS: Readonly<Record<DistrictLayer, string>> = {
   foundation:
-    "elevated commanding ridge or stone tor anchoring main dependency highways",
+    "central foundation anchoring shared contracts and main dependency highways",
   orchestrator:
-    "stepped hillside terraces or crossroad market linking several neighboring districts",
+    "coordinating hub linking several neighboring subsystems across stages",
   entrypoint:
-    "open welcoming coastal or gateway quarter where travelers first arrive",
+    "open front-facing arrival quarter where users or callers first enter",
   adapter:
-    "waterside corridor along a brook or cove where requests and work flow through",
+    "boundary corridor where requests, streams, or translations flow between sides",
   "test-suite":
-    "watchful wild heath or orchard border guarding nearby workshops",
+    "watchful verification border guarding nearby modules and invariants",
   "isolated-utility":
-    "sheltered quiet dell or deep shaded wood set apart from main traffic",
+    "quiet self-contained module set apart from main dependency traffic",
   domain:
-    "settled neighborhood with clear character distinct from its neighbors",
+    "distinct domain neighborhood with its own focused craft and character",
 };
 
 function geographyHintOf(
@@ -690,13 +702,13 @@ function geographyHintOf(
   quality: number,
 ): string {
   if (quality < 0.55) {
-    return "weathered hollow or mossy stone ruin pocket showing age and repair needed";
+    return "weathered older pocket showing wear and repair needed";
   }
   if (coupling === "central-hub") return LAYER_HINTS.foundation;
   if (layer !== "domain") return LAYER_HINTS[layer];
   if (churn === "fossilized") return LAYER_HINTS["isolated-utility"];
   if (churn === "active-hotspot") {
-    return "bright active timber craft yard humming with daily work";
+    return "bright active craft quarter humming with daily changes";
   }
   return LAYER_HINTS.domain;
 }
@@ -804,17 +816,25 @@ export function briefOf(
       Math.max(1, mine.length);
     const inCount = (usedBy[i] as ReadonlySet<number>).size;
     const outCount = (uses[i] as ReadonlySet<number>).size;
-    const layer = layerOf(r.dir.path === "", inCount, outCount, testRatio);
-    const coupling = couplingOf(inCount, outCount, d.regions.length);
     const churn = churnOf(mine);
+    const layer = layerOf(
+      r.dir.path === "",
+      inCount,
+      outCount,
+      testRatio,
+      mine.length,
+      churn,
+    );
+    const coupling = couplingOf(inCount, outCount, d.regions.length);
     const cluster =
       engineBrief === undefined
         ? undefined
         : clusterForDir(engineBrief, r.dir.path);
+    const baseHint = geographyHintOf(layer, coupling, churn, r.quality);
     const geographyHint =
       cluster === undefined
-        ? geographyHintOf(layer, coupling, churn, r.quality)
-        : `${cluster.geographyHint.elevation} / ${cluster.geographyHint.vernacular} / ${cluster.geographyHint.ecology} (${cluster.role}, L${cluster.layer})`;
+        ? baseHint
+        : `${baseHint} (${cluster.role}, layer L${cluster.layer}, tests: ${cluster.tests.state})`;
     districts.set(r.key, {
       key: r.key,
       name: regionNameOf(r, model.name),

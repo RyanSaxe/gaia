@@ -63,6 +63,8 @@ export interface Land {
   readonly choosing: Choosing;
   /** What stands on the ground of each file and directory. */
   readonly stands: Stands;
+  /** Pre-settled region heart blocks chosen in Stage 1 alongside districts. */
+  readonly hearts?: ReadonlyMap<string, Block>;
   readonly occupied: Occupied;
   /** Where things stood before, and the greens of the hamlets there were. */
   readonly had: ReadonlyMap<string, Stood>;
@@ -225,7 +227,8 @@ export class Settler {
       if (file === undefined) return [];
       const lead = this.#leads.has(file);
       const block = lead
-        ? choosing.block(file, "heart")
+        ? (this.#land.hearts?.get(file.entity.id) ??
+          choosing.block(file, "heart"))
         : known(stands, file.entity.id);
       const ask = {
         ask: "How does this file's place gather what belongs to it?",
@@ -267,7 +270,13 @@ export class Settler {
       ...dirs
         .filter((dir) => this.#leads.has(dir))
         .map((dir) =>
-          this.#wantedDir(dir, choosing.block(dir, "heart"), "heart", "garden"),
+          this.#wantedDir(
+            dir,
+            this.#land.hearts?.get(dir.entity.id) ??
+              choosing.block(dir, "heart"),
+            "heart",
+            "garden",
+          ),
         ),
     ];
   }

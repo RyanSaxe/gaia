@@ -6,7 +6,7 @@ import type { Block, Catalog, PaletteChoice } from "./blocks.ts";
 const BLOCKS: readonly Block[] = [
   {
     id: "home",
-    says: "A house that people live in. Many hands work under one roof, others come to its door, and what belongs to it grows round it, for code that holds many parts, runs something whole or opens the door to it.",
+    says: "A lived-in village cottage or house where everyday domain logic, feature modules, models, components, handlers, or substantive helpers reside, with a garden around it for its smaller parts. Choose home for normal substantive code modules that form the village's living neighborhood.",
     stands: ["plot"],
     rank: [0.5, 1],
     often: 0.13,
@@ -92,15 +92,15 @@ const BLOCKS: readonly Block[] = [
         ask: "What did people raise here?",
         options: {
           tower:
-            "A lone stone watchtower, patient and upright, for a small piece of code that does its duty by itself.",
-          mill: "A windmill with long sails, always at work, for code that turns one thing into another.",
-          keep: "A great round keep, ring upon ring, shut tight, for the core that must not be lost.",
+            "A lone stone watchtower or spire, patient and upright, for a focused utility, CLI command, validator, observer, or watcher that keeps lookout.",
+          mill: "A great windmill with long turning sails, always at work, for a pipeline, transformer, builder, renderer, compiler, or planner that turns one thing into another.",
+          keep: "A great round stone keep, ring upon ring, shut tight, for a foundational core engine, schema, runtime, store, or central library that everything depends on.",
           arcade:
-            "Tall arches striding over the land, one beside the other, for code made of many like parts in a row.",
-          hall: "A round hall under a great dome, for code in which everything around it comes together.",
+            "Tall colonnaded arches striding over the land, one beside the other, for a collection of sibling modules, components, commands, primitives, or parallel features.",
+          hall: "A round domed civic hall, for a top-level app shell, hub, or orchestrator where many subsystems gather under one roof.",
           bridge:
-            "A high stone bridge with houses crowded on it, for code that joins two sides that need each other.",
-          tree: "A tree older than anything around it, hollowed into a hall and lived in to its boughs, for old code that some still live in.",
+            "A high stone bridge with houses crowded on it, for an adapter, RPC/IPC boundary, protocol layer, or connector joining two distinct halves.",
+          tree: "An ancient hollowed oak grown into a living hall, for a deep rooted legacy core, self-contained archive, or organic world, flora, or content subsystem.",
         },
         often: { bridge: -9 },
         near: { water: { bridge: 9 } },
@@ -137,7 +137,7 @@ const BLOCKS: readonly Block[] = [
   },
   {
     id: "working",
-    says: "A working building where a craft or trade is carried on: a mill, glasshouse, beacon, observatory, smithy, granary, belfry or hall of records. For code that drives an engine, builds, observes, stores, indexes, serves or keeps watch over the rest.",
+    says: "A specialized trade or infrastructure building (mill, glasshouse, beacon, observatory, smithy, granary, belfry, or hall of records). Reserve working for dedicated infrastructure: engines, compilers, build pipelines, storage stores, indexers, schedulers, servers, or analyzers—not ordinary domain or feature modules.",
     stands: ["plot", "heart"],
     rank: [0.45, 1],
     often: 0.055,
@@ -854,7 +854,7 @@ const PALETTES: readonly PaletteChoice[] = [
   },
   {
     id: "orchard",
-    doc: "Orchard in blossom: crowns of pink and cream with lilac shade, tender yellow-green grass, a milky spring sky. Gentle, hopeful, humming. For playful code: extras that make the rest more beautiful.",
+    doc: "Orchard in blossom: crowns of pink and cream with lilac shade, tender yellow-green grass, a milky spring sky. Gentle, hopeful, humming. For visual craft, catalogs, interactive features, creative modules, docs, or domain collections that make the project shine.",
   },
   {
     id: "lake",

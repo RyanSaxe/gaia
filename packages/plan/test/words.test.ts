@@ -35,7 +35,7 @@ it(
   "still finds the answers that were kept under yesterday's keys",
   () => {
     expect(keysOf("file:d1/f1.py")).toMatchObject({
-      "stands.plot": "086692f09a8c54",
+      "stands.plot": "0c0e49916f0a5a",
     });
     expect(keysOf("def:d1/f1.py#d0")).toMatchObject({
       "stands.company": "1cfd1502745b76",

@@ -111,7 +111,7 @@ export const DISTRICT_KIT = {
         "Gentle limewashed cottage walls under deep soft thatch and quiet lavender borders, for guides, documentation, reading tools, text parsers and calm approachable helpers",
       shingle:
         "Handmade rough timber boards, wooden shingles and broad porches, for CLI commands, developer scripts, workers, tools and practical everyday glue",
-      turf: "Old weathered stone and timber under mossy ancient living roofs half-sunk in shade, for legacy archives, quiet storage, damp cellars or seldom-touched internals",
+      turf: "Old weathered stone and timber under mossy ancient living roofs half-sunk in shade, strictly for deprecated legacy archives, quiet cold storage, or long-untouched cellars—not active feature code",
     },
   },
   ecology: {
@@ -145,7 +145,7 @@ export const DISTRICT_KIT = {
       "walled-citadel":
         "Strong massive stone keeps, tall commanding watchtowers, belfries and guarded stone walls for core engines, schemas, locks and central coordinators",
       "ancient-sanctuary":
-        "Old weathered mossy abbeys, gnarled hollow trees, crumbling stone arches and quiet wild paths for legacy code, archives and isolated utilities",
+        "Old weathered mossy abbeys, gnarled hollow trees, crumbling stone arches and quiet wild paths strictly for deprecated legacy code, forgotten archives, or long-untouched ruins—not active UI, CLI, or feature modules",
     },
   },
 } as const satisfies Choices;
@@ -165,7 +165,7 @@ function compactVisionFields(
   const compact = briefForJev(engineBrief);
   return {
     stack: compact.project.stack,
-    "outskirts hint": compact.outskirtsHint,
+    "geography rationale": compact.outskirtsHint.rationale,
     "hero candidates": compact.worldHeroCandidates,
     "main corridors": compact.mainCorridors,
     ...(compact.stalePockets.length > 0

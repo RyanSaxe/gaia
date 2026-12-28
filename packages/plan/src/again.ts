@@ -378,14 +378,17 @@ export function divideAgain(
   blocks: readonly Block[],
   had: Remembered,
   wider: number,
+  regionStands: Stands = stands,
 ): Divided {
   const grounds = new Grounds(stands, blocks);
+  const regionGrounds = new Grounds(regionStands, blocks);
   const land = new Land(model, had, grounds);
   const foundings = foundingsIn(
     model,
     grounds,
     land.regionOf,
     had.regions.length,
+    regionGrounds,
   );
   land.joinRegions();
   const regions = [

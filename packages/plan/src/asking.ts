@@ -30,6 +30,12 @@ const MODEL = "typesafe/jev-1.13";
  */
 const MOST = 24;
 /**
+ * Hero plot rounds (`grounds`) pack up to twelve sibling files/folders into one
+ * request so hero plot decisions share district context without 1-question-per-request overhead.
+ */
+const FILES_IN_GROUNDS = 12;
+const MOST_IN_GROUNDS = 24;
+/**
  * Later rounds (`places`, `company`, `looks`) pack up to four files into one
  * request and hoist repeated `given` notes into `state.notes`, keeping every
  * option's full description on each question.
@@ -39,7 +45,9 @@ const MOST_IN_LATER = 48;
 /** All regions share a request, because they have to differ from each other. A project with so many that they would not fit has several, and each tells of all. */
 const REGIONS = "regions";
 const VISION = "vision";
+const LANDMARKS = "landmarks";
 const MOST_OF_REGIONS = 126;
+const MOST_OF_LANDMARKS = 96;
 const WORLD =
   "Every piece of code in a project stands as one thing in a painted country, and shows by what it is what the code is like.";
 
@@ -91,10 +99,13 @@ interface AskedQuestion {
   readonly options: readonly string[];
 }
 
-/** Whatever is asked together, so its parts can be told apart: world vision alone, all regions with their hearts, or a file with its definitions. */
+/** Whatever is asked together, so its parts can be told apart: world vision alone, all regions with their hearts, all landmarks together, or a file with its definitions. */
 const placeOf = ({ about, name, round }: Question): string => {
   if (round === ASKED_IN.vision || about.startsWith("world:")) return VISION;
   if (about.startsWith("region:") || name === "stands.heart") return REGIONS;
+  if (round === ASKED_IN.looks && name.startsWith("landmark.")) {
+    return LANDMARKS;
+  }
   return familyOf(about);
 };
 
@@ -132,6 +143,15 @@ interface RequestOptions {
   readonly vision?: Readonly<Record<string, string>> | undefined;
 }
 
+const LANDMARK_DIVERSITY_NOTE =
+  "All district landmarks are shown together. Vary landmark forms (tower, mill, keep, arcade, hall, bridge, tree) and stone across districts so each district has a distinct silhouette that matches its actual subsystem role.";
+
+function sortForPlace(place: string): string {
+  if (place === REGIONS) return "region";
+  if (place === LANDMARKS) return "landmark";
+  return "thing";
+}
+
 function requestFor(
   questions: readonly Open[],
   { place, all, vision }: RequestOptions,
@@ -140,7 +160,7 @@ function requestFor(
   const things: Record<string, unknown> = {};
   const asks: Record<string, JevQuestion> = {};
   const asked: Record<string, AskedQuestion> = {};
-  const sort = place === REGIONS ? "region" : "thing";
+  const sort = sortForPlace(place);
   let itemCount = 0;
   const nameOf = (about: string, told: Question["told"]): string => {
     const isWorld = about.startsWith("world:");
@@ -153,10 +173,13 @@ function requestFor(
     things[name] = told;
     return name;
   };
-  if (place === REGIONS) {
+  if (place === REGIONS || place === LANDMARKS) {
     for (const { about, told } of all) nameOf(about, told);
   }
   const { notes, instructionsFor } = notesOf(questions);
+  if (place === LANDMARKS) {
+    notes["landmark diversity"] = LANDMARK_DIVERSITY_NOTE;
+  }
   for (const [i, question] of questions.entries()) {
     const { about, key, options, told } = question;
     const name = nameOf(about, told);
@@ -183,7 +206,11 @@ const chunksOf = <T>(items: readonly T[], size: number): T[][] =>
     items.slice(i * size, (i + 1) * size),
   );
 
-function packLater(places: readonly (readonly Open[])[]): Open[][] {
+function packPlaces(
+  places: readonly (readonly Open[])[],
+  maxFiles: number,
+  maxQuestions: number,
+): Open[][] {
   const batches: Open[][] = [];
   let current: Open[] = [];
   let files = 0;
@@ -194,15 +221,12 @@ function packLater(places: readonly (readonly Open[])[]): Open[][] {
     files = 0;
   };
   for (const list of places) {
-    if (list.length > MOST_IN_LATER) {
+    if (list.length > maxQuestions) {
       flush();
-      batches.push(...chunksOf(list, MOST_IN_LATER));
+      batches.push(...chunksOf(list, maxQuestions));
       continue;
     }
-    if (
-      files >= FILES_IN_LATER ||
-      current.length + list.length > MOST_IN_LATER
-    ) {
+    if (files >= maxFiles || current.length + list.length > maxQuestions) {
       flush();
     }
     current.push(...list);
@@ -212,30 +236,40 @@ function packLater(places: readonly (readonly Open[])[]): Open[][] {
   return batches;
 }
 
+function takeGrouped(
+  places: Map<string, Open[]>,
+  key: string,
+  maxSize: number,
+  vision: Readonly<Record<string, string>> | undefined,
+): Asked[] {
+  const group = places.get(key);
+  if (group === undefined) return [];
+  places.delete(key);
+  return chunksOf(group, maxSize).map((batch) =>
+    requestFor(batch, { place: key, all: group, vision }),
+  );
+}
+
 function requestsForRound(
   round: Round,
   inRound: readonly Open[],
   vision?: Readonly<Record<string, string>>,
 ): Asked[] {
-  const asked: Asked[] = [];
   const places = new Map<string, Open[]>();
   for (const q of inRound) heldIn(places, placeOf(q), () => []).push(q);
 
-  const worldVision = places.get(VISION);
-  if (worldVision !== undefined) {
-    places.delete(VISION);
-    asked.push(requestFor(worldVision, { place: VISION, all: worldVision }));
-  }
+  const asked: Asked[] = [
+    ...takeGrouped(places, VISION, MOST_OF_REGIONS, undefined),
+    ...takeGrouped(places, REGIONS, MOST_OF_REGIONS, vision),
+    ...takeGrouped(places, LANDMARKS, MOST_OF_LANDMARKS, vision),
+  ];
 
-  const regions = places.get(REGIONS);
-  if (regions !== undefined) {
-    places.delete(REGIONS);
-    for (const batch of chunksOf(regions, MOST_OF_REGIONS)) {
-      asked.push(requestFor(batch, { place: REGIONS, all: regions, vision }));
-    }
-  }
+  const [maxFiles, maxQuestions] =
+    round === ASKED_IN.grounds
+      ? [FILES_IN_GROUNDS, MOST_IN_GROUNDS]
+      : [FILES_IN_LATER, MOST_IN_LATER];
 
-  if (round < ASKED_IN.places) {
+  if (round < ASKED_IN.places && round !== ASKED_IN.grounds) {
     for (const [place, all] of places) {
       for (const batch of chunksOf(all, MOST)) {
         asked.push(requestFor(batch, { place, all, vision }));
@@ -244,7 +278,11 @@ function requestsForRound(
     return asked;
   }
 
-  for (const batch of packLater([...places.values()])) {
+  for (const batch of packPlaces(
+    [...places.values()],
+    maxFiles,
+    maxQuestions,
+  )) {
     asked.push(requestFor(batch, { place: "", all: batch, vision }));
   }
   return asked;
@@ -267,9 +305,9 @@ function requestsFor(
 
 /** The first round that is asked for only after all of a round, where laying out the world for that round alone may end. */
 const AFTER: Readonly<Record<Round, number>> = {
-  [ASKED_IN.vision]: ASKED_IN.grounds,
-  [ASKED_IN.grounds]: ASKED_IN.regions,
-  [ASKED_IN.regions]: ASKED_IN.company,
+  [ASKED_IN.vision]: ASKED_IN.regions,
+  [ASKED_IN.regions]: ASKED_IN.grounds,
+  [ASKED_IN.grounds]: ASKED_IN.places,
   [ASKED_IN.places]: ASKED_IN.company,
   [ASKED_IN.company]: ASKED_IN.looks,
   [ASKED_IN.looks]: Infinity,

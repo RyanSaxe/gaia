@@ -3,7 +3,7 @@
 
 import { TRAITS } from "./blocks.ts";
 import type { PlanBrief } from "./brief.ts";
-import type { Divided } from "./divide.ts";
+import type { Divided, RegionDir } from "./divide.ts";
 import { DOING, wholeFacts } from "./facts.ts";
 import {
   type CodeFile,
@@ -45,12 +45,102 @@ function ageOf(dated: readonly History[]): string {
 
 function depthOf(isRoot: boolean, usedBy: number, uses: number): string {
   if (isRoot) return "at the very front, where everybody comes in";
+  if (usedBy === 0 && uses === 0) {
+    return "a self-standing domain quarter of its own";
+  }
   if (usedBy === 0) {
     return "near the front, since no other region rests on it";
   }
   return uses === 0
     ? "deep inside, since others rest on it and it rests on none"
     : "between the front and what lies deep inside";
+}
+
+/** Generic folder names that say nothing about a district or landmark on their own. */
+export const GENERIC_SEGMENTS: ReadonlySet<string> = new Set([
+  "src",
+  "lib",
+  "internal",
+  "pkg",
+  "source",
+  "sources",
+]);
+
+const GENERIC_FALLBACK_SUFFIX: Readonly<Record<string, string>> = {
+  src: "core",
+  source: "core",
+  sources: "core",
+  lib: "library",
+  internal: "internals",
+  pkg: "packages",
+};
+
+const unscopedName = (name: string): string =>
+  name.includes("/") ? (name.split("/").at(-1) ?? name) : name;
+
+function meaningfulSegments(r: RegionDir, projectName: string): string[] {
+  const { lead } = r;
+  if (lead.path === "") return [projectName];
+  const raw = lead.path.split("/").filter(Boolean);
+  const cleaned = raw.map((seg, idx) =>
+    isFile(lead) && idx === raw.length - 1
+      ? seg.replace(/(?<=.)\.[^.]*$/, "")
+      : seg,
+  );
+  const meaningful = cleaned.filter(
+    (s) => !GENERIC_SEGMENTS.has(s.toLowerCase()),
+  );
+  if (meaningful.length > 0) return meaningful;
+  const lastGeneric = (cleaned.at(-1) ?? "src").toLowerCase();
+  const suffix = GENERIC_FALLBACK_SUFFIX[lastGeneric] ?? "core";
+  return [`${unscopedName(projectName)} ${suffix}`];
+}
+
+function baseRegionName(r: RegionDir, projectName: string): string {
+  const { name, of } = r.lead.entity;
+  if (isFile(r.lead)) return name.replace(/(?<=.)\.[^.]*$/, "");
+  if (of === "package") return name;
+  if (r.lead.path === "") return projectName;
+  const segs = meaningfulSegments(r, projectName);
+  return segs.at(-1) ?? name;
+}
+
+/**
+ * Computes unique, human-readable names for every region in a world:
+ * never bare `src`/`lib`/`internal`/`pkg`, and disambiguates colliding names
+ * such as `app/renderer/terrain` vs `packages/terrain/src` with their nearest
+ * distinguishing parent folder.
+ */
+export function regionDisplayNames(
+  regions: readonly RegionDir[],
+  projectName: string,
+): readonly string[] {
+  const names = regions.map((r) => baseRegionName(r, projectName));
+  const segs = regions.map((r) => meaningfulSegments(r, projectName));
+  for (let depth = 2; depth <= 6; depth++) {
+    const counts = new Map<string, number>();
+    for (const n of names) {
+      const k = n.toLowerCase();
+      counts.set(k, (counts.get(k) ?? 0) + 1);
+    }
+    let changed = false;
+    for (let i = 0; i < names.length; i++) {
+      if ((counts.get((names[i] as string).toLowerCase()) ?? 0) <= 1) continue;
+      const parts = segs[i] as string[];
+      if (parts.length >= depth) {
+        names[i] = parts.slice(-depth).join("/");
+        changed = true;
+      }
+    }
+    if (!changed) break;
+  }
+  const seen = new Map<string, number>();
+  return names.map((n) => {
+    const k = n.toLowerCase();
+    const count = (seen.get(k) ?? 0) + 1;
+    seen.set(k, count);
+    return count === 1 ? n : `${n} (${count})`;
+  });
 }
 
 /** What whoever judges is told of a region, and the facts that his answer rests on (`Question`). */
@@ -63,6 +153,7 @@ export function landsOf(
   beside: readonly ReadonlySet<number>[],
   brief?: PlanBrief,
 ): Land[] {
+  const displayNames = regionDisplayNames(d.regions, model.name);
   const files = d.regions.map((): CodeFile[] => []);
   const regionAt = new Map<string, number>();
   for (const f of dirsOf(model.root).flatMap((dir) => dir.files)) {
@@ -110,7 +201,7 @@ export function landsOf(
     );
     const does = mostOf(DOING, (trait) => traits[trait]);
     const folder = nameOf(i);
-    const lead = r.lead.entity.name;
+    const lead = displayNames[i] as string;
     const holds = [...r.dirs, ...r.files]
       .map((m) => m.entity.name)
       .slice(0, 24);

@@ -328,6 +328,53 @@ describe("coherent multi-stage Jev dialogue contracts", () => {
       expect(wholeWorld["main corridors"]).toEqual([
         "engine <-> ui (bridge-crossing: stone-bridge)",
       ]);
+      expect(wholeWorld).not.toHaveProperty("outskirts hint");
+      expect(wholeWorld["geography rationale"]).toBe(
+        SAMPLE_ENGINE_BRIEF.outskirtsHint.rationale,
+      );
+      const outskirtsThing = (
+        visionReq.request.state as {
+          things: { "world outskirts": Record<string, unknown> };
+        }
+      ).things["world outskirts"];
+      expect(outskirtsThing).toBeDefined();
+      expect(outskirtsThing).not.toHaveProperty("outskirts hint");
+      expect(outskirtsThing["structural geography"]).toBe(
+        SAMPLE_ENGINE_BRIEF.outskirtsHint.rationale,
+      );
+    },
+    SLOW,
+  );
+
+  it(
+    "disambiguates colliding district names and never names a district or landmark bare src",
+    () => {
+      const colliding = project(
+        [
+          ...Array.from({ length: 24 }, (_, i) => `src/m${i}.ts`),
+          ...Array.from(
+            { length: 24 },
+            (_, i) => `app/renderer/terrain/r${i}.ts`,
+          ),
+          ...Array.from(
+            { length: 24 },
+            (_, i) => `packages/terrain/src/p${i}.ts`,
+          ),
+          ...Array.from(
+            { length: 24 },
+            (_, i) => `packages/world/src/w${i}.ts`,
+          ),
+        ],
+        "colliding-demo",
+      );
+      const { plan } = compose(colliding, CATALOG);
+      const lowerNames = plan.regions.map((r) => r.name.toLowerCase());
+      expect(new Set(lowerNames).size).toBe(lowerNames.length);
+      expect(lowerNames).not.toContain("src");
+      const hearts = plan.placed.filter((p) => p.seat === "heart");
+      for (const heart of hearts) {
+        expect(heart.entity.name.toLowerCase()).not.toBe("src");
+      }
     },
     SLOW,
   );
