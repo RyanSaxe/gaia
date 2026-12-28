@@ -1,13 +1,14 @@
 // How a chosen block becomes a thing in the world: how it looks, which exact build
 // stands there, and how the ground of a place leans what stands on it.
 
-import type { Block, Choice, Near, Seat, Stature } from "./blocks.ts";
+import type { Block, Choice, Leaning, Near, Seat, Stature } from "./blocks.ts";
 import type { RegionChosen } from "./character.ts";
 import { restsOf, toldOf } from "./choosing.ts";
 import { ecologyLean } from "./ecology.ts";
 import type { Facts } from "./facts.ts";
 import { type Asked, type Evidence, scoresOf } from "./ideas.ts";
 import { ASKED_IN, type Judge, type Question, decide } from "./judge.ts";
+import { GENERIC_SEGMENTS } from "./lands.ts";
 import type { Coded } from "./model.ts";
 import { cents } from "./numbers.ts";
 import { type Seeds, chanceIn } from "./seeds.ts";
@@ -43,6 +44,7 @@ export interface Setting {
 /** The region a thing stands in. */
 export interface Country {
   readonly index: number;
+  readonly name?: string;
   readonly seed: number;
   readonly palette: string;
   readonly chosen: RegionChosen;
@@ -148,6 +150,40 @@ function leaningForChoice(
   return lean;
 }
 
+function districtNoteFor(country: Country): Record<string, string> {
+  if (country.kit === undefined) return {};
+  return {
+    ...(country.name === undefined ? {} : { district: country.name }),
+    "district vernacular": country.kit.vernacular,
+    "district ecology": country.kit.ecology,
+    "district civic theme": country.kit.civicTheme,
+  };
+}
+
+function mergeLeaning(
+  base: Record<string, number>,
+  extra: Leaning | undefined,
+): Record<string, number> {
+  if (extra === undefined) return base;
+  for (const [opt, by] of Object.entries(extra)) {
+    base[opt] = (base[opt] ?? 0) + by;
+  }
+  return base;
+}
+
+function entityForPlacement(
+  thing: Standing,
+  country: Country,
+): Placed["entity"] {
+  const { entity } = thing;
+  const shouldRename =
+    thing.seat === "heart" &&
+    country.name !== undefined &&
+    entity.of === "directory" &&
+    GENERIC_SEGMENTS.has(entity.name.toLowerCase());
+  return shouldRename ? { ...entity, name: country.name } : entity;
+}
+
 /** Answers what the block leaves open, and names the exact build. */
 export function placedAs(
   thing: Standing,
@@ -156,22 +192,15 @@ export function placedAs(
   setting: Setting,
   judge: Judge,
   seeds: Seeds,
+  extraLean?: Readonly<Record<string, Leaning>>,
 ): Placed {
   const { block, entity } = thing;
   const near = nearby(setting);
-  const districtNote =
-    country.kit === undefined
-      ? {}
-      : {
-          "district vernacular": country.kit.vernacular,
-          "district ecology": country.kit.ecology,
-          "district civic theme": country.kit.civicTheme,
-        };
   const told = {
     ...(thing.seat === "heart"
       ? country.told
       : { ...toldOf(thing.facts), ...careOf(entity) }),
-    ...districtNote,
+    ...districtNoteFor(country),
     stands: near.map((n) => BESIDE[n]).join(", ") || "in the open",
   };
   const countrySway = ENSEMBLE_BLOCKS.has(block.id) ? 0.22 : 0.55;
@@ -197,14 +226,17 @@ export function placedAs(
           rests: thing.seat === "heart" ? country.rests : restsOf(thing.facts),
           guess: scoresOf(choice, { says, sway: swayOf(i) }),
         },
-        leaningForChoice(
-          choice,
-          near,
-          country,
-          block.id,
-          name,
-          thing.seat,
-          setting.water,
+        mergeLeaning(
+          leaningForChoice(
+            choice,
+            near,
+            country,
+            block.id,
+            name,
+            thing.seat,
+            setting.water,
+          ),
+          extraLean?.[name],
         ),
       ),
     ],
@@ -215,7 +247,7 @@ export function placedAs(
       ? own
       : Math.floor(chanceIn(own, "build") * block.copies);
   return {
-    entity,
+    entity: entityForPlacement(thing, country),
     kind: block.id,
     seat: thing.seat,
     stature: block.body.stature,

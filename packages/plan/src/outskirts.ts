@@ -81,7 +81,33 @@ export const DEFAULT_OUTSKIRTS: OutskirtsChosen = {
 };
 
 const GIVEN =
-  "These choices shape the wild outskirts around the whole project—its coast, shore, distant skyline and inland waters. Mix and match each axis independently to fit the project's character.";
+  "These choices shape the wild outskirts around the whole project—its coast, shore, distant skyline and inland waters. Weigh the project's purpose, README summary, scale, architecture, and structure independently for each axis rather than copying defaults.";
+
+function structuralGeographyOf(
+  engineBrief: ArchitecturalBrief,
+): Record<string, unknown> {
+  const bridges = engineBrief.corridors.filter(
+    (c) => c.class === "bridge-crossing",
+  ).length;
+  const maxLayer = engineBrief.clusters.reduce(
+    (m, c) => Math.max(m, c.layer),
+    0,
+  );
+  const stack: Record<string, readonly string[]> = {};
+  for (const [family, deps] of Object.entries(
+    engineBrief.project.externalStack,
+  )) {
+    if (deps.length > 0) stack[family] = deps.slice(0, 6);
+  }
+  return {
+    "structural geography": engineBrief.outskirtsHint.rationale,
+    subsystems: engineBrief.clusters.length,
+    "dependency depth": `L0..L${maxLayer}`,
+    corridors: engineBrief.corridors.length,
+    ...(bridges > 0 ? { "cross-language bridges": bridges } : {}),
+    ...(Object.keys(stack).length > 0 ? { stack } : {}),
+  };
+}
 
 /** Chooses the composable outskirts axes for a world in Stage 0 (informed by the Architectural Brief when available). */
 export function outskirtsOf(
@@ -105,6 +131,9 @@ export function outskirtsOf(
   const seed = model.seeds("outskirts");
   const told = {
     project: model.name,
+    ...(brief?.readmeSummary === undefined
+      ? {}
+      : { summary: brief.readmeSummary }),
     ...(brief
       ? {
           scale: brief.scale,
@@ -112,11 +141,10 @@ export function outskirtsOf(
           languages: brief.languages,
           ...(brief.packages.length > 0 ? { packages: brief.packages } : {}),
           activity: brief.activity,
+          tests: brief.testShare,
         }
       : {}),
-    ...(engineBrief === undefined
-      ? {}
-      : { "outskirts hint": engineBrief.outskirtsHint }),
+    ...(engineBrief === undefined ? {} : structuralGeographyOf(engineBrief)),
     "top folders": topDirs.slice(0, 12),
     "top files": topFiles.slice(0, 8),
   };

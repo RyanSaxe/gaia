@@ -18,17 +18,17 @@ export const REGION = {
     ask: "What shape does its land take?",
     options: {
       "river-flats":
-        "low, wide and nearly level, with long views and slow water, for straightforward code: utilities, thin layers, entry files, or plain data and scripts",
+        "low, wide and nearly level, with long views and slow water, for entrypoints, adapters, bridges, sync or network layers, or straightforward scripts",
       "rolling-downs":
-        "broad round hills under open sunny grass, one behind another, for sibling collections of similar parts: variants, shapes, species, or parallel assets",
+        "broad round hills under open sunny grass, one behind another, for feature modules, UI components, pages, pickers, sibling tools, or domain collections",
       "sunk-dell":
-        "a deep sheltered hollow with steep green sides, quiet and enclosed, for self-contained internals, local state, private storage, or code few other regions call",
+        "a deep sheltered hollow with steep green sides, quiet and enclosed, strictly for hidden private storage, caches, low-level state internals, or deep legacy archives—not for active UI views, feature folders, or domain libraries",
       "stepped-terraces":
-        "a hillside in broad steps with old walled edges, for staged pipelines, build steps, planners, or layered transformations where one stage feeds the next",
+        "a hillside in broad steps with old walled edges, for staged pipelines, build steps, planners, workflows, math ops, or layered frameworks where one stage feeds the next",
       "long-ridge":
-        "a high windswept spine of land, seen from far and seeing far, for orchestrators, coordinators, renderers, or top-level shells that pull many other regions together",
+        "a high windswept spine of land, seen from far and seeing far, for orchestrators, coordinators, CLI routers, renderers, or top-level hubs that direct other regions",
       "stone-tor":
-        "a proud high summit of broken rock standing over everything near it, for foundational core libraries, engines, schemas, or shared primitives that most other regions depend on",
+        "a proud high summit of broken rock standing over everything near it, for foundational core libraries, engines, schemas, types, or shared primitives that others rest on",
     },
   },
   ground: {
@@ -131,19 +131,19 @@ interface Character {
 
 /** Said with every question about a region. */
 const APART =
-  "The regions lie side by side in one country, and whoever walks from one into the next should tell them apart by the land, architectural vernacular, and ecological palette alone. Match this region's specific role, layer, contents and dependencies to the sharpest fit rather than defaulting neighboring regions to the same middle choice.";
+  "All regions of this codebase are shown together and lie side by side in one country. Actively vary landform, ground, palette, woodland, vernacular, ecology, and civicTheme across regions so neighboring regions read clearly apart in silhouette and color, and avoid repeating the same landform or palette across more than a few regions. Use the full range of options (including rolling-downs, river-flats, stone-tor, stepped-terraces, long-ridge, sunk-dell, and all palettes including orchard, garden, hill, lake, forest, moor) wherever a region's specific role, layer, domain, or contents fit.";
 
 /** How much a neighbor with the same answer counts against an option. Neighboring countries should read clearly apart in ground, woods, color, architectural vernacular, and ecological kit. */
 const CONTRAST: Readonly<Record<string, number>> = {
-  landform: 1.15,
-  woodland: 1.25,
-  ground: 1.15,
-  palette: 1.25,
-  water: 0.75,
-  settling: 0.9,
-  vernacular: 1.45,
-  ecology: 1.45,
-  civicTheme: 1.15,
+  landform: 2.2,
+  woodland: 1.45,
+  ground: 1.35,
+  palette: 1.8,
+  water: 0.9,
+  settling: 1.15,
+  vernacular: 1.75,
+  ecology: 1.75,
+  civicTheme: 1.65,
 };
 
 /** What a region has to say itself against each option of a choice. */
@@ -168,9 +168,10 @@ function leaningOf(
   }
   // Across the whole world, an answer already given often is worth less, and once it passes its share it yields more strongly so large worlds keep real range.
   const share = Math.max(1, Math.ceil(total / options.length));
+  const overWeight = name === "landform" || name === "palette" ? 1.45 : 1.05;
   for (const option of options) {
     const count = used.get(`${name}:${option}`) ?? 0;
-    less(option, 0.32 * count + 0.55 * Math.max(0, count - share));
+    less(option, 0.52 * count + overWeight * Math.max(0, count - share));
   }
   for (const never of Object.values(mine).flatMap((had) => NEVER[had] ?? [])) {
     less(never, 9);

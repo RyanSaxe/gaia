@@ -637,10 +637,14 @@ export function divide(
   blocks: readonly Block[],
   wider: number,
   waters: OutskirtsChosen["waters"] = "balanced",
+  regionStands: Stands = stands,
 ): Divided {
   const grounds = new Grounds(stands, blocks);
+  const regionGrounds =
+    regionStands === stands ? grounds : new Grounds(regionStands, blocks);
   const total = grounds.ofAll(model.root);
-  const found = regionsOf(model, grounds, total);
+  const regionTotal = regionGrounds.ofAll(model.root);
+  const found = regionsOf(model, regionGrounds, regionTotal);
   const { regions, regionOf } = found;
   const layout = new Layout(model, grounds, found, total, waters);
   const tree = layout.tree();

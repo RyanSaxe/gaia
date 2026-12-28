@@ -294,12 +294,12 @@ own = 0.25
 # `threshold` goes into the state, and the same questions are asked again,
 # up to `rounds` more times.
 [more]
-threshold = 0.3
+threshold = 0.48
 rounds = 1
-instructions = "What would help you most to judge this better?"
+instructions = "Can you already judge this unit's quality, purpose, and importance from the source, outline, and neighbour signatures already shown? Choose `nothing` whenever what is shown is sufficient for an ordinary file or folder; choose one reading only if this unit is a thin wrapper, dispatcher, or complex module whose quality or importance genuinely cannot be judged without that missing context."
 [more.options]
-"usages" = "Where it is used: the lines in other files that call or import it."
-"related" = "The source of what it calls in other files."
-"tests" = "The tests that reach it."
-"docs" = "Its folder's own documentation."
-"nothing" = "Nothing: what is here is enough."
+"nothing" = "Nothing: the source, outline, and neighbour signatures already shown are enough to judge quality, purpose, and importance."
+"usages" = "Call sites in other files: needed when this unit is a subtle helper or export whose real importance cannot be told without seeing how callers use it."
+"related" = "Source of what it calls: needed when this file is a thin wrapper or dispatcher whose own body cannot be judged without reading its callees."
+"tests" = "Tests reaching it: needed when correctness or testability of a complex unit cannot be judged without reading its test suite."
+"docs" = "Local folder docs: needed when this file's intent is unclear without reading documentation in its folder."

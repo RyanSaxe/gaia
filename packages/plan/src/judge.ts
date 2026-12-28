@@ -12,10 +12,10 @@ import type { Leaning } from "./blocks.ts";
 export const ASKED_IN = {
   /** The whole world's outskirts and cohesive vision, answered once from the architectural brief. */
   vision: 0,
-  /** What stands on the ground of each file and directory. */
-  grounds: 1,
   /** The character, vernacular, ecological kit, and heart of each region. */
-  regions: 2,
+  regions: 1,
+  /** What stands on the ground of each file and directory, informed by its settled district kit. */
+  grounds: 2,
   /** How each place gathers what belongs to it. */
   places: 3,
   /** What stands in the gardens and in company. */

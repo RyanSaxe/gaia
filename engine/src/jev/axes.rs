@@ -341,14 +341,89 @@ fn pick_questions(
     }
 }
 
+/// The readings that actually have non-empty, non-redundant content for `unit`.
+/// Folders already receive their own docs in `FolderAxes::part` and have no
+/// per-definition callees or file-level tests, so offering empty readings would
+/// trigger pointless re-runs for zero new information.
+fn available_readings(ctx: &Ctx, unit: Unit) -> BTreeSet<&'static str> {
+    let mut avail = BTreeSet::new();
+    match unit {
+        Unit::File(f) => {
+            let defs = ctx
+                .defs_of
+                .get(f.id.as_str())
+                .map_or(&[][..], Vec::as_slice);
+            if defs.iter().any(|d| {
+                ctx.uses_of
+                    .get(d.id.as_str())
+                    .is_some_and(|u| !u.is_empty())
+            }) {
+                avail.insert("usages");
+            }
+            if defs.iter().any(|d| {
+                ctx.calls_out
+                    .get(d.id.as_str())
+                    .into_iter()
+                    .flatten()
+                    .any(|c| ctx.defs.contains_key(c))
+            }) {
+                avail.insert("related");
+            }
+            if ctx
+                .importers
+                .get(f.id.as_str())
+                .into_iter()
+                .flatten()
+                .filter_map(|t| ctx.files.get(t))
+                .any(|t| t.conventions.iter().any(|c| c.contains("test")))
+            {
+                avail.insert("tests");
+            }
+            let dir = parent_dir(&f.path);
+            if !dir.is_empty() && prose(ctx, dir, 128).is_some() {
+                avail.insert("docs");
+            }
+        }
+        Unit::Dir(d) => {
+            let has_external_importers = ctx
+                .files_in
+                .get(d.path.as_str())
+                .into_iter()
+                .flatten()
+                .any(|f| {
+                    ctx.importers
+                        .get(f.id.as_str())
+                        .into_iter()
+                        .flatten()
+                        .any(|from| parent_dir(from.trim_start_matches("file:")) != d.path)
+                });
+            if has_external_importers {
+                avail.insert("usages");
+            }
+        }
+    }
+    avail
+}
+
+fn unit_id(unit: Unit<'_>) -> &str {
+    match unit {
+        Unit::File(f) => f.id.as_str(),
+        Unit::Dir(d) => d.id.as_str(),
+    }
+}
+
 /// The readings Jev asked for in earlier rounds about a node, and which
 /// round's "more" question to send now, if any. A round whose answer was
 /// "nothing" goes out again as it was, so the request stays the same and
 /// nothing is sent twice. A round that chose readings adds them, and the next
 /// round goes out only while rounds remain.
-fn more_state(ctx: &Ctx, id: &str) -> (Vec<String>, Option<usize>) {
+fn more_state(ctx: &Ctx, unit: Unit) -> (Vec<String>, Option<usize>) {
     let m = &vocab().more;
-    let held = ctx.answers(id);
+    let avail = available_readings(ctx, unit);
+    if avail.is_empty() {
+        return (Vec::new(), None);
+    }
+    let held = ctx.answers(unit_id(unit));
     let chosen = |r: usize| -> Option<Vec<String>> {
         let a = held?.get(&format!("more.{r}"))?;
         if a["choice"].as_str() == Some("nothing") {
@@ -360,7 +435,9 @@ fn more_state(ctx: &Ctx, id: &str) -> (Vec<String>, Option<usize>) {
                 .into_iter()
                 .flatten()
                 .filter(|(k, p)| {
-                    k.as_str() != "nothing" && p.as_f64().unwrap_or(0.0) >= m.threshold
+                    k.as_str() != "nothing"
+                        && avail.contains(k.as_str())
+                        && p.as_f64().unwrap_or(0.0) >= m.threshold
                 })
                 .map(|(k, _)| k.clone())
                 .collect(),
@@ -380,15 +457,25 @@ fn more_state(ctx: &Ctx, id: &str) -> (Vec<String>, Option<usize>) {
     (readings, (round <= m.rounds).then_some(round))
 }
 
-fn more_question(out: &mut Vec<Question>, ctx: &Ctx, id: &str) {
+fn more_question(out: &mut Vec<Question>, ctx: &Ctx, unit: Unit) {
     let m = &vocab().more;
-    if let (_, Some(round)) = more_state(ctx, id) {
+    let avail = available_readings(ctx, unit);
+    if avail.is_empty() {
+        return;
+    }
+    if let (_, Some(round)) = more_state(ctx, unit) {
+        let criteria: BTreeMap<String, String> = m
+            .options
+            .iter()
+            .filter(|(k, _)| k.as_str() == "nothing" || avail.contains(k.as_str()))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
         out.push(Question {
             id: format!("more:{round}"),
-            about: id.to_string(),
+            about: unit_id(unit).to_string(),
             field: format!("more.{round}"),
-            json: json!({ "type": "choice", "instructions": m.instructions, "criteria": m.options }),
-            words: words_of("more", &json!([m.instructions, m.options])),
+            json: json!({ "type": "choice", "instructions": m.instructions, "criteria": criteria }),
+            words: words_of("more", &json!([m.instructions, criteria])),
             line: None,
         });
     }
@@ -415,7 +502,7 @@ fn add_readings(out: &mut Map<String, Value>, ctx: &Ctx, unit: Unit, budget: usi
         Unit::File(f) => (f.id.as_str(), parent_dir(&f.path)),
         Unit::Dir(d) => (d.id.as_str(), d.path.as_str()),
     };
-    let (readings, _) = more_state(ctx, id);
+    let (readings, _) = more_state(ctx, unit);
     if readings.is_empty() {
         return;
     }
@@ -728,7 +815,7 @@ impl Call for FolderAxes {
                 line: None,
             });
         }
-        more_question(&mut out, ctx, &dir.id);
+        more_question(&mut out, ctx, Unit::Dir(dir));
         out
     }
 }
@@ -858,7 +945,7 @@ impl Call for FileAxes {
                 line: None,
             });
         }
-        more_question(&mut out, ctx, &file.id);
+        more_question(&mut out, ctx, Unit::File(file));
         out
     }
 }
@@ -1291,6 +1378,83 @@ mod tests {
         for _ in 0..8 {
             assert_eq!(gathered(), first);
         }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn more_question_only_offers_non_empty_available_readings() {
+        let (root, graph) = repository(
+            "more-avail",
+            &[
+                (
+                    "src/isolated.ts",
+                    "export function solo(x: number) { return x + 1; }\n",
+                ),
+                (
+                    "src/core.ts",
+                    "export function helper(x: number) { return x * 2; }\n",
+                ),
+                (
+                    "src/caller.ts",
+                    "import { helper } from './core';\nexport function run(n: number) { return helper(n); }\n",
+                ),
+                (
+                    "src/core.test.ts",
+                    "import { helper } from './core';\nexport const ok = helper(2) === 4;\n",
+                ),
+            ],
+        );
+        let ctx = Ctx::new(&graph, &root, &Value::Null);
+        let more_opts = |unit: Unit| -> Option<BTreeSet<String>> {
+            let qs = match unit {
+                Unit::File(_) => FileAxes.questions(&ctx, unit),
+                Unit::Dir(_) => FolderAxes.questions(&ctx, unit),
+            };
+            qs.into_iter().find(|q| q.id.starts_with("more:")).map(|q| {
+                q.json["criteria"]
+                    .as_object()
+                    .unwrap()
+                    .keys()
+                    .cloned()
+                    .collect()
+            })
+        };
+
+        // Isolated file with no callers, callees, tests, or folder docs omits `more` entirely.
+        assert_eq!(
+            more_opts(Unit::File(ctx.files["file:src/isolated.ts"])),
+            None
+        );
+
+        // `core.ts` has usages and tests, but no callees or folder docs.
+        let core_opts = more_opts(Unit::File(ctx.files["file:src/core.ts"])).unwrap();
+        assert!(core_opts.contains("nothing"));
+        assert!(core_opts.contains("usages"));
+        assert!(core_opts.contains("tests"));
+        assert!(!core_opts.contains("related"));
+        assert!(!core_opts.contains("docs"));
+
+        // `caller.ts` calls `helper`, so it offers `related` + `nothing`, never `tests`/`docs`.
+        let caller_opts = more_opts(Unit::File(ctx.files["file:src/caller.ts"])).unwrap();
+        assert!(caller_opts.contains("nothing"));
+        assert!(caller_opts.contains("related"));
+        assert!(!caller_opts.contains("tests"));
+        assert!(!caller_opts.contains("docs"));
+
+        // Folders never offer `related`, `tests`, or `docs` (docs are already in FolderAxes::part).
+        let root_dir = graph
+            .nodes
+            .iter()
+            .find_map(|n| match n {
+                Node::Dir(d) if d.path.is_empty() => Some(d),
+                _ => None,
+            })
+            .unwrap();
+        let root_opts = more_opts(Unit::Dir(root_dir));
+        assert!(root_opts.is_none_or(|o| {
+            !o.contains("related") && !o.contains("tests") && !o.contains("docs")
+        }));
+
         std::fs::remove_dir_all(root).unwrap();
     }
 }

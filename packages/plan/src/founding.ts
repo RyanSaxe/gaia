@@ -51,9 +51,11 @@ export function foundingsIn(
   grounds: Grounds,
   regionOf: Map<string, number>,
   before: number,
+  regionGrounds: Grounds = grounds,
 ): Founding[] {
   const total = grounds.ofAll(model.root);
-  const least = leastRegion(total);
+  const regionTotal = regionGrounds.ofAll(model.root);
+  const least = leastRegion(regionTotal);
   const isNew = (dir: CodeDir): boolean =>
     dirsOf(dir)
       .flatMap((d) => [d, ...d.files])
@@ -62,12 +64,12 @@ export function foundingsIn(
   let count = before;
   const lookIn = (above: CodeDir): void => {
     for (const dir of above.dirs) {
-      if (!isNew(dir) || grounds.ofAll(dir) < least) {
+      if (!isNew(dir) || regionGrounds.ofAll(dir) < least) {
         lookIn(dir);
         continue;
       }
       const part = { ...model, root: dir };
-      const regions = regionsOf(part, grounds, total, count);
+      const regions = regionsOf(part, regionGrounds, regionTotal, count);
       const layout = new Layout(part, grounds, regions, total);
       foundings.push({ dir, regions, layout, tree: layout.tree() });
       count += regions.regions.length;
