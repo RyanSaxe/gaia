@@ -22,14 +22,14 @@ export const OUTSKIRTS = {
     ask: "How does the outer edge of this country meet the sea and the hills?",
     options: {
       sheltered:
-        "deeply sheltered by surrounding hills, opening at most through a narrow fjord or pass, for closed, internal, or hardened systems: databases, kernels, compilers, or private engines",
-      cove: "one deep sheltered cove tucked between bold headlands with hills behind, for compact, focused, single-purpose projects: a small CLI, utility library, handbook, or tight tool with one clear entry",
+        "deeply sheltered by surrounding hills, opening at most through a narrow fjord or pass, for closed, internal, pure libraries, math kernels, compilers, databases, or hardened engines",
+      cove: "one deep sheltered cove tucked between bold headlands with hills behind, for focused CLI tools, terminal plugins, or single-entry developer utilities",
       "wide-bay":
-        "a sweeping coastal bay of coves and headlands looking out over open water, for rich visual apps, creative tools, design systems, or welcoming products that open broadly to people",
+        "a sweeping coastal bay of coves and headlands looking out over open water, for welcoming web directories, documentation sites, design systems, creative tools, or visual products that open broadly to people",
       "twin-bays":
         "two scalloped bays divided by a bold central headland reaching into the sea, for split-architecture projects with two major halves: frontend and backend, client and server, engine and app, or code and docs",
       headland:
-        "an exposed peninsula headland where the coast wraps wide around the seaward flank, for outward-facing platforms, API gateways, SDKs, streaming brokers, or connector ecosystems projecting outward in many directions",
+        "an exposed peninsula headland where the coast wraps wide around the seaward flank, for outward-facing interactive apps, API gateways, SDKs, streaming brokers, or connector ecosystems projecting outward in many directions",
     },
   },
   shore: {
@@ -49,13 +49,13 @@ export const OUTSKIRTS = {
     ask: "What rises beyond the rim of the country on the distant horizon?",
     options: {
       "low-downs":
-        "gentle rolling downs fading softly into wide sky and haze, for light, small, airy, or human-facing projects: docs, UI kits, small CLIs, or simple apps",
+        "gentle rolling downs fading softly into wide sky and haze, for light, airy, or human-facing projects: docs, static web directories, UI kits, or small editor plugins",
       ranges:
-        "layered hills climbing range behind range into the distance, for expansive multi-layer applications, data pipelines, or broad platforms with many cooperating domains",
+        "layered hills climbing range behind range into the distance, for multi-module applications, multi-package CLIs, data pipelines, or platforms with cooperating domains",
       highlands:
         "soaring high moorland ridges and steep surrounding backs framing the sky, for ambitious, deep, or world-scale systems: engines, runtimes, or complex multi-language platforms",
       crags:
-        "steep craggy foothills and broken rocky shoulders standing close behind the rim, for strict, hardened, low-level, or safety-critical code: databases, storage engines, crypto, kernels, or strict validators",
+        "steep craggy foothills and broken rocky shoulders standing close behind the rim, for pure libraries, math kernels, databases, storage engines, crypto, or strict validators",
     },
   },
   waters: {
@@ -109,6 +109,14 @@ function structuralGeographyOf(
   };
 }
 
+function outskirtsHintLeaning(
+  engineBrief: ArchitecturalBrief | undefined,
+  name: keyof typeof OUTSKIRTS,
+): Record<string, number> {
+  const hinted = engineBrief?.outskirtsHint[name];
+  return hinted === undefined ? {} : { [hinted]: 1.15 };
+}
+
 /** Chooses the composable outskirts axes for a world in Stage 0 (informed by the Architectural Brief when available). */
 export function outskirtsOf(
   model: CodeModel,
@@ -154,17 +162,21 @@ export function outskirtsOf(
   };
   const chosen: Record<string, string> = {};
   for (const [name, choice] of Object.entries<Choice>(OUTSKIRTS)) {
-    chosen[name] = decide(judge, {
-      about: OUTSKIRTS_ABOUT,
-      name: `outskirts.${name}`,
-      round: ASKED_IN.vision,
-      given: GIVEN,
-      ask: choice.ask,
-      options: choice.options,
-      told,
-      rests,
-      guess: scoresOf(choice, { says, sway: [[seed, 0.9]] }),
-    });
+    chosen[name] = decide(
+      judge,
+      {
+        about: OUTSKIRTS_ABOUT,
+        name: `outskirts.${name}`,
+        round: ASKED_IN.vision,
+        given: GIVEN,
+        ask: choice.ask,
+        options: choice.options,
+        told,
+        rests,
+        guess: scoresOf(choice, { says, sway: [[seed, 0.9]] }),
+      },
+      outskirtsHintLeaning(engineBrief, name as keyof typeof OUTSKIRTS),
+    );
   }
   return chosen as unknown as OutskirtsChosen;
 }

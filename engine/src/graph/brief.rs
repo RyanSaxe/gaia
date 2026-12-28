@@ -935,6 +935,70 @@ fn direct_subdirs(parent: &str, dirs: &BTreeMap<&str, &DirNode>) -> Vec<String> 
     out
 }
 
+fn clean_subdirs(parent: &str, dirs: &BTreeMap<&str, &DirNode>) -> Vec<String> {
+    direct_subdirs(parent, dirs)
+        .into_iter()
+        .filter(|s| {
+            let base = s.rsplit('/').next().unwrap_or("");
+            !base.starts_with('.') && base != "__pycache__"
+        })
+        .collect()
+}
+
+fn unwrap_dominant_subdir(
+    index: &GraphIndex<'_>,
+    prod_lines: &BTreeMap<String, u32>,
+    total_prod: u32,
+) -> Option<(String, Vec<String>)> {
+    if total_prod == 0 {
+        return None;
+    }
+    let tops = clean_subdirs("", &index.dirs);
+    let dom = tops.iter().find(|t| {
+        u64::from(prod_lines.get(*t).copied().unwrap_or(0)) * 100 >= u64::from(total_prod) * 65
+    })?;
+    let mut cur = dom.clone();
+    for _ in 0..2 {
+        let subs = clean_subdirs(&cur, &index.dirs);
+        if subs.len() >= 2 {
+            return Some((dom.clone(), subs));
+        }
+        if subs.len() == 1 {
+            cur.clone_from(&subs[0]);
+        } else {
+            break;
+        }
+    }
+    None
+}
+
+fn select_single_package_clusters(
+    index: &GraphIndex<'_>,
+    prod_lines: &BTreeMap<String, u32>,
+    total_prod: u32,
+) -> BTreeSet<String> {
+    let mut candidates = BTreeSet::new();
+    let src_subs = clean_subdirs("src", &index.dirs);
+    let unwrapped_top = if src_subs.len() >= 2 {
+        candidates.extend(src_subs);
+        Some("src".to_string())
+    } else if let Some((dom, subs)) = unwrap_dominant_subdir(index, prod_lines, total_prod) {
+        candidates.extend(subs);
+        Some(dom)
+    } else {
+        None
+    };
+    for top in clean_subdirs("", &index.dirs) {
+        if unwrapped_top.as_deref() != Some(top.as_str()) {
+            candidates.insert(top);
+        }
+    }
+    if candidates.is_empty() {
+        candidates.insert(String::new());
+    }
+    candidates
+}
+
 fn select_clusters(
     index: &GraphIndex<'_>,
     manifests: &[Found],
@@ -947,18 +1011,15 @@ fn select_clusters(
 
     let non_root_entities: Vec<&Found> = manifests.iter().filter(|m| !m.path.is_empty()).collect();
     let entity_set: BTreeSet<String> = non_root_entities.iter().map(|m| m.path.clone()).collect();
-    let mut candidates: BTreeSet<String> = BTreeSet::new();
-
-    if non_root_entities.len() >= 2 {
+    let mut candidates: BTreeSet<String> = if non_root_entities.len() >= 2 {
+        let mut set = BTreeSet::new();
         for m in &non_root_entities {
             let lines = prod_lines.get(&m.path).copied().unwrap_or(0);
-            let subs = direct_subdirs(&m.path, &index.dirs);
-            let sig_subs: Vec<String> = subs
+            let sig_subs: Vec<String> = clean_subdirs(&m.path, &index.dirs)
                 .into_iter()
                 .filter(|s| {
                     let base = s.rsplit('/').next().unwrap_or("");
                     base != "src"
-                        && !base.starts_with('.')
                         && (prod_lines.get(s).copied().unwrap_or(0) >= 300
                             || all_stats.get(s).is_some_and(|&(l, _)| l >= sig_threshold))
                 })
@@ -967,33 +1028,15 @@ fn select_clusters(
                 && u64::from(lines) * 5 >= u64::from(total_prod)
                 && sig_subs.len() >= 4;
             if is_umbrella {
-                candidates.extend(sig_subs);
+                set.extend(sig_subs);
             } else {
-                candidates.insert(m.path.clone());
+                set.insert(m.path.clone());
             }
         }
+        set
     } else {
-        // Single-package / small-repo fallback: split `src/` or top-level directories.
-        let src_subs: Vec<String> = direct_subdirs("src", &index.dirs)
-            .into_iter()
-            .filter(|s| !s.rsplit('/').next().unwrap_or("").starts_with('.'))
-            .collect();
-        if src_subs.len() >= 2 {
-            candidates.extend(src_subs);
-        }
-        for top in direct_subdirs("", &index.dirs) {
-            if top.starts_with('.') {
-                continue;
-            }
-            if top == "src" && !candidates.is_empty() {
-                continue;
-            }
-            candidates.insert(top);
-        }
-        if candidates.is_empty() {
-            candidates.insert(String::new());
-        }
-    }
+        select_single_package_clusters(index, &prod_lines, total_prod)
+    };
 
     // Preserve significant non-code top-level hubs (`docs`, `tools`, `scripts`).
     for hub in ["docs", "tools", "scripts"] {
@@ -1905,7 +1948,20 @@ fn has_ui_extension(path: &str) -> bool {
         })
 }
 
+fn has_web_asset_extension(path: &str) -> bool {
+    Path::new(path)
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|ext| {
+            ext.eq_ignore_ascii_case("html")
+                || ext.eq_ignore_ascii_case("htm")
+                || ext.eq_ignore_ascii_case("css")
+                || ext.eq_ignore_ascii_case("scss")
+        })
+}
+
 fn classify_archetype(
+    project_name: &str,
     index: &GraphIndex<'_>,
     clusters: &[ClusterBrief],
     manifests: &[Found],
@@ -1916,20 +1972,40 @@ fn classify_archetype(
     if prod_code_files == 0 {
         return ArchitectureArchetype::DocsOrContent;
     }
+    let lower_name = project_name.to_ascii_lowercase();
+    let primary_lang = languages.first().map_or("", |l| l.name.as_str());
     let has_rust_crate = manifests.iter().any(|m| m.form == "crate");
     let has_js_pkg = manifests.iter().any(|m| m.form == "package");
     let has_ui_dep = installed
         .values()
         .flatten()
         .any(|dep| UI_STACK_DEPS.iter().any(|u| dep.eq_ignore_ascii_case(u)));
-    let has_ui = has_ui_dep
-        || clusters.iter().any(|c| has_token(&c.id, UI_CLUSTER_TOKENS))
-        || index
-            .files
-            .keys()
-            .any(|p| has_token(p, UI_PATH_TOKENS) || has_ui_extension(p));
+    let has_web_ext = index
+        .files
+        .keys()
+        .any(|p| has_ui_extension(p) || has_web_asset_extension(p));
+    let has_lua_plugin_layout = index.dirs.keys().any(|d| {
+        *d == "lua" || *d == "plugin" || d.starts_with("lua/") || d.starts_with("plugin/")
+    });
+    let has_editor_ext = Path::new(project_name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("nvim") || ext.eq_ignore_ascii_case("vim"));
+    let is_editor_plugin = !has_ui_dep
+        && !has_web_ext
+        && (has_editor_ext
+            || ((primary_lang == "lua" || primary_lang == "vim") && has_lua_plugin_layout));
+    let is_static_site = !has_ui_dep && lower_name.ends_with(".github.io");
+    let has_ui = !is_editor_plugin
+        && (has_ui_dep
+            || clusters.iter().any(|c| has_token(&c.id, UI_CLUSTER_TOKENS))
+            || index
+                .files
+                .keys()
+                .any(|p| has_token(p, UI_PATH_TOKENS) || has_ui_extension(p)));
     let has_engine = clusters.iter().any(|c| has_token(&c.id, ENGINE_TOKENS));
-    let has_cli = clusters.iter().any(|c| has_token(&c.id, CLI_TOKENS))
+    let has_cli = is_editor_plugin
+        || clusters.iter().any(|c| has_token(&c.id, CLI_TOKENS))
         || index.files.keys().any(|p| {
             let l = p.to_ascii_lowercase();
             has_token(p, &["cmd", "cli"])
@@ -1945,6 +2021,9 @@ fn classify_archetype(
     }
     if manifests.len() >= 4 {
         return ArchitectureArchetype::MonorepoPlatform;
+    }
+    if is_static_site {
+        return ArchitectureArchetype::DocsOrContent;
     }
     if has_ui {
         return ArchitectureArchetype::DesktopOrWebApp;
@@ -1977,14 +2056,14 @@ fn outskirts_hint_of(
     let max_layer = clusters.iter().map(|c| c.layer).max().unwrap_or(0);
     let exposure = match archetype {
         ArchitectureArchetype::EngineAndAppSplit => OutskirtsExposure::TwinBays,
-        ArchitectureArchetype::MonorepoPlatform => OutskirtsExposure::WideBay,
+        ArchitectureArchetype::MonorepoPlatform | ArchitectureArchetype::DocsOrContent => {
+            OutskirtsExposure::WideBay
+        }
         ArchitectureArchetype::DesktopOrWebApp | ArchitectureArchetype::ServiceOrApi => {
             OutskirtsExposure::Headland
         }
         ArchitectureArchetype::CliTool => OutskirtsExposure::Cove,
-        ArchitectureArchetype::PureLibrary | ArchitectureArchetype::DocsOrContent => {
-            OutskirtsExposure::Sheltered
-        }
+        ArchitectureArchetype::PureLibrary => OutskirtsExposure::Sheltered,
     };
     let shore = match archetype {
         ArchitectureArchetype::ServiceOrApi => OutskirtsShore::Estuary,
@@ -2000,7 +2079,9 @@ fn outskirts_hint_of(
         OutskirtsHorizon::Highlands
     } else if matches!(archetype, ArchitectureArchetype::PureLibrary) {
         OutskirtsHorizon::Crags
-    } else if max_layer >= 2 {
+    } else if max_layer >= 2
+        || (matches!(archetype, ArchitectureArchetype::CliTool) && clusters.len() >= 5)
+    {
         OutskirtsHorizon::Ranges
     } else {
         OutskirtsHorizon::LowDowns
@@ -2604,6 +2685,7 @@ fn build_project_overview(
     let (commits, history_span_days, authors) = history_totals(inputs.commits);
     let scale = classify_scale(prod_code_files);
     let archetype = classify_archetype(
+        &inputs.graph.name,
         index,
         clusters,
         inputs.manifests,
@@ -3008,13 +3090,22 @@ mod tests {
         );
         let _ = std::fs::remove_dir_all(&app_dir);
 
-        // Editor UI plugin with genuine `ui` path segment is DesktopOrWebApp.
+        // Lua Neovim plugin with terminal `ui/` module classifies as CliTool (not a web/desktop app)
+        // and unwraps its nested `lua/review/{core,ui}` subsystems into distinct clusters.
         let plugin_dir = make_dir(
-            "nvim-ui-plugin",
+            "code-review.nvim",
             &[
+                (
+                    "plugin/code-review.lua",
+                    "vim.api.nvim_create_user_command('Review', function() end, {})\n",
+                ),
                 (
                     "lua/review/ui/panel.lua",
                     "local M = {}\nfunction M.open() return true end\nreturn M\n",
+                ),
+                (
+                    "lua/review/core/git.lua",
+                    "local M = {}\nfunction M.diff() return '' end\nreturn M\n",
                 ),
                 (
                     "lua/review/init.lua",
@@ -3025,8 +3116,45 @@ mod tests {
         let plugin_brief = build(&plugin_dir, false, None).ok();
         assert_eq!(
             plugin_brief.as_ref().map(|b| b.project.archetype),
-            Some(ArchitectureArchetype::DesktopOrWebApp)
+            Some(ArchitectureArchetype::CliTool)
+        );
+        assert!(
+            plugin_brief.as_ref().is_some_and(|b| b
+                .clusters
+                .iter()
+                .any(|c| c.id == "lua/review/ui")
+                && b.clusters.iter().any(|c| c.id == "lua/review/core")),
+            "expected unwrapped lua/review subclusters"
         );
         let _ = std::fs::remove_dir_all(&plugin_dir);
+    }
+
+    #[test]
+    fn static_github_io_directory_classifies_as_docs_or_content() {
+        let site_parent =
+            std::env::temp_dir().join(format!("gaia-brief-site-{}", std::process::id()));
+        let site_dir = site_parent.join("demo.github.io");
+        let _ = std::fs::remove_dir_all(&site_parent);
+        for (rel, body) in [
+            (
+                "README.md",
+                "# Demo Directory\n\nPublishes a static index.\n",
+            ),
+            ("build_directory.py", "def build():\n    return 'ok'\n"),
+            ("directory/crawl.py", "def crawl():\n    return []\n"),
+            ("assets/theme.css", "body { color: #111; }\n"),
+        ] {
+            let p = site_dir.join(rel);
+            if let Some(parent) = p.parent() {
+                std::fs::create_dir_all(parent).ok();
+            }
+            std::fs::write(&p, body).ok();
+        }
+        let site_brief = build(&site_dir, false, None).ok();
+        assert_eq!(
+            site_brief.as_ref().map(|b| b.project.archetype),
+            Some(ArchitectureArchetype::DocsOrContent)
+        );
+        let _ = std::fs::remove_dir_all(&site_parent);
     }
 }

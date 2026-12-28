@@ -290,11 +290,11 @@ parts = 0.75
 own = 0.25
 
 # Every request ends with a choice of what would help Jev judge it better.
-# Unless Jev picks "nothing", every reading with a probability above
-# `threshold` goes into the state, and the same questions are asked again,
+# Whenever any available reading reaches a probability of at least
+# `threshold`, it goes into the state and the same questions are asked again,
 # up to `rounds` more times.
 [more]
-threshold = 0.48
+threshold = 0.28
 rounds = 1
 instructions = "Can you already judge this unit's quality, purpose, and importance from the source, outline, and neighbour signatures already shown? Choose `nothing` whenever what is shown is sufficient for an ordinary file or folder; choose one reading only if this unit is a thin wrapper, dispatcher, or complex module whose quality or importance genuinely cannot be judged without that missing context."
 [more.options]

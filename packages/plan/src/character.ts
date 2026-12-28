@@ -146,6 +146,36 @@ const CONTRAST: Readonly<Record<string, number>> = {
   civicTheme: 1.65,
 };
 
+function applyWeatheredGuards(
+  name: string,
+  region: Pick<RegionAsked, "quality" | "importance" | "says">,
+  less: (option: string, by: number) => void,
+): void {
+  // Reserve weathered/ruined architectural kits and hidden dells for genuinely
+  // weathered, stale, or deep low-importance districts rather than active code.
+  if (region.quality < 0.58 || (region.says.old ?? 0) >= 0.45) return;
+  if (name === "vernacular") less("turf", 2.8);
+  else if (name === "civicTheme") less("ancient-sanctuary", 2.8);
+  else if (name === "landform" && region.importance >= 0.45) {
+    less("sunk-dell", 1.4);
+  }
+}
+
+function applyUsagePenalties(
+  name: string,
+  options: readonly string[],
+  used: ReadonlyMap<string, number>,
+  total: number,
+  less: (option: string, by: number) => void,
+): void {
+  const share = Math.max(1, Math.ceil(total / options.length));
+  const overWeight = name === "landform" || name === "palette" ? 1.45 : 1.05;
+  for (const option of options) {
+    const count = used.get(`${name}:${option}`) ?? 0;
+    less(option, 0.52 * count + overWeight * Math.max(0, count - share));
+  }
+}
+
 /** What a region has to say itself against each option of a choice. */
 function leaningOf(
   name: string,
@@ -154,6 +184,7 @@ function leaningOf(
   beside: readonly (Answers | undefined)[],
   used: ReadonlyMap<string, number>,
   total: number,
+  region: Pick<RegionAsked, "quality" | "importance" | "says">,
   vision?: WorldVisionChosen,
 ): Leaning {
   const options = Object.keys(choice.options);
@@ -166,13 +197,8 @@ function leaningOf(
     const same = theirs?.[name];
     if (same !== undefined) less(same, CONTRAST[name] as number);
   }
-  // Across the whole world, an answer already given often is worth less, and once it passes its share it yields more strongly so large worlds keep real range.
-  const share = Math.max(1, Math.ceil(total / options.length));
-  const overWeight = name === "landform" || name === "palette" ? 1.45 : 1.05;
-  for (const option of options) {
-    const count = used.get(`${name}:${option}`) ?? 0;
-    less(option, 0.52 * count + overWeight * Math.max(0, count - share));
-  }
+  applyUsagePenalties(name, options, used, total, less);
+  applyWeatheredGuards(name, region, less);
   for (const never of Object.values(mine).flatMap((had) => NEVER[had] ?? [])) {
     less(never, 9);
   }
@@ -225,7 +251,7 @@ export function charactersOf(
           rests: r.rests,
           guess: scoresOf(choice, { says, sway: [[r.seed, 0.7]] }),
         },
-        leaningOf(name, choice, mine, beside, used, regions.length, vision),
+        leaningOf(name, choice, mine, beside, used, regions.length, r, vision),
       );
       mine[name] = answer;
       const key = `${name}:${answer}`;
