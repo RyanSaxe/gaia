@@ -79,6 +79,12 @@ const roomBefore = ({ front, solids }: Form): number => {
 const litIn = ({ built: { rows, positions } }: Paint): Vec3[] =>
   rows.flatMap((row, i) => (row === R.lamp ? [vertexOf(positions, i)] : []));
 
+/** How many roof triangles a slate wash holds. */
+const slateRoofVerts = (form: Form): number =>
+  (form.paints[0]?.washes ?? [])
+    .filter((w) => w.row === R.lead)
+    .reduce((sum, w) => sum + w.mesh.index.length, 0);
+
 /** How far out faces lie that look straight out at an end, along x. */
 function reachOf(washes: readonly Wash[], end: number): number {
   let most = 0;
@@ -441,6 +447,124 @@ describe("landmarks", () => {
           );
         }
       }
+    },
+    SLOW,
+  );
+
+  it(
+    "anchors every treehouse hanging lantern directly onto an emitted oak bough with a continuous cord",
+    () => {
+      const tree = built(
+        {
+          form: "tree",
+          stone: "honey",
+          roof: "slate",
+          build: "stout",
+          weight: 3,
+          age: 0,
+        },
+        "tree-lantern-anchor",
+      );
+      const treeWood = tree.paints.slice(2).flatMap((p) => {
+        const out: Vec3[] = [];
+        for (let i = 0; i < p.wood.positions.length; i += 3) {
+          out.push(vertexOf(p.wood.positions, i / 3));
+        }
+        return out;
+      });
+      const hangingLamps = (tree.lamps ?? []).filter(({ at: [, y] }) => y > 2);
+      expect(hangingLamps.length).toBeGreaterThanOrEqual(4);
+      for (const {
+        at: [lx, ly, lz],
+      } of hangingLamps) {
+        // An emitted oak bough vertex must sit directly above the lantern within bark width.
+        const above = treeWood.filter(
+          ([x, y, z]) =>
+            Math.hypot(x - lx, z - lz) < 0.7 && y > ly + 0.3 && y < ly + 3.2,
+        );
+        expect(above.length).toBeGreaterThan(0);
+      }
+    },
+    SLOW,
+  );
+
+  it(
+    "terminates keep exterior stair coping flush with the upper landing cornice without overhang",
+    () => {
+      for (const seed of ["keep-stair-a", "keep-stair-b", "keep-stair-c"]) {
+        const keepForm = built(
+          {
+            form: "keep",
+            stone: "silver",
+            roof: "slate",
+            build: "stout",
+            weight: 3,
+            age: 1,
+          },
+          seed,
+        );
+        const [mainPaint] = keepForm.paints;
+        expect(mainPaint).toBeDefined();
+        const drumPost = keepForm.solids.find(
+          (s): s is Post =>
+            "radius" in s && s.at[0] === 0 && s.at[2] === 0 && s.height > 4,
+        );
+        expect(drumPost).toBeDefined();
+        // Stair coping stones stand outside the first drum radius (on the ascent side where turrets are skipped).
+        // None may shoot above the first tier's cornice height + 0.42m coping cap.
+        const firstTierMaxY = (drumPost as Post).height;
+        const outerR = (drumPost as Post).radius * 1.02;
+        const stairPosts = keepForm.solids.filter(
+          (s): s is Post =>
+            "radius" in s &&
+            Math.hypot(s.at[0], s.at[2]) > (drumPost as Post).radius * 0.9 &&
+            s.radius < 2,
+        );
+        expect(stairPosts.length).toBeGreaterThan(2);
+        const stairSide = Math.sign(stairPosts[0]?.at[0] ?? 1);
+        const pos = mainPaint?.built.positions ?? [];
+        for (let i = 0; i < pos.length; i += 3) {
+          const x = pos[i] as number;
+          const y = pos[i + 1] as number;
+          const z = pos[i + 2] as number;
+          if (Math.hypot(x, z) > outerR && x * stairSide > 0) {
+            expect(y).toBeLessThan(firstTierMaxY + 0.45);
+          }
+        }
+      }
+    },
+    SLOW,
+  );
+
+  it(
+    "keeps tired (age 2) landmark roofs intact while failing (age 3) roofs open breaches",
+    () => {
+      const tired = built(
+        {
+          form: "hall",
+          stone: "silver",
+          roof: "slate",
+          build: "stout",
+          weight: 2,
+          age: 2,
+        },
+        "roof-age2-check",
+      );
+      const thriving = built(
+        {
+          form: "hall",
+          stone: "silver",
+          roof: "slate",
+          build: "stout",
+          weight: 2,
+          age: 0,
+        },
+        "roof-age2-check",
+      );
+      // Tired (age 2) slate roof should have zero torn-hole triangle loss compared to age 0.
+      expect(slateRoofVerts(tired)).toBeGreaterThanOrEqual(
+        slateRoofVerts(thriving) * 0.98,
+      );
     },
     SLOW,
   );

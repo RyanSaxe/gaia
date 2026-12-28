@@ -1,12 +1,23 @@
 // Visual variants for yard & planting garden props: well, washing, vegetables,
 // and apple tree. Default "classic" keeps existing painters byte-identical.
 
-import { TAU, type Vec3, add, along, drawsFrom, lerp } from "@gaia/numbers";
-import { wobble } from "../beds/chance.ts";
+import {
+  TAU,
+  type Vec3,
+  add,
+  along,
+  drawsFrom,
+  fbm,
+  lerp,
+  oneOf,
+} from "@gaia/numbers";
+import { UP, wobble } from "../beds/chance.ts";
 import { boxOf, coneOf, cylinderOf, sphereOf, turnedOf } from "../bodies.ts";
 import { type Line, curve, pointOn } from "../lines.ts";
 import { R } from "../paint/light.ts";
 import { MARK } from "../paint/marks.ts";
+import { normalized } from "../paint/turns.ts";
+import { polar } from "../shrub/growing.ts";
 import { Surface, gridOf } from "../surface.ts";
 import { thread } from "../tree/twigs.ts";
 import { tubeOf } from "../tube.ts";
@@ -20,10 +31,256 @@ import {
   roughBlock,
 } from "../wayfinding/shared.ts";
 import { appleTree } from "./apple.ts";
+import { faceOf } from "./stone.ts";
 import { flipped } from "./surfaces.ts";
 import { MIDDLE, type Yard, standIn, turf, wildAt } from "./yard.ts";
 
-/** Well variant "hipped": stone-pillar wellhead with hipped clay-tile roof & side water trough. */
+const WELL_STONE_ROWS = [R.stone, R.stone, R.bone, R.ochre, R.lichen] as const;
+
+/** Ground-seated dark mortar shaft, shadowed water basin, and subtle surface glint strokes. */
+function buildWellShaftAndWater(
+  paint: Yard["firm"]["paint"],
+  draw: () => number,
+): void {
+  paint.wood.add(
+    cylinderOf(0.75, 0.81, 0.36, 8).shifted(0, -0.1, 0),
+    R.stone,
+    -0.18,
+  );
+  paint.wood.add(
+    cylinderOf(0.64, 0.67, 1.04, 8).shifted(0, 0.2, 0),
+    R.stone,
+    -0.25,
+  );
+  paint.wood.add(
+    cylinderOf(0.5, 0.5, 0.04, 16).shifted(0, 0.53, 0),
+    R.dark,
+    -0.06,
+  );
+  paint.wood.add(
+    cylinderOf(0.49, 0.49, 0.02, 16).shifted(0, 0.56, 0),
+    R.water,
+    -0.16,
+  );
+  for (let i = 0; i < 7; i++) {
+    paint.bags.solids.add({
+      p: [wobble(draw, 0.42), 0.575, wobble(draw, 0.42)],
+      n: UP,
+      dir: [1, 0, 0.25],
+      w: lerp(0.06, 0.16, draw()),
+      h: lerp(0.012, 0.028, draw()),
+      mark: MARK.streak,
+      row: R.blue,
+      tone: -0.18 + wobble(draw, 0.08),
+      face: 0,
+      lift: 0.008,
+      seed: draw(),
+    });
+  }
+}
+
+/** One course of staggered octagonal ashlar blocks and painterly stone face marks. */
+function buildWellCourse(
+  paint: Yard["firm"]["paint"],
+  draw: () => number,
+  seed: number,
+  course: number,
+  courseH: number,
+): void {
+  const cy = 0.08 + course * courseH;
+  const r = lerp(0.675, 0.645, course / 3);
+  const baseDim = course === 0 ? -0.07 : 0;
+  const split = course % 2 === 0 ? 0.58 : 0.42;
+  const faceW = 2 * r * Math.tan(Math.PI / 8);
+  const blocks: readonly (readonly [off: number, w: number])[] = [
+    [-faceW * 0.5 + faceW * split * 0.5, faceW * split - 0.018],
+    [faceW * 0.5 - faceW * (1 - split) * 0.5, faceW * (1 - split) - 0.018],
+  ];
+  for (let side = 0; side < 8; side++) {
+    const a0 = ((side + 0.5) / 8) * TAU;
+    const [sin, cos] = [Math.sin(a0), Math.cos(a0)];
+    const n = normalized([sin, 0.08, cos]);
+    for (const [alongOff, bw] of blocks) {
+      const bx = sin * r + cos * alongOff;
+      const bz = cos * r - sin * alongOff;
+      const tone =
+        baseDim +
+        0.12 * (fbm(bx * 2.2 + seed, cy * 3.1 + bz * 2.2, 2) - 0.5) +
+        wobble(draw, 0.055);
+      const pose = new Matrix4()
+        .makeTranslation(bx, cy, bz)
+        .multiply(new Matrix4().makeRotationY(a0));
+      roughBlock(
+        paint,
+        draw,
+        pose,
+        [bw, courseH - 0.016, 0.16],
+        oneOf(WELL_STONE_ROWS, draw),
+        tone,
+        0.03,
+        0.04,
+      );
+      const dir: Vec3 = [cos, wobble(draw, 0.04), -sin];
+      for (const mark of faceOf(draw, {
+        at: (u, v) => [
+          bx + cos * u + sin * 0.085,
+          cy + v,
+          bz - sin * u + cos * 0.085,
+        ],
+        n,
+        dir,
+        l: bw * 0.46,
+        tone: tone - 0.04,
+      })) {
+        paint.bags.solids.add(mark);
+      }
+    }
+  }
+}
+
+/** Overhanging beveled 8-segment stone coping kerb and damp mossy base cushions. */
+function buildWellCopingAndMoss(
+  paint: Yard["firm"]["paint"],
+  draw: () => number,
+  age: Yard["age"],
+  decay: number,
+): void {
+  const copingR = 0.65;
+  const copingW = 2 * (copingR + 0.09) * Math.tan(Math.PI / 8);
+  for (let side = 0; side < 8; side++) {
+    if (age >= 4 && side === 2) continue;
+    const a0 = ((side + 0.5) / 8) * TAU;
+    const [sin, cos] = [Math.sin(a0), Math.cos(a0)];
+    const tilt = age >= 4 ? wobble(draw, 0.12) : wobble(draw, 0.02);
+    const pose = new Matrix4()
+      .makeTranslation(sin * copingR, 0.745, cos * copingR)
+      .multiply(new Matrix4().makeRotationY(a0))
+      .multiply(new Matrix4().makeRotationX(tilt));
+    roughBlock(
+      paint,
+      draw,
+      pose,
+      [copingW - 0.014, 0.11, 0.25],
+      side % 3 === 0 ? R.bone : R.stone,
+      0.04 + wobble(draw, 0.06),
+      0.025,
+      0.1,
+    );
+  }
+  const mossCount = 4 + age * 2;
+  for (let i = 0; i < mossCount; i++) {
+    const a = ((i + draw() * 0.7) / mossCount) * TAU;
+    const onRim = i % 3 === 2 && age >= 2;
+    paint.part("fixture/moss-cushion", i % 6, mossCushion, {
+      bag: "leaves",
+      p: polar(a, onRim ? 0.69 : 0.78, onRim ? 0.78 : 0.04),
+      turn: draw() * TAU,
+      size: lerp(0.14, 0.26, 0.35 + 0.65 * decay),
+      full: lerp(0.45, 0.95, 0.3 + 0.7 * decay),
+      row: R.moss,
+      tone: -0.07,
+    });
+  }
+}
+
+/** Four corner pillars, hipped clay-tile roof, windlass crank, rope coil & hooped bucket. */
+function buildWellSuperstructure(
+  paint: Yard["firm"]["paint"],
+  draw: () => number,
+  age: Yard["age"],
+  decay: number,
+): void {
+  for (const sx of [-0.52, 0.52]) {
+    for (const sz of [-0.52, 0.52]) {
+      const topY = age >= 4 && sx > 0 && sz > 0 ? 1.24 : 1.88;
+      const leanX = age >= 4 ? wobble(draw, 0.16) : 0;
+      const leanZ = age >= 4 ? wobble(draw, 0.16) : 0;
+      paint.built.bar(
+        [sx, 0.74, sz],
+        [sx + leanX, topY, sz + leanZ],
+        [0.1, 0.1],
+        R.timber,
+        -0.04,
+      );
+    }
+  }
+  if (age >= 4) {
+    paint.built.bar(
+      [-0.78, 0.06, 0.74],
+      [0.42, 0.08, 0.96],
+      [0.09, 0.09],
+      R.timber,
+      -0.1,
+    );
+    return;
+  }
+  paint.wood.add(
+    coneOf(1.12, 0.78, 4)
+      .turnedY(Math.PI / 4)
+      .shifted(0, 2.24, 0),
+    R.clay,
+    -0.02 - decay * 0.08,
+  );
+  paint.wood.add(
+    cylinderOf(0.06, 0.06, 1.12, 8)
+      .turnedZ(Math.PI / 2)
+      .shifted(0, 1.32, 0),
+    R.bark,
+    0.02,
+  );
+  paint.wood.add(
+    cylinderOf(0.075, 0.075, 0.32, 10)
+      .turnedZ(Math.PI / 2)
+      .shifted(0.02, 1.32, 0),
+    R.straw,
+    -0.04,
+  );
+  paint.wood.bar(
+    [0.56, 1.32, 0],
+    [0.74, 1.32, 0],
+    [0.022, 0.022],
+    R.dark,
+    0.08,
+  );
+  paint.wood.bar(
+    [0.74, 1.32, 0],
+    [0.74, 1.1, 0.04],
+    [0.022, 0.022],
+    R.dark,
+    0.08,
+  );
+  paint.wood.bar(
+    [0.74, 1.1, 0.04],
+    [0.88, 1.1, 0.04],
+    [0.024, 0.024],
+    R.timber,
+    0.04,
+  );
+  paint.wood.bar(
+    [0.04, 1.3, 0],
+    [0.04, 1.06, 0],
+    [0.014, 0.014],
+    R.straw,
+    -0.02,
+  );
+  paint.wood.add(
+    cylinderOf(0.135, 0.1, 0.22, 10).shifted(0.04, 0.96, 0),
+    R.timber,
+    0.03,
+  );
+  paint.wood.add(
+    cylinderOf(0.138, 0.134, 0.024, 10).shifted(0.04, 1.02, 0),
+    R.dark,
+    0.08,
+  );
+  paint.wood.add(
+    cylinderOf(0.114, 0.11, 0.024, 10).shifted(0.04, 0.9, 0),
+    R.dark,
+    0.08,
+  );
+}
+
+/** Well variant "hipped": coursed ashlar octagonal stone wellhead with beveled coping, deep water & hipped clay-tile roof. */
 export function wellHipped(yard: Yard, seed: number): void {
   const { age } = yard;
   const draw = drawsFrom(seed + 211);
@@ -31,69 +288,10 @@ export function wellHipped(yard: Yard, seed: number): void {
   standIn(yard, MIDDLE, (site) => {
     const { paint } = site;
     layCobblePad(paint, draw, 1.05, decay);
-    // Octagonal dressed-stone well curb & dark water disc.
-    paint.wood.add(
-      cylinderOf(0.68, 0.72, 0.72, 8).shifted(0, 0.34, 0),
-      R.ochre,
-      -0.02,
-    );
-    paint.wood.add(
-      cylinderOf(0.74, 0.74, 0.1, 8).shifted(0, 0.74, 0),
-      R.stone,
-      0.05,
-    );
-    paint.wood.add(
-      cylinderOf(0.52, 0.52, 0.04, 12).shifted(0, 0.64, 0),
-      R.water,
-      -0.18,
-    );
-    // Four sturdy stone-and-timber corner pillars carrying a hipped clay-tile pyramid roof.
-    for (const sx of [-0.52, 0.52]) {
-      for (const sz of [-0.52, 0.52]) {
-        const isBroken = age >= 4 && sx > 0 && sz > 0;
-        const topY = isBroken ? 1.24 : 1.88;
-        const leanX = age >= 4 ? wobble(draw, 0.16) : 0;
-        const leanZ = age >= 4 ? wobble(draw, 0.16) : 0;
-        paint.built.bar(
-          [sx, 0.74, sz],
-          [sx + leanX, topY, sz + leanZ],
-          [0.1, 0.1],
-          R.timber,
-          -0.04,
-        );
-      }
-    }
-    if (age < 4) {
-      paint.wood.add(
-        coneOf(1.12, 0.78, 4)
-          .turnedY(Math.PI / 4)
-          .shifted(0, 2.24, 0),
-        R.clay,
-        -0.02 - decay * 0.08,
-      );
-      paint.wood.add(
-        cylinderOf(0.05, 0.05, 1.24, 8)
-          .turnedZ(Math.PI / 2)
-          .shifted(0, 1.32, 0),
-        R.dark,
-        0.06,
-      );
-      paint.wood.add(
-        cylinderOf(0.13, 0.1, 0.22, 10).shifted(0.04, 0.96, 0),
-        R.timber,
-        0.04,
-      );
-    } else {
-      // Fallen eaves tie-beam and weathered post stub resting on the cobbles in ruin.
-      paint.built.bar(
-        [-0.78, 0.06, 0.74],
-        [0.42, 0.08, 0.96],
-        [0.09, 0.09],
-        R.timber,
-        -0.1,
-      );
-    }
-    // Hollowed stone side drinking trough.
+    buildWellShaftAndWater(paint, draw);
+    for (let c = 0; c < 4; c++) buildWellCourse(paint, draw, seed, c, 0.175);
+    buildWellCopingAndMoss(paint, draw, age, decay);
+    buildWellSuperstructure(paint, draw, age, decay);
     roughBlock(
       paint,
       draw,

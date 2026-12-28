@@ -25,6 +25,12 @@ import { type Lobe, type Mass, lobesOf, middleOf, times } from "./lobes.ts";
 import { PLANS, type Plan } from "./plans.ts";
 import { bark, boughOf, leaving, moss } from "./wood.ts";
 
+/** One primary limb of a grown tree, with its centerline and exact bark radius along it. */
+export interface BoughLine {
+  readonly line: Line;
+  readonly radiusAt: (t: number) => number;
+}
+
 export interface TreeAsked extends Spot {
   /** One of the usual kinds, or a plan of one's own. */
   readonly kind: keyof typeof PLANS | ((draw: () => number) => Plan);
@@ -34,6 +40,8 @@ export interface TreeAsked extends Spot {
   readonly leaves: number;
   readonly size?: number;
   readonly row?: number;
+  /** Optional collector filled with each emitted primary limb centerline and radius profile. */
+  readonly boughs?: BoughLine[];
 }
 
 /** A limb of a tree: the line it runs along, and how thick it leaves the stem. */
@@ -55,11 +63,12 @@ class Tree {
   readonly #load: number;
   readonly #lobes: Lobe[] = [];
   readonly #tips: [tip: Vec3, of: Lobe][] = [];
+  readonly #boughs: BoughLine[] | undefined;
 
   constructor(
     seed: number,
     ground: Ground,
-    { x, z, kind, scale: s }: TreeAsked,
+    { x, z, kind, scale: s, boughs }: TreeAsked,
     parts: Parts,
   ) {
     this.paint = new Paint(parts);
@@ -68,6 +77,7 @@ class Tree {
     this.#ground = ground;
     this.#at = [x, ground.height(x, z), z];
     this.#scale = s;
+    this.#boughs = boughs;
     this.#plan = (typeof kind === "string" ? PLANS[kind] : kind)(this.#draw);
     const [foot, ...rest] = this.#plan.stem.map((p) => this.#put(p));
     this.#stem = curve([sub(foot as Vec3, [0, 0.05, 0]), ...rest], 30);
@@ -162,12 +172,10 @@ class Tree {
   }
 
   #limb({ line, thick }: Limb, { c }: Lobe): void {
-    const limb: Surface = boughOf(
-      line,
-      (t) => thick * (0.2 + 0.8 * (1 - t) ** 0.8 + 0.18 * Math.exp(-t * 14)),
-      12,
-      { inside: 0.12 },
-    );
+    const radiusAt = (t: number): number =>
+      thick * (0.2 + 0.8 * (1 - t) ** 0.8 + 0.18 * Math.exp(-t * 14));
+    this.#boughs?.push({ line, radiusAt });
+    const limb: Surface = boughOf(line, radiusAt, 12, { inside: 0.12 });
     this.paint.wood.add(limb, R.bark, -0.03);
     const from = line[0] as Vec3;
     const until = gapOf(from, c) * 0.52;

@@ -787,13 +787,50 @@ class WorkshopBuilder {
     }
   }
 
-  /** Open side work porch sheltered under a mounted striped canvas `awning`. */
+  /** Open side work porch sheltered under a mounted striped canvas `awning`, or fallen post stumps in ruin. */
   #workPorchAwning(): void {
     const site = this.#site;
     const sx = this.#forgeSide;
     const awningW = clamp(this.#l * 0.78, 3.6, 5.8);
     const awningD = 2.65 + site.rank * 0.18;
     const awningH = clamp(this.#h * 0.88, 2.55, 3.25);
+    // Stone flagstone work-yard floor beneath the awning.
+    const floorX = sx * (this.#w * 0.5 + awningD * 0.56);
+    site
+      .joiner()
+      .box(
+        [floorX, -0.66, 0.15],
+        [awningD + 0.65, 1.38, awningW + 0.6],
+        R.earth,
+        -0.1,
+      );
+    if (site.isRuined) {
+      // Collapsed forge porch in ruin: grounded timber post stumps and a fallen eaves beam, never floating canvas.
+      const postX = sx * (this.#w * 0.5 + awningD - 0.16);
+      for (const sz of [-1, 1]) {
+        const pz = 0.15 + sz * (awningW * 0.46);
+        site
+          .joiner()
+          .bar(
+            [postX, -0.4, pz],
+            [postX + sx * 0.06, sz > 0 ? 1.15 : 0.78, pz - sz * 0.05],
+            0.11,
+            R.timber,
+            -0.08,
+          );
+        site.solids.push({ at: [postX, 0, pz], radius: 0.14, height: 1.1 });
+      }
+      site
+        .joiner()
+        .bar(
+          [postX - sx * 0.5, 0.08, -awningW * 0.32],
+          [postX - sx * 0.15, 0.1, awningW * 0.36],
+          0.1,
+          R.timber,
+          -0.1,
+        );
+      return;
+    }
     const awningForm = awning(
       {
         age: this.#age,
@@ -806,7 +843,8 @@ class WorkshopBuilder {
       },
       site.parts,
     );
-    const ax = sx * (this.#w * 0.5 + awningD * 0.5 + 0.18);
+    // Seat the awning back ledger flush into the forge wall so zero gap opens between canopy and masonry.
+    const ax = sx * (this.#w * 0.5 + awningD * 0.5 - 0.12);
     mountPart(
       {
         paint: site.paint,
@@ -818,28 +856,16 @@ class WorkshopBuilder {
       [ax, 0, 0.15],
       (sx * Math.PI) / 2,
     );
-    // Stone flagstone work-yard floor beneath the awning.
-    const floorX = sx * (this.#w * 0.5 + awningD * 0.56);
-    site
-      .joiner()
-      .box(
-        [floorX, -0.66, 0.15],
-        [awningD + 0.65, 1.38, awningW + 0.6],
-        R.earth,
-        -0.1,
-      );
-    if (!site.isRuined) {
-      lantern(
-        site,
-        frameAt(
-          sx * (this.#w * 0.5 + awningD + 0.05),
-          awningH - 0.58,
-          awningW * 0.42,
-          (sx * Math.PI) / 2,
-        ),
-        true,
-      );
-    }
+    lantern(
+      site,
+      frameAt(
+        sx * (this.#w * 0.5 + awningD - 0.12),
+        awningH - 0.58,
+        awningW * 0.42,
+        (sx * Math.PI) / 2,
+      ),
+      true,
+    );
   }
 
   /** Blacksmith's anvil on oak block, quench trough, tool rack, stacked timber & wagon wheel. */

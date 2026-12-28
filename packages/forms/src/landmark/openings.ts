@@ -664,3 +664,28 @@ export function lantern(site: Site, frame: Matrix4, hasPool = true): void {
     site.lamps.push({ at: placeIn(frame, 0, 0, 0.3), reach: 5 });
   }
 }
+
+/** A lantern suspended straight from a vertical cord, with a bail ring instead of a wall arm. */
+export function hangingLantern(
+  site: Site,
+  at: Vec3,
+  turn: number,
+  hasPool = true,
+): void {
+  if (site.isRuined) return;
+  const frame = frameAt(...at, turn);
+  const joiner = site.joiner(frame);
+  joiner.box([0, 0.22, 0], [0.045, 0.1, 0.045], R.dark, 0.08);
+  joiner.box([0, 0.17, 0], [0.22, 0.055, 0.22], R.dark, 0.08);
+  joiner.box([0, -0.14, 0], [0.17, 0.045, 0.17], R.dark, 0.06);
+  for (const sx of [-0.075, 0.075]) {
+    for (const sz of [-0.075, 0.075]) {
+      joiner.box([sx, 0.015, sz], [0.02, 0.28, 0.02], R.dark, 0.06);
+    }
+  }
+  const glass = dimmed(boxOf(0.13, 0.27, 0.13), frame).shifted(0, 0.01, 0);
+  joiner.add(glass, R.lamp, site.isFailing ? -0.05 : 0.34);
+  if (hasPool && !site.isFailing) {
+    site.lamps.push({ at, reach: 5 });
+  }
+}

@@ -5,6 +5,7 @@ import { MARK, type Mark, type Paint, R } from "@gaia/forms";
 import {
   type Vec3,
   along,
+  clamp,
   drawsFrom,
   lerp,
   mix,
@@ -24,8 +25,11 @@ import {
   rockOn,
 } from "./rock.ts";
 import type { Standing } from "./bushes.ts";
-import { type Draw, UP } from "./stones.ts";
+import { type Draw, UP, boulder } from "./stones.ts";
 import { type Bank, type Water, openness } from "./sheets.ts";
+
+/** Drops below this height are rendered as organic mossy boulder rapids rather than rigid cascade walls. */
+export const CASCADE_DROP = 0.72;
 
 /** A brink between two points of a brook. */
 export interface Brink {
@@ -108,19 +112,19 @@ export function tonguesOf({ x, z, half, drop }: Brink): Tongue[] {
 
 /** Wet stone in a fall, and the stone of its banks. */
 const WET: StoneKind = {
-  tone: -0.2,
+  tone: -0.24,
   bed: 0.6,
   size: 0.5,
-  sharp: 0.8,
-  green: 0,
+  sharp: 0.72,
+  green: 0.42,
   isWet: true,
 };
 const BANKS: StoneKind = {
-  tone: -0.12,
+  tone: -0.16,
   bed: 0.7,
   size: 0.62,
-  sharp: 0.9,
-  green: 0.45,
+  sharp: 0.82,
+  green: 0.65,
 };
 
 /** The ways down a fall and across it. */
@@ -199,16 +203,20 @@ class Step {
     return lerp(lip, low, smooth(0.3, 0.95, bend));
   }
 
-  /** How far out its face stands. It leans back, and under a tongue that strikes a ledge it has that ledge. */
+  /** How far out its face stands: curved organically like a horseshoe boulder sill instead of a straight concrete weir. */
   frontAt(u: number, y: number): number {
-    const { top, drop } = this.#f;
+    const { top, drop, half } = this.#f;
     const { tongue: t, bend } = this.#across(u);
     const down = (top - y) / drop;
     const isUnder = t !== undefined && t.ledge > 0 && down > t.ledge;
+    const mid = 1 - clamp(Math.abs(u) / Math.max(0.5, half)) ** 2;
+    const bow =
+      -0.45 * mid + 0.16 * (noise(u * 1.4 + this.#f.x, this.#f.z) - 0.5);
     return (
-      1.5 * bend +
+      bow +
+      1.35 * bend +
       0.24 * Math.max(0, down) +
-      (t === undefined ? 0.1 : t.on + (isUnder ? t.reach : 0))
+      (t === undefined ? 0.08 : t.on + (isUnder ? t.reach : 0))
     );
   }
 
@@ -235,12 +243,42 @@ class Step {
   }
 }
 
-/** The rock a brook falls over: one broken step that runs from bank to bank, bends downstream at its sides and holds the pool between them. It stands up between the tongues of the water and gives each of them a ledge to strike. */
+/** Scattered rounded mossy boulders across a gentle brook rapid (drops below CASCADE_DROP). */
+function rapidStonesOn(site: Standing, f: Brink): void {
+  const draw = drawsFrom(Math.round(Math.abs(f.x * 131 + f.z * 977)) + 17);
+  const { way, over } = waysOf(f);
+  const midY = f.top - f.drop * 0.5;
+  const count = Math.max(3, Math.round(f.half * 2.4));
+  for (let k = 0; k < count; k++) {
+    const share = count === 1 ? 0 : (k / (count - 1)) * 2 - 1;
+    const u = share * f.half * 0.92 + (draw() - 0.5) * 0.35;
+    // Stagger downstream in an organic arc so stones read as natural rapids, never a straight wall.
+    const v = -0.35 * (1 - share * share) + (draw() - 0.5) * 0.75;
+    const size =
+      lerp(0.18, 0.34, draw()) * (Math.abs(share) > 0.65 ? 1.25 : 0.9);
+    const bx = f.x + over[0] * u + way[0] * v;
+    const bz = f.z + over[2] * u + way[2] * v;
+    boulder(site, draw, {
+      x: bx,
+      z: bz,
+      size,
+      tone: -0.14 - 0.06 * draw(),
+      row: R.stone,
+      floor: midY - size * 0.45,
+    });
+  }
+}
+
+/** The rock a brook falls over: scattered mossy boulders on gentle rapids, or a curved natural rock sill on steep falls. */
 export function stepOn(
   site: Standing,
   f: Brink,
   tongues: readonly Tongue[],
 ): void {
+  if (f.drop < CASCADE_DROP) {
+    rapidStonesOn(site, f);
+    return;
+  }
   const { fine, land } = site;
   const step = new Step(land, f, tongues);
   const { end, foot } = step;
@@ -536,8 +574,39 @@ class Falling {
 
 const farOf = ([x, y, z]: Vec3): number => Math.sqrt(x * x + y * y + z * z);
 
-/** Water going over a brink: it bends over the lip, falls in tongues between the stones that part it, and boils at the foot. */
+/** Soft broken whitewater glints weaving between boulders on a gentle rapid (no opaque rectangular foam bar). */
+function rapidRipples(paint: Paint, draw: Draw, f: Brink): void {
+  const { way, over } = waysOf(f);
+  const strength = smooth(0.28, CASCADE_DROP, f.drop);
+  const y = f.top - f.drop * 0.45;
+  const count = Math.max(4, Math.round(f.half * 8 * (0.4 + 0.6 * strength)));
+  for (let i = 0; i < count; i++) {
+    const u = (draw() * 2 - 1) * f.half * 0.85;
+    const v = (draw() - 0.3) * 1.1;
+    const x = f.x + over[0] * u + way[0] * v;
+    const z = f.z + over[2] * u + way[2] * v;
+    paint.bags.solids.add({
+      p: [x, y + 0.02, z],
+      n: UP,
+      dir: [way[0] + (draw() - 0.5) * 0.35, 0, way[2] + (draw() - 0.5) * 0.35],
+      w: lerp(0.16, 0.34, draw()),
+      h: lerp(0.012, 0.024, draw()),
+      mark: MARK.streak,
+      row: R.foam,
+      tone: -0.06 + 0.08 * draw(),
+      face: 0.22 * strength,
+      lift: 0.018,
+      seed: draw(),
+    });
+  }
+}
+
+/** Water going over a brink: soft ripples between boulders on gentle rapids, or full multi-tongue falls on steep drops. */
 export function fallOn(paint: Paint, draw: Draw, f: Brink, sky: Bank): Water[] {
+  if (f.drop < CASCADE_DROP) {
+    rapidRipples(paint, draw, f);
+    return [];
+  }
   return tonguesOf(f).map((tongue) => {
     const falling = new Falling(f, tongue);
     falling.threads(paint, draw);

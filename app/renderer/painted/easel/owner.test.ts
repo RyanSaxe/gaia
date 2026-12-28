@@ -839,4 +839,14 @@ describe("going into a painting", () => {
     late.frames(32);
     expect(late.owner.is).toBe("walking");
   });
+
+  it("settles an active leaving overlay immediately when settle() is called", () => {
+    const world = new World();
+    goTo(world);
+    world.framesUntil("leave");
+    expect(world.owner.is).toBe("stepping");
+    world.owner.settle();
+    expect(world.owner.is).toBe("walking");
+    expect(world.at).toBe(THERE);
+  });
 });

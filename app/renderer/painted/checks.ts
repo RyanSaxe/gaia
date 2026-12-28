@@ -78,6 +78,8 @@ export interface Opened {
   readonly stroll: Stroll;
   readonly owner: Owner;
   readonly ground: Pick<Underfoot, "isEmpty">;
+  /** Immediately finishes any still-fading load or easel overlay before taking a scripted frame. */
+  readonly settle?: () => void;
 }
 
 function squaresOf({ gl }: Opened, { width, height }: Pose): Squares {
@@ -108,10 +110,12 @@ const sheetOf = ({ width, height }: Pose): Sheet => ({
 /** Waits for a place, and gives what is needed to paint a picture there. */
 async function shotFrom(
   canvas: HTMLCanvasElement,
-  { painter, stroll }: Opened,
+  { painter, stroll, owner, settle }: Opened,
   pose: Pose,
 ): Promise<Shot> {
   const { x, y, z, yaw, pitch, hour, wind, time, width, height, fine } = pose;
+  settle?.();
+  owner.settle();
   stroll.leave();
   if (!(await painter.world.ready({ x, z }, WAITING))) {
     throw new Error("Another place was asked for meanwhile.");

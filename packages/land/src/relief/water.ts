@@ -4,7 +4,7 @@
 import type { Paint } from "@gaia/forms";
 import { TAU, clamp, drawsFrom, lerp, noise, smooth } from "@gaia/numbers";
 import type { Reach } from "@gaia/plan";
-import { type Brink, brinksOn, fallOn } from "./falls.ts";
+import { type Brink, CASCADE_DROP, brinksOn, fallOn } from "./falls.ts";
 import type { Land } from "./land.ts";
 import { type Bank, type Water, levelNormals, openness } from "./sheets.ts";
 import { CELL } from "./squares.ts";
@@ -98,7 +98,10 @@ export function stillWater(
   const deep = Float32Array.from({ length: wide * wide }, (_, k) => {
     const x = (i0 + (k % wide)) * CELL;
     const z = (j0 + Math.floor(k / wide)) * CELL;
-    return land.shore(x, z) < 3 ? level - land.height(x, z) : -1;
+    const s = land.shore(x, z);
+    // Stop the pond grid cleanly at a brook mouth so grid-cell quads never stair-step up the stream channel.
+    const limit = land.brook(x, z) < 2.2 ? 0.35 : 2.6;
+    return s < limit ? level - land.height(x, z) : -1;
   });
   const ids = new Int32Array(wide * wide).fill(-1);
   const positions: number[] = [];
@@ -115,7 +118,10 @@ export function stillWater(
     const q = Math.floor(v);
     const [x, z] = [(i0 + a) * CELL, (j0 + b) * CELL];
     const d = deep[k] as number;
-    positions.push(x, level - dipOf(land.shore(x, z), d), z);
+    const s = land.shore(x, z);
+    // Tuck the pond rim cleanly under a brook mouth strictly outside the shoreline (s > 0).
+    const mouthDip = land.brook(x, z) < 2.2 ? 0.08 * smooth(0, 0.75, s) : 0;
+    positions.push(x, level - dipOf(s, d) - mouthDip, z);
     depth.push(Math.max(-0.3, d));
     const held = ([0, 1, 2] as const).map((c) =>
       lerp(
@@ -205,11 +211,11 @@ class Ribbon implements Water {
   }
 
   lay(row: Row): void {
-    // Water about to go over a brink leans toward the eye and holds the sky, whatever stands behind it.
+    // Water about to go over a brink leans gently toward the sky without creating an abrupt bright band.
     const held =
       row.most === undefined
         ? this.sky
-        : (this.sky.map((v) => v * 0.25) as unknown as Bank);
+        : (this.sky.map((v) => v * 0.62) as unknown as Bank);
     const first = this.depth.length;
     for (const u of ACROSS) this.#point(row, u, held);
     if (!row.isJoined) return;
@@ -248,9 +254,9 @@ class Ribbon implements Water {
   }
 }
 
-/** The last point of a brook that shows: it ends just inside the still water it runs into. */
+/** The last point of a brook that shows: it flares smoothly inside the still water it runs into. */
 function lastOf(land: Land, brook: readonly Reach[]): number {
-  const i = brook.findIndex(({ x, z }, k) => k >= 4 && land.shore(x, z) < -1.2);
+  const i = brook.findIndex(({ x, z }, k) => k >= 4 && land.shore(x, z) < -2);
   return i < 0 ? brook.length - 1 : i;
 }
 
@@ -262,9 +268,12 @@ export function brookWater(land: Land, id: number, paint: Paint): Water[] {
   const middle = at(brook.length >> 1);
   const tops = topsAbout(land, middle.x, middle.z, 400);
   const brinks = new Map(brinksOn(brook).map((f) => [f.i, f]));
+  const cascades = new Map(
+    [...brinks.entries()].filter(([, f]) => f.drop >= CASCADE_DROP),
+  );
   const last = lastOf(land, brook);
   const ribbon = new Ribbon(land);
-  /** The water before and behind a brink. */
+  /** The water before and behind a steep waterfall brink. */
   const goOver = (f: Brink, i: number, y: number): void => {
     const way = [Math.sin(f.turn), Math.cos(f.turn)] as const;
     ribbon.lay({
@@ -273,7 +282,7 @@ export function brookWater(land: Land, id: number, paint: Paint): Water[] {
       way,
       isJoined: i > 0,
       isTrimmed: true,
-      most: 0.3,
+      most: 0.35,
     });
     ribbon.lay({
       at: {
@@ -294,21 +303,27 @@ export function brookWater(land: Land, id: number, paint: Paint): Water[] {
     const a = at(i - 2);
     const b = at(i + 2);
     const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
-    // It ends a finger's breadth below the still water.
-    const y = p.level - 0.02 * smooth(1.5, -0.5, land.shore(p.x, p.z));
+    const s = land.shore(p.x, p.z);
+    // Flare the brook mouth organically into the pond and dip smoothly beneath its still sheet.
+    const flared = {
+      ...p,
+      half: p.half * (1 + 0.36 * smooth(4.5, -0.8, s)),
+      rush: brinks.has(i) && !cascades.has(i) ? Math.max(p.rush, 0.55) : p.rush,
+    };
+    const y = p.level - 0.022 * smooth(0.45, -0.65, s);
     // Toward its mouth it comes to be as still water is, or one would see a line where it goes under.
-    const still = smooth(9, 1.5, land.shore(p.x, p.z));
+    const still = smooth(8.5, 0.4, s);
     // A brook lies open to the sky between its banks. Were they mirrored whole, it would be as dark as they are and read as a track.
     if (i % 6 === 0 || still > 0) {
       ribbon.sky = skylineAt(land, tops, p.x, p.z, p.level).map(
         (v) => v * lerp(0.5, 1, still),
       ) as unknown as Bank;
     }
-    const f = brinks.get(i);
+    const f = cascades.get(i);
     if (f !== undefined) goOver(f, i, y);
-    const isBeside = f !== undefined || brinks.has(i + 1);
+    const isBeside = f !== undefined || cascades.has(i + 1);
     ribbon.lay({
-      at: p,
+      at: flared,
       y,
       way: [(b.x - a.x) / l, (b.z - a.z) / l],
       isJoined: i > 0,

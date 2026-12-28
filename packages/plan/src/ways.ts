@@ -219,7 +219,26 @@ function avoidGreens(
   }
 }
 
-/** What a stride costs on each cell: more through a brook, beside water, across a dry village green and close to a house, and Infinity where nobody can go. */
+/** Extra stride cost for steep terrain gradients so lanes wind around limestone cliffs instead of climbing straight up them. */
+function slopePenalty(slope: number): number {
+  const steep = Math.max(0, slope - 0.35);
+  const cliff = Math.max(0, slope - 0.52);
+  return 5 * slope + 28 * steep * steep + 160 * cliff * cliff;
+}
+
+/** Local terrain steepness at cell `q`, used to keep lanes off cliff shoulders even when traversing along contour. */
+function cellSlope(d: Divided, base: Float64Array, q: number): number {
+  const { n, step } = d;
+  const i = q % n;
+  const j = (q - i) / n;
+  const l = base[j * n + Math.max(0, i - 1)] as number;
+  const r = base[j * n + Math.min(n - 1, i + 1)] as number;
+  const u = base[Math.max(0, j - 1) * n + i] as number;
+  const b = base[Math.min(n - 1, j + 1) * n + i] as number;
+  return Math.hypot((r - l) / (2 * step), (b - u) / (2 * step));
+}
+
+/** What a stride costs on each cell: more through a brook, beside water, across cliffs, across a dry village green and close to a house, and Infinity where nobody can go. */
 function strideCosts(
   d: Divided,
   relief: Relief,
@@ -237,7 +256,9 @@ function strideCosts(
     if ((d.plot[q] as number) < 0) return Infinity;
     if ((toStill[q] as number) < step * 1.6) return Infinity;
     if (brook.has(q)) return 8;
-    return (relief.toWater[q] as number) < 5 ? 2.2 : 1;
+    const baseCost = (relief.toWater[q] as number) < 5 ? 2.2 : 1;
+    const cliff = Math.max(0, cellSlope(d, relief.base, q) - 0.52);
+    return baseCost + 45 * cliff * cliff;
   };
   const cost = Float64Array.from({ length: n * n }, (_, q) => costOf(q));
   avoidGreens(d, greens, cost);
@@ -329,7 +350,7 @@ class Network {
       const slope =
         Math.abs((base[p] as number) - (base[q] as number)) / (len * step);
       const here = cost[p] === Infinity ? 1 : (cost[p] as number);
-      return here + 5 * slope;
+      return here + slopePenalty(slope);
     };
     const queue = new Least();
     dist[start] = 0;

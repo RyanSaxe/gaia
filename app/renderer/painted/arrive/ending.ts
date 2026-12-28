@@ -95,6 +95,7 @@ export class Ending {
   #end(): void {
     if (this.#isOver) return;
     this.#isOver = true;
+    for (const it of this.#running) it.cancel();
     this.#running = [];
     this.#order.ended();
   }
