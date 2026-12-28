@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { PARTS, type Portrait } from "@gaia/draw";
+import { drawsFrom } from "@gaia/numbers";
 import type { Stand } from "@gaia/pieces";
-import type { Stage, Stroke } from "../../arrive/hand/stroke.ts";
+import { PORTRAIT_PACES, Rhythm } from "../../arrive/brush/rhythm.ts";
+import { plan } from "../../arrive/hand/plan.ts";
 import { KINDS, MATERIALS } from "../../arrive/seen.ts";
 import {
   STUDY,
-  STUDY_DURATION_S,
-  type StagedStroke,
   frameFor,
   isBoxInFront,
-  scheduleStudyStrokes,
+  sampleDry,
   seenFromPortrait,
 } from "./framing.ts";
 import { portraitLayout } from "./hung.ts";
@@ -21,26 +21,6 @@ const standAt = (overrides: Partial<Stand> = {}): Stand => ({
   lean: [0, 0],
   colors: [0, 0, 0],
   ...overrides,
-});
-
-const dummyStroke = (dip = 1): Stroke => ({
-  tool: "brush",
-  way: [
-    [10, 10],
-    [40, 20],
-  ],
-  width: 12,
-  from: [0.6, 0.5, 0.4],
-  to: [0.65, 0.55, 0.45],
-  isFlat: true,
-  seed: 1,
-  dip,
-  on: "house",
-  load: 1.2,
-  dry: 0.2,
-  pick: 0.05,
-  body: 0.3,
-  wet: 0.15,
 });
 
 const hillHeight = (x: number, _z: number): number => 2 + (x - 10) * 0.45;
@@ -217,11 +197,26 @@ describe("code portrait framing", () => {
     expect(day.distances[0]).toBe(Infinity);
     expect(KINDS[day.kinds[(height - 1) * width + 2] as number]).toBe("ground");
     // Subject should contain house roof, wall, glass window, and white window frame around glass.
-    const materials = Array.from(day.materials, (m) => MATERIALS[m]);
+    expect(day.materials).toBeDefined();
+    const materials = Array.from(day.materials ?? [], (m) => MATERIALS[m]);
     expect(materials).toContain("red");
     expect(materials).toContain("wall");
     expect(materials).toContain("glass");
     expect(materials).toContain("white");
+
+    // Non-architectural subjects omit `materials` so `houseIn()` skips house-specific passes.
+    const tree = seenFromPortrait(
+      portrait,
+      { width, height },
+      {
+        kind: "tree",
+        hour: 12,
+        colors: [0, 0, 0],
+        distance: 18,
+        horizon: 0.78,
+      },
+    );
+    expect(tree.materials).toBeUndefined();
 
     const daySky =
       (day.colors[0] as number) +
@@ -234,35 +229,125 @@ describe("code portrait framing", () => {
     expect(daySky).toBeGreaterThan(nightSky * 1.5);
   });
 
-  it("schedules alla-prima strokes smoothly across ~0.80s with strictly monotonic end times", () => {
-    const stages: Stage[] = [
-      "sketched",
-      "covered",
-      "closed",
-      "painted",
-      "refined",
-    ];
-    const staged: StagedStroke[] = [];
-    for (const stage of stages) {
-      for (let i = 0; i < 40; i++) {
-        staged.push({ stroke: dummyStroke(i), stage });
+  it("avoids dark silhouette fringes via alpha-weighted sampling and blends ruined ground dryness", () => {
+    // Bright cream square surrounded by transparent black pixels.
+    const colors = new Uint8Array(12 * 12 * 4);
+    const faces = new Uint8Array(12 * 12 * 4);
+    paintRect(
+      colors,
+      faces,
+      [3, 3, 9, 9],
+      [250, 245, 235, 255],
+      PARTS.indexOf("wall"),
+    );
+    const bright: Portrait = {
+      x: 0,
+      y: 0,
+      width: 12,
+      height: 12,
+      colors,
+      faces,
+    };
+
+    const green = seenFromPortrait(
+      bright,
+      { width: 32, height: 32 },
+      {
+        kind: "home",
+        hour: 12,
+        colors: [0, 0, 0],
+        distance: 16,
+        horizon: 0.78,
+        dryness: 0,
+      },
+    );
+    const ruined = seenFromPortrait(
+      bright,
+      { width: 32, height: 32 },
+      {
+        kind: "home",
+        hour: 12,
+        colors: [0, 0, 0],
+        distance: 16,
+        horizon: 0.78,
+        dryness: 1,
+      },
+    );
+
+    // No pixel on the upper silhouette boundary should dip into a dark black fringe (< 0.35 luminance).
+    for (let y = 0; y < 18; y++) {
+      for (let x = 0; x < 32; x++) {
+        const i = (y * 32 + x) * 3;
+        const lum =
+          0.3 * (green.colors[i] as number) +
+          0.59 * (green.colors[i + 1] as number) +
+          0.11 * (green.colors[i + 2] as number);
+        expect(lum).toBeGreaterThan(0.35);
       }
     }
-    const { timed, duration } = scheduleStudyStrokes(staged);
-    expect(timed).toHaveLength(staged.length);
-    expect(duration).toBeGreaterThanOrEqual(0.6);
-    expect(duration).toBeLessThanOrEqual(0.95);
-    expect(duration).toBeCloseTo(STUDY_DURATION_S, 1);
 
-    // Every stroke has a real tip-to-tail sweep window and strictly increasing `ends` for `Notes.between`.
+    // Bottom meadow changes measurably between lush green (dryness = 0) and failed land (dryness = 1).
+    const gIdx = (30 * 32 + 4) * 3;
+    const greennessLush =
+      (green.colors[gIdx + 1] as number) - (green.colors[gIdx] as number);
+    const greennessRuined =
+      (ruined.colors[gIdx + 1] as number) - (ruined.colors[gIdx] as number);
+    expect(greennessLush).toBeGreaterThan(greennessRuined);
+
+    // `sampleDry` interpolates `DryMap` values cleanly.
+    const dryMap = {
+      n: 2,
+      span: 100,
+      data: new Uint8Array([0, 255, 0, 255]),
+    };
+    expect(sampleDry(dryMap, -25, 0)).toBeCloseTo(0, 3);
+    expect(sampleDry(dryMap, 25, 0)).toBeCloseTo(1, 3);
+    expect(sampleDry(dryMap, 0, 0)).toBeCloseTo(0.5, 2);
+  });
+
+  it("uses native 8x stroke scale and paces portrait plan smoothly via shared Rhythm", () => {
+    expect(STUDY.seen).toEqual({ width: 184, height: 184 });
+    expect(STUDY.canvas).toEqual({ width: 1472, height: 1472 });
+    expect(STUDY.output).toEqual({ width: 576, height: 576 });
+    expect(STUDY.canvas.width / STUDY.seen.width).toBe(8);
+
+    const seen = seenFromPortrait(
+      cottagePortraitWithGround(),
+      { width: 64, height: 64 },
+      {
+        kind: "home",
+        hour: 15,
+        colors: [0, 0, 0],
+        distance: 16,
+        horizon: 0.78,
+      },
+    );
+    const rhythm = new Rhythm(
+      STUDY.canvas.width,
+      false,
+      drawsFrom(11),
+      PORTRAIT_PACES,
+    );
     let prevEnd = -1;
-    for (const item of timed) {
-      expect(item.ends).toBeGreaterThan(item.begins);
-      expect(item.ends).toBeGreaterThan(prevEnd);
-      prevEnd = item.ends;
+    let strokes = 0;
+    for (const step of plan(seen, {
+      canvas: STUDY.canvas,
+      isOver: false,
+      style: "portrait",
+    })) {
+      if (step.is === "reached") {
+        rhythm.reach(step.stage);
+        continue;
+      }
+      const moment = rhythm.place(step.stroke);
+      expect(moment.ends).toBeGreaterThan(moment.begins);
+      expect(moment.ends).toBeGreaterThan(prevEnd);
+      prevEnd = moment.ends;
+      strokes++;
     }
-    // Sketch strokes begin before refined strokes.
-    expect(timed[0]?.begins).toBeLessThan(timed.at(-1)?.begins ?? 0);
+    expect(strokes).toBeGreaterThan(200);
+    expect(rhythm.time).toBeGreaterThan(0.8);
+    expect(rhythm.time).toBeLessThan(3.5);
   });
 
   it("keeps code board layout responsive without overlapping or clipping on narrow viewports", () => {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { KINDS, type Seen, type SpotKind } from "../seen.ts";
+import { KINDS, MATERIALS, type Seen, type SpotKind } from "../seen.ts";
+import { houseIn } from "./house.ts";
 import { type Point, type Way, middleOf } from "./lines.ts";
 import { plan } from "./plan.ts";
 import type { Color, Stage, Step, Stroke } from "./stroke.ts";
@@ -186,5 +187,78 @@ describe("what the painter does with a place", () => {
     const [first, last] = [crown[0], crown.at(-1)] as [Stroke, Stroke];
     expect(crown.length).toBeGreaterThan(3);
     expect(lightOf(first)).toBeLessThan(lightOf(last));
+  });
+  it("plans a compact 4-stage alla-prima portrait stopping at refined", () => {
+    const portraitCanvas = { width: WIDTH * SCALE, height: HEIGHT * SCALE };
+    const steps = [
+      ...plan(place(), { canvas: portraitCanvas, style: "portrait" }),
+    ];
+    const reached = steps.flatMap((step) =>
+      step.is === "reached" ? [step.stage] : [],
+    );
+    expect(reached).toEqual([
+      "sketched",
+      "washed",
+      "covered",
+      "closed",
+      "painted",
+      "refined",
+    ]);
+    const sketchedEnd = steps.findIndex(
+      (step) => step.is === "reached" && step.stage === "sketched",
+    );
+    const pencil = steps
+      .slice(0, sketchedEnd)
+      .flatMap((step) => (step.is === "stroke" ? [step.stroke] : []));
+    expect(pencil.length).toBeGreaterThan(0);
+    expect(pencil.length).toBeLessThanOrEqual(32);
+    expect(pencil.every(({ tool }) => tool === "pencil")).toBe(true);
+    const totalStrokes = steps.filter((step) => step.is === "stroke").length;
+    expect(totalStrokes).toBeGreaterThan(250);
+    expect(totalStrokes).toBeLessThan(900);
+  });
+  it("recognizes portrait-sized glass windows and keeps wood out of red roofs in houseIn", () => {
+    const w = 80;
+    const h = 80;
+    const colors = new Float32Array(w * h * 3).fill(0.5);
+    const kinds = new Uint8Array(w * h);
+    const distances = new Float32Array(w * h).fill(20);
+    const materials = new Uint8Array(w * h).fill(MATERIALS.indexOf("other"));
+    const paint = (
+      x0: number,
+      y0: number,
+      x1: number,
+      y1: number,
+      mat: (typeof MATERIALS)[number],
+    ): void => {
+      const idx = MATERIALS.indexOf(mat);
+      for (let y = y0; y < y1; y++) {
+        for (let x = x0; x < x1; x++) {
+          const i = y * w + x;
+          kinds[i] = KINDS.indexOf("house");
+          materials[i] = idx;
+        }
+      }
+    };
+    // Terracotta roof, plaster wall, wooden timber porch (should NOT merge into roof), and 4x4 glass window with white frame.
+    paint(14, 12, 66, 30, "red");
+    paint(18, 30, 62, 66, "wall");
+    paint(18, 48, 30, 66, "wood");
+    paint(41, 41, 49, 49, "white");
+    paint(43, 43, 47, 47, "glass");
+
+    const seen: Seen = {
+      width: w,
+      height: h,
+      colors,
+      kinds,
+      distances,
+      materials,
+    };
+    const house = houseIn(seen, (i) => KINDS[kinds[i] as number] === "house");
+    expect(house.panes.length).toBeGreaterThanOrEqual(1);
+    // Wooden porch spot (24, 56) must stay out of `roof` because red roof pixels exist.
+    expect(house.parts?.roof[56 * w + 24]).toBe(0);
+    expect(house.parts?.beam[56 * w + 24]).toBe(1);
   });
 });

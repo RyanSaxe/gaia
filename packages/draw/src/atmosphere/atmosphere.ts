@@ -1,12 +1,14 @@
-// Living atmosphere: sunlit blossom petals and pollen drifting by day, warm glowing
-// fireflies meandering at night, and soft painterly smoke wisps rising from inhabited
-// chimneys. Everything advances purely on the GPU from `uTime`, with zero per-frame CPU
-// uploads and seamless camera-centered wrapping so nothing pops while walking.
+// Living atmosphere: biome-, time-, and wind-aware sunlit petals and pollen drifting in
+// loose breeze pockets by day, warm sparse amber fireflies hovering low over lush ground
+// at night, and soft painterly smoke wisps rising from inhabited chimneys. Everything
+// advances purely on the GPU from `uTime`, with zero per-frame CPU uploads and seamless
+// camera-centered wrapping so nothing pops while walking.
 
 import { type Vec3, add, scale, turnY } from "@gaia/numbers";
 import type { Stand } from "@gaia/pieces";
 import { Program, type ProgramText } from "../gl/program.ts";
 import { VERSION } from "../light/text/index.ts";
+import { textureOf } from "../light/texture.ts";
 import type { Eye } from "../view/camera.ts";
 import type { Drawn, Frame } from "../view/frame.ts";
 
@@ -19,8 +21,24 @@ export interface ChimneyVent {
   readonly seed: number;
 }
 
-/** How many ambient drifting motes (petals/pollen by day, fireflies by night) surround the viewer. */
-const MOTE_COUNT = 520;
+/** Baked world-space terrain elevation and lush-land mask for habitat-aware motes. */
+export interface MoteHabitat {
+  /** Points along each side of the square habitat grid (e.g. 128). */
+  readonly n: number;
+  /** World meters covered along X and Z, centered on (0, 0). */
+  readonly span: number;
+  /** Minimum sampled rough terrain height (meters). */
+  readonly minY: number;
+  /** Height range `max(1, maxY - minY)` (meters). */
+  readonly rangeY: number;
+  /** `n * n * 2` RG8 bytes: R = normalized rough elevation, G = lush land mask. */
+  readonly data: Uint8Array;
+}
+
+/** Ambient drifting motes organized as 12 loose breeze pockets × 15 motes. */
+const MOTE_POCKETS = 12;
+const MOTES_PER_POCKET = 15;
+const MOTE_COUNT = MOTE_POCKETS * MOTES_PER_POCKET;
 /** How many billowing watercolor puffs rise from each inhabited chimney. */
 const PUFFS_PER_VENT = 22;
 /** Maximum inhabited chimneys drawn simultaneously in one instanced call. */
@@ -69,140 +87,224 @@ function halton(index: number, base: number): number {
   return result;
 }
 
+const fract = (x: number): number => x - Math.floor(x);
+
+/** Builds 180 ambient motes clustered into 12 loose breeze pockets × 15 motes. */
+function moteInstances(): Float32Array {
+  const data = new Float32Array(MOTE_COUNT * 5);
+  for (let i = 0; i < MOTE_COUNT; i++) {
+    const pocket = Math.floor(i / MOTES_PER_POCKET);
+    const local = i % MOTES_PER_POCKET;
+    const k = i + 1;
+    const px = halton(pocket + 1, 2);
+    const py = halton(pocket + 1, 3);
+    const pz = halton(pocket + 1, 5);
+    const u1 = Math.max(1e-4, halton(k, 13));
+    const u2 = halton(k, 17);
+    const radius = Math.min(2.2, Math.sqrt(-2 * Math.log(u1))) * 0.043;
+    const angle = 2 * Math.PI * u2;
+    const ox = radius * Math.cos(angle);
+    const oz = radius * Math.sin(angle);
+    const oy = (halton(k, 19) + halton(local + 1, 23) - 1) * 0.14;
+    const base = i * 5;
+    data[base] = fract(px + ox);
+    data[base + 1] = fract(py + oy);
+    data[base + 2] = fract(pz + oz);
+    data[base + 3] = halton(k, 7);
+    data[base + 4] = halton(pocket + 1, 11);
+  }
+  return data;
+}
+
 const MOTES_TEXT: ProgramText = {
   label: "living atmosphere motes",
   vertex: /* glsl */ `${VERSION}
+precision highp sampler2DArray;
 layout(location = 0) in vec4 aMote;
+layout(location = 1) in float aPocket;
 uniform mat4 uViewProj;
 uniform vec3 uEye, uCamRight, uCamUp, uBeam, uSun;
-uniform vec4 uGlow;
+uniform vec4 uGlow, uHabitatInfo, uCloudInfo, uPalMapInfo;
+uniform vec4 uGlade[4], uGladeW;
 uniform float uTime, uDrySpan, uDull;
-uniform sampler2D uDry;
+uniform sampler2D uDry, uNoise, uCloudTex, uHabitat;
+uniform sampler2DArray uPalMap;
 out vec2 vUV;
-out float vNight, vEvening, vAlpha, vSeed, vPulse;
+out float vNight, vGolden, vAlpha, vSeed, vPulse, vFloral;
 
 void main() {
   float seed = aMote.w;
-  float beamG = uBeam.g > 0. ? uBeam.g : 1.;
-  float night = clamp((0.58 - beamG)*2.5, 0., 1.);
-  float evening = uGlow.a > 0. && uBeam.g > 0.
-    ? clamp((1. - uBeam.b)*1.7, 0., 1.)*smoothstep(.10, 1., uBeam.r)
-    : 0.;
-  vNight = night;
-  vEvening = evening;
+  float beamG = uBeam.g > 0.0 ? uBeam.g : 1.0;
+  // Fireflies strictly dusk -> blue hour -> night (0 at dawn where beamG=0.68, 0.36 at dusk 0.55, 1.0 at blue/night).
+  float fireflyHour = smoothstep(0.64, 0.40, beamG);
+  float dayHour = 1.0 - smoothstep(0.68, 0.44, beamG);
+  // Golden/slanting light: noon has uGlow.a=0.30 & uSun.y=0.64 -> ~0.0; morning/late/dusk -> 0.55..1.0.
+  float glowWarm = smoothstep(0.34, 0.72, uGlow.a);
+  float lowSun = smoothstep(0.56, 0.22, uSun.y);
+  float dayWarmth = max(glowWarm, lowSun) * (1.0 - 0.85 * uDull);
+
+  // Seamless camera-centered toroidal XZ volume with wind-synced drift.
+  vec3 span = mix(vec3(36.0, 5.2, 36.0), vec3(30.0, 1.65, 30.0), fireflyHour);
+  const vec2 windDir = vec2(0.86, -0.50);
+  float spd = 0.85 + 0.35 * aPocket;
+  vec2 driftXZ = mix(windDir * 1.15, windDir * 0.08, fireflyHour) * uTime * spd;
+  vec2 relXZ = (fract(aMote.xz + (driftXZ - uEye.xz) / span.xz) - 0.5) * span.xz;
+  vec3 p;
+  p.xz = uEye.xz + relXZ;
+
+  float ph = seed * 62.831853;
+  float t1 = uTime * (0.85 + 0.45 * fract(seed * 5.17)) + ph;
+  float t2 = uTime * (0.62 + 0.38 * fract(seed * 9.31)) + ph * 1.37;
+  p.x += sin(t1 + aMote.y * 4.2) * mix(0.65, 0.95, fireflyHour);
+  p.z += cos(t1 * 0.92 + ph * 0.6) * mix(0.65, 0.95, fireflyHour);
+
+  // Terrain-anchored elevation & water/cliff/path exclusion via baked RG8 habitat texture.
+  vec2 hab = uHabitatInfo.w > 0.5
+    ? textureLod(uHabitat, p.xz / uHabitatInfo.x + 0.5, 0.0).rg
+    : vec2(0.0, 1.0);
+  float landMask = smoothstep(0.25, 0.78, hab.g);
+  float groundY = uHabitatInfo.w > 0.5
+    ? uHabitatInfo.y + hab.r * uHabitatInfo.z
+    : uEye.y - 1.5;
+  // Day petals/pollen: 0.7m..5.8m above terrain; night fireflies: strictly low 0.30m..1.85m above grass.
+  float hFrac = fract(aMote.y + (fireflyHour > 0.5 ? 0.0 : -0.025 * uTime * spd));
+  p.y = groundY + mix(0.7 + hFrac * 5.1, 0.30 + hFrac * hFrac * 1.55, fireflyHour)
+    + cos(t2) * mix(0.24, 0.22, fireflyHour);
+
+  // Strict vitality + water + biome gating: zero motes over dry/ruined land (dry >= 0.58) or water/cliffs.
+  float dry = uDrySpan > 0.0 ? textureLod(uDry, p.xz / uDrySpan + 0.5, 0.0).r : 0.0;
+  float lush = (1.0 - smoothstep(0.24, 0.58, dry)) * landMask;
+  if (lush < 0.05) {
+    gl_Position = vec4(2.0);
+    return;
+  }
+
+  // Country weights from uPalMap: layer 0 = [garden, forest, moor, orchard], layer 1 = [lake, hill, 0, 0].
+  float floralBiome = 0.4;
+  float meadowBiome = 0.85;
+  if (uPalMapInfo.z > 0.0) {
+    vec2 palUV = (p.xz - uPalMapInfo.xy) * uPalMapInfo.z + 0.5;
+    vec4 w0 = textureLod(uPalMap, vec3(palUV, 0.0), 0.0);
+    vec4 w1 = uPalMapInfo.w > 1.5 ? textureLod(uPalMap, vec3(palUV, 1.0), 0.0) : vec4(0.0);
+    floralBiome = clamp(w0.a * 1.0 + w0.r * 0.85, 0.0, 1.0);
+    meadowBiome = clamp(
+      w0.r * 0.95 + w0.a * 1.0 + w0.g * 0.55 + w1.g * 0.45 + w0.b * 0.12 + w1.r * 0.18,
+      0.0,
+      1.0
+    );
+  }
+  // Subtle cottage/garden affinity for night fireflies via uGlade[4].
+  float nearHome = 0.0;
+  for (int i = 0; i < 4; i++) {
+    if (uGladeW[i] > 0.0) {
+      float gd = length((p.xz - uGlade[i].xy) / max(uGlade[i].zw, vec2(8.0)));
+      nearHome = max(nearHome, (1.0 - smoothstep(0.8, 2.2, gd)) * uGladeW[i]);
+    }
+  }
+
+  vec3 toMote = p - uEye;
+  float distXZ = length(toMote.xz);
+  float dist3D = length(toMote);
+  float nearLo = mix(2.6, 1.8, fireflyHour);
+  float nearHi = mix(5.2, 4.0, fireflyHour);
+  float edgeFade = smoothstep(span.x * 0.49, span.x * 0.28, distXZ)
+    * smoothstep(14.0, 6.0, abs(toMote.y))
+    * smoothstep(nearLo, nearHi, dist3D);
+
+  // Slow global breeze breath (~22-30s) + traveling gust pockets + cloud-sun pool + backlight scatter.
+  float breathRaw = 0.5 + 0.34 * sin(uTime * 0.21 + aPocket * 3.1) + 0.16 * sin(uTime * 0.083 + 1.7);
+  float breath = smoothstep(0.46, 0.80, breathRaw);
+  vec2 gustUV = p.xz * 0.013 - windDir * (uTime * 0.030);
+  float gustN = textureLod(uNoise, gustUV, 0.0).r * 0.65
+    + textureLod(uNoise, p.xz * 0.026 - windDir * (uTime * 0.052) + 0.31, 0.0).g * 0.35;
+  float gustPocket = smoothstep(0.52, 0.82, gustN) * breath;
+  float cloudSun = uCloudInfo.z > 0.0
+    ? textureLod(uCloudTex, (p.xz - uCloudInfo.xy) * uCloudInfo.z + 0.5, 0.0).r
+    : 1.0;
+  float inSun = smoothstep(0.36, 0.70, cloudSun);
+  vec3 viewDir = toMote / max(dist3D, 1e-4);
+  vec3 sunDir = length(uSun) > 1e-4 ? normalize(uSun) : vec3(0.0, 1.0, 0.0);
+  float scatter = 0.45 + 0.55 * pow(max(dot(viewDir, sunDir), 0.0), 2.5);
+
+  float dayBudget = lush * meadowBiome * mix(0.22, 0.85, dayWarmth) * gustPocket;
+  float dayAlpha = dayHour * inSun * mix(0.16, 0.54, dayWarmth) * scatter
+    * smoothstep(0.0, 0.25, dayBudget - seed * 0.65);
+
+  // Sparse warm amber-gold night fireflies with real dark rests between glows (0.0 floor).
+  float nightCap = lush * clamp(meadowBiome * 0.65 + nearHome * 0.45, 0.0, 1.0) * 0.55;
+  float ffWave = sin(uTime * (0.75 + 0.55 * fract(seed * 7.13)) + ph);
+  float ffPulse = pow(max(0.0, ffWave), 3.2);
+  float nightAlpha = fireflyHour * ffPulse * 0.78 * step(seed, nightCap);
+
+  vNight = fireflyHour;
+  vGolden = dayWarmth;
+  vFloral = floralBiome;
+  vPulse = ffPulse;
   vSeed = seed;
-
-  // Seamless camera-centered toroidal volume: zero popping while walking, 100% deterministic.
-  vec3 span = mix(vec3(38., 10.5, 38.), vec3(34., 7.0, 34.), night);
-  vec2 windDir = vec2(0.86, -0.50);
-  float spd = 0.78 + 0.54*fract(seed*13.73);
-  vec3 drift = mix(
-    vec3(windDir.x*1.28, -0.18, windDir.y*1.28),
-    vec3(windDir.x*0.14,  0.05, windDir.y*0.14),
-    night
-  )*uTime*spd;
-
-  // Bias night fireflies closer to meadow/cottage height around eye level.
-  vec3 center = uEye + vec3(0., mix(1.2, 0.25, night), 0.);
-  vec3 rel = (fract(aMote.xyz + (drift - center)/span) - 0.5)*span;
-  vec3 p = center + rel;
-
-  float ph = seed*62.831853;
-  float t1 = uTime*(0.85 + 0.45*fract(seed*5.17)) + ph;
-  float t2 = uTime*(0.62 + 0.38*fract(seed*9.31)) + ph*1.37;
-  p.x += sin(t1 + p.y*0.45)*mix(0.75, 1.05, night);
-  p.y += cos(t2)*mix(0.32, 0.62, night);
-  p.z += cos(t1*0.92 + ph*0.6)*mix(0.75, 1.05, night);
-
-  // Vitality-aware density: healthy meadows flourish while barren ground thins gently.
-  float dry = uDrySpan > 0. ? textureLod(uDry, p.xz/uDrySpan + 0.5, 0.).r : 0.;
-  if (seed > mix(1.0, 0.28, dry)) {
-    gl_Position = vec4(2., 2., 2., 1.);
+  vAlpha = edgeFade * max(dayAlpha, nightAlpha);
+  if (vAlpha < 0.015) {
+    gl_Position = vec4(2.0);
     return;
   }
 
-  float distXZ = length(rel.xz);
-  float dist3D = length(p - uEye);
-  float nearLo = mix(2.8, 2.0, night);
-  float nearHi = mix(5.4, 4.2, night);
-  float edgeFade = smoothstep(span.x*0.49, span.x*0.28, distXZ)
-    *smoothstep(span.y*0.48, span.y*0.24, abs(rel.y))
-    *smoothstep(nearLo, nearHi, dist3D);
-
-  // Night firefly organic breathing pulse vs sunlit day drift.
-  float wave = 0.5 + 0.5*sin(uTime*(1.25 + 1.15*fract(seed*7.13)) + ph);
-  float pulse = pow(wave, 2.2);
-  vPulse = pulse;
-
-  // Keep twilight transition smooth without vanishing during dusk.
-  float dayFade = (1. - night)*(1. - 0.35*uDull);
-  float nightFade = night*(0.16 + 0.84*pulse);
-  vAlpha = edgeFade*max(dayFade*0.86, nightFade);
-  if (vAlpha <= 0.015) {
-    gl_Position = vec4(2., 2., 2., 1.);
-    return;
-  }
-
-  vec2 corner = vec2((gl_VertexID & 1) != 0 ? 1. : -1., (gl_VertexID & 2) != 0 ? 1. : -1.);
+  vec2 corner = vec2((gl_VertexID & 1) != 0 ? 1.0 : -1.0, (gl_VertexID & 2) != 0 ? 1.0 : -1.0);
   vUV = corner;
 
-  // Graceful tumbling rotation for day blossom petals; upright soft lantern orb for fireflies.
-  float isPetal = step(seed, 0.58);
-  float spin = (uTime*(1.6 + 2.2*fract(seed*11.3)) + ph)*(1. - night);
+  float isPetal = step(0.35, floralBiome) * step(seed, 0.42);
+  float spin = (uTime * (1.4 + 2.0 * fract(seed * 11.3)) + ph) * (1.0 - fireflyHour);
   float cs = cos(spin), sn = sin(spin);
-  vec2 rotC = vec2(corner.x*cs - corner.y*sn, corner.x*sn + corner.y*cs);
+  vec2 rotC = vec2(corner.x * cs - corner.y * sn, corner.x * sn + corner.y * cs);
 
-  // Slight flutter foreshortening on petals so they twist delicately in the breeze.
-  float flutter = mix(1.0, 0.45 + 0.55*abs(cos(uTime*2.1 + ph)), isPetal*(1. - night));
-  float sizeJit = 0.72 + 0.52*fract(seed*29.3);
-  vec2 daySz = mix(vec2(0.030, 0.030), vec2(0.050, 0.029*flutter), isPetal);
-  vec2 nightSz = vec2(0.112, 0.112)*(0.75 + 0.42*pulse);
-  vec2 sz = mix(daySz, nightSz, night)*sizeJit;
+  float flutter = mix(1.0, 0.45 + 0.55 * abs(cos(uTime * 2.1 + ph)), isPetal * (1.0 - fireflyHour));
+  float sizeJit = 0.82 + 0.36 * fract(seed * 29.3);
+  vec2 daySz = mix(vec2(0.022, 0.022), vec2(0.036, 0.020 * flutter), isPetal);
+  vec2 nightSz = vec2(0.055, 0.055) * (0.72 + 0.35 * ffPulse);
+  vec2 sz = mix(daySz, nightSz, fireflyHour) * sizeJit;
 
-  vec3 wp = p + uCamRight*(rotC.x*sz.x) + uCamUp*(rotC.y*sz.y);
-  gl_Position = uViewProj*vec4(wp, 1.);
+  vec3 wp = p + uCamRight * (rotC.x * sz.x) + uCamUp * (rotC.y * sz.y);
+  gl_Position = uViewProj * vec4(wp, 1.0);
 }
 `,
   fragment: /* glsl */ `${VERSION}
 in vec2 vUV;
-in float vNight, vEvening, vAlpha, vSeed, vPulse;
+in float vNight, vGolden, vAlpha, vSeed, vPulse, vFloral;
 uniform vec3 uBeam;
 uniform vec4 uGlow;
 out vec4 fragColor;
 
 void main() {
   float r = length(vUV);
-  if (r > 1.) discard;
+  if (r > 1.0) discard;
 
-  // Day: tapered curved blossom petal OR soft sunlit dandelion/pollen mote.
-  float isPetal = step(vSeed, 0.56);
+  // Day: orchard/garden curved tumbling petal OR delicate sunlit meadow pollen.
+  float isPetal = step(0.35, vFloral) * step(vSeed, 0.42);
   vec2 pv = vUV;
-  pv.y += 0.16*(pv.x*pv.x - 0.3);
-  float petalDist = length(vec2(pv.x*0.92, pv.y*1.28));
+  pv.y += 0.16 * (pv.x * pv.x - 0.3);
+  float petalDist = length(vec2(pv.x * 0.92, pv.y * 1.28));
   float petalA = smoothstep(0.95, 0.30, petalDist);
-  float pollenA = exp(-r*r*3.6);
+  float pollenA = exp(-r * r * 3.8);
   float dayShape = mix(pollenA, petalA, isPetal);
 
-  // Soft Ghibli petal & pollen hues: blush sakura-cream, warm ivory, honey pollen.
-  vec3 blush = vec3(0.99, 0.89, 0.90);
-  vec3 ivory = vec3(0.99, 0.96, 0.86);
-  vec3 pollen = vec3(1.0, 0.94, 0.68);
-  vec3 dayCol = vSeed < 0.34 ? blush : (vSeed < 0.66 ? ivory : pollen);
-  vec3 beam = uBeam.g > 0. ? uBeam : vec3(1.);
-  dayCol *= mix(vec3(1.), beam*1.12, 0.42);
-  // Warm golden-hour sunlit backlight.
-  dayCol = mix(dayCol, max(dayCol, uGlow.rgb*1.18), 0.62*vEvening);
+  // Warm sunlit cream/honey/soft blush (never stark flat white).
+  vec3 blush = vec3(0.97, 0.87, 0.84);
+  vec3 cream = vec3(0.98, 0.93, 0.80);
+  vec3 honey = vec3(0.98, 0.90, 0.66);
+  vec3 petalCol = vSeed < 0.22 ? blush : cream;
+  vec3 dayCol = mix(honey, petalCol, isPetal);
+  vec3 beam = uBeam.g > 0.0 ? uBeam : vec3(1.0);
+  vec3 lightTint = mix(beam, uGlow.rgb * 1.08, 0.55 * vGolden);
+  dayCol *= mix(vec3(1.0), lightTint, 0.55);
 
-  // Night: crisp glowing amber-gold firefly core + warm chartreuse-lime halo.
-  float core = exp(-r*r*16.0);
-  float halo = exp(-r*r*3.2);
-  float fireflyShape = clamp(core*0.95 + halo*0.65, 0., 1.);
-  vec3 haloCol = vec3(0.82, 0.94, 0.34);
-  vec3 coreCol = vec3(1.22, 1.10, 0.58);
-  vec3 nightCol = mix(haloCol, coreCol, clamp(core*1.15 + vPulse*0.28, 0., 1.));
+  // Night: warm Ghibli amber-gold firefly core + soft warm amber halo (no neon lime or HDR clipping).
+  float core = exp(-r * r * 18.0);
+  float halo = exp(-r * r * 4.2);
+  float fireflyShape = clamp(core * 0.90 + halo * 0.48, 0.0, 1.0);
+  vec3 haloCol = vec3(0.92, 0.68, 0.24);
+  vec3 coreCol = vec3(1.00, 0.91, 0.56);
+  vec3 nightCol = mix(haloCol, coreCol, clamp(core * 1.15 + vPulse * 0.22, 0.0, 1.0));
 
   vec3 col = mix(dayCol, nightCol, vNight);
-  float a = mix(dayShape, fireflyShape, vNight)*vAlpha;
+  float a = mix(dayShape, fireflyShape, vNight) * vAlpha;
   if (a < 0.008) discard;
   fragColor = vec4(col, a);
 }
@@ -318,29 +420,27 @@ export class Atmosphere implements Drawn {
   readonly #motesBuf: WebGLBuffer;
   readonly #smokeVao: WebGLVertexArrayObject;
   readonly #smokeBuf: WebGLBuffer;
+  #habitatTex: WebGLTexture | undefined;
+  readonly #habitatInfo = new Float32Array([0, 0, 1, 0]);
   #smokeCount = 0;
 
   constructor(gl: Gl, vents: readonly ChimneyVent[] = []) {
     this.#gl = gl;
     this.programs = [new Program(gl, MOTES_TEXT), new Program(gl, SMOKE_TEXT)];
 
-    // Static low-discrepancy mote instance buffer uploaded once.
-    const moteData = new Float32Array(MOTE_COUNT * 4);
-    for (let i = 0; i < MOTE_COUNT; i++) {
-      const k = i + 1;
-      moteData[i * 4] = halton(k, 2);
-      moteData[i * 4 + 1] = halton(k, 3);
-      moteData[i * 4 + 2] = halton(k, 5);
-      moteData[i * 4 + 3] = halton(k, 7);
-    }
+    // Static clustered mote instance buffer uploaded once (180 motes × 5 floats).
+    const moteData = moteInstances();
     this.#motesVao = gl.createVertexArray();
     this.#motesBuf = gl.createBuffer();
     gl.bindVertexArray(this.#motesVao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.#motesBuf);
     gl.bufferData(gl.ARRAY_BUFFER, moteData, gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 16, 0);
+    gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 20, 0);
     gl.vertexAttribDivisor(0, 1);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 20, 16);
+    gl.vertexAttribDivisor(1, 1);
 
     // Static chimney smoke instance buffer updated only when the world changes.
     this.#smokeVao = gl.createVertexArray();
@@ -356,6 +456,28 @@ export class Atmosphere implements Drawn {
     gl.bindVertexArray(null);
 
     this.setVents(vents);
+  }
+
+  /** Uploads the world's baked terrain elevation and lush-land mask for habitat-aware motes. */
+  setHabitat({ n, span, minY, rangeY, data }: MoteHabitat): void {
+    const gl = this.#gl;
+    if (this.#habitatTex !== undefined) gl.deleteTexture(this.#habitatTex);
+    const tex = textureOf(gl, { wide: n, high: n, format: gl.RG8 });
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texSubImage2D(
+      gl.TEXTURE_2D,
+      0,
+      0,
+      0,
+      n,
+      n,
+      gl.RG,
+      gl.UNSIGNED_BYTE,
+      data,
+    );
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    this.#habitatTex = tex;
+    this.#habitatInfo.set([span, minY, Math.max(1, rangeY), 1]);
   }
 
   /** Replaces the world's active chimney smoke vents. */
@@ -410,6 +532,10 @@ export class Atmosphere implements Drawn {
     motes.use(frame.values);
     motes.set("uCamRight", right);
     motes.set("uCamUp", up);
+    motes.set("uHabitatInfo", this.#habitatInfo);
+    if (this.#habitatTex !== undefined) {
+      motes.bind("uHabitat", gl.TEXTURE_2D, this.#habitatTex);
+    }
     gl.bindVertexArray(this.#motesVao);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, MOTE_COUNT);
 
@@ -421,6 +547,7 @@ export class Atmosphere implements Drawn {
   drop(): void {
     const gl = this.#gl;
     for (const program of this.programs) program.drop();
+    if (this.#habitatTex !== undefined) gl.deleteTexture(this.#habitatTex);
     gl.deleteVertexArray(this.#motesVao);
     gl.deleteBuffer(this.#motesBuf);
     gl.deleteVertexArray(this.#smokeVao);

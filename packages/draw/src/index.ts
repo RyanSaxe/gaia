@@ -8,6 +8,7 @@ export {
 export {
   Atmosphere,
   type ChimneyVent,
+  type MoteHabitat,
   chimneysAt,
 } from "./atmosphere/atmosphere.ts";
 export { PARTS, type Part as HousePart } from "./surfaces/parts.ts";

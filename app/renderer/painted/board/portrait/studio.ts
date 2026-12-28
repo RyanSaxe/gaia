@@ -250,6 +250,18 @@ export class CodePortraitStudio implements Portraits {
     }
   }
 
+  /** Cancels active jobs, releases cached GPU bitmaps, and terminates the portrait worker. */
+  drop(): void {
+    for (const job of this.#jobs.values()) job.active = false;
+    this.#jobs.clear();
+    for (const bitmap of this.#cache.values()) bitmap.close();
+    this.#cache.clear();
+    this.#items.clear();
+    this.#worldRef = undefined;
+    this.#worker?.terminate();
+    this.#worker = undefined;
+  }
+
   #send(message: ToPortraitWorker): void {
     this.#worker?.postMessage(message);
   }

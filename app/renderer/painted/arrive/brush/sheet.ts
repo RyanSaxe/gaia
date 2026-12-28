@@ -30,6 +30,8 @@ const USUAL = 1984 * 1116;
 const LEAST = 500;
 /** So much sharper than its strokes a canvas may be at most. */
 const SHARPEST = 1.1;
+/** Lowest weave/lighting unit in output pixels so linen threads stay above the 2 px Nyquist limit. */
+const LEAST_WEAVE = 0.75;
 /** Of primed linen, before the warm tone. */
 const GROUND: Color = [0.945, 0.93, 0.89];
 /** How strongly the room's light colors bare linen. */
@@ -126,10 +128,11 @@ export class Sheet {
       : this.#sharp(canvas);
     const scale = width / canvas.width;
     const unit = Math.sqrt((canvas.height * canvas.width) / USUAL);
+    const weaveUnit = Math.max(LEAST_WEAVE, unit * scale);
     const gl = this.#gl;
     this.#stretch = stretch;
     if (this.#held?.width !== width || this.#held.height !== height) {
-      this.#held = this.#weave({ width, height }, unit * scale);
+      this.#held = this.#weave({ width, height }, weaveUnit);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.#held.target);
     if (!isKept) {
@@ -212,7 +215,7 @@ export class Sheet {
     gl.uniform1i(lit.at("Weave"), AT.linen);
     gl.uniform1i(lit.at("Glow"), AT.glow);
     gl.uniform2f(lit.at("Texel"), 1 / width, 1 / height);
-    gl.uniform1f(lit.at("Unit"), Math.max(1, unit * scale));
+    gl.uniform1f(lit.at("Unit"), Math.max(LEAST_WEAVE, unit * scale));
   }
 
   /** The chip gets what was written down since. */

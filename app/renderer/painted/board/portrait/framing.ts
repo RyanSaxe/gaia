@@ -1,18 +1,19 @@
-// Pure camera framing, brush-study `Seen` construction, and alla-prima stroke
-// choreography for a single world item's live portrait on the code board.
+// Pure camera framing and brush-study `Seen` construction for a single world item's
+// live portrait on the code board.
 
-import { type Eye, PARTS, type Portrait } from "@gaia/draw";
-import { type Vec3, clamp, lerp } from "@gaia/numbers";
+import { type DryMap, type Eye, PARTS, type Portrait } from "@gaia/draw";
+import { type Vec3, clamp, lerp, smooth } from "@gaia/numbers";
 import {
   COUNTRIES,
   type Country,
+  type State,
   TABLE_BYTES,
   airBetween,
   colorIn,
+  failingAir,
   writeRamps,
 } from "@gaia/palettes";
 import type { Blend, Look, Stand } from "@gaia/pieces";
-import type { Stage, Stroke } from "../../arrive/hand/stroke.ts";
 import {
   KINDS,
   MATERIALS,
@@ -21,10 +22,11 @@ import {
   type SpotKind,
 } from "../../arrive/seen.ts";
 
-/** Portrait spot grid (what the brush planner sees) and linen canvas size in stroke pixels. */
+/** Portrait spot grid (what the brush planner sees), native-scale stroke canvas, and supersampled output bitmap. */
 export const STUDY = {
-  seen: { width: 208, height: 208 },
-  canvas: { width: 520, height: 520 },
+  seen: { width: 184, height: 184 },
+  canvas: { width: 1472, height: 1472 },
+  output: { width: 576, height: 576 },
   aspect: 1,
   /** Gentle telephoto portrait lens in radians (~28 deg) to avoid wide-angle distortion. */
   upright: (28 * Math.PI) / 180,
@@ -38,8 +40,6 @@ const THREE_QUARTER = 0.44;
 const COVERED = 0.28;
 /** Meters `Alone.boxOf` pads around a thing's radius and height. */
 const ALONE_SPARE = 0.5;
-/** Total smooth alla-prima brushwork reveal duration in seconds (~0.80s). */
-export const STUDY_DURATION_S = 0.8;
 
 export interface SubjectBounds {
   readonly kind: string;
@@ -346,7 +346,45 @@ export interface SeenBackdrop {
   readonly colors: Blend;
   readonly distance: number;
   readonly horizon: number;
+  /** World ground dryness at this item (0 lush green, 0.5 dry summer, 1 failed/ruined). */
+  readonly dryness?: number;
 }
+
+/** Bilinear lookup into the world's `DryMap` (0 green -> 0.5 dry -> 1 failed). */
+export function sampleDry(
+  dry: DryMap | undefined,
+  x: number,
+  z: number,
+): number {
+  if (dry === undefined || dry.span <= 0 || dry.n <= 0) return 0;
+  const { n, span, data } = dry;
+  const u = clamp(x / span + 0.5) * n - 0.5;
+  const v = clamp(z / span + 0.5) * n - 0.5;
+  const x0 = clamp(Math.floor(u), 0, n - 1);
+  const y0 = clamp(Math.floor(v), 0, n - 1);
+  const x1 = Math.min(n - 1, x0 + 1);
+  const y1 = Math.min(n - 1, y0 + 1);
+  const fx = clamp(u - x0);
+  const fy = clamp(v - y0);
+  const at = (i: number, j: number): number =>
+    (data[j * n + i] as number) / 255;
+  const top = lerp(at(x0, y0), at(x1, y0), fx);
+  const bot = lerp(at(x0, y1), at(x1, y1), fx);
+  return lerp(top, bot, fy);
+}
+
+const ARCHITECTURAL: ReadonlySet<string> = new Set([
+  "home",
+  "landmark",
+  "working",
+  "civic",
+  "waterfront",
+  "wayfinding",
+]);
+
+/** Whether a thing kind is a built structure that benefits from `houseIn()` architectural passes. */
+export const isArchitectural = (kind: string): boolean =>
+  ARCHITECTURAL.has(kind);
 
 type Rgb = readonly [number, number, number];
 
@@ -371,14 +409,7 @@ const MATERIAL_INDEX = Object.fromEntries(
 ) as Readonly<Record<Material, number>>;
 
 function subjectKind(thingKind: string, part: string): SpotKind {
-  if (
-    thingKind === "home" ||
-    thingKind === "landmark" ||
-    thingKind === "working" ||
-    thingKind === "civic" ||
-    thingKind === "waterfront" ||
-    thingKind === "wayfinding"
-  ) {
+  if (isArchitectural(thingKind)) {
     if (part === "leaves") return "tree";
     if (part === "ground") return "ground";
     return "house";
@@ -513,10 +544,9 @@ function placementOf(
   const spanH = Math.max(1, span.maxY - span.minY + 1);
   const aspectRatio = spanH / spanW;
 
-  // Adapt vertical fill and ground line to silhouette shape:
-  // tall towers stretch high with ~14% meadow below; wide workshops sit comfortably in the middle third.
-  const maxFillW = aspectRatio < 0.85 ? 0.82 : 0.78;
-  const maxFillH = aspectRatio > 1.35 ? 0.79 : 0.74;
+  // Guarantee generous portrait margins so spires, chimneys, and wide canopies never clip.
+  const maxFillW = 0.78;
+  const maxFillH = 0.74;
   const maxScale = Math.min(
     (size.width * maxFillW) / spanW,
     (size.height * maxFillH) / spanH,
@@ -529,7 +559,7 @@ function placementOf(
   const silhouetteMid = (span.minX + span.maxX) * 0.5;
   const opticalMid = lerp(silhouetteMid, span.footCenterX, 0.22);
   const rawOffsetX = size.width * 0.5 - opticalMid * scale;
-  const marginX = size.width * 0.06;
+  const marginX = size.width * 0.09;
   const minOffsetX = marginX - span.minX * scale;
   const maxOffsetX = size.width - marginX - (span.maxX + 1) * scale;
   const offsetX =
@@ -537,9 +567,9 @@ function placementOf(
       ? clamp(rawOffsetX, minOffsetX, maxOffsetX)
       : (size.width - drawnW) * 0.5 - span.minX * scale;
 
-  // Ground line rises naturally for wide/low subjects so they never sit pinned to the bottom edge.
+  // Ground line rises naturally for wide/low subjects while preserving >= 9% top headroom.
   const targetBottom = size.height * baseFractionFor(aspectRatio);
-  const targetTop = Math.max(size.height * 0.075, targetBottom - drawnH);
+  const targetTop = Math.max(size.height * 0.09, targetBottom - drawnH);
   const actualBottom = targetTop + drawnH;
   const footU = clamp(
     (offsetX + span.footCenterX * scale) / size.width,
@@ -584,111 +614,177 @@ function nearHill(u: number, baseV: number): number {
   return clamp(baseV - 0.042 - wave, 0.5, 0.84);
 }
 
+interface SkyPalette {
+  readonly high: Rgb;
+  readonly mid: Rgb;
+  readonly low: Rgb;
+  readonly cloudLit: Rgb;
+  readonly cloudShade: Rgb;
+  readonly cloudStrength: number;
+}
+
+interface GroundPalette {
+  readonly distant: Rgb;
+  readonly hill: Rgb;
+  readonly far: Rgb;
+  readonly near: Rgb;
+  readonly flank: Rgb;
+}
+
+/** Deterministic soft upper-sky cloud puffs shaded gently from sunlit crown to cool belly. */
+function cloudPuffAt(
+  u: number,
+  v: number,
+  ridge: number,
+): { readonly cover: number; readonly lit: number } {
+  const bands: readonly (readonly [
+    cx: number,
+    cy: number,
+    rx: number,
+    ry: number,
+  ])[] = [
+    [0.24, ridge * 0.34, 0.28, 0.095],
+    [0.77, ridge * 0.44, 0.3, 0.105],
+    [0.52, ridge * 0.22, 0.22, 0.07],
+  ];
+  let best = 0;
+  let lit = 0.6;
+  for (const [cx, cy, rx, ry] of bands) {
+    const dx = (u - cx) / rx;
+    const dy = (v - cy) / ry;
+    const lobe = 0.14 * Math.cos((u - cx) * 21) + 0.08 * Math.sin(u * 35);
+    const d2 = dx * dx + dy * dy - lobe;
+    if (d2 >= 1) continue;
+    const w = (1 - d2) * (1 - d2) * smooth(ridge * 0.85, ridge * 0.45, v);
+    if (w > best) {
+      best = w;
+      lit = clamp(0.58 - dy * 0.45);
+    }
+  }
+  return { cover: best, lit };
+}
+
+/** Subtle distant flanking tree/hilltop rise near left and right horizon edges, clear of the hero. */
+function flankRiseAt(u: number, placed: Placement): number {
+  const clear = placed.footWidth * 0.9;
+  const away = Math.abs(u - placed.footU) - clear;
+  if (away <= 0) return 0;
+  const side = smooth(0, 0.18, away);
+  const crown =
+    0.032 + 0.016 * Math.sin(u * 23 + 0.7) + 0.009 * Math.cos(u * 41 - 0.4);
+  return side * Math.max(0, crown);
+}
+
+function skyColorAt(u: number, v: number, ridge: number, sky: SkyPalette): Rgb {
+  const t = clamp(v / Math.max(0.05, ridge));
+  const [a, b, f] =
+    t < 0.54
+      ? [sky.high, sky.mid, t / 0.54]
+      : [sky.mid, sky.low, (t - 0.54) / 0.46];
+  const base = blendRgb(a, b, f);
+  const { cover, lit } = cloudPuffAt(u, v, ridge);
+  if (cover <= 0.005) return base;
+  const cloud = blendRgb(sky.cloudShade, sky.cloudLit, lit);
+  return blendRgb(base, cloud, cover * 0.3 * sky.cloudStrength);
+}
+
 function backdropAt(
   u: number,
   v: number,
   placed: Placement,
-  sky: { readonly high: Rgb; readonly mid: Rgb; readonly low: Rgb },
-  ground: {
-    readonly distant: Rgb;
-    readonly hill: Rgb;
-    readonly far: Rgb;
-    readonly near: Rgb;
-  },
+  sky: SkyPalette,
+  ground: GroundPalette,
 ): Rgb {
   const ridge = farRidge(u, placed.baseV);
+  const flankTop = ridge - flankRiseAt(u, placed);
   const hill = nearHill(u, placed.baseV);
+  if (v < flankTop) return skyColorAt(u, v, ridge, sky);
   if (v < ridge) {
-    const t = clamp(v / Math.max(0.05, ridge));
-    const [a, b, f] =
-      t < 0.54
-        ? [sky.high, sky.mid, t / 0.54]
-        : [sky.mid, sky.low, (t - 0.54) / 0.46];
-    return [lerp(a[0], b[0], f), lerp(a[1], b[1], f), lerp(a[2], b[2], f)];
+    const fade = smooth(flankTop, ridge, v);
+    return blendRgb(
+      skyColorAt(u, v, ridge, sky),
+      ground.flank,
+      0.42 + 0.34 * fade,
+    );
   }
   if (v < hill) {
     // Soft misty distant hillside between sky and the near meadow.
     const d = clamp((v - ridge) / Math.max(0.03, hill - ridge));
     const haze = Math.exp(-d * 4.5) * 0.36;
-    return [
-      lerp(lerp(ground.distant[0], ground.hill[0], d), sky.low[0], haze),
-      lerp(lerp(ground.distant[1], ground.hill[1], d), sky.low[1], haze),
-      lerp(lerp(ground.distant[2], ground.hill[2], d), sky.low[2], haze),
-    ];
+    return blendRgb(blendRgb(ground.distant, ground.hill, d), sky.low, haze);
   }
   const g = clamp((v - hill) / Math.max(0.05, 1 - hill));
   const mist = Math.exp(-g * 10) * 0.16;
-  const baseR = lerp(
-    lerp(ground.hill[0], ground.far[0], Math.min(1, g * 2.1)),
-    ground.near[0],
-    g,
-  );
-  const baseG = lerp(
-    lerp(ground.hill[1], ground.far[1], Math.min(1, g * 2.1)),
-    ground.near[1],
-    g,
-  );
-  const baseB = lerp(
-    lerp(ground.hill[2], ground.far[2], Math.min(1, g * 2.1)),
-    ground.near[2],
-    g,
-  );
+  const lawn = blendRgb(ground.hill, ground.far, Math.min(1, g * 2.1));
+  const turf = blendRgb(lawn, ground.near, g);
   // Soft grounded contact shadow anchored directly beneath the subject's real footprint.
   const dx = (u - placed.footU) / placed.footWidth;
   const dy = (v - (placed.baseV + 0.006)) / 0.044;
   const shade = 1 - 0.3 * Math.exp(-(dx * dx + dy * dy));
-  return [
-    lerp(baseR, sky.low[0], mist) * shade,
-    lerp(baseG, sky.low[1], mist) * shade,
-    lerp(baseB, sky.low[2], mist) * shade,
-  ];
+  const mixed = blendRgb(turf, sky.low, mist);
+  return [mixed[0] * shade, mixed[1] * shade, mixed[2] * shade];
 }
 
-const rampTableA = new Uint8Array(TABLE_BYTES);
-const rampTableB = new Uint8Array(TABLE_BYTES);
+const rampA0 = new Uint8Array(TABLE_BYTES);
+const rampA1 = new Uint8Array(TABLE_BYTES);
+const rampB0 = new Uint8Array(TABLE_BYTES);
+const rampB1 = new Uint8Array(TABLE_BYTES);
 
 function blendRgb(a: Rgb, b: Rgb, t: number): Rgb {
   return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 }
 
-/** Samples harmonized sky and region-matched meadow/hill colors from Gaia's actual country palettes. */
+function dryStatesFor(dryness: number): readonly [State, State, number] {
+  const d = clamp(dryness);
+  if (d <= 0.5) return ["green", "dry", d * 2];
+  return ["dry", "failed", (d - 0.5) * 2];
+}
+
+/** Samples harmonized sky and vitality/region-matched meadow/hill colors from Gaia's actual country palettes. */
 function groundColors(
   hour: number,
   colors: Blend,
-): {
-  readonly sky: { readonly high: Rgb; readonly mid: Rgb; readonly low: Rgb };
-  readonly ground: {
-    readonly distant: Rgb;
-    readonly hill: Rgb;
-    readonly far: Rgb;
-    readonly near: Rgb;
-  };
-} {
+  dryness = 0,
+): { readonly sky: SkyPalette; readonly ground: GroundPalette } {
   const [firstIdx, secondIdx, rawShare] = colors;
   const share = clamp(rawShare);
   const first = countryOf(firstIdx);
   const second = countryOf(secondIdx);
-  const air = airBetween([first, second, share], hour);
+  const baseAir = airBetween([first, second, share], hour);
+  const failedShare = clamp((dryness - 0.5) * 2);
+  const air = failedShare > 0 ? failingAir(baseAir, failedShare) : baseAir;
 
   // Soften sky saturation slightly toward `sky.veil` + filmic match so the sky feels painted, never electric cyan.
   const softSky = (c: Rgb, veilMix: number): Rgb =>
     toneMatch(blendRgb(c, air.sky.veil, veilMix));
-  const sky = {
+  const sky: SkyPalette = {
     high: softSky(air.sky.high, 0.22),
     mid: softSky(air.sky.mid, 0.26),
     low: softSky(air.sky.low, 0.16),
+    cloudLit: toneMatch(blendRgb(air.sky.lit, air.sky.top, 0.35)),
+    cloudShade: toneMatch(air.sky.shade),
+    cloudStrength: clamp(1 - air.stars * 1.15, 0.12, 1),
   };
 
-  // Sample the region's real `mist`, `woods`, `lawn`, and `wild` ramps at the current hour!
-  writeRamps(rampTableA, first, "green", hour);
-  writeRamps(rampTableB, second, "green", hour);
+  // Blend the region's real `mist`, `woods`, `lawn`, and `wild` ramps across green -> dry -> failed.
+  const [loState, hiState, dryT] = dryStatesFor(dryness);
+  writeRamps(rampA0, first, loState, hour);
+  writeRamps(rampB0, second, loState, hour);
+  if (dryT > 0.001) {
+    writeRamps(rampA1, first, hiState, hour);
+    writeRamps(rampB1, second, hiState, hour);
+  }
   const sampleRamp = (
     ramp: "mist" | "woods" | "lawn" | "wild",
     tone: number,
   ): Rgb => {
-    const a = colorIn(rampTableA, ramp, tone);
-    const b = colorIn(rampTableB, ramp, tone);
-    return toneMatch(blendRgb(a, b, share));
+    const a0 = colorIn(rampA0, ramp, tone);
+    const b0 = colorIn(rampB0, ramp, tone);
+    const lo = blendRgb(a0, b0, share);
+    if (dryT <= 0.001) return toneMatch(lo);
+    const a1 = colorIn(rampA1, ramp, tone);
+    const b1 = colorIn(rampB1, ramp, tone);
+    return toneMatch(blendRgb(lo, blendRgb(a1, b1, share), dryT));
   };
 
   return {
@@ -698,6 +794,7 @@ function groundColors(
       hill: sampleRamp("woods", 0.56),
       far: sampleRamp("lawn", 0.62),
       near: sampleRamp("wild", 0.42),
+      flank: blendRgb(sampleRamp("woods", 0.42), sky.low, 0.3),
     },
   };
 }
@@ -726,7 +823,7 @@ function hasAdjacentWindow(
   return false;
 }
 
-/** Bilinear sample of portrait color + nearest part at fractional portrait coordinates. */
+/** Alpha-weighted bilinear sample of portrait color (zero dark silhouette fringe) + nearest part. */
 function samplePortrait(
   portrait: Portrait,
   sx: number,
@@ -750,23 +847,37 @@ function samplePortrait(
   const y1 = Math.min(portrait.height - 1, iy + 1);
   const at = (x: number, y: number): number => (y * portrait.width + x) * 4;
   const [i00, i10, i01, i11] = [at(ix, iy), at(x1, iy), at(ix, y1), at(x1, y1)];
-  const bilerp = (c: number): number => {
-    const top =
-      (portrait.colors[i00 + c] as number) * (1 - fx) +
-      (portrait.colors[i10 + c] as number) * fx;
-    const bot =
-      (portrait.colors[i01 + c] as number) * (1 - fx) +
-      (portrait.colors[i11 + c] as number) * fx;
-    return (top * (1 - fy) + bot * fy) / 255;
+  const w00 = (1 - fx) * (1 - fy);
+  const w10 = fx * (1 - fy);
+  const w01 = (1 - fx) * fy;
+  const w11 = fx * fy;
+  const a00 = (portrait.colors[i00 + 3] as number) / 255;
+  const a10 = (portrait.colors[i10 + 3] as number) / 255;
+  const a01 = (portrait.colors[i01 + 3] as number) / 255;
+  const a11 = (portrait.colors[i11 + 3] as number) / 255;
+  const a = a00 * w00 + a10 * w10 + a01 * w01 + a11 * w11;
+  const wa00 = w00 * a00;
+  const wa10 = w10 * a10;
+  const wa01 = w01 * a01;
+  const wa11 = w11 * a11;
+  const sumW = wa00 + wa10 + wa01 + wa11;
+  const channel = (c: number): number => {
+    if (sumW <= 1e-6) return 0;
+    const sum =
+      (portrait.colors[i00 + c] as number) * wa00 +
+      (portrait.colors[i10 + c] as number) * wa10 +
+      (portrait.colors[i01 + c] as number) * wa01 +
+      (portrait.colors[i11 + c] as number) * wa11;
+    return sum / (255 * sumW);
   };
   const nx = Math.min(portrait.width - 1, Math.round(sx));
   const ny = Math.min(portrait.height - 1, Math.round(sy));
   const part = PARTS[portrait.faces[at(nx, ny)] as number] ?? "none";
   return {
-    r: bilerp(0),
-    g: bilerp(1),
-    b: bilerp(2),
-    a: bilerp(3),
+    r: channel(0),
+    g: channel(1),
+    b: channel(2),
+    a,
     part,
     nearWindow: part === "wall" && hasAdjacentWindow(portrait, nx, ny),
   };
@@ -817,14 +928,20 @@ export function seenFromPortrait(
   portrait: Portrait,
   size: { readonly width: number; readonly height: number },
   backdrop: SeenBackdrop,
-): Required<Seen> {
+): Seen {
   const { width, height } = size;
   const count = width * height;
   const colors = new Float32Array(count * 3);
   const kinds = new Uint8Array(count);
   const distances = new Float32Array(count);
-  const materials = new Uint8Array(count);
-  const { sky, ground } = groundColors(backdrop.hour, backdrop.colors);
+  const materials = isArchitectural(backdrop.kind)
+    ? new Uint8Array(count)
+    : undefined;
+  const { sky, ground } = groundColors(
+    backdrop.hour,
+    backdrop.colors,
+    backdrop.dryness ?? 0,
+  );
   const placed = placementOf(portrait, size, backdrop.horizon);
 
   for (let y = 0; y < height; y++) {
@@ -850,74 +967,15 @@ export function seenFromPortrait(
       );
       kinds[i] = spot.kind;
       distances[i] = spot.distance;
-      materials[i] = spot.material;
+      if (materials !== undefined) materials[i] = spot.material;
     }
   }
-  return { width, height, colors, kinds, distances, materials };
-}
-
-/** A stroke tagged with the painter stage that produced it. */
-export interface StagedStroke {
-  readonly stroke: Stroke;
-  readonly stage: Stage;
-}
-
-/** A stroke paired with its continuous tip-to-tail animation window in seconds. */
-export interface TimedStroke {
-  readonly stroke: Stroke;
-  readonly begins: number;
-  readonly ends: number;
-}
-
-/** Alla-prima reveal windows (start, end, individual stroke sweep duration in seconds) across ~0.80s. */
-const STAGE_WINDOWS: Readonly<
-  Record<
-    Stage,
-    { readonly start: number; readonly end: number; readonly sweep: number }
-  >
-> = {
-  sketched: { start: 0.0, end: 0.13, sweep: 0.05 },
-  washed: { start: 0.08, end: 0.2, sweep: 0.065 },
-  covered: { start: 0.1, end: 0.29, sweep: 0.075 },
-  closed: { start: 0.24, end: 0.5, sweep: 0.062 },
-  painted: { start: 0.44, end: 0.66, sweep: 0.052 },
-  refined: { start: 0.58, end: STUDY_DURATION_S, sweep: 0.044 },
-  ended: { start: 0.72, end: STUDY_DURATION_S, sweep: 0.04 },
-};
-
-/**
- * Schedules staged study strokes onto a continuous, strictly monotonic `ends` timeline so
- * `Sheet`'s bristle shader sweeps every stroke smoothly tip-to-tail at 60fps over ~0.80s
- * instead of popping in coarse multi-stroke waves.
- */
-export function scheduleStudyStrokes(staged: readonly StagedStroke[]): {
-  readonly timed: readonly TimedStroke[];
-  readonly duration: number;
-} {
-  if (staged.length === 0) return { timed: [], duration: 0 };
-  // Group contiguous stage runs while preserving the planner's exact painter order.
-  const counts = new Map<Stage, number>();
-  for (const item of staged) {
-    counts.set(item.stage, (counts.get(item.stage) ?? 0) + 1);
-  }
-  const seenInStage = new Map<Stage, number>();
-  const timed: TimedStroke[] = [];
-  let lastEnd = 0;
-
-  for (const { stroke, stage } of staged) {
-    const win = STAGE_WINDOWS[stage];
-    const total = counts.get(stage) ?? 1;
-    const idx = seenInStage.get(stage) ?? 0;
-    seenInStage.set(stage, idx + 1);
-    const frac = total > 1 ? idx / (total - 1) : 0;
-    const maxBegin = Math.max(win.start, win.end - win.sweep);
-    const rawBegin = lerp(win.start, maxBegin, frac);
-    const rawEnd = Math.min(win.end, rawBegin + win.sweep);
-    // Satisfy `Notes.between`'s binary-search invariant: every stroke ends strictly after the previous one.
-    const ends = Math.max(rawEnd, lastEnd + 1e-4);
-    const begins = Math.min(rawBegin, ends - Math.min(win.sweep * 0.5, 0.015));
-    lastEnd = ends;
-    timed.push({ stroke, begins: Math.max(0, begins), ends });
-  }
-  return { timed, duration: lastEnd };
+  return {
+    width,
+    height,
+    colors,
+    kinds,
+    distances,
+    ...(materials !== undefined && { materials }),
+  };
 }

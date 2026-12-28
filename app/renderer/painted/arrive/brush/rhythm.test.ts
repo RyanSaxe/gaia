@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Stroke } from "../hand/stroke.ts";
-import { MAP_PACES, Rhythm } from "./rhythm.ts";
+import { MAP_PACES, PORTRAIT_PACES, Rhythm } from "./rhythm.ts";
 
 const WIDTH = 1984;
 /** A wide one through the whole picture, like the first ones over another picture. */
@@ -21,6 +21,14 @@ const wash = (dip: number): Stroke => ({
   way: [
     [100, 500],
     [1800, 520],
+  ],
+});
+
+const medium = (dip: number): Stroke => ({
+  ...wash(dip),
+  way: [
+    [200, 300],
+    [420, 340],
   ],
 });
 
@@ -48,5 +56,26 @@ describe("a stage of the picture", () => {
   it("keeps cold-map ground priming brisk rather than stalling for many seconds", () => {
     expect(MAP_PACES.prime.seconds).toBeLessThan(5);
     expect(MAP_PACES.land.seconds).toBeLessThan(MAP_PACES.due.seconds);
+  });
+  it("paces portrait alla-prima studies around ~2.0 seconds total across stages", () => {
+    const portraitWidth = 1472;
+    const rhythm = new Rhythm(portraitWidth, false, () => 0.5, PORTRAIT_PACES);
+    const counts = [
+      ["sketched", 32],
+      ["covered", 78],
+      ["closed", 220],
+      ["painted", 150],
+      ["refined", 160],
+    ] as const;
+    let dip = 0;
+    for (const [stage, count] of counts) {
+      if (stage === "covered") rhythm.reach("washed");
+      for (let i = 0; i < count; i++) {
+        rhythm.place(medium(Math.floor(dip++ / 5)));
+      }
+      rhythm.reach(stage);
+    }
+    expect(rhythm.time).toBeGreaterThanOrEqual(1.6);
+    expect(rhythm.time).toBeLessThanOrEqual(2.5);
   });
 });
