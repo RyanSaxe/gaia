@@ -86,8 +86,8 @@ export interface OwnEasel extends Easel {
   beside(picture?: Picture): void;
   /** Where that is on the screen. */
   besideOpening(): Opening | undefined;
-  /** How far it has come up toward a pointer, from 0 to 1. */
-  lift(share: number): void;
+  /** How warmly the small picture responds to a pointer, from 0 to 1. */
+  focus(share: number): void;
   /** Lets go of all pictures. */
   rest(): void;
 }
@@ -150,9 +150,9 @@ const MIDDLE = [
   [0.5, 0.7],
 ] as const;
 
-/** Milliseconds in which the land steps back behind the easel, and in which what leans beside it comes most of the way up. */
+/** Milliseconds in which the land steps back behind the easel, and in which warm light settles over what leans beside it. */
 const SETTLE = 220;
-const RISE = 55;
+const FOCUS = 135;
 /** So often the land behind an open page is drawn anew. The hour goes on there, and in this time it changes less than anybody sees. */
 const ANEW = 20_000;
 /** Milliseconds of one frame for the search of a place to stand. Nothing moves then, so they may be many. */
@@ -244,9 +244,9 @@ export class Owner implements Hand {
   #isSmallDue = false;
   /** The board one read or searched on last. It leans beside the map until one opens it again. */
   #last: Step | undefined;
-  /** Whether somebody points at what leans there, and how far it has come up for that. */
+  /** Whether somebody points at what leans there, and how warmly it is highlighted for that. */
   #isPointed = false;
-  #risen = 0;
+  #focused = 0;
   /** The last click on the land. */
   #first:
     | (Pick<ScreenSpot, "x" | "y"> & {
@@ -490,7 +490,7 @@ export class Owner implements Hand {
     }
     const passed = Math.max(0, now - this.#framed);
     this.#framed = now;
-    this.#rise(passed);
+    this.#focus(passed);
     const isLit = this.#land.tend();
     if (isLit && now - this.#drawn > ANEW) this.#surround();
     this.#leanMap();
@@ -574,8 +574,8 @@ export class Owner implements Hand {
     this.#small = undefined;
     this.#isSmallDue = false;
     this.#isPointed = false;
-    this.#risen = 0;
-    this.easel.lift(0);
+    this.#focused = 0;
+    this.easel.focus(0);
     if (front === undefined || piece === undefined) {
       this.#leaveEasel();
       this.#land.hold(false);
@@ -605,12 +605,12 @@ export class Owner implements Hand {
     const { shot } = this.#way.at(-2) ?? this.#last ?? {};
     this.easel.beside(shot ?? this.#pieces.search?.empty(this.easel));
   }
-  #rise(passed: number): void {
+  #focus(passed: number): void {
     const goal = this.#isPointed ? 1 : 0;
-    if (this.#risen === goal) return;
-    this.#risen += (goal - this.#risen) * (1 - Math.exp(-passed / RISE));
-    if (Math.abs(goal - this.#risen) < 0.01) this.#risen = goal;
-    this.easel.lift(this.#risen);
+    if (this.#focused === goal) return;
+    this.#focused += (goal - this.#focused) * (1 - Math.exp(-passed / FOCUS));
+    if (Math.abs(goal - this.#focused) < 0.01) this.#focused = goal;
+    this.easel.focus(this.#focused);
   }
 
   // Keys
@@ -735,7 +735,7 @@ export class Owner implements Hand {
     if (isOnSmall) this.#swap();
     else if (!isUsed && !isOnPicture) this.#stepBack();
   }
-  /** What leans there comes up toward a pointer. A finger only points while it is down. */
+  /** What leans there catches warm light under a pointer without lifting off the ground. A finger only points while it is down. */
   #notePointing(
     gesture: Gesture,
     event: PointerEvent | WheelEvent,
@@ -744,7 +744,7 @@ export class Owner implements Hand {
     if (gesture === "wheel") return;
     const isLifted = gesture === "up" || gesture === "click";
     this.#isPointed = isOnSmall && !(isLifted && isFinger(event));
-    if (gesture === "move" && isOnSmall) showHand(event);
+    if (gesture === "move") setHand(event, isOnSmall);
   }
   #isOnSmall(spot: ScreenSpot): boolean {
     const small = this.easel.besideOpening();
@@ -832,9 +832,10 @@ export class Owner implements Hand {
   }
 }
 
-/** Shows that a click does something there. */
-function showHand({ target }: PointerEvent | WheelEvent): void {
-  (target as HTMLElement).style.cursor = "pointer";
+/** Shows that a click does something there, and clears the hand cursor once the pointer leaves. */
+function setHand({ target }: PointerEvent | WheelEvent, isHand: boolean): void {
+  const style = (target as HTMLElement | null)?.style;
+  if (style !== undefined) style.cursor = isHand ? "pointer" : "";
 }
 const isFinger = (event: PointerEvent | WheelEvent): boolean =>
   "pointerType" in event && event.pointerType === "touch";

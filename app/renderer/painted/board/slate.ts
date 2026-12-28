@@ -6,10 +6,12 @@ import tall from "./assets/haze-tall.webp";
 import wide from "./assets/haze-wide.webp";
 import { type Context, channelsOf, contextOf, sheetOf } from "./sheet.ts";
 
-const SLATE = "#1a3338";
-const CHALK = "#c8d9d1";
-/** How strongly the haze lies there. Every letter has to read as on a plain color. */
-const STRENGTH = 0.38;
+const SLATE_CENTER = "#1d3235";
+const SLATE_EDGE = "#122124";
+const SLATE_CORNER = "#0d191c";
+const CHALK = "#d4dfd6";
+/** How strongly the wiped chalk haze lies there. Every letter still reads effortlessly. */
+const STRENGTH = 0.42;
 
 /** Old chalk on a wide board and on a tall one, white where it is thick. The pictures are stretched to their whole range, and `most` is how thick their white is. */
 const HAZES = {
@@ -69,10 +71,31 @@ export async function bringSlate(): Promise<PaintSlate> {
     const canvas = document.createElement("canvas");
     Object.assign(canvas, { width, height });
     const g = contextOf(canvas);
-    g.fillStyle = SLATE;
+    // Aged studio slate: slightly warmer and lighter where chalk has been written and wiped, deeper in the corners.
+    const radius = Math.hypot(width * 0.56, height * 0.58);
+    const body = g.createRadialGradient(
+      width * 0.48,
+      height * 0.44,
+      radius * 0.08,
+      width * 0.5,
+      height * 0.5,
+      radius,
+    );
+    body.addColorStop(0, SLATE_CENTER);
+    body.addColorStop(0.68, SLATE_EDGE);
+    body.addColorStop(1, SLATE_CORNER);
+    g.fillStyle = body;
     g.fillRect(0, 0, width, height);
     g.imageSmoothingQuality = "high";
     g.drawImage(hazes[width < height ? "tall" : "wide"], 0, 0, width, height);
+    // Faint settled chalk dust just above the wooden chalk ledge.
+    const dustH = Math.max(12, Math.round(height * 0.042));
+    const dust = g.createLinearGradient(0, height - dustH, 0, height);
+    dust.addColorStop(0, "rgba(226, 219, 198, 0)");
+    dust.addColorStop(0.7, "rgba(226, 219, 198, 0.032)");
+    dust.addColorStop(1, "rgba(232, 224, 202, 0.075)");
+    g.fillStyle = dust;
+    g.fillRect(0, height - dustH, width, dustH);
     g.fillStyle = grain;
     g.fillRect(0, 0, width, height);
     return canvas;

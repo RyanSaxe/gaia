@@ -14,13 +14,7 @@ import {
   flatCorners,
   plankCorners,
 } from "./screen.ts";
-import {
-  frameOf,
-  raised,
-  smallGrass,
-  smallShadows,
-  stakesOf,
-} from "./small.ts";
+import { frameOf, smallGrass, smallShadows, stakesOf } from "./small.ts";
 
 const LENS = Math.tan((17 * Math.PI) / 180);
 const screen: Screen = { width: 1600, height: 1000, lens: LENS };
@@ -112,14 +106,9 @@ describe("the grass at the easel", () => {
 });
 
 describe("the small picture", () => {
-  it("comes up toward whoever points at it, with its frame", () => {
+  it("frames its four grounded corners without lifting off the earth", () => {
     const { corners } = smallOf(dry);
-    const up = raised(corners, 0.1);
-    up.forEach(([, y, z], i) => {
-      expect(y).toBeCloseTo((corners[i]?.[1] as number) + 0.1, 10);
-      expect(z).toBeLessThan(corners[i]?.[2] as number);
-    });
-    expect(frameOf(up)).toHaveLength(4);
+    expect(frameOf(corners)).toHaveLength(4);
   });
 
   it("keeps the distance of each corner, for a true perspective", () => {

@@ -74,13 +74,6 @@ export const stakesOf = (small: Leaning): Plank[] =>
       })
     : [];
 
-/** Its corners once it has come up by so many meters, a little toward whoever points at it. */
-export function raised(corners: Corners, up: number): Corners {
-  const moved = ([x, y, z]: Spot): Spot => [x, y + up, z - 2.5 * up];
-  const [a, b, c, d] = corners;
-  return [moved(a), moved(b), moved(c), moved(d)];
-}
-
 /** The four pieces of its frame. Those across reach over the uprights. */
 export function frameOf([a, b, c, d]: Corners): Plank[] {
   const piece = (from: Spot, to: Spot, grain: number, over = 0): Plank => {

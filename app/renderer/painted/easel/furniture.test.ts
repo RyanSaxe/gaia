@@ -60,9 +60,8 @@ interface Seen {
   readonly picture: Box;
   readonly frame: Box;
   readonly ledge: Box;
-  /** The small picture with its frame, as it leans and as it comes up to a pointer. */
+  /** The small picture with its frame, firmly planted in the grass. */
   readonly small: Box;
-  readonly raised: Box;
   readonly feet: readonly { readonly x: number; readonly y: number }[];
 }
 
@@ -100,14 +99,13 @@ function look(
     throw new Error("The easel has no ledge, or nothing leans beside it.");
   }
   const edge = 0.0085;
-  const smallAt = (rise: number): Box =>
-    boxOf(
-      (is.small?.corners ?? []).map(([cx, cy, cz], i) => [
-        cx + (i % 3 === 0 ? -edge : edge),
-        cy + (i < 2 ? edge : -edge) + rise,
-        cz - 2.5 * rise,
-      ]),
-    );
+  const smallBox = boxOf(
+    (is.small?.corners ?? []).map(([cx, cy, cz], i) => [
+      cx + (i % 3 === 0 ? -edge : edge),
+      cy + (i < 2 ? edge : -edge),
+      cz,
+    ]),
+  );
   return {
     name: `${name}, ${width} x ${height}`,
     window,
@@ -118,8 +116,7 @@ function look(
       [plank.from[0], plank.from[1] + plank.half, 0],
       [plank.to[0], plank.to[1] - plank.half, 0],
     ]),
-    small: smallAt(0),
-    raised: smallAt(is.rise),
+    small: smallBox,
     feet: is.feet.map((f) => onScreen(f.at)),
   };
 }
@@ -145,11 +142,10 @@ const EVERYTHING = WINDOWS.flatMap((window) =>
 );
 
 describe("in a window of any shape", () => {
-  it("the small picture has air around it, also when it comes up to a pointer", () => {
-    for (const { name, small, raised, picture, frame, ledge } of EVERYTHING) {
+  it("the small picture has air around it and stays grounded", () => {
+    for (const { name, small, picture, frame, ledge } of EVERYTHING) {
       for (const other of [picture, frame, ledge]) {
         expect(between(small, other), name).toBeGreaterThanOrEqual(4);
-        expect(between(raised, other), name).toBeGreaterThanOrEqual(1);
       }
     }
   });

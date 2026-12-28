@@ -120,7 +120,7 @@ class FakeEasel implements OwnEasel {
   stands = 0;
   /** How far the land had stepped back when it was drawn last. */
   quiet = 0;
-  risen = 0;
+  focused = 0;
   small: string | undefined;
 
   size(): { width: number; height: number } {
@@ -147,8 +147,8 @@ class FakeEasel implements OwnEasel {
   beside(small?: HTMLCanvasElement): void {
     this.small = (small as unknown as { name: string } | undefined)?.name;
   }
-  lift(share: number): void {
-    this.risen = share;
+  focus(share: number): void {
+    this.focused = share;
   }
   rest(): void {
     this.isKept = false;
@@ -693,27 +693,27 @@ describe("the map and the board", () => {
     expect(pages.map.lit).toEqual(lightOf("a"));
   });
 
-  it("lift the small one toward whoever points at it, and then draw nothing more", () => {
+  it("warmly highlights the small one under a pointer without lifting it, and clears the cursor on leave", () => {
     const world = new World();
     world.press("m");
     world.frames(400);
     world.point("move", 0.1, 0.9);
-    world.frames(50);
-    expect(world.easel.risen).toBeGreaterThan(0.2);
-    expect(world.easel.risen).toBeLessThan(1);
-    world.frames(600);
-    expect(world.easel.risen).toBe(1);
+    world.frames(100);
+    expect(world.easel.focused).toBeGreaterThan(0.2);
+    expect(world.easel.focused).toBeLessThan(1);
+    world.frames(1000);
+    expect(world.easel.focused).toBe(1);
     world.point("move", 0.5, 0.5);
-    world.frames(600);
-    expect(world.easel.risen).toBe(0);
+    world.frames(1000);
+    expect(world.easel.focused).toBe(0);
     // A finger only points while it is down.
     world.point("down", 0.1, 0.9, "touch");
-    world.frames(100);
-    expect(world.easel.risen).toBeGreaterThan(0.5);
+    world.frames(180);
+    expect(world.easel.focused).toBeGreaterThan(0.5);
     world.point("move", 0.1, 0.5, "touch");
     world.point("up", 0.1, 0.5, "touch");
-    world.frames(600);
-    expect(world.easel.risen).toBe(0);
+    world.frames(1000);
+    expect(world.easel.focused).toBe(0);
     expect(world.owner.is).toBe("map");
   });
 

@@ -26,8 +26,6 @@ const LEGIBLE = 62;
 const READABLE = 320;
 /** Pixels over the frame for the edge of the board one came from. */
 const STRIP = 34;
-/** Meters that the small picture comes up when one points at it. */
-const LIFT = { beside: 0.02, between: 0.01 } as const;
 /** How far behind the picture the small one leans, and how far it is turned. */
 const LEANS = { behind: 0.12, turn: 0.16 } as const;
 
@@ -107,8 +105,8 @@ function betweenRoom(
 ): Divided {
   const foot = 0.94 * height;
   const ledge = WOOD.ledge * meter;
-  // What it comes up, its frame and the grass under it, and some air.
-  const gap = (LIFT.between + 0.022) * meter + 4;
+  // Its frame, the grass under it, and some air.
+  const gap = 0.022 * meter + 4;
   const floor = Math.min(0.708 * height, foot - 1.1 * SMALLEST - gap - ledge);
   const high = floor - top;
   const beside = 2 * Math.max(4, 0.01 * width);
@@ -192,8 +190,6 @@ export interface Hung {
 export interface Furniture {
   readonly room: Room;
   readonly hung: Hung;
-  /** How far the small picture comes up when one points at it. */
-  readonly rise: number;
   /** The two legs in front, and the one behind. */
   readonly feet: readonly [Foot, Foot, Foot];
   /** The wood behind the picture and that before it. */
@@ -262,11 +258,9 @@ class Arrangement {
       noteForm === undefined
         ? undefined
         : this.#nailed(noteForm, feet[1], small);
-    const { isBeside } = this.#room;
     return {
       room: this.#room,
       hung: this.#hung,
-      rise: isBeside ? LIFT.beside : LIFT.between,
       feet,
       behind: this.#behind(feet),
       before: this.#before(),

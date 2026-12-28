@@ -13,6 +13,7 @@ import {
   MAPS,
   type Plank,
   type Spot,
+  WOOD,
   fit,
   furniture,
 } from "../furniture.ts";
@@ -36,7 +37,6 @@ import {
 import {
   type Shadow,
   frameOf,
-  raised,
   smallGrass,
   smallShadows,
   stakesOf,
@@ -94,7 +94,7 @@ const strip = (from: Spot, to: Spot, grain: number): Plank => ({
   stands: false,
 });
 
-/** Thin wood inside the frame, so that the picture lies in it and not on it. */
+/** Thin wood inside the frame, so that the picture lies recessed in it and not pasted on it. */
 function edgesOf({ x, half, top, bottom }: Hung): Plank[] {
   const lip = 0.006;
   const out = half + 0.012;
@@ -103,10 +103,34 @@ function edgesOf({ x, half, top, bottom }: Hung): Plank[] {
   const upright = (at: number, grain: number): Plank =>
     strip([at, bottom - 0.012, 0], [at, top + 0.012, 0], grain);
   return [
-    across(bottom - lip, 1.7),
+    across(bottom - lip, 9.7),
     upright(x - half - lip, 8.3),
     upright(x + half + lip, 9.4),
     across(top + lip, 10.5),
+  ];
+}
+
+/** A worn wooden felt eraser and a resting piece of natural chalk tucked quietly on the easel's ledge. */
+function chalkTrayOf({ x, half, bottom }: Hung): Plank[] {
+  const topOfLedge = bottom - WOOD.frame + 0.002;
+  const span = Math.min(half * 0.72, 0.56);
+  const eraserFrom = x + span - 0.14;
+  const chalkFrom = x + span - 0.27;
+  return [
+    {
+      from: [eraserFrom, topOfLedge + 0.003, -0.056],
+      to: [eraserFrom + 0.075, topOfLedge + 0.0025, -0.056],
+      half: 0.0095,
+      grain: 54,
+      stands: false,
+    },
+    {
+      from: [chalkFrom, topOfLedge - 0.002, -0.057],
+      to: [chalkFrom + 0.052, topOfLedge - 0.001, -0.057],
+      half: 0.0046,
+      grain: 48,
+      stands: false,
+    },
   ];
 }
 
@@ -143,10 +167,13 @@ export class WoodenEasel implements OwnEasel, MapEasel {
   #small: Leans | undefined;
   #smallBlades: readonly Blade[] = [];
   #shadows: readonly Shadow[] = [];
-  #lifted = 0;
+  #focused = 0;
   #strongest = 0;
   #nameAt: Box = NOWHERE;
   #figureAt: Box = NOWHERE;
+  #lanternOverlay:
+    | { readonly key: string; readonly element: HTMLCanvasElement }
+    | undefined;
 
   constructor({ gl, lens, note }: EaselOrder) {
     this.#gl = gl;
@@ -375,13 +402,14 @@ export class WoodenEasel implements OwnEasel, MapEasel {
     this.#isStale = true;
   }
 
-  lift(share: number): void {
-    if (share === this.#lifted) return;
-    this.#lifted = share;
+  focus(share: number): void {
+    if (share === this.#focused) return;
+    this.#focused = share;
     this.#isStale = true;
   }
 
   rest(): void {
+    this.#dropLanternOverlay();
     this.beside();
     this.#clearOverlays();
     this.#picture.clear(BARE);
@@ -420,6 +448,8 @@ export class WoodenEasel implements OwnEasel, MapEasel {
 
   stand(light: HourLight, quiet: number): void {
     const lights = { hour: light, near: nearLamp(light) };
+    const night = darknessOf(light);
+    this.#syncLanternOverlay(light, night);
     this.#begin();
     this.#drawSheet(light, quiet);
     this.#drawBehind(lights);
@@ -427,14 +457,42 @@ export class WoodenEasel implements OwnEasel, MapEasel {
     const { hung, before } = this.#furniture;
     this.#drawWood(edgesOf(hung), lights.near);
     this.#drawWood(before, lights.near);
-    if (darknessOf(light) > 0.05) this.#drawWood(lanternOf(hung), lights.near);
+    this.#drawWood(chalkTrayOf(hung), lights.near);
+    if (night > 0.05) this.#drawWood(lanternOf(hung), lights.near);
     this.#end();
     this.#isStale = false;
-    // For the letters and the wood that the page lays over it.
+    // For the letters, wood, and lantern glow that the page lays over the easel.
     for (const [i, name] of (["r", "g", "b"] as const).entries()) {
       const part = lights.near[i as 0 | 1 | 2].toFixed(3);
       document.documentElement.style.setProperty(`--hour-${name}`, part);
     }
+    document.documentElement.style.setProperty("--night", night.toFixed(3));
+  }
+
+  /** Composites the hanging night lantern above `.board-layer` (including `.board-behind`) using a cached cutout computed before `#drawSheet`. */
+  #syncLanternOverlay(light: HourLight, night: number): void {
+    if (night <= 0.05 || typeof document === "undefined") {
+      this.#dropLanternOverlay();
+      return;
+    }
+    const { hung } = this.#furniture;
+    const { width, height } = this.#screen;
+    const key = `${width}x${height} ${hung.x.toFixed(4)} ${hung.top.toFixed(4)} ${night.toFixed(2)}`;
+    if (this.#lanternOverlay?.key === key) return;
+    this.#dropLanternOverlay();
+    const cut = this.#cutLantern(light);
+    if (cut === undefined) return;
+    const { canvas, x, y } = cut;
+    const ratio = this.#ratio || 1;
+    canvas.className = "easel-lantern";
+    canvas.style.cssText = `position:fixed;left:${x / ratio}px;top:${y / ratio}px;width:${canvas.width / ratio}px;height:${canvas.height / ratio}px;z-index:20;pointer-events:none;`;
+    document.body.append(canvas);
+    this.#lanternOverlay = { key, element: canvas };
+  }
+
+  #dropLanternOverlay(): void {
+    this.#lanternOverlay?.element.remove();
+    this.#lanternOverlay = undefined;
   }
 
   #begin(): void {
@@ -541,18 +599,19 @@ export class WoodenEasel implements OwnEasel, MapEasel {
   }
 
   #drawSmall({ hour, near }: Lights): void {
-    const { small: place, rise } = this.#furniture;
+    const { small: place } = this.#furniture;
     const small = this.#small;
     if (small === undefined || place === undefined) return;
     const gl = this.#gl;
     this.#drawWood(stakesOf(place), near);
-    const corners = raised(place.corners, rise * this.#lifted);
+    const { corners } = place;
     this.#leaning.use(NOTHING);
     this.#leaning.bind("painting", gl.TEXTURE_2D, small.picture.texture);
     this.#leaning.bind("glow", gl.TEXTURE_2D, small.glow.texture);
     this.#leaning.set("light", near);
+    this.#leaning.set("warm", this.#focused);
     this.#drawCorners(flatCorners(corners, this.#screen));
-    this.#drawWood(frameOf(corners), near);
+    this.#drawWood(frameOf(corners), near, this.#focused);
     this.#drawGrass(this.#smallBlades, hour);
   }
 
@@ -566,9 +625,10 @@ export class WoodenEasel implements OwnEasel, MapEasel {
     this.#drawCorners(flatCorners(corners, this.#screen));
   }
 
-  #drawWood(planks: readonly Plank[], light: HourLight): void {
+  #drawWood(planks: readonly Plank[], light: HourLight, warm = 0): void {
     this.#wood.use(NOTHING);
     this.#wood.set("light", light);
+    this.#wood.set("warm", warm);
     this.#drawCorners(plankCorners(planks, this.#screen));
   }
 
@@ -590,15 +650,20 @@ export class WoodenEasel implements OwnEasel, MapEasel {
 
   /** The lantern as a picture of its own, for whatever is laid over the canvas and hangs behind it. By day there is none. What the canvas showed is lost. */
   lantern(light: HourLight): LanternPicture | undefined {
+    this.#dropLanternOverlay();
+    return this.#cutLantern(light);
+  }
+
+  #cutLantern(light: HourLight): LanternPicture | undefined {
     if (darknessOf(light) <= 0.05) return undefined;
     const { hung } = this.#furniture;
     const { height } = this.#screen;
     const [fromX, fromY] = this.#pixels([
-      hung.x - 0.03,
+      hung.x - 0.036,
       hung.top - 0.048,
       -0.1,
     ]);
-    const [toX, toY] = this.#pixels([hung.x + 0.03, hung.top + 0.085, -0.1]);
+    const [toX, toY] = this.#pixels([hung.x + 0.036, hung.top + 0.092, -0.1]);
     const [x, y] = [Math.floor(fromX), Math.floor(fromY)];
     const wide = Math.ceil(toX) - x;
     const tall = Math.min(height, Math.ceil(toY)) - y;

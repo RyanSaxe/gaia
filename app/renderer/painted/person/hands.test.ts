@@ -190,7 +190,7 @@ describe("pointer drag deadzone and double-click stability", () => {
       keep: () => {},
       stand: () => {},
       beside: () => {},
-      lift: () => {},
+      focus: () => {},
       rest: () => {},
     } as unknown as OwnEasel;
     const treeEntry: Entry = {
