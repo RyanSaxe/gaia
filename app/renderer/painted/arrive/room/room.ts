@@ -90,8 +90,6 @@ export class Room implements Foyer {
   readonly #pictures = new Map<Form, HTMLImageElement>();
   /** The form of a canvas that is painted on. It stays, whatever becomes of the window. */
   #kept: Form | undefined;
-  /** Stable viewport size the room was last furnished for, used to ignore iOS Safari URL-bar height-only bounces. */
-  #sizedTo: { readonly width: number; readonly height: number } | undefined;
   #hung: ((hanging: Hanging) => void) | undefined;
   #isOpen = false;
 
@@ -107,23 +105,8 @@ export class Room implements Foyer {
       "position:absolute;inset:auto 0 6%;margin:0;text-align:center";
     this.#line.style.color = cssOf(wordsOn(wall));
     into.append(this.layer, this.#line);
-    this.#sized = new ResizeObserver(() => this.#onResize());
+    this.#sized = new ResizeObserver(() => this.#furnish());
     this.#sized.observe(this.layer);
-  }
-
-  #onResize(): void {
-    const { clientWidth: width, clientHeight: height } = this.layer;
-    if (width === 0 || height === 0) return;
-    // Ignore mobile Safari address-bar height-only shifts while the canvas is painted or opening.
-    const prev = this.#sizedTo;
-    if (
-      prev !== undefined &&
-      Math.abs(width - prev.width) <= 2 &&
-      Math.abs(height - prev.height) < 160
-    ) {
-      return;
-    }
-    this.#furnish();
   }
 
   say(line = ""): void {
@@ -197,10 +180,19 @@ export class Room implements Foyer {
     this.layer.remove();
   }
 
+  #resizeLayer(width: number, height: number, density: number): void {
+    const pixelWidth = Math.round(width * density);
+    const pixelHeight = Math.round(height * density);
+    if (this.layer.width === pixelWidth && this.layer.height === pixelHeight) {
+      return;
+    }
+    this.layer.width = pixelWidth;
+    this.layer.height = pixelHeight;
+  }
+
   #furnish(): void {
     const { clientWidth: width, clientHeight: height } = this.layer;
     if (width === 0 || height === 0) return;
-    this.#sizedTo = { width, height };
     const { form } = this;
     const density = Math.min(SHARPEST, devicePixelRatio);
     const { room, canvas } = hangingIn({ width, height }, form, density);
@@ -208,11 +200,10 @@ export class Room implements Foyer {
     const picture = this.#pictureOf(form);
     // Until another picture has come the old one stays, stretched.
     if (!picture.complete || picture.naturalWidth === 0 || !this.#isLit) return;
-    this.layer.width = Math.round(width * density);
-    this.layer.height = Math.round(height * density);
+    this.#resizeLayer(width, height, density);
     const g = this.layer.getContext("2d");
     if (g === null) return;
-    g.scale(density, density);
+    g.setTransform(density, 0, 0, density, 0, 0);
     g.imageSmoothingQuality = "high";
     this.#draw(g, picture, room, { width, height });
     if (!this.#isOpen) return;
