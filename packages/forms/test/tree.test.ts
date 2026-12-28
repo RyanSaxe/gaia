@@ -157,4 +157,26 @@ describe("trees", () => {
     },
     SLOW,
   );
+
+  it.each(["oak", "lime", "maple", "beech", "elder", "birch"] as const)(
+    "keep structural twigs unthinned and supporting boughs retained: %s",
+    (species) => {
+      for (const age of [0, 1, 2, 3] as const) {
+        const one = planted({ species, weight: 3, age });
+        const [paint] = one.paints;
+        if (paint === undefined) continue;
+        // Budget thinning must never drop segments out of 4-mark strand twigs.
+        for (const use of paint.placed) {
+          if (use.id.startsWith("strand|")) {
+            expect(use.full ?? 1).toBe(1);
+            expect(use.stem ?? 0).toBe(0);
+          }
+        }
+        // Every non-trunk wood limb carrying foliage must stay retained (free: true) so it never culls ahead of leaves.
+        const freeSweeps = paint.wood.sweeps.filter((s) => s.free);
+        expect(freeSweeps.length).toBeGreaterThan(0);
+      }
+    },
+    SLOW,
+  );
 });

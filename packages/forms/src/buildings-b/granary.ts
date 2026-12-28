@@ -7,6 +7,14 @@ import { type Vec3, clamp, lerp, noise } from "@gaia/numbers";
 import { type Draw, wobble } from "../beds/chance.ts";
 import { boxOf, cylinderOf, turnedOf } from "../bodies.ts";
 import type { Age, Form } from "../form.ts";
+import {
+  type DormerStyle,
+  addGableFinials,
+  addRoofDormer,
+  addStoneChimneyStack,
+  pickBuildingDefaults,
+  pickShutterRow,
+} from "../buildings-a/kit.ts";
 import { frameAt, within } from "../home/space.ts";
 import { SIDES, type Side, flared } from "../home/volumes.ts";
 import { footBeds } from "../landmark/beds.ts";
@@ -53,6 +61,12 @@ class Granary {
   readonly #over: number;
   readonly #sag: number;
   readonly #side: Side;
+  readonly #upperSkin: "plaster" | "boards";
+  readonly #dormerStyle: DormerStyle;
+  readonly #hasDormer: boolean;
+  readonly #hasChimney: boolean;
+  readonly #hasShed: boolean;
+  readonly #shutterRow: number;
 
   constructor(site: Site, age: Age) {
     const { rank, isSlender } = site;
@@ -63,19 +77,25 @@ class Granary {
     this.#seed = seedOf(draw);
     this.#w =
       at5([3.6, 4.3, 5.1, 6.0, 7.0], rank) *
-      (isSlender ? 0.92 : 1.08) *
-      range(draw, 0.96, 1.04);
+      (isSlender ? 0.9 : 1.09) *
+      range(draw, 0.94, 1.06);
     this.#l =
       at5([4.6, 5.5, 6.6, 7.9, 9.2], rank) *
       (isSlender ? 0.94 : 1.06) *
-      range(draw, 0.96, 1.04);
+      range(draw, 0.94, 1.06);
     this.#plinthH = at5([0.82, 0.92, 1.02, 1.12, 1.24], rank);
     this.#wallH =
-      at5([2.45, 2.85, 3.3, 3.8, 4.3], rank) * (isSlender ? 1.08 : 0.95);
-    this.#rise = this.#w * range(draw, 0.78, 0.94);
-    this.#over = 0.56 + rank * 0.05;
+      at5([2.45, 2.85, 3.3, 3.8, 4.3], rank) * (isSlender ? 1.08 : 0.94);
+    this.#rise = this.#w * range(draw, 0.72, 1.02);
+    this.#over = 0.58 + rank * 0.05;
     this.#sag = 0.05 + site.decay * 0.44;
     this.#side = draw() < 0.5 ? -1 : 1;
+    this.#upperSkin = draw() < 0.56 ? "plaster" : "boards";
+    this.#dormerStyle = draw() < 0.5 ? "arched" : "gabled";
+    this.#hasDormer = draw() < 0.65;
+    this.#hasChimney = draw() < 0.58;
+    this.#hasShed = rank >= 3 || (rank >= 1 && draw() < 0.62);
+    this.#shutterRow = pickShutterRow(site.roof, draw);
   }
 
   get #eaveBaseY(): number {
@@ -106,11 +126,37 @@ class Granary {
     this.#upperStorehouse();
     this.#loadingBayAndHoist();
     this.#clayRoof();
-    if (this.#site.rank >= 3) this.#sideCartShed();
+    if (this.#hasDormer) {
+      addRoofDormer(this.#site, {
+        side: this.#side > 0 ? -1 : 1,
+        z: 0.15,
+        faceX: this.#w * 0.44,
+        roofY: (x) => this.#roofY(x),
+        width: 1.04,
+        height: 1.02,
+        style: this.#dormerStyle,
+        seed: this.#seed + 510,
+        shutter: this.#shutterRow,
+      });
+    }
+    if (this.#hasChimney) {
+      addStoneChimneyStack(
+        this.#site,
+        frameAt(-this.#side * (this.#w * 0.3), 0, -this.#l * 0.48 - 0.14, 0),
+        {
+          width: 0.74,
+          topY: this.#ridgeY + 0.85,
+          pots: 2,
+          seed: this.#seed + 560,
+          hasBreast: true,
+        },
+      );
+    }
+    if (this.#hasShed) this.#sideCartShed();
     this.#sacksAndProps();
     this.#entryAndBeds();
     this.#solids();
-    return this.#l * 0.5 + 2.4;
+    return this.#l * 0.5 + 2.6;
   }
 
   /** Grounded stone plinth base (`sink: 1.2`) wrapped with mushroom-shaped staddle stones. */
@@ -284,8 +330,8 @@ class Granary {
         isClean: true,
         thick: 0.28,
         hasInside: site.isDerelict,
-        skin: "plaster",
-        ivy: 0.12 + 0.52 * site.wild,
+        skin: this.#upperSkin,
+        ivy: 0.22 + 0.52 * site.wild,
         course: 0.26,
         long: 0.5,
         drawn: 0.65,
@@ -294,7 +340,9 @@ class Granary {
         foot: 0.6,
       });
       this.#fillOpenings(sheet, openings, k);
-      this.#timberBracing(frame, wide, y0, eaveY, isGable);
+      if (this.#upperSkin === "plaster") {
+        this.#timberBracing(frame, wide, y0, eaveY, isGable);
+      }
     }
   }
 
@@ -667,13 +715,27 @@ class Granary {
           )
         : undefined;
       roofOver(site, sheet, this.#seed + 210 + s, {
-        green: 0.26,
+        green: 0.34 + 0.2 * site.wild,
         kind: site.roof,
         field,
       });
+      if (!site.isRuined) {
+        garland(
+          site,
+          [
+            [s * reach, this.#roofY(reach) - 0.04, -halfL * 0.88],
+            [s * reach, this.#roofY(reach) - 0.04, halfL * 0.88],
+          ],
+          this.#seed + 225 + s,
+          { per: 78, drop: 0.3, bare: 0.32, size: 0.07 },
+        );
+      }
       this.#roofTimbers(s, reach, halfL);
     }
     this.#ridgeTiles(halfL);
+    if (this.#rise > this.#w * 0.82) {
+      addGableFinials(site, this.#ridgeY, halfL);
+    }
     if (site.isDerelict) this.#slippedTiles();
   }
 
@@ -748,11 +810,11 @@ class Granary {
     }
   }
 
-  /** Side lean-to cart shed / covered loading bay added on larger granaries (`weight >= 3`). */
+  /** Side lean-to cart shed / covered loading bay. */
   #sideCartShed(): void {
     const site = this.#site;
     const s = this.#side;
-    const shedW = 1.75 + (site.rank - 3) * 0.35;
+    const shedW = 1.6 + Math.max(0, site.rank - 2) * 0.3;
     const shedL = this.#l * 0.56;
     const xIn = s * (this.#w * 0.5);
     const xOut = s * (this.#w * 0.5 + shedW);
@@ -850,11 +912,11 @@ class Granary {
     footBeds(
       site,
       site.draws("beds"),
-      Math.hypot(this.#w, this.#l) * 0.5 + 0.2,
+      Math.hypot(this.#w, this.#l) * 0.5 + 0.24,
       {
-        n: 8 + site.rank * 2,
+        n: 12 + site.rank * 2,
         clear: 0.68,
-        size: 0.92,
+        size: 0.96,
       },
     );
     if (site.isDerelict) {
@@ -891,14 +953,10 @@ class Granary {
   }
 }
 
-/** Builds a stout raised stone-and-timber Granary with hoist beam, clay tiles and grain sacks. */
+/** Builds a compositional raised Granary with varied cladding, roof dormers, chimney & cart shed. */
 export function granary(asked: GranaryAsked, parts: Parts): Form {
-  const site = openSite(
-    asked,
-    "granary",
-    { stone: "honey", roof: "tile", build: "stout" },
-    parts,
-  );
+  const defaults = pickBuildingDefaults("granary", asked);
+  const site = openSite(asked, "granary", defaults, parts);
   const frontZ = new Granary(site, asked.age).build();
   return finishBuilding(site, frontZ, asked.weight);
 }

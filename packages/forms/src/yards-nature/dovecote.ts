@@ -2,7 +2,7 @@
 // stonePlinth sub-part, with string-course perching ledges, dark pigeon holes,
 // perched doves, conical clay-tile roof, and timber lantern cupola.
 
-import { type Stream, TAU, drawsFrom, lerp } from "@gaia/numbers";
+import { type Stream, TAU, drawsFrom, lerp, oneOf } from "@gaia/numbers";
 import { type Draw, wobble } from "../beds/chance.ts";
 import { boxOf, coneOf, cylinderOf, sphereOf, turnedOf } from "../bodies.ts";
 import type { Age, Block, Form, Post, Weight } from "../form.ts";
@@ -28,6 +28,8 @@ export interface DovecoteAsked {
   readonly stone?: StoneHue;
 }
 
+type CotePlan = "round" | "octagonal" | "square";
+
 interface CoteSpec {
   readonly paint: Paint;
   readonly draw: Draw;
@@ -35,15 +37,47 @@ interface CoteSpec {
   readonly baseR: number;
   readonly topR: number;
   readonly towerH: number;
+  readonly plan: CotePlan;
+  readonly roofRow: number;
   readonly age: Age;
   readonly decay: number;
   readonly stone: StoneHue;
 }
 
-/** Tapered cylindrical stone drum with moulded string-course perching ledges and arched timber door. */
+const STONE_CHOICES: readonly StoneHue[] = ["honey", "silver", "chalk", "rose"];
+const PLAN_CHOICES: readonly CotePlan[] = ["round", "octagonal", "square"];
+const ROOF_CHOICES = [R.clay, R.lead, R.thatch] as const;
+
+const PLAN_SIDES: Readonly<Record<CotePlan, number>> = {
+  round: 16,
+  octagonal: 8,
+  square: 4,
+};
+
+function addSquareCornerPosts(spec: CoteSpec): void {
+  if (spec.plan !== "square") return;
+  const { paint, baseY, baseR, towerH } = spec;
+  const corner = baseR * 0.7;
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      paint.built.bar(
+        [sx * corner, baseY, sz * corner],
+        [sx * corner * 0.92, baseY + towerH, sz * corner * 0.92],
+        [0.11, 0.11],
+        R.timber,
+        -0.04,
+      );
+    }
+  }
+}
+
+/** Tapered stone drum or octagonal/square half-timbered dovecote tower with perching ledges. */
 function buildTowerBody(spec: CoteSpec): void {
-  const { paint, draw, baseY, baseR, topR, towerH, stone, age, decay } = spec;
+  const { paint, draw, baseY, baseR, topR, towerH, plan, stone, age, decay } =
+    spec;
   const hue = STONE_HUES[stone];
+  const sides = PLAN_SIDES[plan];
+  const rotY = plan === "square" ? Math.PI / 4 : 0;
   const outline: readonly (readonly [number, number])[] = [
     [baseR * 1.03, baseY - 0.05],
     [baseR, baseY + 0.14],
@@ -56,7 +90,12 @@ function buildTowerBody(spec: CoteSpec): void {
     [topR + 0.11, baseY + towerH + 0.04],
     [topR * 0.92, baseY + towerH + 0.06],
   ];
-  paint.wood.add(turnedOf(outline, 16), hue.main, hue.tone - 0.03);
+  paint.wood.add(
+    turnedOf(outline, sides).turnedY(rotY),
+    plan === "square" ? R.cream : hue.main,
+    hue.tone - 0.03,
+  );
+  addSquareCornerPosts(spec);
   // Hand-brushed coursed ashlar stone texture marks around the drum.
   const courses = 8;
   for (let c = 0; c < courses; c++) {
@@ -212,19 +251,23 @@ function buildCupolaAndMoss(
   }
 }
 
-/** Steep conical clay-tile roof and timber-louvered lantern glover cupola. */
+/** Steep conical or pyramidal roof and timber-louvered lantern glover cupola. */
 function buildConicalRoof(spec: CoteSpec): void {
-  const { paint, draw, baseY, topR, towerH, age, decay } = spec;
+  const { paint, draw, baseY, topR, towerH, plan, roofRow, age, decay } = spec;
   const eaveY = baseY + towerH;
-  const roofH = topR * 1.48;
-  const eaveR = topR + 0.34;
+  const roofH = topR * lerp(1.25, 1.72, draw());
+  const eaveR = topR + 0.36;
   const coneSlope = Math.atan2(roofH, eaveR);
+  const roofSides = PLAN_SIDES[plan];
+  const rotY = plan === "square" ? Math.PI / 4 : 0;
   paint.wood.add(
-    coneOf(eaveR, roofH, 16).shifted(0, eaveY + roofH * 0.5, 0),
-    R.clay,
+    coneOf(eaveR, roofH, roofSides)
+      .turnedY(rotY)
+      .shifted(0, eaveY + roofH * 0.5, 0),
+    roofRow,
     -0.06 - decay * 0.06,
   );
-  // Hand-laid overlapping clay shingle tiles aligned cleanly along the conical slope.
+  // Hand-laid overlapping shingle tiles aligned cleanly along the conical slope.
   for (let tier = 0; tier < 6; tier++) {
     const t = (tier + 0.35) / 6;
     const r = lerp(eaveR * 0.97, 0.28, t) + 0.025;
@@ -242,7 +285,7 @@ function buildConicalRoof(spec: CoteSpec): void {
             coneSlope - 0.08 + decay * wobble(draw, 0.08),
           ),
         );
-      const row = age >= 3 && draw() < 0.28 ? R.lichen : R.clay;
+      const row = age >= 3 && draw() < 0.28 ? R.lichen : roofRow;
       paint.wood.add(
         boxOf(tileW, 0.032, 0.28),
         row,
@@ -254,16 +297,19 @@ function buildConicalRoof(spec: CoteSpec): void {
   buildCupolaAndMoss(spec, eaveY, eaveR, roofH);
 }
 
-/** Builds a storybook tapered round stone dovecote tower on a stone plinth. */
+/** Builds a compositional storybook dovecote (round, octagonal, or square half-timbered) on a deep stone plinth. */
 export function dovecote(asked: DovecoteAsked, parts: Parts): Form {
-  const { weight, age, rand, stone = "honey" } = asked;
+  const { weight, age, rand } = asked;
   const seed = Math.floor(rand.fork("dovecote").next() * 1e6);
   const draw = drawsFrom(seed * 149 + 29);
+  const stone = asked.stone ?? oneOf(STONE_CHOICES, draw);
+  const plan = oneOf(PLAN_CHOICES, draw);
+  const roofRow = oneOf(ROOF_CHOICES, draw);
   const paint = new Paint(parts);
   const decay = DECAY[age];
   const scale = WEIGHT_SCALE[weight];
-  const plinthR = 1.24 * scale;
-  const plinthH = 0.42 * lerp(0.88, 1.08, weight / 4);
+  const plinthR = 1.24 * scale * lerp(0.94, 1.08, draw());
+  const plinthH = 0.42 * lerp(0.88, 1.12, weight / 4);
   const solids: (Post | Block)[] = [];
   const plinth = stonePlinth(
     {
@@ -272,7 +318,7 @@ export function dovecote(asked: DovecoteAsked, parts: Parts): Form {
       radius: plinthR,
       height: plinthH,
       steps: 1,
-      shape: "circular",
+      shape: plan === "round" ? "circular" : "octagonal",
       stone,
       sink: 1.2,
       hasApron: true,
@@ -285,8 +331,10 @@ export function dovecote(asked: DovecoteAsked, parts: Parts): Form {
     draw,
     baseY: plinthH,
     baseR: 0.94 * scale,
-    topR: 0.82 * scale,
-    towerH: 2.35 * scale,
+    topR: 0.82 * scale * lerp(0.92, 1.06, draw()),
+    towerH: 2.35 * scale * lerp(0.88, 1.16, draw()),
+    plan,
+    roofRow,
     age,
     decay,
     stone,

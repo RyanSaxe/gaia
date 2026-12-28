@@ -30,8 +30,10 @@ import {
 } from "./shared.ts";
 
 export interface GazeboAsked extends CivicBaseAsked {
-  readonly roof?: "tile" | "slate";
+  readonly roof?: "tile" | "slate" | "thatch";
 }
+
+type GazeboRoofProfile = "conical" | "bell" | "tiered";
 
 interface GazeboSpec {
   readonly paint: Paint;
@@ -42,6 +44,8 @@ interface GazeboSpec {
   readonly eaveY: number;
   readonly roofRise: number;
   readonly roofRow: number;
+  readonly roofProfile: GazeboRoofProfile;
+  readonly trimRow: number;
   readonly decay: number;
   readonly age: Age;
   readonly roofSeed: number;
@@ -127,7 +131,7 @@ function buildPostsAndBeam(spec: GazeboSpec): void {
       [x, eaveY - 0.26, z],
       [nx, eaveY - 0.26, nz],
       [0.055, 0.07],
-      R.cream,
+      spec.trimRow,
       -0.06 - decay * 0.08,
     );
     // Curved knee brackets flanking each post under the ring beam.
@@ -278,6 +282,15 @@ function buildFinial(spec: GazeboSpec, peakY: number): void {
   }
 }
 
+function buildRoofCrown(spec: GazeboSpec, peakY: number): void {
+  if (spec.roofProfile === "tiered") {
+    buildTieredCupola(spec, peakY);
+    buildFinial(spec, peakY + 0.56);
+    return;
+  }
+  buildFinial(spec, peakY);
+}
+
 /** Raised hip ridge rolls, eave drip moldings, and turned wooden finial spire. */
 function buildRoofTrimAndFinial(
   spec: GazeboSpec,
@@ -285,14 +298,15 @@ function buildRoofTrimAndFinial(
   peakY: number,
 ): void {
   const { paint, draw, eaveY, roofRise, roofRow, decay, age } = spec;
+  const curveExp = spec.roofProfile === "bell" ? 1.48 : 1.16;
   const ridgeRow = roofRow === R.clay ? R.rosy : R.lead;
   for (let i = 0; i < SIDES; i++) {
     const [ex, ez] = cornerPos(overR, i);
     const a = cornerAngle(i);
     for (let s = 0; s < 5; s++) {
       if (age >= 4 && s < 2 && draw() < 0.45) continue;
-      const r0 = overR * (1 - s / 5) ** 1.16;
-      const r1 = overR * (1 - (s + 1) / 5) ** 1.16;
+      const r0 = overR * (1 - s / 5) ** curveExp;
+      const r1 = overR * (1 - (s + 1) / 5) ** curveExp;
       paint.wood.bar(
         [Math.sin(a) * r0, eaveY + roofRise * (s / 5) + 0.05, Math.cos(a) * r0],
         [
@@ -311,12 +325,55 @@ function buildRoofTrimAndFinial(
         [ex, eaveY - 0.03, ez],
         [nx, eaveY - 0.03, nz],
         [0.065, 0.11],
-        R.cream,
+        spec.trimRow,
         -0.04 - decay * 0.1,
       );
     }
   }
-  buildFinial(spec, peakY);
+  buildRoofCrown(spec, peakY);
+}
+
+/** Raised miniature octagonal lantern tier crowning a double-eave pagoda gazebo. */
+function buildTieredCupola(spec: GazeboSpec, basePeakY: number): void {
+  const { paint, roofRow, trimRow, decay } = spec;
+  const r = spec.deckR * 0.34;
+  const y0 = basePeakY - 0.22;
+  const h = 0.42;
+  for (let i = 0; i < SIDES; i++) {
+    const [x, z] = cornerPos(r, i);
+    paint.built.bar(
+      [x, y0 - 0.1, z],
+      [x, y0 + h, z],
+      [0.055, 0.055],
+      trimRow,
+      -0.02,
+    );
+    const [nx, nz] = cornerPos(r * 1.24, (i + 1) % SIDES);
+    const [ex, ez] = cornerPos(r * 1.24, i);
+    paint.built.bar(
+      [ex, y0 + h, ez],
+      [nx, y0 + h, nz],
+      [0.06, 0.06],
+      R.timber,
+      -0.04,
+    );
+  }
+  const cap = gridOf(
+    (u, v) => {
+      const a = u * TAU;
+      const cr = Math.max(0.02, r * 1.32 * (1 - v) ** 1.2);
+      return [Math.sin(a) * cr, y0 + h + v * 0.44, Math.cos(a) * cr];
+    },
+    8,
+    4,
+  );
+  paint.washes.push({
+    mesh: cap,
+    row: roofRow,
+    shift: -decay * 0.05,
+    patch: 0.7,
+    rough: 0.07,
+  });
 }
 
 /** Flared octagonal scalloped shingle conical roof, exposed rafters in ruin, and turned finial. */
@@ -355,7 +412,7 @@ function buildRoof(spec: GazeboSpec): void {
   buildRoofTrimAndFinial(spec, overR, peakY);
 }
 
-/** Paints scalloped shingle strokes across intact regions of one roof facet. */
+/** Paints fine-dab scalloped shingle or thatch strokes across intact regions of one roof facet. */
 function paintFacetShingles(
   spec: GazeboSpec,
   facet: number,
@@ -366,9 +423,10 @@ function paintFacetShingles(
 ): void {
   const { paint, draw, decay, age } = spec;
   const midA = cornerAngle(facet) + Math.PI / SIDES;
-  for (let c = 0; c < 8; c++) {
-    const v = (c + 0.45) / 8;
-    const tiles = Math.max(2, Math.round((1 - v) * 9));
+  const isThatch = roofRow === R.thatch;
+  for (let c = 0; c < 11; c++) {
+    const v = (c + 0.45) / 11;
+    const tiles = Math.max(3, Math.round((1 - v) * 14));
     for (let t = 0; t < tiles; t++) {
       const u = (t + 0.5) / tiles;
       if (decay >= 0.3 && holeAt(u, v) >= holeCut - 0.03) continue;
@@ -380,10 +438,12 @@ function paintFacetShingles(
           p[2] + Math.cos(midA) * 0.02,
         ],
         n: [Math.sin(midA) * 0.62, 0.78, Math.cos(midA) * 0.62],
-        dir: [Math.cos(midA), 0, -Math.sin(midA)],
-        w: lerp(0.095, 0.13, draw()),
-        h: lerp(0.075, 0.105, draw()),
-        mark: oneOf([MARK.dab, MARK.flat], draw),
+        dir: isThatch
+          ? [Math.sin(midA) * 0.5, -0.85, Math.cos(midA) * 0.5]
+          : [Math.cos(midA), 0, -Math.sin(midA)],
+        w: isThatch ? lerp(0.14, 0.22, draw()) : lerp(0.068, 0.098, draw()),
+        h: isThatch ? lerp(0.028, 0.045, draw()) : lerp(0.056, 0.082, draw()),
+        mark: isThatch ? MARK.streak : oneOf([MARK.dab, MARK.flat], draw),
         row: roofRow,
         tone: lerp(-0.05, 0.06, v) + wobble(draw, 0.06) - (age >= 4 ? 0.05 : 0),
         face: 0,
@@ -402,12 +462,13 @@ function buildRoofFacet(
   roofRow: number,
   roofSeed: number,
 ): void {
-  const { paint, eaveY, roofRise, decay } = spec;
+  const { paint, eaveY, roofRise, roofProfile, decay } = spec;
   const [x0, z0] = cornerPos(overR, facet);
   const [x1, z1] = cornerPos(overR, (facet + 1) % SIDES);
+  const curveExp = roofProfile === "bell" ? 1.48 : 1.16;
   const ptAt = (u: number, v: number): Vec3 => {
-    const scale = Math.max(0.015, (1 - v) ** 1.16);
-    const kick = 0.04 * Math.sin(v * Math.PI);
+    const scale = Math.max(0.015, (1 - v) ** curveExp);
+    const kick = (roofProfile === "bell" ? 0.14 : 0.04) * Math.sin(v * Math.PI);
     return [
       lerp(x0, x1, u) * scale,
       eaveY + roofRise * v - kick,
@@ -505,12 +566,19 @@ export function gazebo(asked: GazeboAsked, parts: Parts): Form {
   const { weight, age, rand } = asked;
   const { seed, draw } = civicStream(rand, "gazebo");
   const { hue } = resolveStone(asked.stone, draw);
-  const roofChoice = asked.roof ?? (draw() < 0.65 ? "tile" : "slate");
+  const roofChoice =
+    asked.roof ?? oneOf(["tile", "slate", "thatch"] as const, draw);
+  const roofProfile = oneOf(["conical", "bell", "tiered"] as const, draw);
+  const trimRow = oneOf([R.cream, R.canna, R.timber] as const, draw);
   const plinthR = byWeight([1.85, 2.1, 2.38, 2.68, 2.98], weight);
   const deckY = byWeight([0.52, 0.58, 0.66, 0.74, 0.82], weight);
   const deckR = plinthR * 0.78;
   const eaveY = deckY + byWeight([2.15, 2.28, 2.42, 2.58, 2.74], weight);
-  const roofRise = byWeight([1.45, 1.65, 1.88, 2.1, 2.35], weight);
+  const roofRise =
+    byWeight([1.45, 1.65, 1.88, 2.1, 2.35], weight) *
+    (roofProfile === "bell" ? 1.18 : 1);
+  const roofRows = { tile: R.clay, slate: R.lead, thatch: R.thatch } as const;
+  const roofRow = roofRows[roofChoice];
   const paint = new Paint(parts);
   const solids: (Post | Block)[] = [];
   const lamps: Lamp[] = [];
@@ -538,7 +606,9 @@ export function gazebo(asked: GazeboAsked, parts: Parts): Form {
     deckY,
     eaveY,
     roofRise,
-    roofRow: roofChoice === "tile" ? R.clay : R.lead,
+    roofRow,
+    roofProfile,
+    trimRow,
     decay: CIVIC_DECAY[age],
     age,
     roofSeed: draw() * 40 + seed * 0.3,

@@ -352,22 +352,22 @@ export function vegetablesPumpkin(yard: Yard, seed: number): void {
     const w = 2.8;
     const d = 2.0;
     paint.built.box([0, -0.48, 0], [w + 0.1, 1.0, d + 0.1], R.stone, -0.18);
-    paint.built.box([0, 0.02, 0], [w, 0.14, d], R.soil, -0.16);
-    // Rustic split-log edging rails around the pumpkin patch.
+    paint.built.box([0, -0.14, 0], [w, 0.46, d], R.soil, -0.16);
+    // Deep-set rustic split-log edging rails around the pumpkin patch.
     for (const sz of [-1, 1]) {
       paint.wood.add(
-        cylinderOf(0.08, 0.08, w + 0.14, 7)
+        cylinderOf(0.11, 0.11, w + 0.18, 7)
           .turnedZ(Math.PI / 2)
-          .shifted(0, 0.09, sz * d * 0.5),
+          .shifted(0, 0.04, sz * d * 0.5),
         R.bark,
         -0.06,
       );
     }
     for (const sx of [-1, 1]) {
       paint.wood.add(
-        cylinderOf(0.08, 0.08, d + 0.14, 7)
+        cylinderOf(0.11, 0.11, d + 0.18, 7)
           .turnedX(Math.PI / 2)
-          .shifted(sx * w * 0.5, 0.09, 0),
+          .shifted(sx * w * 0.5, 0.04, 0),
         R.bark,
         -0.06,
       );
@@ -419,18 +419,33 @@ export function vegetablesHerb(yard: Yard, seed: number): void {
     const w = 2.6;
     const d = 1.9;
     paint.built.box([0, -0.48, 0], [w + 0.1, 1.0, d + 0.1], R.stone, -0.18);
-    paint.built.box([0, 0.02, 0], [w, 0.14, d], R.soil, -0.14);
-    // Low dry-stone border kerbs around the bed.
+    paint.built.box([0, -0.14, 0], [w, 0.46, d], R.soil, -0.14);
+    // Deep recessed dry-stone border kerbs around all four sides of the herb bed.
     for (let i = 0; i < 8; i++) {
       const x = lerp(-w * 0.48, w * 0.48, (i + 0.5) / 8);
       for (const sz of [-1, 1]) {
         roughBlock(
           paint,
           draw,
-          new Matrix4().makeTranslation(x, 0.1, sz * d * 0.5),
-          [0.32, 0.16, 0.16],
+          new Matrix4().makeTranslation(x, -0.06, sz * d * 0.5),
+          [0.34, 0.42, 0.22],
           R.stone,
           -0.02,
+          0.04,
+          0.1,
+        );
+      }
+    }
+    for (let i = 0; i < 5; i++) {
+      const z = lerp(-d * 0.42, d * 0.42, (i + 0.5) / 5);
+      for (const sx of [-1, 1]) {
+        roughBlock(
+          paint,
+          draw,
+          new Matrix4().makeTranslation(sx * w * 0.5, -0.06, z),
+          [0.22, 0.42, 0.34],
+          R.stone,
+          -0.04,
           0.04,
           0.1,
         );

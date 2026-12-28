@@ -52,7 +52,8 @@ export function makeThing(order: ThingOrder, site: Site): ThingMade {
   const { kind, chosen, stature } = thing;
   const build = buildOf(thing);
   const from = ["thing", kind, chosen, stature, build];
-  const usesGround = kind === "home" || kind === "landmark";
+  const usesGround =
+    kind === "home" || kind === "landmark" || kind === "working";
   const { afar, parts, ...made } = usesGround
     ? site.keep.piece(
         from,

@@ -39,7 +39,7 @@ import {
 import { sizeOf, timber } from "./growth.ts";
 import type { Leafing, Lobe, Tint } from "./leafing.ts";
 import type { Nature } from "./natures.ts";
-import { strand, thread } from "./twigs.ts";
+import { strand } from "./twigs.ts";
 import { cracks, splinter, weathered } from "./weather.ts";
 import { type Fate, wither } from "./wither.ts";
 
@@ -64,8 +64,8 @@ interface Lives {
 /** The color a crown turns to before its time. */
 function fadedOf(plan: Plan, { row, needle }: Leafing): Tint {
   const isBlossom = plan.masses[0]?.tint !== undefined || row === R.blossom;
-  if (isBlossom) return { row: R.wild, under: R.wild, tone: 0.03 };
-  return { row: R.moss, under: R.moss, tone: needle ? -0.1 : -0.035 };
+  if (isBlossom) return { row: R.wild, under: R.deep, tone: 0.03 };
+  return { row: R.moss, under: R.deep, tone: needle ? -0.06 : 0.02 };
 }
 
 /** The share of a limb's line that still lies inside the wood it grows from. */
@@ -442,55 +442,41 @@ class Limbs {
     };
   }
 
-  /** Limbs taper all the way to a twig inside the leaves, and grow darker and cooler as they go in. */
+  /** Limbs taper smoothly into the leaves without thinning below a visible structural wood floor, and stay retained as free support wood. */
   #limb(bough: Bough, i: number): void {
     const { ask, lives } = this.#tree;
-    const { bark: kind, leaf } = lives.nature;
+    const { bark: kind } = lives.nature;
     const { paint } = ask.planter;
     const draw = this.#draw;
     const limb = this.#reached(bough, i);
     const { isShort, line, thick, radius, collar, place, base } = limb;
     const { parent, at } = bough;
+    // Keep every leaf-bearing bough visibly solid through t=0.85 (no redundant double-taper that lets distal pieces cull before their foliage).
+    const floor = Math.max(0.018, 0.0022 * ask.H);
+    const tipFloor = Math.max(0.009, 0.0011 * ask.H);
     const thin = (t: number, h = 0): number =>
       isShort
         ? radius(t, h)
-        : Math.max(0.005, radius(t, h) * (1 - 0.78 * smooth(0.5, 0.95, t)));
-    // At head height the tip of a bough is green too, for the same reason as its twigs.
-    const isMet = !isShort && (line.at(-1) as Vec3)[1] < 4.4;
-    const last = isMet
-      ? ([0.5, 0.6, 0.7, 0.8].find((t) => thin(t) < 0.012) ?? 1)
-      : 1;
+        : Math.max(lerp(floor, tipFloor, smooth(0.82, 1, t)), radius(t, h));
     const isCollared = collar.out > 0;
     const rings = isCollared ? 26 : 18;
     const drawn = isShort
       ? line
       : Array.from({ length: rings }, (_, j) =>
-          pointOn(line, place(j / (rings - 1)) * last),
+          pointOn(line, place(j / (rings - 1))),
         );
-    const settle = settleOf(limb, last);
-    const wood = limbOf(drawn, (t, h) => thin(place(t) * last, h), {
+    const settle = settleOf(limb, 1);
+    const wood = limbOf(drawn, (t, h) => thin(place(t), h), {
       sides: Math.max(
         isCollared ? 10 : 0,
         clamp(Math.round(thick * 36), 5, 26),
       ),
+      free: true,
       ...(settle === undefined ? {} : { settle }),
       joins: { line: parent.line, at, radius: collar.wide },
-      tone: (t) => -0.2 * smooth(0.08, 0.5, place(t)),
+      tone: (t) => -0.18 * smooth(0.12, 0.58, place(t)),
     });
     this.#held.set(bough, base);
-    if (last < 1) {
-      const tip = Array.from({ length: 6 }, (_, j) =>
-        pointOn(line, lerp(last - 0.03, 1, j / 5)),
-      );
-      thread(paint.bags.leaves, tip, {
-        half: (t) => thin(lerp(last, 1, t)),
-        row: leaf.under,
-        tone: leaf.tone - 0.24,
-        seed: draw(),
-        parts: 5,
-        stem: ask.stem,
-      });
-    }
     const { row, tone } = BARK[kind];
     timber(ask, wood, row, tone - 0.02);
     this.#barked(limb, wood, drawn);
@@ -545,47 +531,57 @@ class Limbs {
     });
   }
 
-  /** Opens the mass at the end of a limb into lobes, with a twig to each. */
+  /** Opens the mass at the end of a limb into lobes, with a real anchored wood twig to each. */
   #leafed({ bough: { line, mass }, own, base }: Reached): void {
     const { ask, lives } = this.#tree;
     const { plan } = lives;
     const { weight } = ask;
     const more = Number(weight > 2) + Number(weight > 3);
-    const tight = (plan.tight ?? 0.62) * (weight > 2 ? 1.1 : 1);
+    const tight = Math.min(
+      0.58,
+      (plan.tight ?? 0.56) * (weight > 2 ? 1.04 : 1),
+    );
     const mine = lobesOf(this.#draw, mass, plan.lobes + more, tight);
     this.lobes.push(...mine);
-    this.nodes.push(...line.slice(Math.trunc(line.length * 0.4)));
+    this.nodes.push(...line.slice(Math.trunc(line.length * 0.3)));
+    const center = mine[0];
+    if (center !== undefined) this.tips.push([line.at(-1) as Vec3, center]);
     for (const [j, lobe] of mine.slice(1).entries()) {
-      const at = 0.5 + (0.42 * j) / mine.length;
-      const how = { lift: 0.1, sway: 0.15, steps: 9 };
+      const at = 0.48 + (0.44 * j) / mine.length;
+      const how = { lift: 0.08, sway: 0.12, steps: 9 };
       const twig = fork(this.#draw, line, at, lobe.c, how);
-      const wide = Math.min(own(0.5) * base * 0.5, 0.04 * longOf(twig));
-      this.#twig(twig, Math.max(0.006, wide));
+      const wide = Math.max(
+        0.014,
+        Math.min(own(0.5) * base * 0.58, 0.048 * longOf(twig)),
+      );
+      this.#twig(twig, wide);
       this.tips.push([lobe.c, lobe]);
-      this.nodes.push(...twig.slice(3));
+      this.nodes.push(...twig.slice(2));
       this.#spurs(twig, lobe);
     }
   }
 
-  /** A twig as thick as a finger is drawn as wood. As strokes it would cross the sky in straight dashes. At head height it is green and lies among the leaves, or it would be left hanging alone there when they fade before the eye. */
+  /** Primary lobe forks are always drawn as retained 3D wood limbs so no crown lobe ever loses its supporting branch at distance. */
   #twig(twig: Line, wide: number): void {
     const { ask, lives } = this.#tree;
-    const { bark: kind, leaf } = lives.nature;
+    const { bark: kind } = lives.nature;
     const { row, tone } = BARK[kind];
-    const isMet = wide < 0.03 && pointOn(twig, 0.5)[1] < 4.4;
-    if (!isMet && wide > 0.011) {
+    if (wide >= 0.013 || longOf(twig) > 0.28) {
       const line = Array.from({ length: 7 }, (_, k) => pointOn(twig, k / 6));
-      const limb = limbOf(line, (t) => wide * (0.1 + 0.9 * (1 - t) ** 0.8), {
-        sides: wide > 0.035 ? 5 : 4,
-      });
-      timber(ask, limb, row, tone - 0.16);
+      const limb = limbOf(
+        line,
+        (t) => Math.max(0.007, wide * (0.35 + 0.65 * (1 - t) ** 0.75)),
+        { sides: wide > 0.032 ? 5 : 4, free: true },
+      );
+      timber(ask, limb, row, tone - 0.14);
       return;
     }
-    const green = { row: leaf.under, tone: leaf.tone - 0.24 };
-    strand(ask, isMet ? "leaves" : "canopy", twig, {
-      half: (t) => 0.75 * wide * (0.12 + 0.88 * (1 - t) ** 0.8),
-      ...(isMet ? green : { row, tone: tone - 0.16 }),
+    strand(ask, "canopy", twig, {
+      half: (t) => 0.85 * wide * (0.28 + 0.72 * (1 - t) ** 0.8),
+      row,
+      tone: tone - 0.14,
       seed: this.#draw(),
+      stem: 0,
     });
   }
 
@@ -596,19 +592,20 @@ class Limbs {
     const size = Math.sqrt(ask.H / 9);
     for (let k = 0; k < (ask.weight > 2 ? 2 : 3); k++) {
       const a = k * 2.4 + draw() * 2;
-      const v = lerp(-0.4, 0.7, draw());
+      const v = lerp(-0.35, 0.58, draw());
       const e = Math.sqrt(1 - v * v);
       const out: Vec3 = [Math.cos(a) * e, v, Math.sin(a) * e];
       const way = normalized(along(out, wayOn(twig, 0.9), 0.9));
-      const tip = add(scale(times(way, lobe.r), 0.74), lobe.c);
+      const tip = add(scale(times(way, lobe.r), 0.66), lobe.c);
       this.tips.push([tip, lobe]);
-      const how = { lift: 0.12, sway: 0.16, steps: 6 };
+      const how = { lift: 0.1, sway: 0.14, steps: 6 };
       const spur = fork(draw, twig, 0.35 + 0.18 * k, tip, how);
       this.nodes.push(...spur.slice(2));
       strand(ask, "canopy", spur, {
-        half: (t) => size * lerp(0.011, 0.003, t),
+        half: (t) => size * lerp(0.012, 0.0045, t),
         ...this.#ink,
         seed: draw(),
+        stem: 0,
       });
     }
   }
@@ -618,8 +615,9 @@ class Limbs {
     const { ask } = this.#tree;
     const size = Math.sqrt(ask.H / 9);
     strand(ask, "canopy", line, {
-      half: (t) => size * lerp(0.0075, 0.003, t),
+      half: (t) => size * lerp(0.01, 0.004, t),
       ...this.#ink,
+      stem: 0,
     });
   }
 }
@@ -679,18 +677,19 @@ function shareLeft(now: readonly Mass[], once: readonly Mass[]): number {
   return Math.min(1, spreadOf(now) / Math.max(0.01, spreadOf(once))) ** 0.62;
 }
 
-/** How far up each stem still goes. A slender leader has nothing but its leaves to hide it. Where those have died it is long gone too, or a rod would stand against the sky. */
+/** How far up each stem still goes. A leader whose upper leaves have died trims cleanly above its highest living bough so no bare needle pokes into the sky. */
 function endsOf(
   { stems }: Frame,
   { plan, fate }: Lives,
   H: number,
 ): ReadonlyMap<Stem, number> {
-  if (plan.girth >= 0.03 * H) return new Map();
-  const more = fate.lost > 0.4 ? 0.1 : 0.04;
+  if (plan.stout !== undefined) return new Map();
+  if (plan.girth >= 0.038 * H && fate.lost <= 0) return new Map();
+  const more = fate.lost > 0.4 ? 0.06 : 0.04;
   return new Map(
     stems.map((stem) => {
       const alive = stem.kids.filter((kid) => !isDead(kid));
-      const top = Math.max(0.2, ...alive.map(({ at }) => at)) + more;
+      const top = Math.max(0.22, ...alive.map(({ at }) => at)) + more;
       return [stem, Math.min(1, top)];
     }),
   );

@@ -30,13 +30,13 @@ import type { Fate } from "./wither.ts";
 const AIRY: Leafing = {
   ...BROADLEAF,
   row: R.birch,
-  under: R.leaf,
+  under: R.deep,
   tone: 0.11,
   size: 0.05,
   spray: 0.26,
   per: 30,
   droop: 0.9,
-  loose: 0.3,
+  loose: 0.08,
   body: 0.26,
 };
 
@@ -279,11 +279,16 @@ function armsOf(
       bareArm(ask, sick, arm.line, slim, k, joins);
       continue;
     }
-    const limb = limbOf(arm.line, (u) => slim * (0.1 + 0.9 * (1 - u)), {
-      sides: 6,
-      joins,
-      tone: (u) => -0.1 * smooth(0.3, 0.7, u),
-    });
+    const limb = limbOf(
+      arm.line,
+      (u) => Math.max(0.008, slim * (0.25 + 0.75 * (1 - u))),
+      {
+        sides: 6,
+        free: true,
+        joins,
+        tone: (u) => -0.1 * smooth(0.3, 0.7, u),
+      },
+    );
     timber(ask, limb, t > 0.72 ? R.bark : R.white, -0.12);
     nodes.push(...arm.line.slice(5));
     radius = Math.max(radius, sprayed(family, stem, arm));

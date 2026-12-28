@@ -4,18 +4,18 @@
 // entry porch, and warm miller's lamps. At age 4 tiles slip, wheel paddles snap,
 // moss clogs trough and stonework, and all lamps extinguish.
 
-import { type Vec3, clamp, drawsFrom, lerp, noise } from "@gaia/numbers";
+import { type Vec3, clamp, drawsFrom, lerp, noise, oneOf } from "@gaia/numbers";
 import { type Draw, UP, wobble } from "../beds/chance.ts";
 import { cylinderOf } from "../bodies.ts";
 import type { Form } from "../form.ts";
-import { frameAt, placeIn, within } from "../home/space.ts";
+import { frameAt } from "../home/space.ts";
 import { SIDES, type Side, flared } from "../home/volumes.ts";
 import { footBeds } from "../landmark/beds.ts";
 import { block, ring } from "../landmark/courses.ts";
 import { garland } from "../landmark/garland.ts";
-import { rubble, steps } from "../landmark/ground.ts";
+import { rubble } from "../landmark/ground.ts";
 import { house } from "../landmark/house.ts";
-import { door, glaze, lantern } from "../landmark/openings.ts";
+import { door, glaze } from "../landmark/openings.ts";
 import { ROOFS, roofOver, tornIn } from "../landmark/roofs.ts";
 import {
   type Opening,
@@ -26,7 +26,6 @@ import {
   sheetOf,
 } from "../landmark/sheet.ts";
 import { type Site, at5, range } from "../landmark/site.ts";
-import { stack } from "../landmark/things.ts";
 import { type Wall, raise } from "../landmark/walls.ts";
 import { R } from "../paint/light.ts";
 import { MARK } from "../paint/marks.ts";
@@ -34,17 +33,30 @@ import type { Parts } from "../paint/paint.ts";
 import { lanternPost, mountPart, waterwheel } from "../parts/index.ts";
 import { Matrix4 } from "../three.ts";
 import { type BuildingAsked, finishBuilding, openBuilding } from "./common.ts";
+import {
+  type DormerStyle,
+  type PorchStyle,
+  type WingStyle,
+  addEntryPorch,
+  addGableFinials,
+  addLeanToWing,
+  addRoofDormer,
+  addStoneChimneyStack,
+  pickBuildingDefaults,
+  pickShutterRow,
+} from "./kit.ts";
 
 export interface WatermillAsked extends BuildingAsked {
   /** Which flank carries the waterwheel (-1 left, +1 right). */
   readonly wheelSide?: Side;
 }
 
-const DEFAULTS = {
-  stone: "honey",
-  roof: "tile",
-  build: "stout",
-} as const;
+const PORCH_STYLES: readonly PorchStyle[] = [
+  "gabled-timber",
+  "stone-arch",
+  "cat-slide",
+];
+const WING_STYLES: readonly WingStyle[] = ["woodshed", "stone-annex"];
 
 class WatermillBuilder {
   readonly #site: Site;
@@ -58,6 +70,12 @@ class WatermillBuilder {
   readonly #wheelSide: Side;
   readonly #wheelR: number;
   readonly #wheelW: number;
+  readonly #upperSkin: "plaster" | "boards";
+  readonly #porchStyle: PorchStyle;
+  readonly #dormerStyle: DormerStyle;
+  readonly #hasDormer: boolean;
+  readonly #wingStyle: WingStyle | undefined;
+  readonly #shutterRow: number;
   readonly #sag: number;
   readonly #upperWalls: (Wall | undefined)[] = [];
 
@@ -65,21 +83,30 @@ class WatermillBuilder {
     const { rank, isSlender, decay } = site;
     this.#site = site;
     this.#seed = seed;
-    const widthScale = isSlender ? 0.92 : 1.06;
-    const heightScale = isSlender ? 1.08 : 0.96;
+    const widthScale = isSlender ? 0.9 : 1.08;
+    const heightScale = isSlender ? 1.09 : 0.94;
     this.#w =
       at5([4.2, 5.0, 5.8, 6.6, 7.4], rank) *
       widthScale *
-      range(draw, 0.96, 1.04);
-    this.#l = at5([4.8, 5.8, 6.8, 7.8, 8.8], rank) * range(draw, 0.96, 1.04);
+      range(draw, 0.94, 1.06);
+    this.#l = at5([4.8, 5.8, 6.8, 7.8, 8.8], rank) * range(draw, 0.94, 1.06);
     this.#lowerH = at5([2.45, 2.75, 3.0, 3.25, 3.5], rank) * heightScale;
     this.#upperH = at5([1.8, 2.05, 2.35, 2.65, 2.95], rank) * heightScale;
-    this.#rise = this.#w * range(draw, 0.62, 0.74);
-    this.#over = 0.48 + rank * 0.04;
+    this.#rise = this.#w * range(draw, 0.6, 0.86);
+    this.#over = 0.52 + rank * 0.04;
     this.#wheelSide = wheelSide ?? (draw() < 0.5 ? 1 : -1);
     this.#wheelR = at5([1.45, 1.75, 2.0, 2.25, 2.5], rank);
     this.#wheelW = at5([0.66, 0.76, 0.86, 0.96, 1.05], rank);
-    this.#sag = 0.04 + 0.34 * decay;
+    this.#upperSkin = draw() < 0.62 ? "plaster" : "boards";
+    this.#porchStyle = oneOf(PORCH_STYLES, draw);
+    this.#dormerStyle = draw() < 0.5 ? "arched" : "gabled";
+    this.#hasDormer = draw() < 0.65;
+    this.#wingStyle =
+      rank >= 1 && rank < 3 && draw() < 0.65
+        ? oneOf(WING_STYLES, draw)
+        : undefined;
+    this.#shutterRow = pickShutterRow(site.roof, draw);
+    this.#sag = 0.05 + 0.34 * decay;
   }
 
   get #eaveY(): number {
@@ -109,17 +136,50 @@ class WatermillBuilder {
     this.#upperTimberStorey();
     this.#roof();
     this.#dormerHoist();
+    if (this.#hasDormer) this.#sideDormer();
     this.#mountWheel();
     this.#frontPorch();
     this.#chimney();
     if (site.rank >= 3) this.#granaryWing();
+    else if (this.#wingStyle !== undefined) this.#sideAnnex();
     this.#yardDetails();
     site.solids.push({
       at: [0, this.#eaveY * 0.5, 0],
       half: [this.#w * 0.52, this.#eaveY * 0.5, this.#l * 0.52],
       turn: 0,
     });
-    return this.#l * 0.5 + 3.4;
+    return this.#l * 0.5 + 3.8;
+  }
+
+  #sideDormer(): void {
+    const side: Side = this.#wheelSide > 0 ? -1 : 1;
+    addRoofDormer(this.#site, {
+      side,
+      z: -0.2,
+      faceX: this.#w * 0.44,
+      roofY: this.#roofY,
+      width: 1.05,
+      height: 1.04,
+      style: this.#dormerStyle,
+      seed: this.#seed + 455,
+      shutter: this.#shutterRow,
+    });
+  }
+
+  #sideAnnex(): void {
+    if (this.#wingStyle === undefined) return;
+    const side: Side = this.#wheelSide > 0 ? -1 : 1;
+    addLeanToWing(this.#site, {
+      side,
+      attachX: this.#w * 0.5,
+      z: -this.#l * 0.1,
+      width: 1.7,
+      length: this.#l * 0.54,
+      eaveInY: this.#lowerH + 0.2,
+      eaveOutY: Math.max(1.95, this.#lowerH - 0.65),
+      style: this.#wingStyle,
+      seed: this.#seed + 495,
+    });
   }
 
   /** Dressed-stone lower millhouse grounded to y = -1.4 (sink: 1.2). */
@@ -335,15 +395,17 @@ class WatermillBuilder {
         isClean: !site.isRuined,
         thick: 0.26,
         hasInside: site.isDerelict,
-        skin: "plaster",
-        ivy: 0.1 + 0.22 * site.wild,
+        skin: this.#upperSkin,
+        ivy: 0.18 + 0.28 * site.wild,
         course: 0.25,
         long: 0.44,
         cell: 0.34,
         base: -4,
       });
       this.#fitUpperOpenings(sheet, openings, top);
-      if (!site.isRuined) this.#halfTimbers(frame, wide, h, isGable);
+      if (!site.isRuined && this.#upperSkin === "plaster") {
+        this.#halfTimbers(frame, wide, h, isGable);
+      }
     }
   }
 
@@ -505,13 +567,23 @@ class WatermillBuilder {
           ? tornIn(site, sheet, this.#seed + 110 + s, 1.5, 0.14)
           : undefined;
         roofOver(site, sheet, this.#seed + 120 + s, {
-          green: 0.28 + 0.2 * site.wild,
+          green: 0.36 + 0.24 * site.wild,
           field,
         });
+        garland(
+          site,
+          [
+            [s * reach, this.#roofY(reach) - 0.04, -halfL * 0.88],
+            [s * reach, this.#roofY(reach) - 0.04, halfL * 0.88],
+          ],
+          this.#seed + 128 + s,
+          { per: 82, drop: 0.32, bare: 0.3, size: 0.072 },
+        );
       }
       this.#vergeAndRafters(s, halfL, reach);
     }
     this.#ridgeTiles(halfL);
+    if (this.#rise > this.#w * 0.72) addGableFinials(site, this.#ridgeY, halfL);
   }
 
   /** Whether a rafter at `z` rests squarely on a standing upper side wall. */
@@ -721,64 +793,21 @@ class WatermillBuilder {
       .box([wallX, axleY, -0.15], [0.22, 0.65, 0.65], site.hue.trim, -0.06);
   }
 
-  /** Gabled timber entry porch with stone steps and warm miller's porch lantern. */
+  /** Entry porch (gabled timber, stone arch, or cat-slide) with steps & lantern post. */
   #frontPorch(): void {
     const site = this.#site;
     const zBase = this.#l * 0.5;
     const porchW = 2.0 + site.rank * 0.16;
     const porchD = 1.35 + site.rank * 0.1;
-    const postH = 2.15;
-    const peakY = postH + porchW * 0.36;
-    const frame = frameAt(0, 0, zBase, 0);
-    const j = site.joiner(frame);
-    // Stone threshold stoop & steps.
-    steps(site, within(frame, frameAt(0, 0, porchD * 0.45, 0)), {
-      wide: porchW + 0.45,
-      rise: 0.34,
+    addEntryPorch(site, frameAt(0, 0, zBase, 0), {
+      style: this.#porchStyle,
+      width: porchW,
+      depth: porchD,
+      height: 2.15,
       seed: this.#seed + 240,
-      land: porchD * 0.72,
+      hasLantern: true,
     });
-    // Timber porch posts, knee brackets and tie beam.
-    for (const s of SIDES) {
-      const px = s * (porchW * 0.48);
-      j.bar([px, -0.45, porchD], [px, postH, porchD], 0.14, R.timber, -0.04);
-      j.bar(
-        [px, postH - 0.52, porchD],
-        [px - s * 0.48, postH - 0.04, porchD],
-        0.09,
-        R.timber,
-        -0.02,
-      );
-      j.bar([px, postH, 0], [px, postH, porchD + 0.16], 0.12, R.timber, -0.04);
-      site.post(px, zBase + porchD, 0.18, postH);
-    }
-    j.box([0, postH, porchD], [porchW + 0.24, 0.14, 0.14], R.timber, 0.02);
-    // Gabled porch roof.
-    for (const s of SIDES) {
-      const sheet = sheetOf(frame, {
-        at: (t, v) => [
-          s * (porchW * 0.62) * (1 - v),
-          lerp(postH - 0.08, peakY, v),
-          lerp(-0.1, porchD + 0.32, s > 0 ? t : 1 - t),
-        ],
-        low: 0,
-        high: 1,
-        long: () => porchD + 0.42,
-        isClosed: false,
-        find: ([x, , z]) => [
-          clamp((z + 0.1) / (porchD + 0.42)),
-          1 - Math.abs(x) / (porchW * 0.62),
-        ],
-      });
-      roofOver(site, sheet, this.#seed + 260 + s, { green: 0.22 });
-    }
     if (!site.isRuined) {
-      // Warm glowing lantern hanging from the porch beam.
-      lantern(
-        site,
-        within(frame, frameAt(porchW * 0.48, postH - 0.35, porchD + 0.06, 0)),
-        true,
-      );
       const post = lanternPost(
         {
           age: (4 - site.care) as 0 | 1 | 2 | 3 | 4,
@@ -802,22 +831,17 @@ class WatermillBuilder {
         this.#wheelSide * 0.45,
       );
     }
-    // Garland of climbing roses or ivy over the porch eave.
-    const line = [
-      placeIn(frame, -porchW * 0.56, postH + 0.04, porchD + 0.2),
-      placeIn(frame, 0, peakY + 0.06, porchD + 0.2),
-      placeIn(frame, porchW * 0.56, postH + 0.04, porchD + 0.2),
-    ];
-    garland(site, line, this.#seed + 277, { drop: 0.42, bare: 0.42 });
   }
 
   #chimney(): void {
     const x = -this.#wheelSide * (this.#w * 0.32);
     const z = -this.#l * 0.26;
-    stack(this.#site, frameAt(x, 0, z, 0), {
-      w: 0.86 + this.#site.rank * 0.06,
-      y: [this.#site.isRuined ? -0.4 : this.#lowerH, this.#ridgeY + 0.95],
+    addStoneChimneyStack(this.#site, frameAt(x, 0, z, 0), {
+      width: 0.86 + this.#site.rank * 0.06,
+      topY: this.#ridgeY + 0.95,
+      pots: 2,
       seed: this.#seed + 310,
+      hasBreast: false,
     });
   }
 
@@ -869,8 +893,8 @@ class WatermillBuilder {
       .shifted(sx * (this.#w * 0.36), 0.48, this.#l * 0.5 + 0.22);
     site.paint.wood.add(hub, R.dark, 0.05);
 
-    footBeds(site, site.draws("beds"), this.#w * 0.54, {
-      n: 6 + site.rank * 2,
+    footBeds(site, site.draws("beds"), this.#w * 0.58, {
+      n: 11 + site.rank * 2,
       clear: 0.72,
     });
     if (site.isDerelict) {
@@ -919,12 +943,13 @@ class WatermillBuilder {
   }
 }
 
-/** Builds a working stone-and-timber Watermill with mounted waterwheel and dormer hoist. */
+/** Builds a compositional Watermill with varied cladding, porches, dormers, waterwheel & ivy. */
 export function watermill(asked: WatermillAsked, parts: Parts): Form {
+  const defaults = pickBuildingDefaults("watermill", asked);
   const { site, draw, seed } = openBuilding(
     "watermill",
     asked,
-    DEFAULTS,
+    defaults,
     parts,
   );
   const frontZ = new WatermillBuilder(

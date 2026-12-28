@@ -32,17 +32,17 @@ interface Bed {
   readonly draw: Draw;
 }
 
-/** Four ridges of earth. */
+/** Deeply grounded ridges of rich garden soil extending down to -0.36 m so beds never hover on slopes. */
 function earthOf({ site }: Bed): void {
   const body = gridOf(
     (a, b) => {
       const [u, v] = [(a - 0.5) * W, (b - 0.5) * D];
       const inward = Math.min(1, 9 * Math.min(a, 1 - a, b, 1 - b));
       const ridge =
-        0.1 +
+        0.12 +
         0.055 * Math.sin((b * 4 - 0.25) * ROUND) +
         0.03 * noise(u * 4, v * 4);
-      return [u, lerp(-0.06, ridge, inward), v];
+      return [u, lerp(-0.36, ridge, inward), v];
     },
     18,
     26,
@@ -61,13 +61,13 @@ function earthOf({ site }: Bed): void {
   });
 }
 
-/** A place on the frame of boards. */
-const at = (u: number, v: number): Vec3 => [u, 0.06, v];
+/** A place on the frame of recessed timber/stone border curbing. */
+const at = (u: number, v: number): Vec3 => [u, -0.06, v];
 
 function edged({ site }: Bed): void {
   // Sub-grade dry-stone retaining plinth so rectangular vegetable beds never hover on sloped yards.
   site.paint.built.box([0, -0.48, 0], [W + 0.1, 1.0, D + 0.1], R.stone, -0.18);
-  const size = { wide: 0.17, thick: 0.04, across: UP, row: R.timber };
+  const size = { wide: 0.36, thick: 0.065, across: UP, row: R.timber };
   for (const e of [-1, 1]) {
     const v = (e * D) / 2;
     const u = (e * W) / 2;

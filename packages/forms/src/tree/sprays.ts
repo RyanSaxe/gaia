@@ -1,11 +1,12 @@
 // What a crown is painted with: whole sprays of leaves, and a few broad dabs
 // under them that hold a mass together before any leaf is drawn on it.
 
-import { TAU, type Vec3, along, dot, oneOf } from "@gaia/numbers";
+import { TAU, type Vec3, along, dot, oneOf, scale } from "@gaia/numbers";
 import { type Draw, strayed } from "../beds/chance.ts";
 import { SUNUP } from "../paint/light.ts";
 import { MARK, type Mark } from "../paint/marks.ts";
 import { MOST, TINT } from "../paint/paint.ts";
+import { normalized } from "../paint/turns.ts";
 import { FACES, anyVariant, faced } from "./faces.ts";
 import type { Growth } from "./growth.ts";
 import type { Leafing } from "./leafing.ts";
@@ -50,13 +51,13 @@ function backing(draw: Draw, d: Vec3, { long, needle }: Brush): Mark {
   const out = outward(draw, d, o);
   return {
     p: along(o, d, -0.35),
-    n: strayed(draw, 1, 1, 1),
+    n: normalized(along(scale(d, 0.8), strayed(draw, 0.35, 0.35, 0.35), 1)),
     dir: needle ? out : fallen(draw),
-    w: 1.45 * long,
-    h: 1.45 / long,
+    w: 1.52 * long,
+    h: 1.52 / long,
     mark,
     row: TINT,
-    tone: -0.06 + (draw() - 0.5) * 0.014,
+    tone: -0.055 + (draw() - 0.5) * 0.012,
     face: 0.6,
     seed: draw(),
     flex: 0.012,
@@ -96,14 +97,14 @@ function dab(
   const [w, h] = isNear && needle ? sliver(mark) : [1, 1];
   return {
     p: o,
-    n: strayed(draw, 1, 1, 1),
+    n: normalized(along(scale(d, 0.78), strayed(draw, 0.42, 0.42, 0.42), 1)),
     dir: needle ? out : fallen(draw),
     w: size * long * w,
     h: (size / long) * h,
     mark,
     row: TINT,
     tone:
-      (isNear ? -0.02 + 0.05 * rise : 0.075 * rise) + (draw() - 0.5) * 0.014,
+      (isNear ? -0.02 + 0.055 * rise : 0.085 * rise) + (draw() - 0.5) * 0.012,
     face: 0.6,
     seed: draw(),
     flex: 0.012,
@@ -134,7 +135,7 @@ export function spray(
     `spray ${kind} ${brush.marks.join(" ")} ${brush.long}${needles}`,
     variant,
     (marks, own) => {
-      const behind = kind === "plain" ? MOST * 0.12 : 0;
+      const behind = kind === "plain" ? MOST * 0.2 : 0;
       for (let j = 0; j < MOST; j++) {
         const isBehind = j < behind;
         marks.add(
@@ -152,7 +153,7 @@ export function spray(
       row: at.row,
       tone: at.tone,
       light: at.light,
-      own: 0.14,
+      own: 0.07,
       sag: at.hang / (at.wide * at.wide),
     },
   );

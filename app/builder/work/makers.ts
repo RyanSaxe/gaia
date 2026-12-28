@@ -71,6 +71,7 @@ const WORKING: Readonly<
         readonly weight: Weight;
         readonly age: Age;
         readonly rand: Stream;
+        readonly land?: NonNullable<HomeAsked["land"]>;
       },
       parts: Parts,
     ) => Form
@@ -87,11 +88,14 @@ const WORKING: Readonly<
   archive: archivePavilion,
 };
 
-const makeWorking: Maker = ({ chosen, weight, age, rand }, parts) => {
+const makeWorking: Maker = ({ chosen, weight, age, rand, land }, parts) => {
   const kind = chosen["kind"] ?? "workshop";
   const build = WORKING[kind];
   if (build === undefined) throw new Error(`Nobody makes a working ${kind}.`);
-  return build({ weight, age, rand }, parts);
+  return build(
+    { weight, age, rand, ...(land === undefined ? {} : { land }) },
+    parts,
+  );
 };
 
 const makeCivic: Maker = ({ chosen, weight, age, rand }, parts) =>

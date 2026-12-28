@@ -5,15 +5,24 @@
 // At age 4 the chimney top crumbles, porch awning sags & tears, yard overgrows,
 // and the forge hearth goes cold and dark (`lamps: []`).
 
-import { TAU, type Vec3, clamp, drawsFrom, lerp, noise } from "@gaia/numbers";
+import {
+  TAU,
+  type Vec3,
+  clamp,
+  drawsFrom,
+  lerp,
+  noise,
+  oneOf,
+} from "@gaia/numbers";
 import { type Draw, UP, wobble } from "../beds/chance.ts";
-import { boxOf, cylinderOf, torusOf } from "../bodies.ts";
+import { boxOf, cylinderOf, torusOf, turnedOf } from "../bodies.ts";
 import type { Age, Form } from "../form.ts";
 import { frameAt, within } from "../home/space.ts";
 import { SIDES, type Side, flared } from "../home/volumes.ts";
 import { footBeds } from "../landmark/beds.ts";
 import { block, ring } from "../landmark/courses.ts";
-import { rubble, steps } from "../landmark/ground.ts";
+import { garland } from "../landmark/garland.ts";
+import { rubble } from "../landmark/ground.ts";
 import { house } from "../landmark/house.ts";
 import { door, glaze, lantern } from "../landmark/openings.ts";
 import { ROOFS, roofOver, tornIn } from "../landmark/roofs.ts";
@@ -45,6 +54,18 @@ import {
   openBuilding,
   scatterBaseWeeds,
 } from "./common.ts";
+import {
+  type DormerStyle,
+  type PorchStyle,
+  type WingStyle,
+  addEntryPorch,
+  addGableFinials,
+  addLeanToWing,
+  addRoofDormer,
+  addStoneChimneyStack,
+  pickBuildingDefaults,
+  pickShutterRow,
+} from "./kit.ts";
 
 export interface WorkshopAsked extends BuildingAsked {
   /** Which side holds the open forge porch & striped awning (-1 left, +1 right). */
@@ -53,11 +74,22 @@ export interface WorkshopAsked extends BuildingAsked {
   readonly stripe?: AwningStripe;
 }
 
-const DEFAULTS = {
-  stone: "honey",
-  roof: "tile",
-  build: "stout",
-} as const;
+const STRIPES: readonly AwningStripe[] = ["ochre", "coral", "blue", "rose"];
+const PORCH_STYLES: readonly PorchStyle[] = [
+  "gabled-timber",
+  "stone-arch",
+  "cat-slide",
+];
+const WING_STYLES: readonly WingStyle[] = [
+  "woodshed",
+  "glazed-bay",
+  "stone-annex",
+];
+
+function pickWingStyle(rank: number, draw: Draw): WingStyle | undefined {
+  if (rank < 1 || rank >= 3 || draw() >= 0.78) return undefined;
+  return oneOf(WING_STYLES, draw);
+}
 
 class WorkshopBuilder {
   readonly #site: Site;
@@ -69,6 +101,13 @@ class WorkshopBuilder {
   readonly #over: number;
   readonly #forgeSide: Side;
   readonly #stripe: AwningStripe;
+  readonly #porchStyle: PorchStyle;
+  readonly #dormerStyle: DormerStyle;
+  readonly #hasDormers: boolean;
+  readonly #hasMonitor: boolean;
+  readonly #wingStyle: WingStyle | undefined;
+  readonly #shutterRow: number;
+  readonly #hasBackChimney: boolean;
   readonly #sag: number;
   readonly #walls: (Wall | undefined)[] = [];
 
@@ -77,23 +116,31 @@ class WorkshopBuilder {
     draw: Draw,
     seed: number,
     forgeSide: Side | undefined,
-    stripe: AwningStripe,
+    stripe: AwningStripe | undefined,
   ) {
     const { rank, isSlender, decay } = site;
     this.#site = site;
     this.#seed = seed;
-    const widthScale = isSlender ? 0.92 : 1.06;
+    const widthScale = isSlender ? 0.9 : 1.08;
     this.#w =
       at5([4.4, 5.2, 6.0, 6.8, 7.6], rank) *
       widthScale *
-      range(draw, 0.96, 1.04);
-    this.#l = at5([5.0, 6.0, 7.0, 8.0, 9.0], rank) * range(draw, 0.96, 1.04);
-    this.#h = at5([3.0, 3.3, 3.6, 3.95, 4.3], rank) * (isSlender ? 1.06 : 0.96);
-    this.#rise = this.#w * range(draw, 0.58, 0.68);
-    this.#over = 0.5 + rank * 0.04;
-    this.#forgeSide = forgeSide ?? 1;
-    this.#stripe = stripe;
-    this.#sag = 0.04 + 0.34 * decay;
+      range(draw, 0.94, 1.06);
+    this.#l = at5([5.0, 6.0, 7.0, 8.0, 9.0], rank) * range(draw, 0.94, 1.07);
+    this.#h = at5([3.0, 3.3, 3.6, 3.95, 4.3], rank) * (isSlender ? 1.08 : 0.94);
+    this.#rise = this.#w * range(draw, 0.56, 0.84);
+    this.#over = 0.54 + rank * 0.04;
+    this.#forgeSide = forgeSide ?? (draw() < 0.5 ? 1 : -1);
+    this.#stripe = stripe ?? oneOf(STRIPES, draw);
+    this.#porchStyle = oneOf(PORCH_STYLES, draw);
+    this.#dormerStyle = draw() < 0.55 ? "arched" : "gabled";
+    const roofMood = draw();
+    this.#hasDormers = roofMood < 0.68;
+    this.#hasMonitor = roofMood >= 0.34 && rank >= 1;
+    this.#wingStyle = pickWingStyle(rank, draw);
+    this.#shutterRow = pickShutterRow(site.roof, draw);
+    this.#hasBackChimney = draw() < 0.55;
+    this.#sag = 0.05 + 0.34 * decay;
   }
 
   get #age(): Age {
@@ -121,18 +168,71 @@ class WorkshopBuilder {
     const site = this.#site;
     this.#hallWalls();
     this.#pitchedRoof();
-    if (site.rank >= 1) this.#ridgeMonitor();
+    if (this.#hasMonitor) this.#ridgeMonitor();
+    if (this.#hasDormers) this.#roofDormers();
     this.#forgeChimneyAndHearth();
+    if (this.#hasBackChimney) this.#backChimney();
     this.#workPorchAwning();
     this.#smithyYardProps();
     if (site.rank >= 3) this.#carpentryWing();
+    else if (this.#wingStyle !== undefined) this.#sideLeanTo();
     this.#grounds();
     site.solids.push({
       at: [0, this.#h * 0.5, 0],
       half: [this.#w * 0.52, this.#h * 0.5, this.#l * 0.52],
       turn: 0,
     });
-    return this.#l * 0.5 + 3.4;
+    return this.#l * 0.5 + 4.1;
+  }
+
+  #roofDormers(): void {
+    const side: Side = this.#forgeSide > 0 ? -1 : 1;
+    const count = this.#l >= 6.8 ? 2 : 1;
+    const zs = count === 2 ? [-this.#l * 0.22, this.#l * 0.22] : [0.25];
+    for (const [i, z] of zs.entries()) {
+      addRoofDormer(this.#site, {
+        side,
+        z,
+        faceX: this.#w * 0.44,
+        roofY: this.#roofY,
+        width: 1.08,
+        height: 1.08,
+        style: this.#dormerStyle,
+        seed: this.#seed + 510 + i * 23,
+        shutter: this.#shutterRow,
+      });
+    }
+  }
+
+  #backChimney(): void {
+    const sx: Side = this.#forgeSide > 0 ? -1 : 1;
+    addStoneChimneyStack(
+      this.#site,
+      frameAt(sx * (this.#w * 0.28), 0, -this.#l * 0.48 - 0.16, 0),
+      {
+        width: 0.78,
+        topY: this.#ridgeY + 0.85,
+        pots: 2,
+        seed: this.#seed + 580,
+        hasBreast: true,
+      },
+    );
+  }
+
+  #sideLeanTo(): void {
+    if (this.#wingStyle === undefined) return;
+    const side: Side = this.#forgeSide > 0 ? -1 : 1;
+    addLeanToWing(this.#site, {
+      side,
+      attachX: this.#w * 0.5,
+      z: -this.#l * 0.08,
+      width: 1.75 + this.#site.rank * 0.18,
+      length: this.#l * 0.56,
+      eaveInY: this.#h - 0.12,
+      eaveOutY: Math.max(2.1, this.#h - 1.05),
+      style: this.#wingStyle,
+      seed: this.#seed + 610,
+    });
   }
 
   /** Half-timbered timber-frame hall on a stout stone plinth foundation (`sink: 1.2`). */
@@ -151,11 +251,13 @@ class WorkshopBuilder {
     for (const [frame, wide, isGable, k] of faces) {
       this.#hallFace(frame, wide, isGable, k);
     }
-    steps(site, frameAt(0, 0, l * 0.5 + 0.08, 0), {
-      wide: 2.3 + site.rank * 0.15,
-      rise: 0.3,
+    addEntryPorch(site, frameAt(0, 0, l * 0.5, 0), {
+      style: this.#porchStyle,
+      width: 2.05 + site.rank * 0.14,
+      depth: 1.28 + site.rank * 0.08,
+      height: Math.min(2.35, this.#h - 0.45),
       seed: this.#seed + 71,
-      land: 0.65,
+      hasLantern: true,
     });
   }
 
@@ -178,7 +280,7 @@ class WorkshopBuilder {
       thick: 0.36,
       hasInside: site.isDerelict,
       skin: isForgeWall ? "stone" : "plaster",
-      ivy: 0.14 + 0.28 * site.wild,
+      ivy: 0.26 + 0.34 * site.wild,
       course: 0.28,
       long: 0.54,
       cell: 0.34,
@@ -318,8 +420,8 @@ class WorkshopBuilder {
         glaze(site, frame, o, draw, {
           deep: 0.14,
           isLit: true,
-          hasBox: false,
-          shutter: R.clay,
+          hasBox: site.isTended && draw() < 0.72,
+          shutter: this.#shutterRow,
           hasStone: isForgeWall,
         });
       }
@@ -411,13 +513,23 @@ class WorkshopBuilder {
           ? tornIn(site, sheet, this.#seed + 100 + s, 1.5, 0.14)
           : undefined;
         roofOver(site, sheet, this.#seed + 115 + s, {
-          green: 0.24 + 0.22 * site.wild,
+          green: 0.34 + 0.26 * site.wild,
           field,
         });
+        garland(
+          site,
+          [
+            [s * reach, this.#roofY(reach) - 0.04, -halfL * 0.88],
+            [s * reach, this.#roofY(reach) - 0.04, halfL * 0.88],
+          ],
+          this.#seed + 123 + s,
+          { per: 80, drop: 0.3, bare: 0.34, size: 0.07 },
+        );
       }
       this.#roofTimbers(s, halfL, reach);
     }
     this.#ridge(halfL);
+    if (this.#rise > this.#w * 0.68) addGableFinials(site, this.#ridgeY, halfL);
   }
 
   /** Whether a rafter at `z` rests squarely on a standing side wall. */
@@ -593,12 +705,30 @@ class WorkshopBuilder {
         0.08,
       );
     }
-    // Tall dressed stone chimney flue rising above the roof ridge.
+    // Tall dressed stone chimney flue rising above the roof ridge + clay chimney pots.
     stack(site, frameAt(cx, 0, cz, 0), {
       w: flueW,
       y: [1.9, stackTop],
       seed: this.#seed + 211,
     });
+    if (!site.isRuined) {
+      const potProfile: readonly (readonly [number, number])[] = [
+        [0.13, 0],
+        [0.12, 0.14],
+        [0.1, 0.46],
+        [0.13, 0.54],
+        [0.095, 0.58],
+      ];
+      for (const sz of [-0.24, 0.24]) {
+        site
+          .carver()
+          .add(
+            turnedOf(potProfile, 10).shifted(cx, stackTop + 0.12, cz + sz),
+            R.clay,
+            -0.02 + wobble(draw, 0.08),
+          );
+      }
+    }
     site.solids.push({
       at: [cx + sx * 0.28, 1.5, cz],
       half: [0.95, 1.8, baseW * 0.55],
@@ -806,6 +936,7 @@ class WorkshopBuilder {
   }
 
   #timberPile(sx: Side, draw: Draw): void {
+    if (this.#wingStyle !== undefined) return;
     const site = this.#site;
     const px = -sx * (this.#w * 0.5 + 0.62);
     const pz = 0.2;
@@ -916,9 +1047,9 @@ class WorkshopBuilder {
         -this.#forgeSide * 0.45,
       );
     }
-    footBeds(site, site.draws("beds"), Math.max(this.#w, this.#l) * 0.65, {
-      n: 8 + site.rank * 2,
-      clear: 0.76,
+    footBeds(site, site.draws("beds"), Math.max(this.#w, this.#l) * 0.68, {
+      n: 12 + site.rank * 2,
+      clear: 0.72,
     });
     if (site.isDerelict) {
       rubble(
@@ -941,15 +1072,16 @@ class WorkshopBuilder {
   }
 }
 
-/** Builds a half-timbered Workshop and Forge with stone chimney, hearth glow, and striped awning. */
+/** Builds a compositional Workshop and Forge with varied roofs, porches, dormers, wings & ivy. */
 export function workshop(asked: WorkshopAsked, parts: Parts): Form {
-  const { site, draw, seed } = openBuilding("workshop", asked, DEFAULTS, parts);
+  const defaults = pickBuildingDefaults("workshop", asked);
+  const { site, draw, seed } = openBuilding("workshop", asked, defaults, parts);
   const frontZ = new WorkshopBuilder(
     site,
     draw,
     seed,
     asked.forgeSide,
-    asked.stripe ?? "ochre",
+    asked.stripe,
   ).build();
   return finishBuilding(site, frontZ);
 }
