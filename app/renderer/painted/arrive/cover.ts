@@ -24,6 +24,8 @@ export interface Stand {
 
 /** The painter's own pixels for one spot he looked at. */
 const FINE = 8;
+/** Milliseconds the painted map footpath + X stays clearly visible before the first brush stroke sweeps over it (runs in parallel with look()). */
+const TRAIL_SHOW_MS = 480;
 /** The layers over the page: what stands round the canvas, the canvas, and the lantern. */
 const LAYERS = { around: 5, canvas: 6, lantern: 7 } as const;
 
@@ -91,12 +93,18 @@ export const coverOf =
     /** What he was told before he had something to paint. */
     let told: Told = {};
     let isBegun = false;
+    let wakeBeat: (() => void) | undefined;
+    const beat = new Promise<void>((resolve) => {
+      wakeBeat = resolve;
+      setTimeout(resolve, TRAIL_SHOW_MS);
+    });
     const tell = (now: Told): void => {
       told = { ...told, ...now };
+      if (now.isEager) wakeBeat?.();
       if (isBegun) painter.tell(now);
     };
     const paint = async (): Promise<void> => {
-      const seen = await look(opening);
+      const [seen] = await Promise.all([look(opening), beat]);
       if (isGone) return;
       const { dry } = painter.paint({
         is: "place",
@@ -142,7 +150,7 @@ export const coverOf =
           isMelting: true,
           ended: () => clear(),
         }),
-      leave({ isCalm, isHurried }): Leaving {
+      leave({ isCalm, isHurried, onLeap }): Leaving {
         const window = { x: 0, y: 0, width: easel.width, height: easel.height };
         const around = copyOf(easel, window);
         around
@@ -158,6 +166,7 @@ export const coverOf =
           canvas: frame,
           isCalm,
           isHurried,
+          ...(onLeap !== undefined && { onLeap }),
           ended: () => clear(around),
         });
       },

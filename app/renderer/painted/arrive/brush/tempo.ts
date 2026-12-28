@@ -24,8 +24,8 @@ const COATS = 0.45;
 const IN_COATS = 5;
 const AFTER_COATS = 3.8;
 const AT_ONCE = 7;
-/** Seconds that he may take for the first big shapes once one can go there, in peace and in a hurry. */
-const SHAPES = [0.5, 0.15] as const;
+/** Seconds for a balanced study painted over another picture (map jump), skippable immediately on tap or key once ready. */
+export const OVER_STUDY = 7;
 /** Seconds at most that he takes to finish the brush load already in hand once the world is ready. */
 export const LOAD_BEAT = 0.6;
 /** Seconds in which the hand changes its pace. */
@@ -75,7 +75,7 @@ export class Tempo {
   constructor(planned: Planned, isOver: boolean) {
     this.#planned = planned;
     this.#isOver = isOver;
-    this.rate = isOver ? AT_ONCE : 1;
+    this.rate = isOver ? 1.85 : 1;
   }
 
   /** Goes on by so many seconds. */
@@ -85,7 +85,7 @@ export class Tempo {
     if (going.isReady && this.#mayStop(going)) this.isDry = true;
     else if (going.isReady && !this.#isOver && this.#finishAt !== undefined) {
       this.#finishLoad(passed, going);
-    } else if (this.#isOver) this.#stepOver(passed);
+    } else if (this.#isOver) this.#stepOver(passed, going);
     else if (this.clock < drawn) this.#draw(passed);
     else if (this.clock < closed) this.#coat(passed, going);
     else this.#refine(passed, going);
@@ -95,13 +95,13 @@ export class Tempo {
     const { sketched, closed } = this.#planned.marks;
     return { drawn: sketched, closed };
   }
-  /** Whether the painting may stop now: eager input skips any finish beat at once. */
+  /** Whether the painting may stop now: eager input skips any finish beat or map study at once once ready. */
   #mayStop({ since, isEager, loadEnd }: Going): boolean {
     this.#readyAt ??= since;
     const late = since - this.#readyAt;
     if (this.#isOver) {
-      const isShut = this.clock >= this.#planned.marks.washed;
-      return isShut || late >= SHAPES[isEager ? 1 : 0];
+      if (isEager) return true;
+      return this.clock >= this.#planned.marks.refined || since >= OVER_STUDY;
     }
     if (isEager) return true;
     if (loadEnd === undefined) return true;
@@ -130,9 +130,12 @@ export class Tempo {
     this.rate += (to - this.rate) * Math.min(1, share);
   }
 
-  #stepOver(passed: number): void {
-    const { closed } = this.#planned.marks;
-    this.rate = this.clock < closed ? AT_ONCE : AFTER_COATS;
+  #stepOver(passed: number, { since }: Going): void {
+    const { refined } = this.#planned.marks;
+    const left = Math.max(0, refined - this.clock);
+    const remaining = Math.max(0.5, OVER_STUDY - since);
+    const wish = clamp(left / remaining, 1.4, AT_ONCE);
+    this.#change(wish, passed / CHANGING.coats);
     this.clock += this.rate * passed;
   }
   #draw(passed: number): void {

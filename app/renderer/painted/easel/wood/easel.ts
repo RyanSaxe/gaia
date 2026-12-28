@@ -150,6 +150,7 @@ export class WoodenEasel implements OwnEasel, MapEasel {
   readonly #glow: ChipPicture;
   readonly #name: ChipPicture;
   readonly #figure: ChipPicture;
+  readonly #trail: ChipPicture;
   readonly #note:
     | { readonly picture: ChipPicture; readonly form: number }
     | undefined;
@@ -189,6 +190,7 @@ export class WoodenEasel implements OwnEasel, MapEasel {
     this.#glow = new ChipPicture(gl);
     this.#name = new ChipPicture(gl);
     this.#figure = new ChipPicture(gl);
+    this.#trail = new ChipPicture(gl);
     if (note !== undefined) {
       const picture = new ChipPicture(gl);
       picture.put(note);
@@ -321,7 +323,14 @@ export class WoodenEasel implements OwnEasel, MapEasel {
     this.#figureAt = NOWHERE;
     this.#strongest = 0;
     this.#glow.clear();
+    this.#trail.clear();
     this.#isStale = true;
+  }
+
+  trail(picture?: OffscreenCanvas): void {
+    this.#isStale = true;
+    if (picture === undefined) this.#trail.clear();
+    else this.#trail.put(picture, { covers: true });
   }
 
   glow(light: OffscreenCanvas, strongest: number): void {
@@ -437,6 +446,7 @@ export class WoodenEasel implements OwnEasel, MapEasel {
       this.#glow,
       this.#name,
       this.#figure,
+      this.#trail,
       this.#note?.picture,
     ]) {
       picture?.drop();
@@ -530,6 +540,7 @@ export class WoodenEasel implements OwnEasel, MapEasel {
       glow: this.#glow,
       note: this.#name,
       figure: this.#figure,
+      trail: this.#trail,
     };
     for (const [name, { texture }] of Object.entries(pictures)) {
       sheet.bind(name, gl.TEXTURE_2D, texture);

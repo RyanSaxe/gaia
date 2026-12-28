@@ -16,20 +16,20 @@ export interface Pace {
 }
 const PACES: Readonly<Record<Stage, Pace>> = {
   sketched: { seconds: 0.42, many: 52, seen: 1, gap: 0, rest: 0 },
-  washed: { seconds: 2.2, many: 95, seen: 2.2, gap: 0, rest: 0.6 },
-  covered: { seconds: 0.78, many: 64, seen: 1.9, gap: 0.02, rest: 0.8 },
-  closed: { seconds: 1.8, many: 340, seen: 1.8, gap: 0.06, rest: 1.2 },
-  painted: { seconds: 2.0, many: 430, seen: 1.7, gap: 0.1, rest: 1.6 },
-  refined: { seconds: 5.0, many: 660, seen: 1.6, gap: 0.16, rest: 2.0 },
-  ended: { seconds: 200, many: 480, seen: 1.6, gap: 0.9, rest: 1.4 },
+  washed: { seconds: 2.2, many: 95, seen: 2.2, gap: 0, rest: 0.18 },
+  covered: { seconds: 0.78, many: 64, seen: 1.9, gap: 0.01, rest: 0.22 },
+  closed: { seconds: 1.8, many: 340, seen: 1.8, gap: 0.02, rest: 0.28 },
+  painted: { seconds: 2.0, many: 430, seen: 1.7, gap: 0.03, rest: 0.35 },
+  refined: { seconds: 5.0, many: 660, seen: 1.6, gap: 0.05, rest: 0.45 },
+  ended: { seconds: 200, many: 480, seen: 1.6, gap: 0.25, rest: 0.4 },
 };
 /** While he paints a map: the ground of the canvas, the land, what is done of the world, and what he does while nothing new can be seen. */
 export const MAP_PACES = {
-  prime: { seconds: 3.2, many: 40, seen: 1.5, gap: 0.08, rest: 0.35 },
-  land: { seconds: 10, many: 950, seen: 1.9, gap: 0.08, rest: 0.9 },
-  due: { seconds: 26, many: 950, seen: 1.9, gap: 0.16, rest: 1.8 },
-  calm: { seconds: 135, many: 300, seen: 1.6, gap: 0.9, rest: 0.4 },
-  leaves: { seconds: 6, many: 110, seen: 2, gap: 0.3, rest: 0 },
+  prime: { seconds: 3.2, many: 40, seen: 1.5, gap: 0.04, rest: 0.18 },
+  land: { seconds: 10, many: 950, seen: 1.9, gap: 0.04, rest: 0.3 },
+  due: { seconds: 26, many: 950, seen: 1.9, gap: 0.06, rest: 0.45 },
+  calm: { seconds: 135, many: 300, seen: 1.6, gap: 0.35, rest: 0.25 },
+  leaves: { seconds: 6, many: 110, seen: 2, gap: 0.15, rest: 0 },
 } as const satisfies Record<string, Pace>;
 /** What to expect of a stage before it is planned, in seconds. */
 const EXPECTED = {

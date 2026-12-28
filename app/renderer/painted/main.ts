@@ -307,8 +307,10 @@ async function entered(
     return { x: at[0], y: at[1], z: at[2], yaw, pitch };
   };
   const start = here();
-  const leaving = await entrance.open(start, (opening) =>
-    land.look(start, opening),
+  const leaving = await entrance.open(
+    start,
+    (opening) => land.look(start, opening),
+    (pose) => person.leapThroughPortal(pose),
   );
   stroll.begin();
   heard.enter();

@@ -4,6 +4,7 @@
 import type { ToRenderer } from "../../world-service/protocol.ts";
 import type { WorldService } from "../service.ts";
 import { Arrival } from "./arrive/arrival.ts";
+import type { LeapPose } from "./arrive/ending.ts";
 import type { Painter } from "./arrive/painter.ts";
 import type { Seen } from "./arrive/seen.ts";
 import { viewIn } from "./arrive/last/bytes.ts";
@@ -138,14 +139,19 @@ export class Entrance implements Foyer {
   async open(
     from: Standpoint,
     look: (opening: Opening) => Promise<Seen>,
+    onLeap?: (pose: LeapPose) => void,
   ): Promise<Leaving> {
     this.#listenNoMore();
     const isThere = this.#view !== undefined && isNear(this.#view, from);
-    return this.#arrival.leave(this.#begun, isThere ? undefined : look);
+    return this.#arrival.leave(this.#begun, isThere ? undefined : look, onLeap);
   }
   /** Resolves with the keys that are held down, once nothing hides the world any more. */
   async away(leaving: Leaving): Promise<readonly HeldKey[]> {
-    const finish = (): void => leaving.finish();
+    const startWidth = innerWidth;
+    // Ignore iOS Safari URL-bar height-only bounces; only abort the leap on a true width or orientation change.
+    const finish = (): void => {
+      if (Math.abs(innerWidth - startWidth) > 2) leaving.finish();
+    };
     addEventListener("resize", finish);
     while (!leaving.isAway) await nextFrame();
     removeEventListener("resize", finish);

@@ -7,6 +7,7 @@
 
 import { KEYS } from "../../../keys.ts";
 import type { Seen } from "../arrive/seen.ts";
+import type { LeapPose } from "../arrive/ending.ts";
 import type { Ground } from "./furniture.ts";
 import { type HeldKey, HeldKeys } from "./held.ts";
 import type {
@@ -65,6 +66,8 @@ export interface Land {
   look(place: Place, opening: Opening): Promise<Seen>;
   /** One stands there now. */
   arrive(place: Place): void;
+  /** Advances the live 3D camera during the first-person leap through an open easel portal. */
+  leap?(pose: LeapPose): void;
   /** How the land lies where the easel will stand. */
   ground(): Ground;
   light(): HourLight;
@@ -111,6 +114,7 @@ export interface Cover {
 interface Farewell {
   readonly isCalm: boolean;
   readonly isHurried: boolean;
+  readonly onLeap?: (pose: LeapPose) => void;
 }
 export interface Leaving {
   /** Whether nothing hides the place any more. */
@@ -803,13 +807,17 @@ export class Owner implements Hand {
     if (phase.is === "leaving") phase.leaving.hurry();
   }
   #stepOn(stepping: Stepping, now: number): void {
+    const passed = Math.max(0, now - this.#framed);
+    this.#framed = now;
     const { phase } = stepping;
     if (phase.is === "leaving") {
       this.#land.draw(phase.there);
       if (phase.leaving.isAway) this.#arrive(stepping);
       return;
     }
+    stepping.from.frame?.(passed);
     if (phase.is === "seeking") {
+      if (this.easel.isStale) this.easel.stand(this.#land.light(), 1);
       this.#seek(stepping, phase.search);
       return;
     }
@@ -825,12 +833,13 @@ export class Owner implements Hand {
     this.easel.stand(this.#land.light(), 1);
     if (phase.there === undefined || !cover.isDry) return;
     const { there } = phase;
+    this.#land.arrive(there);
     const leaving = cover.leave({
       isCalm: this.#land.isCalm(),
       isHurried: stepping.isHurried,
+      onLeap: (pose) => this.#land.leap?.(pose),
     });
     stepping.phase = { is: "leaving", there, leaving };
-    this.#land.arrive(there);
     this.#land.draw(there);
   }
   /** Looks for the place for a while, and lets the painter begin once it is found. */

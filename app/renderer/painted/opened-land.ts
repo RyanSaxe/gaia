@@ -10,6 +10,7 @@ import type { Arrival } from "./arrival.ts";
 import { lightAt } from "./arrive/room/hours.ts";
 import { MATERIAL_DYES } from "./arrive/materials.ts";
 import type { Seen } from "./arrive/seen.ts";
+import type { LeapPose } from "./arrive/ending.ts";
 import { type Frame, HOURS, type Remembered } from "./arrive/last/view.ts";
 import { type Surroundings, seenIn, seenSlowly } from "./arrive/spots.ts";
 import { rest } from "./beat/rest.ts";
@@ -263,7 +264,11 @@ export class OpenedLand implements Land {
 
   draw(place?: Place): void {
     this.#options.change().finish();
-    const eye = place === undefined ? this.#level : eyeOf(place);
+    const { person } = this.#options.stroll;
+    let eye: Eye;
+    if (person.isLeaping) eye = person.eye;
+    else if (place === undefined) eye = this.#level;
+    else eye = eyeOf(place);
     this.#options.stroll.paintFrom(eye);
   }
 
@@ -328,6 +333,10 @@ export class OpenedLand implements Land {
   arrive({ x, z, yaw, pitch }: Place): void {
     this.#isOther = false;
     this.#options.stroll.person.standAt({ x, z, yaw, pitch });
+  }
+
+  leap(pose: LeapPose): void {
+    this.#options.stroll.person.leapThroughPortal(pose);
   }
 
   ground(): Furnished {

@@ -4,9 +4,10 @@
 import { KEYS } from "../../../keys.ts";
 import type { Eye } from "@gaia/draw";
 import { clamp } from "@gaia/numbers";
+import type { LeapPose } from "../arrive/ending.ts";
 import type { Traveller, Trip } from "../go/trip.ts";
 import { NATURAL, STILL } from "../walk/feel.ts";
-import type { Ground } from "../walk/ground.ts";
+import { EYE, type Ground } from "../walk/ground.ts";
 import type { Wish } from "../walk/pace.ts";
 import { type Ring, ringOf } from "../walk/rings.ts";
 import { AT_REST, TURN, type Turning, turn } from "../walk/turn.ts";
@@ -73,6 +74,15 @@ export class Person implements Traveller {
     aside: 0,
     run: false,
   };
+  /** Active first-person portal leap offset driven by `Ending`. */
+  #leap:
+    | {
+        readonly origin: Required<Place>;
+        readonly clearForward: number;
+        forward: number;
+        lift: number;
+      }
+    | undefined;
 
   constructor(
     ground: PersonGround,
@@ -99,6 +109,7 @@ export class Person implements Traveller {
     this.#pitch = pitch;
     this.#tilt = { pitch, walked: 0 };
     this.#trip = undefined;
+    this.#leap = undefined;
   }
 
   /** The land has become another. One stays where one is, or steps to the nearest free ground if something stands there now, and looks the same way. Where there is none one stands at the `start`. */
@@ -173,9 +184,71 @@ export class Person implements Traveller {
     if (trip) this.#tilt = { pitch: this.#pitch, walked: 0 };
   }
 
+  get isLeaping(): boolean {
+    return this.#leap !== undefined;
+  }
+
+  /** Drives the first-person eye through an open easel portal along a safe unobstructed path ahead. */
+  leapThroughPortal({ forward, lift, isDone }: LeapPose): void {
+    if (this.#leap === undefined) {
+      const origin = this.place;
+      const clearForward = this.#clearLeapDistance(origin, 2.2);
+      this.#leap = { origin, clearForward, forward: 0, lift: 0 };
+    }
+    const active = this.#leap;
+    const along = Math.min(Math.max(0, forward), active.clearForward);
+    if (isDone) {
+      const { x, z, yaw, pitch } = active.origin;
+      this.#leap = undefined;
+      if (along > 0.02) {
+        const lx = x - Math.sin(yaw) * along;
+        const lz = z - Math.cos(yaw) * along;
+        this.standAt({ x: lx, z: lz, yaw, pitch });
+      }
+      return;
+    }
+    active.forward = along;
+    active.lift = lift;
+  }
+
+  #clearLeapDistance(
+    { x, z, yaw }: Required<Place>,
+    maxMeters: number,
+  ): number {
+    const dx = -Math.sin(yaw);
+    const dz = -Math.cos(yaw);
+    const stepSize = 0.2;
+    let clear = 0;
+    for (let d = stepSize; d <= maxMeters + 1e-4; d += stepSize) {
+      const nx = x + dx * d;
+      const nz = z + dz * d;
+      this.#ground.ready(nx, nz);
+      const floor = this.#ground.floor(nx, nz);
+      const water = this.#ground.water(nx, nz, floor);
+      if (water !== undefined && water - floor > 0.35) break;
+      const tested = this.#ground.clear(nx, nz, floor, floor + EYE);
+      if (Math.hypot(tested.x - nx, tested.z - nz) > 0.08) break;
+      clear = Math.min(d, maxMeters);
+    }
+    return clear;
+  }
+
   get eye(): Eye {
     const { x, y, z, roll, nod } = this.#walker.eye;
     const pitch = this.#pitch + nod;
+    if (this.#leap !== undefined) {
+      const { origin, forward, lift } = this.#leap;
+      const lx = origin.x - Math.sin(origin.yaw) * forward;
+      const lz = origin.z - Math.cos(origin.yaw) * forward;
+      const baseHeight = y - this.#ground.floor(x, z);
+      const ly = this.#ground.floor(lx, lz) + baseHeight + lift;
+      return {
+        at: [lx, ly, lz],
+        yaw: origin.yaw,
+        pitch: origin.pitch,
+        roll: 0,
+      };
+    }
     return { at: [x, y, z], yaw: this.#yaw, pitch, roll };
   }
 

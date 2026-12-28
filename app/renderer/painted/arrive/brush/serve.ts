@@ -82,8 +82,8 @@ const AHEAD = [1.2, 7.2] as const;
 const THINKING = [11, 7] as const;
 /** Strokes that are planned before the first one is laid. */
 const FIRST = { over: 8, empty: 52 } as const;
-/** Milliseconds between two pictures of him while one waits in his room. The world needs the chip and the threads more than he does. */
-const CALM = 32;
+/** Milliseconds between two pictures of him while one waits in his room: 60 fps keeps strokes fluid without pausing. */
+const CALM = 16;
 /** The longest step of the brush, in seconds, however long a frame took. */
 const LONGEST = 0.05;
 /** How fast at least the strokes in hand are finished once the brush is dry. */
