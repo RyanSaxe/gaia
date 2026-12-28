@@ -113,15 +113,16 @@ interface Shoot {
   readonly depth: number;
 }
 
-/** A strand that has let go of the bark. */
+/** A strand that has let go of the bark, anchored cleanly at u = 0 with gentle outward swing. */
 function letGo(draw: Draw, { p, n }: Place): Vine {
   const long = 0.25 + 0.55 * draw();
   const out = normalized(atHeight(n, 0));
+  const swing = lerp(0.025, 0.055, draw());
   const steps = Math.ceil(long / STEP);
   const places = Array.from({ length: steps + 1 }, (_, j) => {
     const u = j / steps;
-    const off = 0.05 + 0.13 * Math.sin(Math.PI * 0.6 * u);
-    return { p: add(along(p, out, off), [0, 0.05 - long * u, 0]), n: out };
+    const off = swing * Math.sin(Math.PI * 0.65 * u);
+    return { p: add(along(p, out, off), [0, -long * u, 0]), n: out };
   });
   return { places, wide: 0.05, isFree: true };
 }
@@ -221,12 +222,17 @@ function vinesOn(
   return vines;
 }
 
-/** The rod of a vine, under its leaves. */
-function rod(of: Growth, { places, wide }: Vine): void {
+/** The rod of a vine, under its leaves (including thin woody stems for hanging shoots). */
+function rod(of: Growth, { places, wide, isFree }: Vine): void {
+  const step = isFree ? 2 : 3;
+  const lift = isFree ? 0 : 0.008;
   const line = places
-    .filter((_, j) => j % 3 === 0 || j === places.length - 1)
-    .map(({ p, n }) => along(p, n, 0.008));
-  const thick = (t: number): number => (0.006 + 0.05 * wide) * (1 - 0.8 * t);
+    .filter((_, j) => j % step === 0 || j === places.length - 1)
+    .map(({ p, n }) => along(p, n, lift));
+  if (line.length < 2) return;
+  const thick = isFree
+    ? (t: number): number => 0.005 * (1 - 0.72 * t)
+    : (t: number): number => (0.006 + 0.05 * wide) * (1 - 0.8 * t);
   timber(of, limbOf(line, thick, { sides: 4 }), R.bark, -0.2);
 }
 
@@ -331,7 +337,7 @@ export function ivy(
   // Leaves lie in small patches. One is laid whenever enough of the vine has gone by to fill it.
   let due = draw();
   for (const [i, vine] of vines.entries()) {
-    if (!vine.isFree) rod(of, vine);
+    rod(of, vine);
     const each = (per * STEP * dense(vine)) / IVY;
     for (const j of vine.places.keys()) {
       const spot = spotOn(vine, i, j, sway);
