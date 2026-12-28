@@ -123,6 +123,25 @@ function buildFrame(spec: AwningSpec, hasBackPosts: boolean): void {
       -0.04,
     );
   }
+  if (!hasBackPosts) {
+    // Wall-mounted ledger beam + diagonal wall brackets so the back edge anchors cleanly.
+    paint.built.bar(
+      [-hx - 0.08, backH, -hz],
+      [hx + 0.08, backH, -hz],
+      [0.12, 0.14],
+      R.timber,
+      -0.06,
+    );
+    for (const side of [-1, 1]) {
+      paint.built.bar(
+        [side * hx, backH - 0.52, -hz],
+        [side * hx, backH - 0.04, -hz + 0.54],
+        [0.075, 0.075],
+        R.timber,
+        -0.04,
+      );
+    }
+  }
   // Sloping side rafters + ridge purlin.
   for (const side of [-1, 0, 1]) {
     paint.built.bar(
@@ -138,8 +157,8 @@ function buildFrame(spec: AwningSpec, hasBackPosts: boolean): void {
 /** Canopy surface height with natural catenary sag between rafters. */
 function canopyPoint(spec: AwningSpec, u: number, v: number): Vec3 {
   const { width, depth, backH, frontH, decay, clothSeed } = spec;
-  const x = lerp(-width * 0.52, width * 0.52, u);
-  const z = lerp(-depth * 0.5, depth * 0.54, v);
+  const x = lerp(-width * 0.5, width * 0.5, u);
+  const z = lerp(-depth * 0.5, depth * 0.52, v);
   const baseY = lerp(backH + 0.04, frontH + 0.04, v);
   const bayWave = Math.sin(u * Math.PI * 2) ** 2;
   const sag =
@@ -148,49 +167,75 @@ function canopyPoint(spec: AwningSpec, u: number, v: number): Vec3 {
   return [x, baseY - sag + flutter, z];
 }
 
-/** Builds one striped canvas ribbon (either colored or cream) with torn cutouts at high age. */
+/** Monotonic outer-edge tear reach for a stripe so cloth always stays anchored to its back ledger. */
+function stripeReach(
+  spec: AwningSpec,
+  stripeIndex: number,
+  uMid: number,
+): number {
+  const { age, clothSeed } = spec;
+  if (age <= 2) return 1;
+  const n = fbm(uMid * 3.8 + clothSeed, stripeIndex * 0.7 + clothSeed, 2);
+  if (age === 3) return lerp(0.84, 1, n);
+  return lerp(0.28, 0.56, n);
+}
+
+/** Builds one striped canvas ribbon (either colored or cream) anchored continuously from the back ledger. */
 function buildStripeRibbon(
   spec: AwningSpec,
   stripeIndex: number,
   stripes: number,
-): void {
+): number {
   const { paint, draw, decay, age, stripeRow, clothSeed } = spec;
   const u0 = stripeIndex / stripes;
   const u1 = (stripeIndex + 1) / stripes;
+  const maxV = stripeReach(spec, stripeIndex, (u0 + u1) * 0.5);
   const isColored = stripeIndex % 2 === 0;
   const row = resolveStripeRow(isColored, stripeRow, age);
-  // Traverse v from 1 -> 0 so gridOf triangle normals point upward (+Y).
+  // Traverse v from maxV -> 0 so gridOf triangle normals point upward (+Y).
+  const rows = Math.max(2, Math.round(8 * maxV));
   const mesh = gridOf(
-    (su, sv) => canopyPoint(spec, lerp(u0, u1, su), 1 - sv),
+    (su, sv) => canopyPoint(spec, lerp(u0, u1, su), lerp(maxV, 0, sv)),
     2,
-    8,
+    rows,
   );
-  const ripCut = lerp(0.88, 0.57, decay);
-  const tornAt = (su: number, sv: number): number =>
-    fbm(lerp(u0, u1, su) * 3.8 + clothSeed, sv * 3.4 + clothSeed * 0.5, 2);
-  const keepIndex = filterTornTriangles(mesh.index, decay > 0.25, (vIdx) => {
-    const su = (vIdx % 3) / 2;
-    const sv = 1 - Math.floor(vIdx / 3) / 8;
-    const edgeBias = sv > 0.78 ? 0.07 : 0;
-    return tornAt(su, sv) + edgeBias < ripCut;
-  });
-  if (keepIndex.length === 0) return;
   const tones = Float32Array.from({ length: mesh.count }, (_, i) => {
-    const sv = 1 - Math.floor(i / 3) / 8;
+    const sv = 1 - Math.floor(i / 3) / rows;
     const stain = decay * 0.16 * noise(i * 0.4 + stripeIndex, clothSeed);
     const fade = isColored ? -decay * 0.08 : -decay * 0.12;
     return lerp(0.06, -0.04, sv) + fade - stain;
   });
-  const cloth = new Surface(mesh.positions, mesh.normals, keepIndex, tones);
+  const cloth = new Surface(mesh.positions, mesh.normals, mesh.index, tones);
   paint.washes.push({
     mesh: cloth,
     row,
     patch: 0.75,
     rough: 0.08,
   });
+  // Shaded underside face so edge-on views read as solid canvas rather than vanishing.
+  const underPos = Float32Array.from(mesh.positions);
+  const underNorm = Float32Array.from(mesh.normals, (n) => -n);
+  for (let i = 1; i < underPos.length; i += 3) {
+    underPos[i] = (underPos[i] as number) - 0.014;
+  }
+  const underIdx: number[] = [];
+  for (let i = 0; i < mesh.index.length; i += 3) {
+    underIdx.push(
+      mesh.index[i] as number,
+      mesh.index[i + 2] as number,
+      mesh.index[i + 1] as number,
+    );
+  }
+  const underTones = Float32Array.from(tones, (t) => t - 0.1);
+  paint.washes.push({
+    mesh: new Surface(underPos, underNorm, underIdx, underTones),
+    row,
+    patch: 0.75,
+    rough: 0.08,
+  });
   // Crisp painterly weave strokes distributed across intact parts of the stripe.
   for (const vFrac of [0.28, 0.72]) {
-    if (decay > 0.25 && tornAt(0.5, vFrac) >= ripCut - 0.04) continue;
+    if (vFrac > maxV - 0.06) continue;
     const pt = canopyPoint(spec, (u0 + u1) * 0.5, vFrac);
     paint.part(
       "parts/awning-weave",
@@ -208,6 +253,7 @@ function buildStripeRibbon(
       },
     );
   }
+  return maxV;
 }
 
 function resolveStripeRow(
@@ -219,29 +265,16 @@ function resolveStripeRow(
   return isColored ? stripeRow : R.cream;
 }
 
-function filterTornTriangles(
-  index: readonly number[],
-  shouldTear: boolean,
-  keepVertex: (vertex: number) => boolean,
-): number[] {
-  if (!shouldTear) return [...index];
-  const kept: number[] = [];
-  for (let i = 0; i < index.length; i += 3) {
-    const a = index[i] as number;
-    const b = index[i + 1] as number;
-    const c = index[i + 2] as number;
-    if (keepVertex(a) && keepVertex(b) && keepVertex(c)) {
-      kept.push(a, b, c);
-    }
-  }
-  return kept;
-}
-
-/** Scalloped hanging front valance skirt, ragged and missing tabs at high age. */
-function buildValance(spec: AwningSpec, stripes: number): void {
+/** Scalloped hanging front valance skirt, only where the stripe reaches the front eaves beam. */
+function buildValance(
+  spec: AwningSpec,
+  stripes: number,
+  reaches: readonly number[],
+): void {
   const { paint, draw, decay, age, stripeRow } = spec;
   const drop = 0.28;
   for (let i = 0; i < stripes; i++) {
+    if ((reaches[i] ?? 0) < 0.94) continue;
     if (age >= 4 && draw() < 0.42) continue;
     const u0 = i / stripes;
     const u1 = (i + 1) / stripes;
@@ -325,8 +358,11 @@ export function awning(asked: AwningAsked, parts: Parts): Form {
   };
   buildFrame(spec, hasBackPosts);
   const stripes = Math.max(5, Math.round(width / 0.38) | 1);
-  for (let i = 0; i < stripes; i++) buildStripeRibbon(spec, i, stripes);
-  buildValance(spec, stripes);
+  const reaches: number[] = [];
+  for (let i = 0; i < stripes; i++) {
+    reaches.push(buildStripeRibbon(spec, i, stripes));
+  }
+  buildValance(spec, stripes, reaches);
   const size = measureForm([paint]);
   return {
     paints: [paint],

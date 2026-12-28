@@ -44,7 +44,7 @@ const PATCHES = {
   thatch: { row: R.straw, lift: 0.02 },
 } as const;
 
-/** Where neglect has opened a roof: torn places with soft edges. */
+/** Where neglect has opened a roof: torn places with soft edges, reserved for failing and ruined buildings. */
 export function tornIn(
   site: Site,
   sheet: Sheet,
@@ -52,6 +52,7 @@ export function tornIn(
   size = 1.6,
   more = 0,
 ): Field | undefined {
+  if (!site.isDerelict) return undefined;
   const d = site.decay + more;
   if (d < 0.25) return undefined;
   return (t, v) => {

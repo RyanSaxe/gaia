@@ -5,4 +5,4 @@ export { bank, fir } from "./afar.ts";
 export { type Birches, birches } from "./birches.ts";
 export type { Lobe, Mass } from "./lobes.ts";
 export type { Plan } from "./plans.ts";
-export { type TreeAsked, crownTree } from "./tree.ts";
+export { type BoughLine, type TreeAsked, crownTree } from "./tree.ts";

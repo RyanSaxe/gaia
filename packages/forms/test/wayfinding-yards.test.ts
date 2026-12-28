@@ -297,4 +297,37 @@ describe("8 existing garden props: default backwards parity + 3 visual styles ea
     );
     expect(distinctHeights.size).toBeGreaterThanOrEqual(3);
   });
+
+  it("crafts well 'hipped' and bench-alcove with multi-tone coursed masonry and painterly stone marks", () => {
+    const parts = new Parts();
+    const hippedWell = garden(
+      { thing: "well", style: "hipped", age: 0, rand: streamOf("well-craft") },
+      parts,
+    );
+    assertValidForm(hippedWell, parts);
+    const wellSolids = hippedWell.paints.reduce(
+      (sum, p) => sum + p.bags.solids.count,
+      0,
+    );
+    expect(wellSolids).toBeGreaterThan(80);
+    const wellRows = new Set(hippedWell.paints.flatMap((p) => p.wood.rows));
+    expect(wellRows.has(R.stone)).toBe(true);
+    expect(wellRows.has(R.water)).toBe(true);
+
+    const alcove = wayfinding(
+      {
+        form: "bench-alcove",
+        weight: 2,
+        age: 1,
+        rand: streamOf("alcove-craft"),
+      },
+      parts,
+    );
+    assertValidForm(alcove, parts);
+    const alcoveSolids = alcove.paints.reduce(
+      (sum, p) => sum + p.bags.solids.count,
+      0,
+    );
+    expect(alcoveSolids).toBeGreaterThan(80);
+  });
 });

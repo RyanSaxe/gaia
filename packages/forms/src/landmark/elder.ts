@@ -13,7 +13,13 @@ import {
   smooth,
 } from "@gaia/numbers";
 import { type Draw, wobble } from "../beds/chance.ts";
-import { type Mass, type Plan, crownTree } from "../crowns/index.ts";
+import {
+  type BoughLine,
+  type Mass,
+  type Plan,
+  crownTree,
+} from "../crowns/index.ts";
+import { pointOn } from "../lines.ts";
 import { frameAt, placeIn, within } from "../home/space.ts";
 import { SIDES, type Side } from "../home/volumes.ts";
 import { vertexOf } from "../mesh.ts";
@@ -29,7 +35,7 @@ import { rubble, steps } from "./ground.ts";
 import { type Grown, hollow } from "./hollow.ts";
 import { house } from "./house.ts";
 import { ivy } from "./ivy.ts";
-import { type Gap, door, glaze, lantern } from "./openings.ts";
+import { type Gap, door, glaze, hangingLantern } from "./openings.ts";
 import { balcony } from "./round.ts";
 import { type Site, at5, range, seedOf } from "./site.ts";
 import { levelAt, thinBark } from "./trees.ts";
@@ -129,6 +135,7 @@ class Elder {
   readonly #seed: number;
   readonly #side: Side;
   readonly #girth: number;
+  readonly #boughs: BoughLine[] = [];
   readonly #bole: Bole;
   readonly #draw: Draw;
 
@@ -158,6 +165,7 @@ class Elder {
         leaves: leaves * at5([0, 0.42, 0.75, 1, 1], care),
         size: 0.062 * this.#size ** 0.55,
         row: R.oak,
+        boughs: this.#boughs,
       },
       site.parts,
     );
@@ -201,7 +209,7 @@ class Elder {
     this.#windows();
     if (rank >= 1) this.#stair(size * (rank >= 2 ? 2.35 : 1.7));
     if (rank >= 2) this.#nests();
-    if (site.care > 1) this.#lamps(boughs);
+    if (site.care > 1) this.#lamps();
     if (site.isThriving && rank > 0) this.#swing(boughs);
     this.#tufts();
     const foot = within(front, frameAt(0, -0.12, 0.62, 0));
@@ -403,19 +411,64 @@ class Elder {
     }
   }
 
-  /** Lamps on long cords under the boughs. */
-  #lamps(boughs: readonly Vec3[]): void {
+  /** Lamps hanging directly from emitted primary oak boughs on stout cords. */
+  #lamps(): void {
     const site = this.#site;
     const draw = site.draws("lamps");
-    if (boughs.length === 0) return;
-    for (let i = 0; i < 2 + site.rank * 2; i++) {
-      const [x, high, z] = oneOf(boughs, draw);
+    const minOut = this.#girth * 1.45;
+    const minY = Math.max(2.9, this.#size * 2.4);
+    const maxY = this.#size * 6.4;
+    const anchors: readonly { readonly at: Vec3; readonly radius: number }[] =
+      this.#boughs.flatMap((bough) => {
+        const found: { readonly at: Vec3; readonly radius: number }[] = [];
+        for (const t of [0.3, 0.42, 0.54, 0.66]) {
+          const at = pointOn(bough.line, t);
+          const radius = bough.radiusAt(t);
+          if (
+            radius >= 0.1 &&
+            Math.hypot(at[0], at[2]) >= minOut &&
+            at[1] >= minY &&
+            at[1] <= maxY
+          ) {
+            found.push({ at, radius });
+          }
+        }
+        return found;
+      });
+    if (anchors.length === 0) return;
+    const placed: Vec3[] = [];
+    const wanted = 2 + site.rank * 2;
+    for (
+      let attempt = 0;
+      attempt < wanted * 4 && placed.length < wanted;
+      attempt++
+    ) {
+      const {
+        at: [x, high, z],
+        radius,
+      } = oneOf(anchors, draw);
+      if (placed.some(([px, , pz]) => Math.hypot(px - x, pz - z) < 1.1)) {
+        continue;
+      }
+      placed.push([x, high, z]);
       const a = Math.atan2(x, z);
-      const cord = range(draw, 0.7, 1.6) * this.#size ** 0.5;
-      const y = Math.max(2.3, high - cord);
-      site.joiner().bar([x, y + 0.2, z], [x, high, z], 0.025, R.timber, 0);
-      const at = [x - Math.sin(a) * 0.28, y, z - Math.cos(a) * 0.28] as const;
-      lantern(site, frameAt(...at, a));
+      const drop = range(draw, 0.48, 0.96) * Math.min(1.35, this.#size ** 0.35);
+      const under = high - radius * 0.72;
+      const y = Math.max(2.3, under - drop);
+      // Anchor the top of the stout cord inside the limb core and ring the underside bark.
+      site
+        .joiner()
+        .bar(
+          [x, y + 0.19, z],
+          [x, high - radius * 0.25, z],
+          0.044,
+          R.timber,
+          -0.08,
+        );
+      site
+        .joiner(frameAt(x, under, z, a))
+        .box([0, 0, 0], [0.1, 0.07, 0.1], R.dark, 0.06);
+      hangingLantern(site, [x, y, z], a);
     }
   }
 

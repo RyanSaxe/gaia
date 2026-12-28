@@ -312,4 +312,57 @@ describe("working buildings", () => {
     },
     SLOW,
   );
+
+  it(
+    "keeps ruined (age 4) workshop porch free of elevated floating awning strips and seats failing (age 3) awnings flush",
+    () => {
+      const ws4 = workshop(
+        { weight: 2, age: 4, rand: streamOf("ws-ruin-awning"), forgeSide: 1 },
+        new Parts(),
+      );
+      const ws3 = workshop(
+        {
+          weight: 2,
+          age: 3,
+          rand: streamOf("ws-ruin-awning"),
+          forgeSide: 1,
+          stripe: "rose",
+        },
+        new Parts(),
+      );
+      const [p4] = ws4.paints;
+      const [p3] = ws3.paints;
+      // Ruined (age 4) workshop drops its elevated awning canvas completely (zero elevated earth/bone cloth washes outside the hall).
+      const hallBlock = ws4.solids.find(
+        (s): s is Block => "half" in s && s.at[0] === 0 && s.at[2] === 0,
+      );
+      expect(hallBlock).toBeDefined();
+      const wallX = (hallBlock as Block).half[0];
+      const floatingCloth = (p4?.washes ?? []).filter((w) => {
+        if (w.row !== R.bone && w.row !== R.earth && w.row !== R.rose) {
+          return false;
+        }
+        for (let i = 0; i < w.mesh.positions.length; i += 3) {
+          const x = w.mesh.positions[i] as number;
+          const y = w.mesh.positions[i + 1] as number;
+          if (x > wallX + 0.5 && y > 1.5) return true;
+        }
+        return false;
+      });
+      expect(floatingCloth).toHaveLength(0);
+
+      // Failing (age 3) workshop keeps its awning anchored flush into the forge wall (min x <= wallX + 0.05).
+      let minAwningX = Infinity;
+      for (const w of p3?.washes ?? []) {
+        if (w.row !== R.rose && w.row !== R.cream) continue;
+        for (let i = 0; i < w.mesh.positions.length; i += 3) {
+          const x = w.mesh.positions[i] as number;
+          const y = w.mesh.positions[i + 1] as number;
+          if (y > 1.8) minAwningX = Math.min(minAwningX, x);
+        }
+      }
+      expect(minAwningX).toBeLessThanOrEqual(wallX + 0.05);
+    },
+    SLOW,
+  );
 });

@@ -688,10 +688,13 @@ function ascent(
   const run = Math.min(2.5, (n * 0.33) / (radius * 1.1 + wide));
   const foot = radius * 1.16;
   const out = foot + wide;
+  // Level the outer stair parapet flush with the upper ledge cornice so coping never shoots past the landing.
+  const cap = rise + 0.24;
+  const topAt = (u: number): number => Math.min(cap, rise * clamp(u) + 0.72);
   const profile = [
     [out + 0.2, -0.6],
     [out, 1],
-    [radius * 1.04 + wide, rise],
+    [radius * 1.04 + wide, cap + 0.06],
   ] as const;
   // Seen from outside t runs one way, so a ramp the other way round starts from its high end.
   const wall = drumOf(frame, profile, {
@@ -700,7 +703,7 @@ function ascent(
     sweep: run / TAU,
   });
   raise(site, wall, seed, {
-    top: (t) => rise * clamp(((way > 0 ? t : 1 - t) * run) / run) + 0.72,
+    top: (t) => topAt(way > 0 ? t : 1 - t),
     isClean: true,
     hasEnds: true,
     thick: 0.34,
@@ -729,22 +732,31 @@ function ascent(
       rough: 0.014,
     });
   }
-  // Coping, and pots of flowers standing along it.
+  // Coping seated flush on top of the ramp parapet, terminating cleanly at the upper landing.
   const { trim, step: lift } = site.hue;
   for (let i = 0; i < n; i += 2) {
-    const a = from + way * step * (i + 1);
-    const y = rise * ((i + 1) / n);
-    const d = lerp(out, radius * 1.04 + wide, y / rise) - 0.15;
-    const [x, z] = [Math.sin(a) * d, Math.cos(a) * d];
-    const size: Vec3 = [d * step * 2.1, 0.13, 0.48];
+    const u0 = i / n;
+    const u1 = Math.min(1, (i + 2) / n);
+    const uMid = (u0 + u1) / 2;
+    const a0 = from + way * run * u0;
+    const a1 = from + way * run * u1;
+    const aMid = (a0 + a1) / 2;
+    const y0 = topAt(u0) + 0.06;
+    const y1 = topAt(u1) + 0.06;
+    const yMid = (y0 + y1) / 2;
+    const d = lerp(out, radius * 1.04 + wide, uMid) - 0.15;
+    const [x, z] = [Math.sin(aMid) * d, Math.cos(aMid) * d];
+    const arc = d * Math.abs(a1 - a0);
+    const span = Math.hypot(arc, y1 - y0) * (u1 >= 1 ? 0.98 : 1.03);
+    const size: Vec3 = [span, 0.13, 0.48];
     const tone = lift - 0.03 + wobble(draw, 0.05);
-    const roll = way * Math.atan2(rise / n, d * step);
+    const roll = way * Math.atan2(y1 - y0, arc);
     site
-      .joiner(within(frame, frameAt(x, y + 0.78, z, a)))
+      .joiner(within(frame, frameAt(x, yMid, z, aMid)))
       .box([0, 0, 0], size, trim, tone, roll);
-    if (!site.isTended || i % 6 !== 2) continue;
+    if (!site.isTended || i % 6 !== 2 || u1 >= 0.92) continue;
     const pot = { n: 130, bloom: site.rose };
-    ledgeBush(site, placeIn(frame, x, y + 1.02, z), 0.24, seed + i, pot);
+    ledgeBush(site, placeIn(frame, x, yMid + 0.24, z), 0.24, seed + i, pot);
   }
 }
 
