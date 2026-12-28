@@ -183,7 +183,7 @@ class Great {
     const { rank, isRuined } = site;
     const seed = this.#seed;
     const raised = this.#raised;
-    terrace(site, {
+    const stairReach = terrace(site, {
       radius: this.#terrace,
       high: raised,
       seed: seed + 1,
@@ -227,7 +227,7 @@ class Great {
         terrace: this.#terrace,
       });
     }
-    return this.#terrace + 2;
+    return Math.max(this.#terrace + 2, stairReach + 1.1);
   }
 
   /** A second tower, of another age and plan, and a covered bridge to it. */

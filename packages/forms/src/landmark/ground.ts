@@ -16,6 +16,8 @@ import {
   sub,
 } from "@gaia/numbers";
 import { type Draw, UP, gapOf, wobble } from "../beds/chance.ts";
+import { boxOf } from "../bodies.ts";
+import { reshaped } from "../home/sheets.ts";
 import { frameAt, placeIn, within } from "../home/space.ts";
 import { SIDES, type Side } from "../home/volumes.ts";
 import { R } from "../paint/light.ts";
@@ -157,6 +159,50 @@ export const GRASS = {
   row: R.lawn,
 } as const;
 
+/** Lays one horizontal course of dressed step flagstones along x. */
+function stepCourse(
+  site: Site,
+  frame: Matrix4,
+  draw: Draw,
+  {
+    wide,
+    y,
+    z,
+    deep,
+    blockH,
+    dropChance,
+  }: Readonly<
+    Record<"wide" | "y" | "z" | "deep" | "blockH" | "dropChance", number>
+  >,
+): void {
+  let x = -wide / 2;
+  const end = wide / 2;
+  while (x < end - 0.05) {
+    const own = 0.55 + 0.5 * draw();
+    const long = end - x - own < 0.35 ? end - x : own;
+    if (draw() > dropChance) {
+      const sunk = wobble(draw, 0.008) * (1 + site.decay * 1.2);
+      const turn = wobble(draw, 0.012) * (1 + site.decay);
+      const lies = frameAt(x + long / 2, y - blockH * 0.5 + sunk, z, turn);
+      block(site, within(frame, lies), draw, {
+        size: [long - 0.008, blockH, deep + 0.04],
+        row: R.earth,
+        tone: -0.04 + wobble(draw, 0.06),
+        rough: 0.008 + site.decay * 0.008,
+      });
+    }
+    if (draw() < 0.25 + 0.45 * site.wild) {
+      const back = z - deep / 2 + 0.06;
+      const line = [
+        placeIn(frame, x, y, back),
+        placeIn(frame, x + long * 0.6, y, back),
+      ];
+      garland(site, line, draw() * 900, GRASS);
+    }
+    x += long;
+  }
+}
+
 /** Steps of worn stone that climb toward a door at the frame, from the ground up. */
 export function steps(
   site: Site,
@@ -165,37 +211,49 @@ export function steps(
 ): void {
   const draw = drawsFrom(seed + 3);
   const n = Math.max(1, Math.round(rise / 0.18));
+  const dropChance = site.isDerelict ? site.decay * 0.14 : 0;
   for (let i = 0; i < n + 2; i++) {
     const y = rise - (i * rise) / n;
     const deep = i > 0 ? TREAD : land;
     const z = i > 0 ? land + (i - 0.5) * TREAD : land / 2;
-    let x = -wide / 2 - i * 0.05;
-    const end = -x;
-    while (x < end - 0.05) {
-      const own = 0.4 + 0.6 * draw();
-      const long = end - x - own < 0.3 ? end - x : own;
-      if (draw() > site.decay * 0.18) {
-        const sunk = wobble(draw, 0.03) * (1 + site.decay * 2);
-        const turn = wobble(draw, 0.04);
-        const lies = frameAt(x + long / 2, y - 0.3 + sunk, z, turn);
-        block(site, within(frame, lies), draw, {
-          size: [long - 0.012, 0.6, deep + 0.1],
-          row: R.earth,
-          tone: -0.04 + wobble(draw, 0.12),
-          rough: 0.025,
-        });
-      }
-      if (draw() < 0.3 + 0.5 * site.wild) {
-        const back = z - deep / 2 + 0.06;
-        const line = [
-          placeIn(frame, x, y, back),
-          placeIn(frame, x + long * 0.6, y, back),
-        ];
-        garland(site, line, draw() * 900, GRASS);
-      }
-      x += long;
-    }
+    const blockH = i >= n ? 0.56 : 0.34;
+    stepCourse(site, frame, draw, {
+      wide: wide + i * 0.06,
+      y,
+      z,
+      deep,
+      blockH,
+      dropChance,
+    });
   }
+}
+
+/** One weathered, softly rounded stone for fallen rubble (smooth-shaded, never sharply faceted). */
+function weatheredStone(
+  site: Site,
+  frame: Matrix4,
+  draw: Draw,
+  [w, h, d]: Vec3,
+  row: number,
+  tone: number,
+): void {
+  const k = draw() * 90;
+  const body = reshaped(boxOf(w, h, d, 3, 2, 3), ([x, y, z]) => {
+    const nx = x / Math.max(0.05, w * 0.5);
+    const ny = y / Math.max(0.05, h * 0.5);
+    const nz = z / Math.max(0.05, d * 0.5);
+    // Softly chamfer corners and upper edges so fallen stones read as weathered masonry.
+    const corner = Math.max(0, nx * nx + ny * ny + nz * nz - 1.15);
+    const round = 1 - Math.min(0.24, corner * 0.13);
+    const stray = (off: number): number =>
+      (noise(x * 2.6 + off + k, y * 2.4 + z * 2.8 + off) - 0.5) * 0.07;
+    return [
+      x * round + stray(1) * w,
+      y * round + stray(5) * h,
+      z * round + stray(9) * d,
+    ];
+  });
+  site.joiner(frame).add(body.relit(), row, tone);
 }
 
 /** Fallen stones, half sunk, that moss and grass have made their own. */
@@ -211,26 +269,28 @@ export function rubble(
   for (let i = 0; i < many; i++) {
     const [x, z] = where(draw);
     const y = up === 0 ? site.ground(x, z) : up;
-    const s = size * (0.45 + 0.85 * draw() ** 1.4);
+    const s = size * (0.45 + 0.8 * draw() ** 1.4);
     // One draw goes by that nothing takes.
     draw();
     const turn = draw() * TAU;
-    const [tiltX, tiltZ] = [wobble(draw, 0.7), wobble(draw, 0.7)];
+    const [tiltX, tiltZ] = [wobble(draw, 0.42), wobble(draw, 0.42)];
     const tilt = within(
       new Matrix4().makeRotationX(tiltX),
       new Matrix4().makeRotationZ(tiltZ),
     );
-    const frame = within(frameAt(x, y + s * 0.1, z, turn), tilt);
+    const frame = within(frameAt(x, y + s * 0.04, z, turn), tilt);
     const { main, alt, tone } = site.hue;
-    block(site, frame, draw, {
-      size: [s * (1.1 + 0.5 * draw()), s * 0.62, s * 0.8],
-      row: draw() < 0.7 ? main : alt,
-      tone: tone - 0.02 + wobble(draw, 0.12),
-      rough: 0.07,
-    });
+    weatheredStone(
+      site,
+      frame,
+      draw,
+      [s * (1.05 + 0.42 * draw()), s * 0.48, s * 0.78],
+      draw() < 0.7 ? main : alt,
+      tone - 0.03 + wobble(draw, 0.1),
+    );
     if (draw() < 0.75) {
-      const reach: Vec3 = [s * 0.6, s * 0.13, s * 0.42];
-      const on = placeIn(frame, 0, s * 0.27, 0);
+      const reach: Vec3 = [s * 0.58, s * 0.12, s * 0.42];
+      const on = placeIn(frame, 0, s * 0.21, 0);
       pad(leaves, on, reach, Math.round(50 + 80 * s), i * 7 + 3, {
         size: 0.065,
         row: R.moss,
@@ -319,11 +379,11 @@ interface Terrace {
   readonly n: number;
 }
 
-/** A raised round of earth held by a low wall and planted along its rim. It meets a slope, and gives the landmark its garden. */
+/** A raised round of earth held by a low wall and planted along its rim. It meets a slope, and gives the landmark its garden. Returns the outer Z reach of its entry stairs. */
 export function terrace(
   site: Site,
   { radius: r, high: h, seed, gate, n }: Terrace,
-): void {
+): number {
   const draw = site.draws(`terrace ${seed}`);
   const profile = [
     [r * 1.05, -1.7],
@@ -362,7 +422,26 @@ export function terrace(
     });
   }
   garden(site, spots, draw);
-  const foot = frameAt(0, 0, r - 0.35, 0);
-  steps(site, foot, { wide: gate, rise: h, seed, land: 0.6 });
-  approach(site, r + 0.4 + h * 2, gate, draw);
+  const footZ = r - 0.35;
+  const land = 0.6;
+  const foot = frameAt(0, 0, footZ, 0);
+  steps(site, foot, { wide: gate, rise: h, seed, land });
+  // Register the raised terrace deck and each front entry step in site.solids so
+  // yards, fences, gates, signboards, and walkers all respect the terrace & stairs.
+  site.post(0, 0, r, h);
+  const count = Math.max(1, Math.round(h / 0.18));
+  for (let i = 0; i <= count; i++) {
+    const topY = Math.max(0.08, h - (i * h) / count);
+    const deep = i > 0 ? TREAD : land;
+    const zCenter = footZ + (i > 0 ? land + (i - 0.5) * TREAD : land * 0.5);
+    const halfW = gate * 0.5 + i * 0.03;
+    site.solids.push({
+      at: [0, topY * 0.5, zCenter],
+      half: [halfW, topY * 0.5, deep * 0.5],
+      turn: 0,
+    });
+  }
+  const stairReach = footZ + land + count * TREAD;
+  approach(site, Math.max(r + 0.4 + h * 2, stairReach + 0.4), gate, draw);
+  return stairReach;
 }

@@ -106,15 +106,28 @@ function linesOf(
   const nv = Math.max(2, Math.round((high - low) / cell));
   const ts = Array.from({ length: nu + 1 }, (_, i) => i / nu);
   const vs = Array.from({ length: nv + 1 }, (_, i) => lerp(low, high, i / nv));
+  const spans: (readonly [left: number, right: number])[] = [];
   for (const { t: middle, v: foot, w, h, isArched } of lines) {
     const half = (w / 2 + 0.05) / sheet.long(foot + h / 2);
     const across = [-1, 0, 1].map((k) => middle + k * half);
     ts.push(
       ...across.filter((t) => isClosed || isBetween(t, 0, 1)).map(turned),
     );
+    spans.push([middle - half, middle + half]);
     const spring = foot + h - (isArched ? w / 2 : 0);
     const up = [foot - 0.05, spring, foot + h + 0.05];
     vs.push(...up.filter((v) => isBetween(v, low, high)));
+  }
+  // Ensure narrow piers between adjacent openings always keep an interior grid column.
+  spans.sort((a, b) => a[0] - b[0]);
+  for (let i = 1; i < spans.length; i++) {
+    const prevRight = (spans[i - 1] as readonly [number, number])[1];
+    const nextLeft = (spans[i] as readonly [number, number])[0];
+    const gap = (nextLeft - prevRight) * long;
+    if (gap > 0.06 && gap < cell * 2) {
+      const mid = (prevRight + nextLeft) * 0.5;
+      if (isClosed || isBetween(mid, 0, 1)) ts.push(turned(mid));
+    }
   }
   return [apart(ts, 0.04 / long), apart(vs, 0.05)];
 }

@@ -226,12 +226,17 @@ class Coursed {
   #room(t: number, a: number, b: number, v: number, high: number): number {
     const { field } = this.#how;
     if (field === undefined) return 9;
-    return Math.min(
-      field(t, v),
-      field(a, v),
-      field(b, v),
-      field(t, v + high * 0.5),
-    );
+    const low = v - high * 0.5;
+    const top = v + high * 0.5;
+    const leftMid = (a + t) * 0.5;
+    const rightMid = (t + b) * 0.5;
+    let least = Infinity;
+    for (const u of [a, leftMid, t, rightMid, b]) {
+      for (const y of [low, v, top]) {
+        least = Math.min(least, field(u, y));
+      }
+    }
+    return least;
   }
 
   #drawn({ t, v, a, b, long, room }: Bed): Drawn {

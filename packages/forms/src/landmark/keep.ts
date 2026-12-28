@@ -154,15 +154,19 @@ class Keep {
     const { rank, isSlender } = site;
     const seed = this.#seed;
     const raised = this.#raised;
-    if (raised > 0) {
-      terrace(site, {
-        radius: this.#terrace,
-        high: raised,
-        seed: seed + 1,
-        gate: 2 + 0.4 * rank,
-        n: 16 + rank * 6,
-      });
-    }
+    const front =
+      raised > 0
+        ? Math.max(
+            this.#terrace + 2.2,
+            terrace(site, {
+              radius: this.#terrace,
+              high: raised,
+              seed: seed + 1,
+              gate: 2 + 0.4 * rank,
+              n: 16 + rank * 6,
+            }) + 1.1,
+          )
+        : this.#radius * 1.2 + 2.2;
     const rings = at5([1, 1, 2, 2, 3], rank);
     const rise = isSlender ? 1.16 : 0.92;
     const whole = at5([3.4, 5.8, 7.2, 9.4, 9.6], rank) * rise;
@@ -194,7 +198,7 @@ class Keep {
     this.#crown(y, radius);
     this.#later(y);
     this.#foot();
-    return (raised > 0 ? this.#terrace : this.#radius * 1.2) + 2.2;
+    return front;
   }
 
   /** The windows of a ring, and at its foot the door. */

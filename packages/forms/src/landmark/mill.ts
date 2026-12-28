@@ -120,15 +120,19 @@ class Mill {
     const { rank } = site;
     const seed = this.#seed;
     const raised = this.#raised;
-    if (raised > 0) {
-      terrace(site, {
-        radius: this.#terrace,
-        high: raised,
-        seed: seed + 1,
-        gate: 2 + 0.3 * rank,
-        n: 14 + rank * 5,
-      });
-    }
+    const front =
+      raised > 0
+        ? Math.max(
+            this.#terrace + 2,
+            terrace(site, {
+              radius: this.#terrace,
+              high: raised,
+              seed: seed + 1,
+              gate: 2 + 0.3 * rank,
+              n: 14 + rank * 5,
+            }) + 1.1,
+          )
+        : this.#radius + 2;
     const inner = site.draws("dress");
     const way = this.#way;
     const windows = this.#windows();
@@ -145,7 +149,7 @@ class Mill {
       clear: 0.55,
     });
     if (site.isDerelict) this.#strew();
-    return (raised > 0 ? this.#terrace : this.#radius) + 2;
+    return front;
   }
 
   #windows(): Opening[] {

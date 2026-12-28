@@ -93,6 +93,7 @@ class Span {
       top = (): number => high + 1,
     } = this.#how;
     const front = frameAt(0, 0, deep / 2, 0);
+    const hasUpper = arches.some(({ v }) => v !== undefined && v > 0);
     return raise(site, flatOf(front, wide, -3.5, high, seed), seed, {
       openings: arches.map(({ x, w, h, v = DEEP }) => ({
         t: x / wide + 0.5,
@@ -116,7 +117,7 @@ class Span {
       leaf,
       course: COURSE,
       long: 0.78,
-      cell: 0.4,
+      cell: hasUpper ? 0.22 : 0.36,
       grass: 0.22,
     });
   }
