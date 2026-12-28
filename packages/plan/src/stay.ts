@@ -21,6 +21,7 @@ const OPEN: ReadonlySet<Hold> = new Set<Hold>([
   "door",
   "cliff",
 ]);
+const OPEN_WATER: ReadonlySet<Hold> = new Set<Hold>([...OPEN, "water"]);
 /** Places are kept in whole centimeters, so two things that just touched may overlap by one. */
 const SLACK = 0.02;
 /** Meters between the walls of two houses that both stood there before one of them grew. */
@@ -39,11 +40,12 @@ export function standAgain(
   const { x, z, turn, seat, keeper } = was;
   const { stature } = block.body;
   const full = was.scale ?? scaleOf(entity, block, seeds);
+  const allow = block.requires?.includes("water") === true ? OPEN_WATER : OPEN;
   for (const share of stature === "walls" ? [1] : SMALLER) {
     const scale = share === 1 ? full : cents(full * share);
     const size = sizeOf(block, entity, scale);
     const disc = { x, z, ...size, as: holdOf(block) };
-    if (!occupied.fits(disc, OPEN, { slack: SLACK, walls: NARROW })) continue;
+    if (!occupied.fits(disc, allow, { slack: SLACK, walls: NARROW })) continue;
     occupied.add(disc);
     return {
       entity,

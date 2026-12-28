@@ -60,7 +60,12 @@ import {
   type Standing,
   placedAs,
 } from "./thing.ts";
-import { type Relief, reliefOf } from "./waters.ts";
+import {
+  type Relief,
+  type ShoreHit,
+  reliefOf,
+  shoreProximity,
+} from "./waters.ts";
 import {
   type DistrictKitChosen,
   type WorldVisionChosen,
@@ -713,7 +718,8 @@ function laidOut(given: Given, wider: number): Composed {
     occupied.add({ x, z, foot: radius, reach: 0, as: "quiet" });
   }
 
-  const toWater: Field = (x, z) => relief.toWater[cellAt(d, x, z)] ?? 1e6;
+  const shoreAt = (x: number, z: number): ShoreHit =>
+    shoreProximity(relief, x, z);
   const kept = keptBy(foci);
   const gathered = foci.map((middle, i): Gathered => {
     const { file, region } = middle;
@@ -726,7 +732,7 @@ function laidOut(given: Given, wider: number): Composed {
             focus: { ...middle, file },
             quiet: quiets[i] as Quiet,
             woodland: (chosen[region] as RegionChosen).woodland,
-            toWater,
+            shoreAt,
             slope,
             kept: kept.get(id) ?? new Map(),
             stood,

@@ -15,6 +15,7 @@ import { type Rand, type Seeds, chanceIn, rand, seedOf } from "./seeds.ts";
 import { SMALLER } from "./stay.ts";
 import { byImportance, sizeOf } from "./steps.ts";
 import { type Standing, tallIn } from "./thing.ts";
+import { type ShoreHit, WATERFRONT_REACH } from "./waters.ts";
 import type { Gathering, Point, Quiet } from "./world.ts";
 
 /** A definition as a block, before it has a spot. */
@@ -42,6 +43,8 @@ const CLOSE = 45;
 const NOWHERE: ReadonlySet<Hold> = new Set();
 /** What gives way where a thing finds no room on its own ground. */
 const GIVES_WAY: ReadonlySet<Hold> = new Set<Hold>(["quiet", "meadow"]);
+/** Waterfront structures perch directly on the shoreline edge, so they check water proximity explicitly rather than dry-land water clearance discs. */
+const WATER_OK: ReadonlySet<Hold> = new Set<Hold>(["quiet", "meadow", "water"]);
 
 /** Splits a count into odd groups of mixed size: 9 gives 5, 3 and 1. A person sees odd groups as natural and pairs as planted. */
 function oddGroups(count: number, most: number, seed: number): number[] {
@@ -87,16 +90,16 @@ export function quietOf(
   return { x: cents(x), z: cents(z), radius: cents(radius) };
 }
 
-/** Maximum distance in meters from a focus to water or a lane for spatial-gated pieces to be offered there. */
-const WATER_REACH = 14;
+/** Maximum distance in meters from a focus to qualifying water or a lane for spatial-gated pieces to be offered there. */
+const WATER_REACH = 20;
 const PATH_REACH = 10;
 
 export interface Gathers {
   readonly focus: Focus & { readonly file: CodeFile };
   readonly quiet: Quiet;
   readonly woodland: RegionChosen["woodland"];
-  /** Meters from any point to the nearest lake, pond or brook. */
-  readonly toWater: Field;
+  /** Nearest qualifying shoreline (lake/pond shore or wide brook) and facing point. */
+  readonly shoreAt: (x: number, z: number) => ShoreHit;
   /** Local terrain grade (rise/run). */
   readonly slope: Field;
   /** How many of each block the focus keeps for other files already. */
@@ -171,14 +174,19 @@ class Gatherer {
     const inGarden = stood.filter((s) => s.seat === "garden").length;
     const shown = byRank.slice(0, Math.max(0, this.#room() - inGarden));
     const lean = tallIn(gathering, this.#gathers.woodland);
-    const nearSet = new Set<Near>();
-    if (this.#gathers.toWater(this.#f.x, this.#f.z) <= WATER_REACH) {
+    const nearDrySet = new Set<Near>();
+    if (this.#toWay(this.#f.x, this.#f.z) - this.#f.foot <= PATH_REACH) {
+      nearDrySet.add("path");
+    }
+    const nearSet = new Set<Near>(nearDrySet);
+    if (
+      this.#gathers.shoreAt(this.#f.x, this.#f.z).distance - this.#f.foot <=
+      WATER_REACH
+    ) {
       nearSet.add("water");
     }
-    if (this.#toWay(this.#f.x, this.#f.z) - this.#f.foot <= PATH_REACH) {
-      nearSet.add("path");
-    }
     const near = nearSet.size > 0 ? nearSet : undefined;
+    const nearDry = nearDrySet.size > 0 ? nearDrySet : undefined;
     // Also chosen for what the garden may have no room for. Whoever judges over a network can then answer all of it at once.
     const company = byRank.map((def) =>
       this.#member(
@@ -194,8 +202,25 @@ class Gatherer {
     const others = company.filter(
       (m, i) => i >= shown.length || crowded.has(m.entity.id),
     );
+    const waterfront = others
+      .filter((m) => m.block.requires?.includes("water") === true)
+      .toSorted(bySize);
+    const fallback: Member[] = [];
+    for (const m of waterfront) {
+      if (!this.#standWaterfront(m)) {
+        const dryBlock = this.#choosing.block(m, "company", {
+          lean,
+          ...(nearDry !== undefined && { near: nearDry }),
+        });
+        fallback.push(this.#member(m, "company", dryBlock));
+      }
+    }
+    const dryOthers = [
+      ...others.filter((m) => m.block.requires?.includes("water") !== true),
+      ...fallback,
+    ];
     const of = (...statures: readonly Stature[]): Member[] =>
-      others.filter((m) => statures.includes(statureOf(m))).toSorted(bySize);
+      dryOthers.filter((m) => statures.includes(statureOf(m))).toSorted(bySize);
     this.#lay(gathering, of("crown"), of("full", "hard"), of("low"));
     return this.#stood;
   }
@@ -267,11 +292,63 @@ class Gatherer {
     );
   }
 
-  #tooFarFromWater(m: Member, x: number, z: number): boolean {
+  #isOnShore(x: number, z: number): boolean {
+    const hit = this.#gathers.shoreAt(x, z);
     return (
-      m.block.requires?.includes("water") === true &&
-      this.#gathers.toWater(x, z) > WATER_REACH + 8
+      !hit.inWater && hit.distance >= 0.35 && hit.distance <= WATERFRONT_REACH
     );
+  }
+
+  /** Stands a waterfront member strictly within `WATERFRONT_REACH` of a lake/pond shore or wide brook, oriented to the bank normal. */
+  #standWaterfront(m: Member): boolean {
+    const anchor = this.#gathers.shoreAt(this.#f.x, this.#f.z);
+    if (!Number.isFinite(anchor.distance)) return false;
+    const origin: Point = [anchor.wx, anchor.wz];
+    const r = rand(this.#seeds(m.entity.id)).fork("shore");
+    const maxRing = Math.min(this.#d.size, Math.max(this.#limit, 28));
+    const maxGrade = maxSlopeOf(m.block);
+    const search = (gradeLimit: number): boolean => {
+      for (
+        let ring = 0.5;
+        ring < maxRing;
+        ring += 0.5 + 0.3 * m.foot + 0.02 * ring
+      ) {
+        const tries = Math.min(48, 8 + Math.ceil(ring * 2.2));
+        const base = r.next() * Math.PI * 2;
+        let best:
+          | { readonly x: number; readonly z: number; readonly turn: number }
+          | undefined;
+        let most = -Infinity;
+        for (let k = 0; k < tries; k++) {
+          const a = base + ((k + 0.5 * r.next()) / tries) * Math.PI * 2;
+          const far = ring + 0.3 * r.next();
+          const x = cents(origin[0] + Math.sin(a) * far);
+          const z = cents(origin[1] + Math.cos(a) * far);
+          const q = cellAt(this.#d, x, z);
+          if (q < 0 || (this.#d.plot[q] as number) < 0) continue;
+          if (!this.#isOnShore(x, z)) continue;
+          const grade = this.#gathers.slope(x, z);
+          if (grade > gradeLimit) continue;
+          const hit = this.#gathers.shoreAt(x, z);
+          const w =
+            -Math.abs(hit.distance - 1.4) -
+            0.08 * Math.hypot(x - this.#f.x, z - this.#f.z) -
+            1.5 * grade +
+            0.2 * r.next();
+          if (w <= most || !this.#occupied.fits(discOf(m, x, z), WATER_OK)) {
+            continue;
+          }
+          most = w;
+          best = { x, z, turn: cents(Math.atan2(hit.wx - x, hit.wz - z)) };
+        }
+        if (best === undefined) continue;
+        this.#occupied.add(discOf(m, best.x, best.z));
+        this.#stood.push({ ...m, ...best });
+        return true;
+      }
+      return false;
+    };
+    return search(maxGrade) || search(Math.max(maxGrade, 0.44));
   }
 
   #canStandAt(
@@ -284,7 +361,6 @@ class Gatherer {
     const q = cellAt(this.#d, x, z);
     if (q < 0 || (this.#d.plot[q] as number) < 0) return undefined;
     if (keepsToOwn && !this.#isOwn(q)) return undefined;
-    if (strictSlope && this.#tooFarFromWater(m, x, z)) return undefined;
     const grade = this.#gathers.slope(x, z);
     return strictSlope && grade > maxSlopeOf(m.block) ? undefined : grade;
   }
@@ -320,9 +396,8 @@ class Gatherer {
     return best;
   }
 
-  #worthFor(m: Member, worth: Worth): Worth {
-    if (m.block.requires?.includes("water") !== true) return worth;
-    return (x, z): number => worth(x, z) - 1.5 * this.#gathers.toWater(x, z);
+  #worthFor(_m: Member, worth: Worth): Worth {
+    return worth;
   }
 
   /**

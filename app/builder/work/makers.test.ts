@@ -52,9 +52,9 @@ describe("builder makers cover every catalog family and garden style", () => {
           checked++;
         }
       }
-      expect(checked).toBe(37);
+      expect(checked).toBe(36);
     },
-    // Constructing all 37 forms in both healthy and ruined states takes a few seconds.
+    // Constructing all 36 forms in both healthy and ruined states takes a few seconds.
     60_000,
   );
 

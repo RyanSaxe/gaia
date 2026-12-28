@@ -186,7 +186,7 @@ const BLOCKS: readonly Block[] = [
   },
   {
     id: "civic",
-    says: "A shared civic structure where paths meet, people gather or cross: a stall, pavilion, fountain, bridge, abbey, sundial or stone arch. For code that connects parts, mediates exchanges, shares state or anchors older foundations.",
+    says: "A shared civic structure where paths meet or people gather: a stall, pavilion, fountain, abbey, sundial or stone arch. For code that connects parts, mediates exchanges, shares state or anchors older foundations.",
     stands: ["plot", "heart"],
     rank: [0.3, 0.95],
     often: 0.07,
@@ -214,8 +214,6 @@ const BLOCKS: readonly Block[] = [
             "An octagonal timber pavilion with lattice rails and a warm lantern, for code where several parts meet and coordinate.",
           fountain:
             "A tiered stone basin with bright water and mossy curbs, for code that supplies shared values, tokens or state to everything around it.",
-          "covered-bridge":
-            "A roofed timber bridge resting on mossy stone abutments, for code that bridges two sides, adapts protocols or translates formats.",
           abbey:
             "Weathered Gothic stone arches and tracery softened by ivy, for older foundational code whose structure still anchors the land.",
           sundial:
@@ -224,7 +222,7 @@ const BLOCKS: readonly Block[] = [
             "Tall dressed stone arches carrying a channel overhead, for code that routes data, pipes streams or carries traffic across boundaries.",
         },
         near: {
-          water: { "covered-bridge": 1.6, "aqueduct-arch": 1.2 },
+          water: { "aqueduct-arch": 1.2 },
           path: { "market-stall": 0.9, gazebo: 0.7, fountain: 0.7 },
         },
       },

@@ -368,22 +368,12 @@ const CIVIC_THEME_WORKING: Readonly<Record<CivicTheme, readonly string[]>> = {
 };
 
 const CIVIC_THEME_CIVIC: Readonly<Record<CivicTheme, readonly string[]>> = {
-  "foundry-craft": [
-    "covered-bridge",
-    "aqueduct-arch",
-    "market-stall",
-    "sundial",
-  ],
+  "foundry-craft": ["aqueduct-arch", "market-stall", "sundial", "gazebo"],
   "scholarly-archive": ["sundial", "fountain", "abbey", "gazebo"],
-  "harbor-exchange": [
-    "covered-bridge",
-    "market-stall",
-    "aqueduct-arch",
-    "fountain",
-  ],
+  "harbor-exchange": ["market-stall", "aqueduct-arch", "fountain", "gazebo"],
   "garden-conservatory": ["gazebo", "fountain", "sundial", "market-stall"],
   "walled-citadel": ["aqueduct-arch", "abbey", "sundial", "fountain"],
-  "ancient-sanctuary": ["abbey", "aqueduct-arch", "covered-bridge", "sundial"],
+  "ancient-sanctuary": ["abbey", "aqueduct-arch", "sundial", "fountain"],
 };
 
 /** Hard ecological whitelists per DistrictEcology (anything outside gets -99). */
@@ -451,7 +441,6 @@ export const ECOLOGY_WHITELIST: Readonly<
 
 const WATER_GATED: Readonly<Record<string, ReadonlySet<string>>> = {
   "working.kind": new Set(["watermill", "lighthouse"]),
-  "civic.kind": new Set(["covered-bridge"]),
 };
 
 function traditionLeaning(
