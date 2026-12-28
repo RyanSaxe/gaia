@@ -4,7 +4,7 @@ import { besideCut, besideName } from "./called.ts";
 import { LETTER, across } from "./code/rows.ts";
 import type { Sizes } from "./page/sizes.ts";
 import type { Box } from "./page/view.ts";
-import { type ListRow, clipped } from "./search-view.ts";
+import { type ListRow, clipped, isChoosable } from "./search-view.ts";
 import { add, place } from "./sheet.ts";
 
 /** Pixels of its letters on a usual board. */
@@ -79,7 +79,7 @@ export class List {
     this.#chosen = chosen;
     this.#element.replaceChildren();
     this.#fill(chosen + AHEAD);
-    this.#keepInSight();
+    this.#keepInSight(false);
   }
   /** Goes on with rows that begin with those that one sees already. */
   goOn(rows: readonly ListRow[]): void {
@@ -90,12 +90,12 @@ export class List {
   get drawn(): number {
     return this.#element.childElementCount;
   }
-  choose(row: number): void {
+  choose(row: number, isKeyboard = false): void {
     this.#element.children[this.#chosen]?.classList.remove("on");
     this.#chosen = row;
     this.#fill(row + AHEAD);
     this.#element.children[row]?.classList.add("on");
-    this.#keepInSight();
+    this.#keepInSight(isKeyboard);
   }
 
   #fill(to: number): void {
@@ -108,22 +108,39 @@ export class List {
     const isNearEnd = scrollTop + 2 * clientHeight > scrollHeight;
     if (isNearEnd) this.#fill(this.drawn + 2 * AHEAD);
   }
-  #keepInSight(): void {
+  #keepInSight(isKeyboard: boolean): void {
     const item = this.#element.children[this.#chosen];
     if (!(item instanceof HTMLElement)) return;
+    const target = this.#scrollGoal(item);
+    if (target === undefined) return;
+    const pane = this.#element;
+    const isCalm =
+      typeof matchMedia === "function" &&
+      matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (typeof pane.scrollTo === "function") {
+      pane.scrollTo({
+        top: target,
+        behavior: isKeyboard && !isCalm ? "smooth" : "auto",
+      });
+    } else {
+      pane.scrollTop = target;
+    }
+  }
+  #scrollGoal(item: HTMLElement): number | undefined {
     const { offsetTop: top, offsetHeight: height } = item;
     const pane = this.#element;
-    const isAbove = top < pane.scrollTop + height;
+    if (this.#chosen <= 1) return 0;
+    if (top < pane.scrollTop + height) return top - height;
     const end = top + 2 * height;
-    if (this.#chosen <= 1) pane.scrollTop = 0;
-    else if (isAbove) pane.scrollTop = top - height;
-    else if (end > pane.scrollTop + pane.clientHeight) {
-      pane.scrollTop = end - pane.clientHeight;
+    if (end > pane.scrollTop + pane.clientHeight) {
+      return end - pane.clientHeight;
     }
+    return undefined;
   }
 
   #add(row: ListRow, isChosen: boolean): void {
     const item = add(this.#element, "div", `item ${row.is}`);
+    item.classList.toggle("pickable", isChoosable(row));
     item.classList.toggle("on", isChosen);
     if (row.is === "file") {
       item.classList.add(row.kind);

@@ -12,10 +12,12 @@ const SMALL = 0.86;
 const LINE = 1.35;
 const DOT = "  ·  ";
 
-export type Mark = "score" | "low" | "users";
+export type Mark = "score" | "low" | "users" | "walk" | "folder-part";
 export interface Word {
   readonly text: string;
   readonly mark?: Mark;
+  /** Folder path opened when clicking a breadcrumb segment. */
+  readonly path?: string;
 }
 /** Words that belong together in a line. */
 export type Fact = readonly Word[];
@@ -37,16 +39,48 @@ function judgmentFacts({ quality, importance }: Judgment): Fact[] {
 const counted = (n: number, one: string): string =>
   `${n} ${one}${n === 1 ? "" : "s"}`;
 
-/** What stands under the name of a file: what it was judged, and from how many places it is used. */
+/** What stands under the name of a file: what it was judged, from how many places it is used, and whether one can walk there. */
 export function factsOf({
   judgment,
   users,
   places,
-}: Pick<Page, "judgment" | "places" | "users">): Fact[] {
+  hasPlace,
+}: Pick<Page, "judgment" | "places" | "users"> & {
+  readonly hasPlace?: boolean;
+}): Fact[] {
   const facts = judgment === undefined ? [] : judgmentFacts(judgment);
-  if (users === 0) return facts;
-  const text = `used by ${counted(places, "place")} in ${counted(users, "file")}`;
-  return [...facts, [{ text, mark: "users" }]];
+  if (users > 0) {
+    const text = `used by ${counted(places, "place")} in ${counted(users, "file")}`;
+    facts.push([{ text, mark: "users" }]);
+  }
+  if (hasPlace === true) {
+    facts.push([{ text: "Walk there", mark: "walk" }]);
+  }
+  return facts;
+}
+
+/** Turns a folder path into clickable breadcrumb segments; a trailing filename (when a file's display name differs from its basename) stays plain text. */
+function folderFacts(folder: string, pagePath?: string): Fact[] {
+  if (folder === "") return [];
+  if (folder === "/") {
+    return [[{ text: "/", mark: "folder-part", path: "/" }]];
+  }
+  const segments = folder.split("/");
+  const isFullFile =
+    pagePath !== undefined && !pagePath.endsWith("/") && folder === pagePath;
+  const facts: Fact[] = [];
+  let prefix = "";
+  for (let i = 0; i < segments.length; i++) {
+    const text = segments[i] as string;
+    const isLast = i === segments.length - 1;
+    prefix = prefix === "" ? text : `${prefix}/${text}`;
+    const word: Word =
+      isLast && isFullFile
+        ? { text }
+        : { text, mark: "folder-part", path: `${prefix}/` };
+    facts.push(isLast ? [word] : [word, { text: "/" }]);
+  }
+  return facts;
 }
 
 const longOf = (words: readonly Word[]): number =>
@@ -100,6 +134,7 @@ export interface Head {
 export function headOf({
   name,
   folder,
+  pagePath,
   facts,
   title: { x, y, size: usual },
   font,
@@ -108,6 +143,7 @@ export function headOf({
 }: {
   readonly name: string;
   readonly folder: string;
+  readonly pagePath?: string;
   readonly facts: readonly Fact[];
   readonly title: TitleLine;
   readonly font: number;
@@ -125,11 +161,15 @@ export function headOf({
 
   const lines: HeadLine[] = [];
   const under: Omit<HeadLine, "x" | "y">[] = [];
+  const folders = folderFacts(folder, pagePath);
   if (across(folder) <= beside) {
-    const words = [{ text: folder }];
-    lines.push({ is: "folder", x: besideAt, y: y - font, words });
+    lines.push({
+      is: "folder",
+      x: besideAt,
+      y: y - font,
+      words: folders.flat(),
+    });
   } else {
-    const folders = folder.split(/(?<=\/)/).map((text) => [{ text }]);
     for (const words of lay(folders, most, "")) {
       under.push({ is: "folder", words });
     }

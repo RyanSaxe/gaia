@@ -20,7 +20,7 @@ import {
 import type { Lettering } from "../letterer.ts";
 import type { Seen } from "../map/eye.ts";
 import type { MapEasel } from "../map/page.ts";
-import type { HourLight, OwnEasel } from "../owner.ts";
+import type { HourLight, OwnEasel, StandOptions } from "../owner.ts";
 import type { Easel, Opening, Picture } from "../piece.ts";
 import { FEET, FIGURE_FORM, figure } from "./figure.ts";
 import { AT_EASEL, type Blade, bladeCorners, grassAt } from "./grass.ts";
@@ -58,6 +58,29 @@ const SMALL = 800;
 const TALL = { least: 0.052, meters: 3.2 } as const;
 /** The grass at the leg behind is farther off than this. The small picture may stand before it. */
 const REAR = 0.2;
+/** Grounded upward rise in meters when the easel opens from the meadow grass. */
+const RISE_METERS = 0.055;
+/** Milliseconds for aspect-ratio glide and texture cross-dissolve when switching pieces while open. */
+const SWITCH_FORM_MS = 190;
+const SWITCH_MIX_MS = 160;
+
+const easeOutCubic = (t: number): number => 1 - (1 - clamp(t, 0, 1)) ** 3;
+const easeOutQuad = (t: number): number => 1 - (1 - clamp(t, 0, 1)) ** 2;
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+/** Per-frame motion state passed cleanly to shaders without rebuilding vertex buffers. */
+interface Motion {
+  readonly eased: number;
+  readonly shiftY: number;
+  readonly easelAlpha: number;
+  readonly grassAlpha: number;
+  readonly contentAlpha: number;
+  readonly mixShare: number;
+  readonly risePx: number;
+}
 
 /** The light of the hour, and that light near the lantern. */
 interface Lights {
@@ -146,7 +169,8 @@ export class WoodenEasel implements OwnEasel, MapEasel {
   readonly #corners: WebGLVertexArrayObject;
   readonly #buffer: WebGLBuffer;
   readonly #kept: KeptFrame;
-  readonly #picture: ChipPicture;
+  #picture: ChipPicture;
+  #prevPicture: ChipPicture;
   readonly #glow: ChipPicture;
   readonly #name: ChipPicture;
   readonly #figure: ChipPicture;
@@ -158,11 +182,17 @@ export class WoodenEasel implements OwnEasel, MapEasel {
   readonly #shrunk = new WeakMap<Picture, OffscreenCanvas>();
 
   #isStale = true;
+  #hasHung = false;
+  #isCalm = false;
   /** Real pixels for one of the page. */
   #ratio = 1;
   #screen: Screen = { width: 1, height: 1, lens: 1 };
   #ground: Ground = LEVEL;
   #form = USUAL_FORM;
+  #fromForm = USUAL_FORM;
+  #targetForm = USUAL_FORM;
+  #formT = 1;
+  #mixT = 1;
   #furniture: Furniture;
   #blades: readonly Blade[] = [];
   #small: Leans | undefined;
@@ -173,7 +203,12 @@ export class WoodenEasel implements OwnEasel, MapEasel {
   #nameAt: Box = NOWHERE;
   #figureAt: Box = NOWHERE;
   #lanternOverlay:
-    | { readonly key: string; readonly element: HTMLCanvasElement }
+    | {
+        readonly key: string;
+        readonly element: HTMLCanvasElement;
+        readonly xOffset: number;
+        readonly yOffset: number;
+      }
     | undefined;
 
   constructor({ gl, lens, note }: EaselOrder) {
@@ -187,6 +222,8 @@ export class WoodenEasel implements OwnEasel, MapEasel {
     this.#kept = new KeptFrame(gl);
     this.#picture = new ChipPicture(gl);
     this.#picture.clear(BARE);
+    this.#prevPicture = new ChipPicture(gl);
+    this.#prevPicture.clear(BARE);
     this.#glow = new ChipPicture(gl);
     this.#name = new ChipPicture(gl);
     this.#figure = new ChipPicture(gl);
@@ -215,7 +252,7 @@ export class WoodenEasel implements OwnEasel, MapEasel {
   }
 
   get isStale(): boolean {
-    return this.#isStale;
+    return this.#isStale || this.#formT < 1 || this.#mixT < 1;
   }
 
   get board(): Easel["board"] {
@@ -245,9 +282,22 @@ export class WoodenEasel implements OwnEasel, MapEasel {
     return [((x + 1) * width) / 2, ((y + 1) * height) / 2];
   }
 
+  /** The resting opening for the destination piece, in real pixels from the lower left. */
+  #targetHole(): readonly [number, number, number, number] {
+    const { height } = this.#screen;
+    const {
+      x,
+      y,
+      width: wide,
+      height: tall,
+    } = fit(this.#furniture.room.board, this.#targetForm);
+    const r = this.#ratio;
+    return [x * r, height - (y + tall) * r, (x + wide) * r, height - y * r];
+  }
+
   opening(): Opening {
     const { width, height } = this.#screen;
-    const [left, low, right, high] = this.#hole();
+    const [left, low, right, high] = this.#targetHole();
     return {
       left: left / width,
       right: right / width,
@@ -308,9 +358,29 @@ export class WoodenEasel implements OwnEasel, MapEasel {
   /** Whatever was laid over the last picture goes with it. */
   hang(picture: Picture): void {
     this.#clearOverlays();
-    this.#form = picture.width / picture.height;
+    const nextForm = picture.width / picture.height;
+    const shouldTransition = this.#hasHung && !this.#isCalm;
+    this.#targetForm = nextForm;
+    if (shouldTransition) {
+      [this.#picture, this.#prevPicture] = [this.#prevPicture, this.#picture];
+      this.#mixT = 0;
+      if (Math.abs(nextForm - this.#form) > 0.002) {
+        this.#fromForm = this.#form;
+        this.#formT = 0;
+      } else {
+        this.#form = nextForm;
+        this.#fromForm = nextForm;
+        this.#formT = 1;
+      }
+    } else {
+      this.#form = nextForm;
+      this.#fromForm = nextForm;
+      this.#formT = 1;
+      this.#mixT = 1;
+    }
+    this.#hasHung = true;
     this.#arrange();
-    const own = this.size(this.#form);
+    const own = this.size(nextForm);
     this.#picture.put(picture, {
       isExact:
         Math.abs(own.width - picture.width) < 2 &&
@@ -345,7 +415,7 @@ export class WoodenEasel implements OwnEasel, MapEasel {
       this.#nameAt = NOWHERE;
       return;
     }
-    const [left, low, right, high] = this.#hole();
+    const [left, low, right, high] = this.#targetHole();
     const [width, height] = [right - left, high - low];
     const { canvas } = name;
     this.#name.put(canvas, { covers: true });
@@ -364,7 +434,7 @@ export class WoodenEasel implements OwnEasel, MapEasel {
       this.#figureAt = NOWHERE;
       return;
     }
-    const [left, low, right, high] = this.#hole();
+    const [left, low, right, high] = this.#targetHole();
     const tall = Math.max(TALL.least, TALL.meters * meter);
     const wide = (tall * FIGURE_FORM * (high - low)) / (right - left);
     this.#figure.put(figure(turn), { covers: true });
@@ -417,12 +487,40 @@ export class WoodenEasel implements OwnEasel, MapEasel {
     this.#isStale = true;
   }
 
+  /** Captures the current WebGL easel frame into a lightweight 2D canvas for closing dissolve. */
+  snapshot(): HTMLCanvasElement | undefined {
+    if (!this.#hasHung || typeof document === "undefined") return undefined;
+    const source = this.#gl.canvas;
+    if (source.width === 0 || source.height === 0) return undefined;
+    const canvas = document.createElement("canvas");
+    canvas.width = source.width;
+    canvas.height = source.height;
+    const ctx = canvas.getContext("2d");
+    if (ctx === null) return undefined;
+    ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+    return canvas;
+  }
+
   rest(): void {
     this.#dropLanternOverlay();
+    this.#hasHung = false;
+    this.#formT = 1;
+    this.#mixT = 1;
     this.beside();
     this.#clearOverlays();
     this.#picture.clear(BARE);
+    this.#prevPicture.clear(BARE);
     this.#kept.drop();
+    this.#resetCssVars();
+  }
+
+  #resetCssVars(): void {
+    if (typeof document === "undefined") return;
+    const { style } = document.documentElement;
+    style.setProperty("--easel-dy", "0px");
+    style.setProperty("--easel-alpha", "1");
+    style.setProperty("--board-alpha", "1");
+    style.setProperty("--easel-will-change", "auto");
   }
 
   /** Does everything once, unseen, while something still covers the canvas: the first use of a program costs far more than every later one. */
@@ -443,6 +541,7 @@ export class WoodenEasel implements OwnEasel, MapEasel {
     for (const program of this.programs) program.drop();
     for (const picture of [
       this.#picture,
+      this.#prevPicture,
       this.#glow,
       this.#name,
       this.#figure,
@@ -456,27 +555,88 @@ export class WoodenEasel implements OwnEasel, MapEasel {
     gl.deleteVertexArray(this.#none);
   }
 
-  stand(light: HourLight, quiet: number): void {
+  stand(light: HourLight, quiet: number, options: StandOptions = {}): void {
+    const presence = options.presence ?? quiet;
+    const isCalm = options.isCalm ?? false;
+    const passed = options.passed ?? 0;
+    this.#isCalm = isCalm;
+    this.#advanceSwitch(passed, isCalm);
+    const motion = this.#motionOf(presence, isCalm);
     const lights = { hour: light, near: nearLamp(light) };
     const night = darknessOf(light);
     this.#syncLanternOverlay(light, night);
     this.#begin();
-    this.#drawSheet(light, quiet);
-    this.#drawBehind(lights);
-    this.#drawNote(lights.near);
+    this.#drawSheet(light, motion);
+    this.#drawBehind(lights, motion);
+    this.#drawNote(lights.near, motion);
     const { hung, before } = this.#furniture;
-    this.#drawWood(edgesOf(hung), lights.near);
-    this.#drawWood(before, lights.near);
-    this.#drawWood(chalkTrayOf(hung), lights.near);
-    if (night > 0.05) this.#drawWood(lanternOf(hung), lights.near);
+    this.#drawWood(edgesOf(hung), lights.near, 0, motion);
+    this.#drawWood(before, lights.near, 0, motion);
+    this.#drawWood(chalkTrayOf(hung), lights.near, 0, motion);
+    if (night > 0.05) this.#drawWood(lanternOf(hung), lights.near, 0, motion);
     this.#end();
     this.#isStale = false;
-    // For the letters, wood, and lantern glow that the page lays over the easel.
-    for (const [i, name] of (["r", "g", "b"] as const).entries()) {
-      const part = lights.near[i as 0 | 1 | 2].toFixed(3);
-      document.documentElement.style.setProperty(`--hour-${name}`, part);
+    this.#syncCssVars(lights.near, night, presence, motion);
+  }
+
+  #advanceSwitch(passed: number, isCalm: boolean): void {
+    if (isCalm) {
+      if (this.#formT < 1) {
+        this.#formT = 1;
+        this.#form = this.#targetForm;
+        this.#arrange();
+      }
+      this.#mixT = 1;
+      return;
     }
-    document.documentElement.style.setProperty("--night", night.toFixed(3));
+    if (this.#formT < 1 && passed > 0) {
+      this.#formT = Math.min(1, this.#formT + passed / SWITCH_FORM_MS);
+      const t = easeOutCubic(this.#formT);
+      this.#form = this.#fromForm + (this.#targetForm - this.#fromForm) * t;
+      this.#arrange();
+    }
+    if (this.#mixT < 1 && passed > 0) {
+      this.#mixT = Math.min(1, this.#mixT + passed / SWITCH_MIX_MS);
+    }
+  }
+
+  #motionOf(presence: number, isCalm: boolean): Motion {
+    const eased = easeOutCubic(presence);
+    const shiftMeters = isCalm ? 0 : (1 - eased) * RISE_METERS;
+    const shiftY = -(shiftMeters / (AHEAD * this.#screen.lens));
+    const ratio = this.#ratio || 1;
+    const risePx = (-shiftY * this.#screen.height) / (2 * ratio);
+    return {
+      eased,
+      shiftY,
+      easelAlpha: smoothstep(0, 0.72, presence),
+      grassAlpha: smoothstep(0.25, 1, presence),
+      contentAlpha: smoothstep(0.18, 0.92, presence),
+      mixShare: easeOutQuad(this.#mixT),
+      risePx,
+    };
+  }
+
+  #syncCssVars(
+    near: HourLight,
+    night: number,
+    presence: number,
+    motion: Motion,
+  ): void {
+    if (typeof document === "undefined") return;
+    const { style } = document.documentElement;
+    for (const [i, name] of (["r", "g", "b"] as const).entries()) {
+      const part = near[i as 0 | 1 | 2].toFixed(3);
+      style.setProperty(`--hour-${name}`, part);
+    }
+    style.setProperty("--night", night.toFixed(3));
+    style.setProperty("--easel-dy", `${motion.risePx.toFixed(2)}px`);
+    style.setProperty("--easel-alpha", motion.easelAlpha.toFixed(4));
+    style.setProperty("--board-alpha", motion.contentAlpha.toFixed(4));
+    style.setProperty(
+      "--easel-will-change",
+      presence < 1 ? "transform, opacity" : "auto",
+    );
   }
 
   /** Composites the hanging night lantern above `.board-layer` (including `.board-behind`) using a cached cutout computed before `#drawSheet`. */
@@ -487,17 +647,28 @@ export class WoodenEasel implements OwnEasel, MapEasel {
     }
     const { hung } = this.#furniture;
     const { width, height } = this.#screen;
-    const key = `${width}x${height} ${hung.x.toFixed(4)} ${hung.top.toFixed(4)} ${night.toFixed(2)}`;
-    if (this.#lanternOverlay?.key === key) return;
+    const ratio = this.#ratio || 1;
+    const key = `${width}x${height} ${night.toFixed(2)}`;
+    const [anchorX, anchorY] = this.#pixels([hung.x, hung.top, -0.1]);
+    if (this.#lanternOverlay?.key === key) {
+      const { element, xOffset, yOffset } = this.#lanternOverlay;
+      element.style.left = `${(anchorX + xOffset) / ratio}px`;
+      element.style.top = `${(height - anchorY + yOffset) / ratio}px`;
+      return;
+    }
     this.#dropLanternOverlay();
     const cut = this.#cutLantern(light);
     if (cut === undefined) return;
     const { canvas, x, y } = cut;
-    const ratio = this.#ratio || 1;
     canvas.className = "easel-lantern";
-    canvas.style.cssText = `position:fixed;left:${x / ratio}px;top:${y / ratio}px;width:${canvas.width / ratio}px;height:${canvas.height / ratio}px;z-index:20;pointer-events:none;`;
+    canvas.style.cssText = `position:fixed;left:${x / ratio}px;top:${y / ratio}px;width:${canvas.width / ratio}px;height:${canvas.height / ratio}px;z-index:20;pointer-events:none;transform:translate3d(0,var(--easel-dy,0px),0);opacity:var(--easel-alpha,1);`;
     document.body.append(canvas);
-    this.#lanternOverlay = { key, element: canvas };
+    this.#lanternOverlay = {
+      key,
+      element: canvas,
+      xOffset: x - anchorX,
+      yOffset: y - (height - anchorY),
+    };
   }
 
   #dropLanternOverlay(): void {
@@ -528,7 +699,7 @@ export class WoodenEasel implements OwnEasel, MapEasel {
     gl.activeTexture(gl.TEXTURE0);
   }
 
-  #drawSheet(light: HourLight, quiet: number): void {
+  #drawSheet(light: HourLight, motion: Motion): void {
     const gl = this.#gl;
     const sheet = this.#sheet;
     const { width, height } = this.#screen;
@@ -537,6 +708,7 @@ export class WoodenEasel implements OwnEasel, MapEasel {
     const pictures = {
       kept: this.#kept,
       painting: this.#picture,
+      prevPainting: this.#prevPicture,
       glow: this.#glow,
       note: this.#name,
       figure: this.#figure,
@@ -550,8 +722,11 @@ export class WoodenEasel implements OwnEasel, MapEasel {
       noteAt: this.#nameAt,
       figureAt: this.#figureAt,
       size: [width, height],
-      quiet,
+      quiet: motion.eased,
       lit: this.#strongest,
+      uShiftY: motion.shiftY,
+      uAlpha: motion.easelAlpha,
+      uMix: motion.mixShare,
       light,
       lamp: lampLight(light),
       lampAt: [flameX, flameY, height * 0.3],
@@ -582,14 +757,15 @@ export class WoodenEasel implements OwnEasel, MapEasel {
   }
 
   /** Draws what stands behind the picture, on all sides of it. */
-  #drawBehind(lights: Lights): void {
+  #drawBehind(lights: Lights, motion: Motion): void {
     const gl = this.#gl;
     const { width, height } = this.#screen;
+    const shiftPx = motion.shiftY * height * 0.5;
     const [holeLeft, holeLow, holeRight, holeHigh] = this.#hole();
     const left = clamp(Math.floor(holeLeft), 0, width);
-    const low = clamp(Math.floor(holeLow), 0, height);
+    const low = clamp(Math.floor(holeLow + shiftPx), 0, height);
     const right = clamp(Math.ceil(holeRight), 0, width);
-    const high = clamp(Math.ceil(holeHigh), 0, height);
+    const high = clamp(Math.ceil(holeHigh + shiftPx), 0, height);
     const rear = this.#blades.filter(({ root }) => root[2] > REAR);
     const front = this.#blades.filter(({ root }) => root[2] <= REAR);
     gl.enable(gl.SCISSOR_TEST);
@@ -601,52 +777,65 @@ export class WoodenEasel implements OwnEasel, MapEasel {
     ] as const) {
       if (wide <= 0 || tall <= 0) continue;
       gl.scissor(x, y, wide, tall);
-      this.#drawWood(this.#furniture.behind, lights.near);
-      this.#drawGrass(rear, lights.hour);
-      this.#drawSmall(lights);
-      this.#drawGrass(front, lights.hour);
+      this.#drawWood(this.#furniture.behind, lights.near, 0, motion);
+      this.#drawGrass(rear, lights.hour, motion.grassAlpha);
+      this.#drawSmall(lights, motion);
+      this.#drawGrass(front, lights.hour, motion.grassAlpha);
     }
     gl.disable(gl.SCISSOR_TEST);
   }
 
-  #drawSmall({ hour, near }: Lights): void {
+  #drawSmall({ hour, near }: Lights, motion: Motion): void {
     const { small: place } = this.#furniture;
     const small = this.#small;
     if (small === undefined || place === undefined) return;
     const gl = this.#gl;
-    this.#drawWood(stakesOf(place), near);
+    this.#drawWood(stakesOf(place), near, 0, motion);
     const { corners } = place;
     this.#leaning.use(NOTHING);
     this.#leaning.bind("painting", gl.TEXTURE_2D, small.picture.texture);
     this.#leaning.bind("glow", gl.TEXTURE_2D, small.glow.texture);
     this.#leaning.set("light", near);
     this.#leaning.set("warm", this.#focused);
+    this.#leaning.set("uShiftY", motion.shiftY);
+    this.#leaning.set("uAlpha", motion.easelAlpha);
     this.#drawCorners(flatCorners(corners, this.#screen));
-    this.#drawWood(frameOf(corners), near, this.#focused);
-    this.#drawGrass(this.#smallBlades, hour);
+    this.#drawWood(frameOf(corners), near, this.#focused, motion);
+    this.#drawGrass(this.#smallBlades, hour, motion.grassAlpha);
   }
 
-  #drawNote(light: HourLight): void {
+  #drawNote(light: HourLight, motion: Motion): void {
     const { note: corners } = this.#furniture;
     if (corners === undefined || this.#note === undefined) return;
     const { picture } = this.#note;
     this.#paper.use(NOTHING);
     this.#paper.bind("painting", this.#gl.TEXTURE_2D, picture.texture);
     this.#paper.set("light", light);
+    this.#paper.set("uShiftY", motion.shiftY);
+    this.#paper.set("uAlpha", motion.easelAlpha);
     this.#drawCorners(flatCorners(corners, this.#screen));
   }
 
-  #drawWood(planks: readonly Plank[], light: HourLight, warm = 0): void {
+  #drawWood(
+    planks: readonly Plank[],
+    light: HourLight,
+    warm = 0,
+    motion?: Pick<Motion, "shiftY" | "easelAlpha">,
+  ): void {
     this.#wood.use(NOTHING);
     this.#wood.set("light", light);
     this.#wood.set("warm", warm);
+    this.#wood.set("uShiftY", motion?.shiftY ?? 0);
+    this.#wood.set("uAlpha", motion?.easelAlpha ?? 1);
     this.#drawCorners(plankCorners(planks, this.#screen));
   }
 
-  #drawGrass(blades: readonly Blade[], light: HourLight): void {
+  #drawGrass(blades: readonly Blade[], light: HourLight, alpha: number): void {
     this.#grass.use(NOTHING);
     this.#grass.bind("kept", this.#gl.TEXTURE_2D, this.#kept.texture);
     this.#grass.set("light", light);
+    this.#grass.set("uShiftY", 0);
+    this.#grass.set("uAlpha", alpha);
     this.#drawCorners(bladeCorners(blades, this.#screen));
   }
 

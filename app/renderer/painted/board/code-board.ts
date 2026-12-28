@@ -18,11 +18,12 @@ import { waitingLine } from "./chalk.ts";
 import type { Library } from "./code/library.ts";
 import type { Goal } from "./code/links.ts";
 import { movedTo } from "./code/moved.ts";
-import { type Page, emptyPage } from "./code/project.ts";
+import { type Defined, type Page, emptyPage } from "./code/project.ts";
 import { Field } from "./field.ts";
 import { isFind, letterOf } from "./keys.ts";
 import { type Boards, Layer } from "./layer.ts";
-import { type Count, PageView } from "./page/view.ts";
+import { sizesOf } from "./page/sizes.ts";
+import { type Box, type Count, PageView } from "./page/view.ts";
 import { HungPortrait, portraitLayout } from "./portrait/hung.ts";
 import type { Portraits } from "./portrait/studio.ts";
 import { usersOf } from "./search-view.ts";
@@ -32,6 +33,10 @@ import { INK, write } from "./words.ts";
 const LEFT_BEHIND = "#cfcdb8";
 /** Pixels from one step to the next in the list of the way one came. */
 const STEP = 40;
+/** Minimum board width (CSS px) to mount the left chalk index rail beside code. */
+const MIN_RAIL_WIDTH = 620;
+/** Minimum vertical room (CSS px) needed below the hung portrait to mount the rail index. */
+const MIN_RAIL_HEIGHT = 72;
 
 /** What to open for a thing of the world. Its file is asked of the thing itself, since a path may have a # in it, and so may a name. */
 export function viewOf({
@@ -75,15 +80,21 @@ function afterCommit(
   };
 }
 
+interface MountedPortrait {
+  readonly id: string;
+  readonly hung: HungPortrait;
+  readonly cancel: () => void;
+}
+
 /** An open page. */
 interface Opened {
   readonly view: PageView;
   /** The specific world thing opened, if a definition rather than the whole file. */
   readonly thing: string | undefined;
   /** The live hung linen painting beside the code, if this item stands in the world. */
-  readonly portrait:
-    | { readonly hung: HungPortrait; readonly cancel: () => void }
-    | undefined;
+  readonly portrait: MountedPortrait | undefined;
+  /** Quiet scrollable chalk index beneath the portrait on desktop widths. */
+  readonly rail: HTMLElement | undefined;
   /** The code it was read from (`Library.edition`). */
   edition: number;
   line: number;
@@ -96,6 +107,16 @@ interface Opened {
     | undefined;
 }
 
+interface Awaited {
+  readonly sign: HTMLElement | undefined;
+  readonly title: HTMLElement | undefined;
+  portrait: MountedPortrait | undefined;
+}
+
+type PreparablePortraits = Portraits & {
+  readonly prepare?: (id: string) => void;
+};
+
 export class CodeBoard implements Piece<"code"> {
   readonly #library: Library;
   readonly #nameOf: (path: string) => string;
@@ -105,7 +126,7 @@ export class CodeBoard implements Piece<"code"> {
   #opened: Opened | undefined;
   #hand: Hand | undefined;
   /** The page that is still awaited. A later one takes its place. */
-  #awaited: { readonly sign: HTMLElement | undefined } | undefined;
+  #awaited: Awaited | undefined;
   /** The board as it was when a brush took its letters. */
   #taken: HTMLCanvasElement | undefined;
 
@@ -121,33 +142,78 @@ export class CodeBoard implements Piece<"code"> {
     this.#portraits = portraits;
   }
 
+  /** Pre-fetches the page, symbol goal, and portrait item data before the easel reveals. */
+  async prepare(wanted: CodeView): Promise<void> {
+    const subjectId = this.#portraitId(wanted.path, wanted.thing);
+    const portraits: PreparablePortraits | undefined = this.#portraits;
+    if (subjectId !== undefined) portraits?.prepare?.(subjectId);
+    const needPlace = wanted.thing !== undefined && wanted.line === undefined;
+    await Promise.all([
+      this.#library.page(wanted.path).catch(() => undefined),
+      needPlace
+        ? this.#library.placeOf(wanted.thing).catch(() => undefined)
+        : undefined,
+    ]);
+  }
+
   open(wanted: CodeView, hand: Hand): void {
     this.#hand = hand;
     this.#taken = undefined;
     this.#endWaiting();
     const layer = this.#layOut(hand);
-    const page = this.#library.pageAtHand(wanted.path);
-    if (page !== undefined && wanted.thing === undefined) {
-      const line = wanted.line ?? 1;
-      this.#show(page, wanted, { line, edition: this.#library.edition });
+    const ready = this.#readyAtHand(wanted);
+    if (ready !== undefined) {
+      this.#show(ready.page, wanted, {
+        line: ready.line,
+        edition: this.#library.edition,
+      });
       return;
     }
-    const { sheet, box, isNarrow } = layer.place;
-    const [right, down] = isNarrow ? [40, 62] : [60, 90];
-    const from = [box.left + right, box.top + down] as const;
-    const awaited = {
-      sign:
-        this.#opened === undefined
-          ? waitingLine(sheet, from, box.width * 0.6)
-          : undefined,
-    };
+    const awaited = this.#startColdWait(wanted, layer);
     this.#awaited = awaited;
     const { edition } = this.#library;
     void this.#bring(wanted).then(({ page: brought, line }) => {
       if (this.#awaited !== awaited) return;
+      const portrait = awaited.portrait;
+      awaited.portrait = undefined;
       this.#endWaiting();
-      this.#show(brought, wanted, { line, edition });
+      this.#show(brought, wanted, { line, edition, portrait });
     });
+  }
+
+  #readyAtHand(wanted: CodeView): { page: Page; line: number } | undefined {
+    const page = this.#library.pageAtHand(wanted.path);
+    if (page === undefined) return undefined;
+    if (wanted.line !== undefined) return { page, line: wanted.line };
+    if (wanted.thing === undefined) return { page, line: 1 };
+    const goal = this.#library.placeAtHand(wanted.thing);
+    return goal === undefined ? undefined : { page, line: goal.line };
+  }
+
+  /** On a genuinely cold load (> 180 ms), immediately chalk the title, primed portrait card, and waiting line with 0 ms delay. */
+  #startColdWait(wanted: CodeView, layer: Layer): Awaited {
+    if (this.#opened !== undefined) {
+      return { sign: undefined, title: undefined, portrait: undefined };
+    }
+    const { sheet, box, isNarrow } = layer.place;
+    const subjectId = this.#portraitId(wanted.path, wanted.thing);
+    const { codeBox, mountBox } = portraitLayout(box, subjectId !== undefined);
+    const portrait =
+      subjectId !== undefined && mountBox !== undefined
+        ? this.#hangPortrait(sheet, subjectId, mountBox)
+        : undefined;
+    const { title: at } = sizesOf(codeBox, { isNarrow });
+    const title = write(sheet, this.#nameOf(wanted.path), {
+      size: at.size,
+      x: codeBox.left + at.x,
+      y: codeBox.top + at.y,
+      color: INK,
+      seed: 4,
+    }).element;
+    const [right, down] = isNarrow ? [20, 62] : [at.x, at.y + 34];
+    const from = [codeBox.left + right, codeBox.top + down] as const;
+    const sign = waitingLine(sheet, from, codeBox.width * 0.56, 0);
+    return { sign, title, portrait };
   }
 
   close(): void {
@@ -213,6 +279,7 @@ export class CodeBoard implements Piece<"code"> {
     if (jump === undefined) return false;
     opened.line = jump.line;
     opened.view.goBack(jump);
+    this.#highlightRail(opened);
     return true;
   }
 
@@ -254,6 +321,9 @@ export class CodeBoard implements Piece<"code"> {
   }
   #endWaiting(): void {
     this.#awaited?.sign?.remove();
+    this.#awaited?.title?.remove();
+    this.#awaited?.portrait?.cancel();
+    this.#awaited?.portrait?.hung.remove();
     this.#awaited = undefined;
   }
 
@@ -291,14 +361,85 @@ export class CodeBoard implements Piece<"code"> {
 
   #show(
     page: Page,
-    { thing, match, left }: CodeView,
-    { line, edition }: { readonly line: number; readonly edition: number },
+    wanted: CodeView,
+    {
+      line,
+      edition,
+      portrait: carried,
+    }: {
+      readonly line: number;
+      readonly edition: number;
+      readonly portrait?: MountedPortrait | undefined;
+    },
   ): void {
     const [layer, hand] = [this.#layer, this.#hand];
     if (layer === undefined || hand === undefined) return;
     const { sheet, box, isNarrow } = layer.place;
-    const subjectId = this.#portraitId(page.path, thing);
-    const { codeBox, mountBox } = portraitLayout(box, subjectId !== undefined);
+    const subjectId = this.#portraitId(page.path, wanted.thing);
+    const hasRail = canMountRail(box.width, page);
+    const { codeBox, mountBox } = portraitLayout(
+      box,
+      subjectId !== undefined || hasRail,
+    );
+    const view = this.#createPageView(sheet, {
+      page,
+      wanted,
+      codeBox,
+      isNarrow,
+      line,
+      hasPlace: subjectId !== undefined,
+      shouldSettle: this.#opened !== undefined || carried !== undefined,
+    });
+    this.#drop();
+    const portrait = this.#resolvePortrait(sheet, subjectId, mountBox, carried);
+    const rail = hasRail
+      ? this.#mountRail(sheet, page, {
+          box,
+          codeBox,
+          mountBox: portrait ? mountBox : undefined,
+          line,
+        })
+      : undefined;
+    this.#opened = {
+      view,
+      thing: wanted.thing,
+      portrait,
+      rail,
+      edition,
+      line,
+      match: wanted.match,
+      jumps: [...(wanted.left?.jumps ?? [])],
+      over: undefined,
+    };
+    hand.light([{ id: subjectId ?? idAt(page.path), strength: 1 }]);
+    addBehind(layer.place, {
+      trail: hand.trail,
+      nameOf: this.#nameOf,
+      back: (steps) => hand.back(steps),
+      list: () => this.#listTrail(),
+    });
+  }
+
+  #createPageView(
+    sheet: HTMLElement,
+    {
+      page,
+      wanted: { match, left },
+      codeBox,
+      isNarrow,
+      line,
+      hasPlace,
+      shouldSettle,
+    }: {
+      readonly page: Page;
+      readonly wanted: CodeView;
+      readonly codeBox: Box;
+      readonly isNarrow: boolean;
+      readonly line: number;
+      readonly hasPlace: boolean;
+      readonly shouldSettle: boolean;
+    },
+  ): PageView {
     const view = new PageView(sheet, {
       page,
       name: this.#nameOf(page.path),
@@ -310,40 +451,34 @@ export class CodeBoard implements Piece<"code"> {
       ...(left !== undefined && { top: left.top }),
       follow: (goal, from): void => this.#follow(goal, from),
       who: (at, name): void => this.#askWho(at, name),
+      ...(hasPlace && {
+        go: (): void => {
+          if (this.#opened !== undefined) this.#goThere(this.#opened);
+        },
+      }),
     });
-    this.#drop();
-    const portrait =
-      subjectId !== undefined && mountBox !== undefined
-        ? this.#hangPortrait(sheet, subjectId, mountBox)
-        : undefined;
-    this.#opened = {
-      view,
-      thing,
-      portrait,
-      edition,
-      line,
-      match,
-      jumps: [...(left?.jumps ?? [])],
-      over: undefined,
-    };
-    hand.light([{ id: subjectId ?? idAt(page.path), strength: 1 }]);
-    addBehind(layer.place, {
-      trail: hand.trail,
-      nameOf: this.#nameOf,
-      back: (steps) => hand.back(steps),
-      list: () => this.#listTrail(),
-    });
+    if (shouldSettle) view.element.classList.add("board-settle");
+    return view;
   }
-  #hangPortrait(
+
+  #resolvePortrait(
     sheet: HTMLElement,
-    id: string,
-    box: {
-      readonly left: number;
-      readonly top: number;
-      readonly width: number;
-      readonly height: number;
-    },
-  ): { readonly hung: HungPortrait; readonly cancel: () => void } {
+    subjectId: string | undefined,
+    mountBox: Box | undefined,
+    carried: MountedPortrait | undefined,
+  ): MountedPortrait | undefined {
+    if (subjectId === undefined || mountBox === undefined) {
+      carried?.cancel();
+      carried?.hung.remove();
+      return undefined;
+    }
+    if (carried?.id === subjectId) return carried;
+    carried?.cancel();
+    carried?.hung.remove();
+    return this.#hangPortrait(sheet, subjectId, mountBox);
+  }
+
+  #hangPortrait(sheet: HTMLElement, id: string, box: Box): MountedPortrait {
     const hung = new HungPortrait(sheet, {
       id,
       box,
@@ -355,13 +490,96 @@ export class CodeBoard implements Piece<"code"> {
       this.#portraits?.paint(id, (bitmap, isDone) => {
         hung.show(bitmap, isDone);
       }) ?? ((): void => {});
-    return { hung, cancel };
+    return { id, hung, cancel };
   }
+
+  /** Quiet scrollable chalk index mounted beneath the hung portrait on desktop widths. */
+  #mountRail(
+    sheet: HTMLElement,
+    page: Page,
+    {
+      box,
+      codeBox,
+      mountBox,
+      line,
+    }: {
+      readonly box: Box;
+      readonly codeBox: Box;
+      readonly mountBox: Box | undefined;
+      readonly line: number;
+    },
+  ): HTMLElement | undefined {
+    const railWidth = codeBox.left - box.left;
+    const top =
+      mountBox === undefined
+        ? box.top + 18
+        : mountBox.top + mountBox.height + 6;
+    const height = box.top + box.height - top - 10;
+    if (railWidth < 120 || height < MIN_RAIL_HEIGHT) return undefined;
+    const rail = add(
+      sheet,
+      "nav",
+      mountBox === undefined
+        ? "board-rail-index"
+        : "board-rail-index under-portrait",
+    );
+    rail.setAttribute("aria-label", "File navigation");
+    place(rail, { left: box.left + 10, top, width: railWidth - 18, height });
+    this.#fillRailDefinitions(rail, page, line);
+    this.#fillRailSiblings(rail, page);
+    return rail;
+  }
+
+  #fillRailDefinitions(rail: HTMLElement, page: Page, line: number): void {
+    if (page.definitions.length === 0) return;
+    add(rail, "div", "rail-heading").append("In this file");
+    const active = activeDefinition(page.definitions, line);
+    for (const def of page.definitions) {
+      const item = add(rail, "div", "rail-item rail-def");
+      item.dataset["line"] = `${def.line}`;
+      item.textContent = def.name;
+      item.classList.toggle("active", active === def);
+      item.addEventListener("click", (event) => {
+        event.stopPropagation();
+        const from = this.#opened?.line ?? 1;
+        this.#follow({ path: page.path, line: def.line }, from);
+      });
+    }
+  }
+
+  #fillRailSiblings(rail: HTMLElement, page: Page): void {
+    if (page.siblings.length === 0) return;
+    add(rail, "div", "rail-heading").append("Nearby");
+    for (const sibling of page.siblings) {
+      const item = add(rail, "div", "rail-item rail-sibling");
+      item.textContent = sibling.name;
+      const isCurrent = sibling.path === page.path;
+      item.classList.toggle("current", isCurrent);
+      if (isCurrent) continue;
+      item.addEventListener("click", (event) => {
+        event.stopPropagation();
+        this.#hand?.show("code", { path: sibling.path, line: 1 });
+      });
+    }
+  }
+
+  #highlightRail(opened: Opened): void {
+    if (opened.rail === undefined) return;
+    const active = activeDefinition(opened.view.page.definitions, opened.line);
+    for (const item of opened.rail.querySelectorAll<HTMLElement>(".rail-def")) {
+      item.classList.toggle(
+        "active",
+        Number(item.dataset["line"]) === active?.line,
+      );
+    }
+  }
+
   /** Takes the page away that is open. */
   #drop(): void {
     this.#endOver();
     this.#opened?.portrait?.cancel();
     this.#opened?.portrait?.hung.remove();
+    this.#opened?.rail?.remove();
     this.#opened?.view.close();
     this.#opened = undefined;
     this.#layer?.place.sheet.querySelector(".board-behind")?.remove();
@@ -380,6 +598,7 @@ export class CodeBoard implements Piece<"code"> {
     opened.line = line;
     opened.match = undefined;
     opened.view.goTo(line);
+    this.#highlightRail(opened);
   }
   /** Who uses what is defined here is shown by the search. One step back leads here again. */
   #askWho(line: number, name: string): void {
@@ -459,6 +678,7 @@ export class CodeBoard implements Piece<"code"> {
     if (opened.portrait !== undefined) {
       opened.portrait.hung.element.style.visibility = "hidden";
     }
+    if (opened.rail !== undefined) opened.rail.style.visibility = "hidden";
     const element = add(sheet, "section", "board-page board-trail");
     place(element, box);
     const all = add(element, "div", "all");
@@ -511,6 +731,7 @@ export class CodeBoard implements Piece<"code"> {
       if (opened.portrait !== undefined) {
         opened.portrait.hung.element.style.visibility = "";
       }
+      if (opened.rail !== undefined) opened.rail.style.visibility = "";
     } else {
       opened.over.field.end();
       opened.view.endFind();
@@ -518,6 +739,24 @@ export class CodeBoard implements Piece<"code"> {
     }
     opened.over = undefined;
   }
+}
+
+/** Whether the left chalk index rail fits and has entries to show. */
+function canMountRail(width: number, page: Page): boolean {
+  return (
+    width >= MIN_RAIL_WIDTH &&
+    (page.definitions.length > 0 || page.siblings.length > 0)
+  );
+}
+
+/** The innermost definition enclosing `line`, if any. */
+function activeDefinition(
+  definitions: readonly Defined[],
+  line: number,
+): Defined | undefined {
+  return definitions
+    .filter((d) => d.line <= line && d.end >= line)
+    .toSorted((a, b) => a.end - a.line - (b.end - b.line))[0];
 }
 
 /** What stands in the list for a search without a word, and for the map. */

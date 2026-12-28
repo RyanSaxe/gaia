@@ -94,6 +94,7 @@ class ComingPage extends Page<"map"> implements ComingPiece {
   }
 }
 class CodePage extends Page<"code"> {
+  prepare?: (view: CodeView) => Promise<void>;
   override shot(): HTMLCanvasElement {
     return picture(`the board of ${this.view?.path}`);
   }
@@ -361,6 +362,13 @@ const event = (of: Partial<KeyboardEvent>): KeyboardEvent =>
   }) as unknown as KeyboardEvent;
 
 const code = (path: string, line = 1): CodeView => ({ path, line });
+const mouseButtonEvent = (button: number): PointerEvent =>
+  ({
+    button,
+    pointerType: "mouse",
+    preventDefault: () => {},
+    target: { style: {} },
+  }) as unknown as PointerEvent;
 
 describe("while one walks", () => {
   it("keys and frames belong to the land", () => {
@@ -619,8 +627,8 @@ describe("the map and the board", () => {
   it("stand beside each other, and a click on the small one swaps them", () => {
     const world = new World();
     world.pressAll("/", "x");
-    // Whoever comes out of the land gets the board at once, and the map with the next frame.
-    expect(pair(world)).toEqual(["search", undefined]);
+    // The small map leans synchronously on open so it rises smoothly with the easel.
+    expect(pair(world)).toEqual(["search", "the map"]);
     world.frames(16);
     expect(pair(world)).toEqual(["search", "the map"]);
     world.click(0.1, 0.9);
@@ -848,5 +856,75 @@ describe("going into a painting", () => {
     world.owner.settle();
     expect(world.owner.is).toBe("walking");
     expect(world.at).toBe(THERE);
+  });
+
+  it("renders the live eye during leaving and arrives before drawing the handoff frame", () => {
+    const world = new World();
+    const events: string[] = [];
+    world.land.drawEye = (): void => {
+      events.push(`drawEye:${world.owner.is}`);
+    };
+    world.land.draw = (place): void => {
+      events.push(`draw:${place === undefined ? "none" : "place"}`);
+      world.drawn++;
+    };
+    goTo(world);
+    world.framesUntil("leave");
+    events.length = 0;
+    world.frames(600);
+    expect(world.owner.is).toBe("walking");
+    expect(events.some((e) => e.startsWith("draw:"))).toBe(false);
+    expect(events.at(-1)).toBe("drawEye:walking");
+  });
+});
+
+describe("staging and history navigation", () => {
+  it("stages code opens via prepare() and cancels stale opens if interrupted", async () => {
+    const world = new World();
+    let releaseA: (() => void) | undefined;
+    world.pages.code.prepare = (): Promise<void> =>
+      new Promise((resolve) => {
+        releaseA = resolve;
+      });
+    world.owner.show("code", code("a.ts"));
+    // Land is not held and easel is not opened until prepare() settles.
+    expect(world.owner.is).toBe("walking");
+    expect(world.isHeld).toBe(false);
+    // Interrupting with map cancels the pending staged code open.
+    world.press("m");
+    expect(world.owner.is).toBe("map");
+    releaseA?.();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(world.owner.is).toBe("map");
+    // A normal staged code open completes as soon as prepare() resolves.
+    world.pages.code.prepare = (): Promise<void> => Promise.resolve();
+    world.owner.show("code", code("b.ts"));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(world.owner.is).toBe("code");
+    expect(world.pages.code.view?.path).toBe("b.ts");
+  });
+
+  it("supports back and forward history via Alt+Arrow keys, mouse buttons 3/4, and forward()", () => {
+    const world = new World();
+    const { owner, pages } = world;
+    owner.show("code", code("a.ts"));
+    owner.show("code", code("b.ts"));
+    pages.code.view = code("b.ts", 25);
+    owner.show("code", code("c.ts"));
+    expect(world.press("ArrowLeft", { altKey: true })).toBe(true);
+    expect(pages.code.view).toEqual(code("b.ts", 25));
+    expect(world.press("ArrowRight", { altKey: true })).toBe(true);
+    expect(pages.code.view?.path).toBe("c.ts");
+    // Mouse button 3 = back, button 4 = forward.
+    owner.pointer("down", mouseButtonEvent(3), { x: 0.5, y: 0.5, ...WINDOW });
+    expect(pages.code.view?.path).toBe("b.ts");
+    owner.pointer("down", mouseButtonEvent(4), { x: 0.5, y: 0.5, ...WINDOW });
+    expect(pages.code.view?.path).toBe("c.ts");
+    // Going back then opening a new file clears forward history.
+    owner.back(1);
+    owner.show("code", code("d.ts"));
+    owner.forward();
+    expect(pages.code.view?.path).toBe("d.ts");
   });
 });
