@@ -159,14 +159,14 @@ function crowned(
   const isHollow = isOld || (isHollowed && own.bark === "furrowed");
   // Most leaves of a willow hang from its crown.
   const crown = isWillow ? { ...ask, leaves: ask.leaves * 0.3 } : ask;
-  const { trunks, lobes, ...limbs } = living(crown, {
+  const { trunks, lobes, nodes, ...limbs } = living(crown, {
     plan,
     nature: { bark: own.bark, leaf },
     fate,
     isHollow: isHollow && stance !== "parted",
     isTorn: age === 3,
   });
-  if (isWillow) weep(ask, lobes, own.leaf, fate.full);
+  if (isWillow) weep(ask, lobes, nodes, own.leaf, fate.full);
   const { masses, roots } = plan;
   return {
     trunks,

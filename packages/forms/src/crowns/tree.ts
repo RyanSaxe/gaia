@@ -9,6 +9,7 @@ import {
   along,
   drawsFrom,
   lerp,
+  mix,
   scale,
   smooth,
   sub,
@@ -63,6 +64,7 @@ class Tree {
   readonly #load: number;
   readonly #lobes: Lobe[] = [];
   readonly #tips: [tip: Vec3, of: Lobe][] = [];
+  readonly #nodes: Vec3[] = [];
   readonly #boughs: BoughLine[] | undefined;
 
   constructor(
@@ -136,6 +138,7 @@ class Tree {
       },
     });
     this.paint.wood.add(bole, R.bark);
+    this.#nodes.push(...this.#stem.slice(Math.trunc(this.#stem.length * 0.45)));
     const top = y + tall * 0.92;
     const seed = this.#seed;
     bark(this.paint, bole, { per: 700, seed, shows: (p) => p[1] <= top });
@@ -166,6 +169,9 @@ class Tree {
       : leaving(this.#draw, this.#stem, mass.t, first.c, { lift, steps: 18 });
     const limb = { line, thick };
     if (!isTop) this.#limb(limb, first);
+    this.#nodes.push(...line.slice(Math.trunc(line.length * 0.35)));
+    this.#tips.push([first.c, first]);
+    this.#spurs(line, first, isTop ? 0.3 : 0.52);
     for (const [i, lobe] of rest.entries()) {
       this.#bough(limb, 0.56 + (0.4 * i) / own.length, lobe);
     }
@@ -198,8 +204,21 @@ class Tree {
       R.bark,
       -0.13,
     );
+    this.#nodes.push(...bough.slice(2));
     this.#tips.push([lobe.c, lobe]);
-    const on = normalized(sub(bough.at(-1) as Vec3, bough.at(-5) as Vec3));
+    this.#spurs(bough, lobe, 0.3);
+  }
+
+  /** Five radiating twigs from a branch into its lobe. */
+  #spurs(parent: Line, lobe: Lobe, from: number): void {
+    const draw = this.#draw;
+    const on = normalized(
+      sub(
+        parent.at(-1) as Vec3,
+        parent[Math.max(0, parent.length - 5)] as Vec3,
+      ),
+    );
+    const step = (0.9 - from) / 5;
     for (let k = 0; k < 5; k++) {
       const a = k * 2.4 + draw();
       const v = lerp(-0.45, 0.7, draw());
@@ -208,17 +227,32 @@ class Tree {
       const out = times(normalized(along(way, on, 0.9)), lobe.r);
       const tip = add(scale(out, 0.78), lobe.c);
       this.#tips.push([tip, lobe]);
-      const twig = leaving(draw, bough, 0.3 + 0.12 * k, tip, {
+      const twig = leaving(draw, parent, from + step * k, tip, {
         lift: 0.1,
         sway: 0.05,
-        steps: 8,
+        steps: 7,
       });
+      this.#nodes.push(...twig.slice(1));
       this.paint.wood.add(
-        boughOf(twig, (u) => this.#scale * lerp(0.02, 0.004, u), 5),
+        boughOf(twig, (u) => this.#scale * lerp(0.02, 0.005, u), 4),
         R.bark,
         -0.09,
       );
     }
+  }
+
+  #tieTwig(from: Vec3, to: Vec3): void {
+    const mid = add(mix(from, to, 0.5), [0, 0.04 * gapOf(from, to), 0]);
+    const line = curve([from, mid, to], 2);
+    this.paint.wood.add(
+      boughOf(
+        line,
+        (u) => Math.max(0.004, this.#scale * lerp(0.011, 0.004, u)),
+        3,
+      ),
+      R.bark,
+      -0.1,
+    );
   }
 
   grown({ leaves, size, row = R.crown }: TreeAsked): Paint {
@@ -242,6 +276,10 @@ class Tree {
         air: this.#plan.air ?? 0.22,
       },
       this.#tips,
+      {
+        nodes: this.#nodes,
+        draw: (from, to) => this.#tieTwig(from, to),
+      },
     );
     return this.paint;
   }

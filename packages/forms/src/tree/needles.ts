@@ -41,7 +41,7 @@ function needle(draw: Draw, j: number, sag: number): Mark {
   const isUnder = draw() < 0.3;
   const w = (0.75 + 0.5 * draw()) * (1 - 0.25 * u);
   const isBroad = draw() < 0.48;
-  const low = isUnder ? (0.35 + draw()) * 0.1 : 0.35 * 0.065 * w;
+  const low = isUnder ? (0.2 + 0.45 * draw()) * 0.07 : 0.35 * 0.055 * w;
   return {
     p: [u, -sag * u * (0.45 + 0.55 * u) - low, e * w * 0.05],
     n: [0, 0, e],
@@ -70,7 +70,7 @@ export function firTwig({ planter }: Growth, draw: Draw, at: Twig): void {
       "fir twig",
       anyVariant(draw),
       (marks, own) => {
-        const sag = 0.26 + 0.2 * own();
+        const sag = 0.29 + 0.1 * own();
         for (let j = 0; j < NEEDLES; j++) marks.add(needle(own, j, sag));
       },
       {
@@ -217,10 +217,10 @@ export function firShade(
         const t = 0.08 + 0.8 * ((i * 0.6180339887 * 7 + 0.3 * own()) % 1);
         const z = (i % 3) - 1 + 0.5 * (own() - 0.5);
         const fan = Math.sin(Math.PI * Math.min(1, 0.16 + 0.76 * t));
-        const o = (0.44 * fan + 0.03) * 0.62;
+        const o = (0.44 * fan + 0.03) * 0.52;
         const q = (0.15 + 0.05 * own()) * (1 - 0.35 * t);
         marks.add({
-          p: [t, 0.24 * t ** 3 - Math.abs(z) * o * 0.3 - 0.05, z * o],
+          p: [t, 0.24 * t ** 3 - Math.abs(z) * o * 0.22 - 0.025, z * o],
           n: [0, 0, 0],
           dir: [1, -0.35, z * 0.8],
           w: q * 1.2,

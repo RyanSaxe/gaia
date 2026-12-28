@@ -49,6 +49,7 @@ export interface Grown {
   readonly boughs: readonly Bough[];
   readonly thickness: Frame["thickness"];
   readonly lobes: readonly Lobe[];
+  readonly nodes: readonly Vec3[];
 }
 
 interface Lives {
@@ -545,7 +546,10 @@ class Limbs {
     this.lobes.push(...mine);
     this.nodes.push(...line.slice(Math.trunc(line.length * 0.3)));
     const center = mine[0];
-    if (center !== undefined) this.tips.push([line.at(-1) as Vec3, center]);
+    if (center !== undefined) {
+      this.tips.push([line.at(-1) as Vec3, center]);
+      this.#spurs(line, center, 0.65);
+    }
     for (const [j, lobe] of mine.slice(1).entries()) {
       const at = 0.48 + (0.44 * j) / mine.length;
       const how = { lift: 0.08, sway: 0.12, steps: 9 };
@@ -586,11 +590,13 @@ class Limbs {
   }
 
   /** The last short twigs, each to a place just inside the edge of a lobe. */
-  #spurs(twig: Line, lobe: Lobe): void {
+  #spurs(twig: Line, lobe: Lobe, from = 0.35): void {
     const { ask } = this.#tree;
     const draw = this.#draw;
     const size = Math.sqrt(ask.H / 9);
-    for (let k = 0; k < (ask.weight > 2 ? 2 : 3); k++) {
+    const count = ask.weight > 2 ? 3 : 3;
+    const step = (0.9 - from) / count;
+    for (let k = 0; k < count; k++) {
       const a = k * 2.4 + draw() * 2;
       const v = lerp(-0.35, 0.58, draw());
       const e = Math.sqrt(1 - v * v);
@@ -599,7 +605,7 @@ class Limbs {
       const tip = add(scale(times(way, lobe.r), 0.66), lobe.c);
       this.tips.push([tip, lobe]);
       const how = { lift: 0.1, sway: 0.14, steps: 6 };
-      const spur = fork(draw, twig, 0.35 + 0.18 * k, tip, how);
+      const spur = fork(draw, twig, from + step * k, tip, how);
       this.nodes.push(...spur.slice(2));
       strand(ask, "canopy", spur, {
         half: (t) => size * lerp(0.012, 0.0045, t),
@@ -729,5 +735,5 @@ export function living(ask: Ask, lives: Lives): Grown {
     tips,
     twigs: { nodes, draw: (line) => limbs.tie(line) },
   });
-  return { trunks, boughs: limbs.left, thickness, lobes };
+  return { trunks, boughs: limbs.left, thickness, lobes, nodes };
 }

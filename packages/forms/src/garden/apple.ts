@@ -7,6 +7,7 @@ import {
   along,
   drawsFrom,
   lerp,
+  mix,
   noise,
   scale,
   smooth,
@@ -15,7 +16,7 @@ import { type Draw, strayed, wobble } from "../beds/chance.ts";
 import { times } from "../crowns/lobes.ts";
 import type { Age } from "../form.ts";
 import { limbOf } from "../limb.ts";
-import { type Line, curve, pointOn } from "../lines.ts";
+import { type Line, curve, fork, pointOn } from "../lines.ts";
 import { R, SUNUP } from "../paint/light.ts";
 import { MARK, type Mark } from "../paint/marks.ts";
 import { normalized } from "../paint/turns.ts";
@@ -122,13 +123,14 @@ function woodOf(
   });
 }
 
-/** Every bough runs out in crooked spurs. Gives back where they end. */
+/** Every bough runs out in crooked spurs. Gives back points along them for anchoring foliage. */
 function spursOf(
   { site, draw, k }: Tree,
   line: Line,
   isDead: boolean,
 ): readonly Vec3[] {
-  return Array.from({ length: isDead ? 8 : 4 }, () => {
+  const out: Vec3[] = [];
+  for (let i = 0; i < (isDead ? 8 : 4); i++) {
     const a = pointOn(line, lerp(0.35, 1, draw()));
     const l = lerp(0.18, 0.42, draw()) * k;
     const d = normalized([
@@ -144,8 +146,9 @@ function spursOf(
       tone: isDead ? -0.02 : -0.12,
       seed: draw(),
     });
-    return spur[5] as Vec3;
-  });
+    if (!isDead) out.push(...spur.slice(1));
+  }
+  return out;
 }
 
 /** An apple is round from every side: a dark body, its lit upper half, a soft light on that, and a stalk with a leaf. */
@@ -191,10 +194,28 @@ function apple({ paint }: Site, c: Vec3, y: number): void {
   });
 }
 
-/** Flowers or fruit, always out where the light is. */
+/** Nearest living wood node to a candidate blossom/fruit position, snapped within tight contact reach. */
+function nearNode(want: Vec3, nodes: readonly Vec3[], maxOff: number): Vec3 {
+  let best: Vec3 | undefined;
+  let bestD2 = Infinity;
+  for (const node of nodes) {
+    const dx = node[0] - want[0];
+    const dy = node[1] - want[1];
+    const dz = node[2] - want[2];
+    const d2 = dx * dx + dy * dy + dz * dz;
+    if (d2 >= bestD2) continue;
+    bestD2 = d2;
+    best = node;
+  }
+  if (best === undefined || bestD2 <= maxOff * maxOff) return want;
+  return mix(best, want, maxOff / Math.sqrt(bestD2));
+}
+
+/** Flowers or fruit, anchored tightly to living twigs out where the light is. */
 function bearing(
   { site, draw, age, seed }: Tree,
   lobes: readonly Lobe[],
+  nodes: readonly Vec3[],
 ): void {
   const isFruit = noise(seed % 91, 5) > 0.5;
   for (const lobe of lobes) {
@@ -203,14 +224,15 @@ function bearing(
       const y = lerp(-0.35, 0.85, draw());
       const e = Math.sqrt(1 - y * y);
       const d: Vec3 = [Math.cos(a) * e, y, Math.sin(a) * e];
-      const c = add(scale(times(d, lobe.r), 1.03), lobe.c);
+      const raw = add(scale(times(d, lobe.r), 0.9), lobe.c);
+      const c = nearNode(raw, nodes, 0.12);
       if (isFruit) {
         if (j % 2 === 1) apple(site, c, y);
         continue;
       }
       for (let i = 0; i < 5; i++) {
         blossom(site, draw, {
-          p: add(c, strayed(draw, 0.15, 0.12, 0.15)),
+          p: add(c, strayed(draw, 0.08, 0.07, 0.08)),
           n: d,
           size: lerp(0.02, 0.028, draw()),
           row: R.blossom,
@@ -286,19 +308,37 @@ function appleOf(tree: Tree): Line {
   const habit = { from: 0.52, lift: 0.18, sway: 0.13, stem: 0.9, rise: 0.4 };
   const frame = grow(draw, [stem], masses, habit, 0.125 * k);
   const nodes: Vec3[] = [];
+  const lobes: Lobe[] = [];
   for (const [i, wood] of [...frame.stems, ...frame.boughs].entries()) {
     const isDead = isBough(wood) && wood.mass.full === 0;
     woodOf(tree, frame, wood, i, isDead);
-    for (let j = 0; j <= 8; j++) {
-      nodes.push(pointOn(wood.line, 0.35 + 0.65 * (j / 8)));
+    if (!isDead) {
+      for (let j = 0; j <= 8; j++) {
+        nodes.push(pointOn(wood.line, 0.35 + 0.65 * (j / 8)));
+      }
     }
     if (i > 0) nodes.push(...spursOf(tree, wood.line, isDead));
+    if (!isBough(wood) || isDead) continue;
+    const mine = lobesOf(draw, wood.mass, 4);
+    lobes.push(...mine);
+    for (const [j, lobe] of mine.slice(1).entries()) {
+      const twig = fork(draw, wood.line, 0.45 + 0.15 * j, lobe.c, {
+        lift: 0.08,
+        sway: 0.1,
+        steps: 6,
+      });
+      thread(tree.site.paint.bags.leaves, twig, {
+        half: (u) => 0.008 * (1 - 0.55 * u),
+        row: R.bark,
+        tone: -0.12,
+        seed: draw(),
+        parts: 3,
+      });
+      nodes.push(...twig.slice(1));
+    }
   }
-  const lobes = masses
-    .filter(({ full }) => full > 0)
-    .flatMap((mass) => lobesOf(draw, mass, 4));
   leaved(tree, lobes, nodes);
-  bearing(tree, lobes);
+  bearing(tree, lobes, nodes);
   return stem;
 }
 

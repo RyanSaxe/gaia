@@ -174,8 +174,8 @@ class Spraying {
     return (
       this.#at(i + ROW) === this.#at(from + ROW) &&
       Math.abs(this.#at(i + TONE) - tone / n) <= 0.085 &&
-      Math.hypot(by[0], by[2]) <= usual * (n < 4 ? 13 : 8.5) &&
-      Math.abs(by[1]) <= usual * 9
+      Math.hypot(by[0], by[2]) <= usual * (n < 4 ? 7.5 : 5.5) &&
+      Math.abs(by[1]) <= usual * 5.5
     );
   }
 
@@ -248,7 +248,7 @@ class Spraying {
         Math.atan2(Math.sin(off), Math.cos(off)) * smooth(0.1, 0.35, level) +
         wobble(draw, 0.3),
       // Leaves spread over a ball as these are stand so far out, on average, from its upright axis.
-      size: Math.sqrt(spread / 0.35),
+      size: Math.min(Math.sqrt(spread / 0.35), leaf * 5.2),
       mark: leaf * Math.max(1, Math.sqrt(n / LEAVES)),
       full: Math.min(1, n / LEAVES),
       rows: this.#at(from + ROW),
@@ -408,12 +408,12 @@ export function keepWood(
   tone.length = kept;
 }
 
-/** The finest twigs of a small tree are thinner than a finger and hidden in its leaves, and cost more than the rest of a landmark. */
+/** Drops only degenerate sub-2mm wood slivers so real twigs and branches remain visibly connected under every crown. */
 function pruned(tree: Paint): void {
   const of = tree.wood.positions;
   const isApart = (a: number, b: number): boolean => {
     const by = sub(vecAt(of, a), vecAt(of, b));
-    return Math.hypot(...by) >= 0.02;
+    return Math.hypot(...by) >= 0.002;
   };
   keepWood(tree, (corner) => {
     const i = corner * 3;

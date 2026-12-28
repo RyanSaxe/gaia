@@ -15,6 +15,7 @@ import type { Thick } from "./grow.ts";
 import { reachOf, timber } from "./growth.ts";
 import type { Leafing, Lobe, Turning } from "./leafing.ts";
 import type { Species, Stance } from "./natures.ts";
+import { strand } from "./twigs.ts";
 import type { Fate } from "./wither.ts";
 
 interface Habit {
@@ -171,6 +172,7 @@ function stemOf(
 interface Sprays {
   readonly lobes: Lobe[];
   readonly tips: (readonly [at: Vec3, lobe: Lobe])[];
+  readonly nodes: Vec3[];
   /** How far out its twigs have come. */
   radius: number;
 }
@@ -236,9 +238,9 @@ function sprayed(
   ] as const;
   for (const [u, z] of twig.isLong ? places : places.slice(0, 2)) {
     const c = add(pointOn(twig.line, u), [
-      (draw() - 0.5) * k,
-      (draw() - 0.5) * 0.5 * k - (deep > 1.6 ? 0.7 * k : 0),
-      (draw() - 0.5) * k,
+      (draw() - 0.5) * 0.45 * k,
+      (draw() - 0.5) * 0.35 * k - (deep > 1.6 ? 0.25 * k : 0),
+      (draw() - 0.5) * 0.45 * k,
     ]);
     const lobe = {
       c,
@@ -314,6 +316,7 @@ function twigsOf(
       },
     );
     timber(ask, limb, row, tone - 0.06);
+    into.nodes.push(...twig.slice(1));
     const isLong = reach > 0.13 * tall;
     sprayed(ask, whip, asked, stem, { line: twig, t, f, a, isLong }, into);
   }
@@ -335,7 +338,7 @@ export function young(ask: Ask, asked: Sapling): Risen {
   const foot = tall * (isGrown ? 0.0125 : 0.0088) * (isStout ? 1.2 : 1);
   const thick = (t: number): number => foot * (0.1 + 0.9 * (1 - t) ** 0.85);
   const ill = draw() * TAU;
-  const sprays: Sprays = { lobes: [], tips: [], radius: whip.wide };
+  const sprays: Sprays = { lobes: [], tips: [], nodes: [], radius: whip.wide };
   const trunks = stems.map((line, s) => {
     const isFirst = s === 0;
     const trunk = bole(ask, ask.draw(`stem ${s}`), {
@@ -345,6 +348,9 @@ export function young(ask: Ask, asked: Sapling): Risen {
       kind: bark,
       marks: ask.marks / stems.length,
     });
+    for (let j = 0; j <= 10; j++) {
+      sprays.nodes.push(pointOn(line, lerp(whip.low, 0.99, j / 10)));
+    }
     twigsOf(ask, whip, asked, { line, isFirst, thick, ill }, sprays);
     if (fate.lost >= 0.5) return trunk;
     const c = pointOn(line, 0.985);
@@ -359,7 +365,9 @@ export function young(ask: Ask, asked: Sapling): Risen {
     sprays.tips.push([c, lobe]);
     return trunk;
   });
-  const { lobes, tips, radius } = sprays;
+  const { lobes, tips, nodes, radius } = sprays;
+  const { row, tone } = BARK[bark];
+  const size = Math.sqrt(ask.H / 9);
   foliage(ask, {
     lobes,
     n: ask.leaves * 0.92,
@@ -370,12 +378,22 @@ export function young(ask: Ask, asked: Sapling): Risen {
       size: leaf.size * (isGrown ? 0.92 : 0.84),
       per: 22,
       air: 0.12,
-      loose: 0.16,
+      loose: 0.08,
       low: -0.9,
       form: leaf.form * 0.8,
     },
     size: ask.H / 9,
     tips,
+    twigs: {
+      nodes,
+      draw: (line) =>
+        strand(ask, "canopy", line, {
+          half: (t) => size * lerp(0.008, 0.003, t),
+          row,
+          tone: tone - 0.12,
+          stem: 0,
+        }),
+    },
   });
   return { trunks, radius, height: tall * 1.04 };
 }

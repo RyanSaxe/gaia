@@ -161,15 +161,17 @@ class Foliage {
     }
   }
 
-  /** Pulls an interior dab softly toward the nearest wood node, or rejects it if no wood is near. */
+  /** Pulls an interior dab tightly onto its nearest wood node, or rejects it if no wood is near. */
   #anchored(p: Vec3, full: number): Vec3 | undefined {
     const twigs = this.#twigs;
     if (twigs === undefined) return p;
     const near = this.#nearestWood(p);
     if (near === undefined) return undefined;
-    const reach = (0.52 + 0.72 * this.#spray) * (full < 0.8 ? 1.05 : 1.55);
+    const reach = (0.3 + 0.5 * this.#spray) * (full < 0.8 ? 0.9 : 1.15);
     if (near.distSq > reach * reach) return undefined;
-    return near.distSq > 0.25 ? mix(p, near.node, 0.3) : p;
+    const dist = Math.sqrt(near.distSq);
+    const maxOff = Math.min(0.14, 0.35 * this.#spray);
+    return dist > maxOff ? mix(near.node, p, maxOff / dist) : p;
   }
 
   #nearestWood(
@@ -215,7 +217,7 @@ class Foliage {
     const one = {
       p,
       light,
-      wide: wide * Math.sqrt(r[0] * Math.min(r[0], 1.6 * r[1])),
+      wide: Math.min(0.22, wide * Math.sqrt(r[0] * Math.min(r[0], 1.6 * r[1]))),
       dab: isLow ? Math.min(0.74 * s, 0.11) : s,
       count,
       row: sun > 0.42 ? tint.row : tint.under,
@@ -293,19 +295,23 @@ class Foliage {
   }
 
   /** Ties every spray to the nearest drawn wood by a twig, rejecting any spray too far from supported wood. */
-  #isTied({ lobe, p, d }: Spot): boolean {
+  #isTied({ lobe, p, d }: Spot, wide: number): boolean {
     const twigs = this.#twigs;
     if (twigs === undefined) return true;
     const hit = this.#nearestWood(p);
     const isThin = lobe.full < 0.8;
-    const reach = (0.42 + 0.62 * this.#spray) * (isThin ? 0.9 : 1.35);
+    const reach = (0.36 + 0.56 * this.#spray) * (isThin ? 0.85 : 1.15);
     if (hit === undefined || hit.distSq > reach * reach) return false;
-    if (!isThin && hit.distSq <= 0.05) return true;
+    if (!isThin && hit.distSq <= 0.0036 && wide <= 0.2) return true;
     const from = hit.node;
     const middle = mix(from, p, 0.55);
-    const end = along(p, d, 0.42 * this.#spray);
+    const drop =
+      this.#leaf.droop > 0.35
+        ? -0.25 * Math.min(0.1, this.#leaf.droop * this.#spray)
+        : 0;
+    const end = raised(along(p, d, 0.42 * wide), drop);
     twigs.draw(
-      curve([from, raised(middle, 0.1 * Math.sqrt(hit.distSq)), end], 3),
+      curve([from, raised(middle, 0.08 * Math.sqrt(hit.distSq)), end], 3),
     );
     return true;
   }
@@ -341,18 +347,26 @@ class Foliage {
     const draw = this.#draw;
     const lit = this.#light(planned, asked.b);
     const value = this.#value(lit, asked);
-    const wide =
-      this.#spray * (0.75 + 0.48 * draw()) * (lit.isCrisp ? 0.78 : 1);
+    const wide = Math.min(
+      0.3,
+      this.#spray * (0.75 + 0.45 * draw()) * (lit.isCrisp ? 0.78 : 1),
+    );
     const isBright = lit.sun + lit.fleck + (draw() - 0.5) * 0.08 > 0.36;
     const share = isStray ? 0.5 : 1;
     const count = Math.round(this.#leaf.per * share * (0.72 + 0.56 * draw()));
     const all = { lit, value, wide, isBright, count };
     if (isStray) {
-      const p = along(planned.p, d, this.#spray * (0.14 + 0.22 * draw()));
-      if (this.#isTied({ lobe, p, d })) this.#put({ lobe, p, d }, all, "stray");
+      const p = along(
+        planned.p,
+        d,
+        Math.min(0.14, this.#spray * (0.12 + 0.18 * draw())),
+      );
+      if (this.#isTied({ lobe, p, d }, wide)) {
+        this.#put({ lobe, p, d }, all, "stray");
+      }
       return;
     }
-    if (this.#isTied(planned)) this.#put(planned, all, "plain");
+    if (this.#isTied(planned, wide)) this.#put(planned, all, "plain");
   }
 
   /** What hangs out below, or alone, is what a person meets. Deeper in, dabs hold the mass together from afar. */
@@ -375,9 +389,10 @@ class Foliage {
     const { lit, value, wide, isBright, count } = all;
     const quiet = Math.round(count * (needle ? 0.62 : 0.52));
     this.#sprays(
-      { ...spot, p: along(p, d, -0.3 * wide) },
+      { ...spot, p: along(p, d, -0.12 * wide) },
       {
         ...all,
+        wide: Math.min(wide, 0.28),
         value: Math.max(value, DEEP),
         count: quiet,
         kind: "near",
@@ -420,7 +435,7 @@ class Foliage {
         count: count * share,
         row: isBright ? own.row : own.under,
         tone: own.tone + value,
-        hang: this.#leaf.droop * this.#spray,
+        hang: clamp(this.#leaf.droop * this.#spray, -0.1, 0.1),
       });
     }
   }

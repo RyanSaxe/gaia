@@ -150,7 +150,7 @@ function sprayed(
     ]);
     const how = { lift: 0.18, steps: 6 };
     const twig = fork(draw, line, 0.5 + 0.12 * j, end, how);
-    nodes.push(...twig.slice(2));
+    nodes.push(...twig.slice(1));
     strand(ask, "canopy", twig, {
       half: (v) => lerp(0.01, 0.003, v) * big,
       row: R.bark,
@@ -171,7 +171,7 @@ function sprayed(
 
 /** Weeping sprays: a thread of a twig with young leaves strung along it. */
 function weeping(
-  { ask, draw, fate, count, big }: Family,
+  { ask, draw, fate, count, big, nodes }: Family,
   { b, line: arm }: Arm,
 ): void {
   const { canopy } = ask.planter.paint.bags;
@@ -188,6 +188,7 @@ function weeping(
       lerp(top[2], tip[2], 0.35) + Math.sin(u) * 0.14,
     ];
     const line = curve([top, third, tip], 7);
+    nodes.push(...line.slice(1));
     strand(ask, "canopy", line, {
       half: (v) => lerp(0.007, 0.002, v) * big,
       row: R.bark,
@@ -200,9 +201,9 @@ function weeping(
       const s = 0.042 * big * (0.75 + 0.5 * draw());
       canopy.add({
         p: add(pointOn(line, 0.1 + 0.9 * (m / many) ** 0.7), [
-          off(0.24),
-          (draw() - 0.6) * 0.16,
-          off(0.24),
+          off(0.11),
+          (draw() - 0.55) * 0.08,
+          off(0.11),
         ]),
         n: normalized([SUN[0] + off(0.4), 0.8, SUN[2] + off(0.4)]),
         dir: [off(1), -1, off(1)],
@@ -290,7 +291,7 @@ function armsOf(
       },
     );
     timber(ask, limb, t > 0.72 ? R.bark : R.white, -0.12);
-    nodes.push(...arm.line.slice(5));
+    nodes.push(...arm.line.slice(3));
     radius = Math.max(radius, sprayed(family, stem, arm));
     weeping(family, arm);
   }

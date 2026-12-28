@@ -34,6 +34,7 @@ import { mossy } from "./moss.ts";
 import { NATURES, type Species } from "./natures.ts";
 import { rootPlate, spoke } from "./rootplate.ts";
 import { brackets, shoots } from "./snag.ts";
+import { strand } from "./twigs.ts";
 import { weathered } from "./weather.ts";
 import { young } from "./young.ts";
 
@@ -406,16 +407,21 @@ function limbAt(log: Log, i: number, many: number, first: number): Limb {
 }
 
 /** A bough of a cherry that has not noticed yet: it still blooms. */
-function blooming(log: Log, { t, arm, thick: w, long: l }: Limb): Lobe[] {
+function blooming(
+  log: Log,
+  { t, arm, thick: w, long: l }: Limb,
+  nodes: Vec3[],
+): Lobe[] {
   const { ask, draw, girthOf, bark: kind } = log;
   const { row, tone } = BARK[kind];
   const { line, u: at } = pieceAt(log, t);
   const limb = limbOf(
     arm,
     (v) => w * (1 - 0.84 * v) * (1 + 0.5 * Math.exp(-v * 12)),
-    { sides: 9, joins: { line, at, radius: girthOf(t) } },
+    { sides: 9, free: true, joins: { line, at, radius: girthOf(t) } },
   );
   timber(ask, limb, row, tone);
+  nodes.push(...arm.slice(3));
   return Array.from({ length: 11 }, (_, k): Lobe => {
     const from = 0.4 + 0.055 * k;
     const c = add(pointOn(arm, from), [
@@ -425,12 +431,14 @@ function blooming(log: Log, { t, arm, thick: w, long: l }: Limb): Lobe[] {
     ]);
     const q = l * (0.055 + 0.05 * draw());
     const how = { lift: 0.1, sway: 0.1, steps: 7 };
+    const twigLine = fork(draw, arm, from - 0.1, c, how);
     const twig = limbOf(
-      fork(draw, arm, from - 0.1, c, how),
+      twigLine,
       (u) => Math.max(0.006, w * 0.22 * (1 - 0.8 * u)),
-      { sides: 5 },
+      { sides: 5, free: true },
     );
     timber(ask, twig, row, tone - 0.1);
+    nodes.push(...twigLine.slice(1));
     return { c, r: [q, q * 0.7, q], m: arm.at(-1) as Vec3, full: 0.9 };
   });
 }
@@ -463,19 +471,31 @@ function limbsOf(log: Log): void {
   const { ask, draw, form, species } = log;
   const many = (form.limbs ?? 3) + (ask.weight > 2 ? 1 : 0);
   const first = draw() * 0.3;
+  const nodes: Vec3[] = [];
   let blooms: readonly Lobe[] = [];
   for (let i = 0; i < many; i++) {
     const limb = limbAt(log, i, many, first);
     const isCherry = species === "blossom" && limb.isWhole;
-    if (isCherry && blooms.length === 0) blooms = blooming(log, limb);
+    if (isCherry && blooms.length === 0) blooms = blooming(log, limb, nodes);
     else brokenLimb(log, limb, i, many);
   }
+  const { row, tone } = BARK[log.bark];
   foliage(ask, {
     lobes: blooms,
     n: ask.leaves * 0.1,
     seed: 77,
     leaf: NATURES.blossom.leaf,
     size: ask.H / 9,
+    twigs: {
+      nodes,
+      draw: (line) =>
+        strand(ask, "canopy", line, {
+          half: (t) => lerp(0.008, 0.003, t),
+          row,
+          tone: tone - 0.14,
+          stem: 0,
+        }),
+    },
   });
 }
 

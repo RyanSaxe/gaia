@@ -27,6 +27,7 @@ import { raised, timber } from "./growth.ts";
 import type { Thick } from "./grow.ts";
 import type { Stance } from "./natures.ts";
 import { firShade, firTwig, frond } from "./needles.ts";
+import { strand } from "./twigs.ts";
 import { weathered } from "./weather.ts";
 import type { Fate } from "./wither.ts";
 
@@ -369,7 +370,7 @@ function needled(
   const up = normalized([out[0] * 0.5, 0.8, out[2] * 0.5]);
   const steps = near > 0 ? 8 : 3;
   const rod = limbOf(
-    Array.from({ length: steps + 1 }, (_, i) => spine((0.92 * i) / steps)),
+    Array.from({ length: steps + 1 }, (_, i) => spine(i / steps)),
     (t) =>
       Math.max(0.004, Math.min(girth * 0.4, long * 0.011)) * (1 - 0.85 * t),
     { sides: near > 0 ? 8 : 5 },
@@ -406,7 +407,7 @@ interface Frond {
   readonly tone: number;
 }
 
-/** Needles grow with their frond, so a long twig is several short ones that part to either side of it, and no needle is ever as long as a hand. */
+/** Needles grow with their frond along a continuous lateral wood shoot, so no link detaches from its bough and no needle is ever as long as a hand. */
 function links(
   { ask, draw }: Fir,
   bag: "canopy" | "leaves",
@@ -415,6 +416,15 @@ function links(
   many: number,
 ): void {
   const across: Vec3 = [-way[2], 0, way[0]];
+  const shoot = [0, 0.35, 0.7, 1].map((u) =>
+    raised(along(from, way, long * u), -0.22 * long * u * u),
+  );
+  strand(ask, "canopy", shoot, {
+    half: (u) => lerp(0.008, 0.003, u),
+    row: R.bark,
+    tone: -0.18,
+    stem: 0,
+  });
   for (let k = 0; k < many; k++) {
     const u = k / many;
     const isLast = k === many - 1;
@@ -498,14 +508,30 @@ function twigs(
     const from = spine(t);
     const sideways = (): Vec3 =>
       along(scale(out, 0.7 + 0.25 * draw()), side, s * 0.8);
-    const way = isEnd ? sub(spine(t + 0.3), from) : sideways();
+    const way = normalized(
+      isEnd ? sub(spine(Math.min(1, t + 0.3)), from) : sideways(),
+    );
+    if (long > 0.16) {
+      const shoot = [0, 0.35, 0.7, 1].map((u) =>
+        raised(
+          along(from, way, long * u),
+          -0.34 * long * u * (0.45 + 0.55 * u),
+        ),
+      );
+      strand(ask, "canopy", shoot, {
+        half: (u) => lerp(0.007, 0.0025, u),
+        row: R.bark,
+        tone: -0.18,
+        stem: 0,
+      });
+    }
     // How far it sags is painted into its part, and the draw goes by.
     draw();
     const mood = (draw() - 0.5) * 0.03;
     const isBlue = draw() < 0.2;
     firTwig(ask, draw, {
       p: from,
-      way: normalized(way),
+      way,
       long,
       mark,
       count: each,

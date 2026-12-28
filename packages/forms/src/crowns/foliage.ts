@@ -9,6 +9,7 @@ import {
   drawsFrom,
   fbm,
   lerp,
+  mix,
   noise,
   oneOf,
   scale,
@@ -70,6 +71,12 @@ const LOW = -0.8;
 /** Where the sun finds a way down through a crown, every leaf on its way is lit, high or low. */
 const SLANT = [SUN[0] / SUN[1], SUN[2] / SUN[1]] as const;
 
+/** Wood nodes already drawn in a crown, and a callback to grow one fine twig from wood into a spray. */
+export interface CrownTwigs {
+  readonly nodes: readonly Vec3[];
+  readonly draw: (from: Vec3, to: Vec3) => void;
+}
+
 /** A crown about to be painted. */
 class Crown {
   readonly #bag: Marks;
@@ -78,6 +85,7 @@ class Crown {
   readonly #seed: number;
   readonly #how: Leaves;
   readonly #draw: () => number;
+  readonly #twigs: CrownTwigs | undefined;
 
   constructor(
     bag: Marks,
@@ -85,6 +93,7 @@ class Crown {
     heart: Vec3,
     seed: number,
     how: Leaves,
+    twigs?: CrownTwigs,
   ) {
     this.#bag = bag;
     this.#lobes = lobes;
@@ -92,6 +101,36 @@ class Crown {
     this.#seed = seed;
     this.#how = how;
     this.#draw = drawsFrom(seed);
+    this.#twigs = twigs;
+  }
+
+  #nearestWood(
+    p: Vec3,
+  ): { readonly node: Vec3; readonly distSq: number } | undefined {
+    const twigs = this.#twigs;
+    if (twigs === undefined) return undefined;
+    let distSq = Infinity;
+    let node: Vec3 | undefined;
+    for (const candidate of twigs.nodes) {
+      const dx = candidate[0] - p[0];
+      const dy = candidate[1] - p[1];
+      const dz = candidate[2] - p[2];
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 >= distSq) continue;
+      distSq = d2;
+      node = candidate;
+    }
+    return node === undefined ? undefined : { node, distSq };
+  }
+
+  #tiedSpray(p: Vec3, d: Vec3, wide: number): boolean {
+    const twigs = this.#twigs;
+    if (twigs === undefined) return true;
+    const near = this.#nearestWood(p);
+    const reach = 0.45 + 0.85 * this.#how.spray;
+    if (near === undefined || near.distSq > reach * reach) return false;
+    if (near.distSq > 0.01) twigs.draw(near.node, along(p, d, 0.35 * wide));
+    return true;
   }
 
   /** How deep a point lies in the shade of the other lobes, 0 to 1. */
@@ -150,10 +189,16 @@ class Crown {
       tone +
       form * (lerp(-0.22, 0.17, sun) + 0.2 * fleck + (isCrisp ? 0.055 : 0)) +
       (draw() - 0.5) * 0.035;
-    const wide = spray * (0.75 + 0.5 * draw()) * (isCrisp ? 0.8 : 1);
+    const wide = Math.min(
+      0.32,
+      spray * (0.75 + 0.45 * draw()) * (isCrisp ? 0.78 : 1),
+    );
     const row = this.#ramp(sun + fleck);
     const count = Math.round(per * (isStray ? 0.55 : 1) * (0.7 + 0.6 * draw()));
-    const p = isStray ? along(at, d, spray * (0.5 + 0.9 * draw())) : at;
+    const p = isStray
+      ? along(at, d, Math.min(0.14, spray * (0.14 + 0.2 * draw())))
+      : at;
+    if (!this.#tiedSpray(p, d, wide)) return;
     const how = { p, d, n, value, wide, row, isCrisp };
     const under = isStray ? 0 : count * this.#how.broad;
     for (let j = 0; j < count; j++) this.#leaf(how, j < under);
@@ -190,7 +235,10 @@ class Crown {
     const small = (): number =>
       isCrisp ? 0.62 + 0.3 * draw() : 0.7 + 0.6 * draw();
     const s = size * (isUnder ? 1.7 : small());
-    const hang = (droop * spray * (o[0] * o[0] + o[2] * o[2])) / (wide * wide);
+    const hang = Math.min(
+      0.14,
+      (droop * spray * (o[0] * o[0] + o[2] * o[2])) / (wide * wide),
+    );
     this.#bag.add({
       p: along(
         [p[0] + o[0], p[1] + o[1] - hang, p[2] + o[2]],
@@ -220,7 +268,19 @@ class Crown {
       const a = i * 2.39996 + draw();
       const e = Math.sqrt(1 - y * y);
       const d: Vec3 = [Math.cos(a) * e, y, Math.sin(a) * e];
-      const p = add(scale(times(d, lobe.r), 0.66 + 0.1 * draw()), lobe.c);
+      const raw = add(scale(times(d, lobe.r), 0.66 + 0.1 * draw()), lobe.c);
+      const near = this.#nearestWood(raw);
+      const reach = 0.4 + 0.8 * this.#how.spray;
+      if (
+        this.#twigs !== undefined &&
+        (near === undefined || near.distSq > reach * reach)
+      ) {
+        continue;
+      }
+      const p =
+        near !== undefined && near.distSq > 0.0196
+          ? mix(near.node, raw, 0.14 / Math.sqrt(near.distSq))
+          : raw;
       const n = normalized(this.#faces(lobe, p, d));
       const sun =
         smooth(-0.55, 0.9, dot(n, SUNUP)) * (1 - 0.72 * this.#shade(p, lobe));
@@ -278,10 +338,11 @@ export function foliage(
   seed: number,
   asked: Omit<Leaves, Usual> & Partial<Pick<Leaves, Usual>>,
   tips: readonly (readonly [tip: Vec3, of: Lobe])[],
+  twigs?: CrownTwigs,
 ): void {
   const how = { ...LEAVES, ...asked };
   const { per, fill } = how;
-  const crown = new Crown(bag, lobes, heart, seed, how);
+  const crown = new Crown(bag, lobes, heart, seed, how, twigs);
   const left = Math.max(n * 0.5, n - tips.length * per * 0.4);
   const whole = lobes.reduce((sum, { r }) => sum + r[0] * r[2], 0);
   for (const lobe of lobes) {

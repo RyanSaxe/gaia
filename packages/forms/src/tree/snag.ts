@@ -32,6 +32,7 @@ import { type Bough, type Frame, type Stem, type Thick, grow } from "./grow.ts";
 import { type Growth, raised, reachOf, timber } from "./growth.ts";
 import { ivy } from "./ivy.ts";
 import type { Leafing, Lobe } from "./leafing.ts";
+import { strand } from "./twigs.ts";
 import { weathered } from "./weather.ts";
 
 interface Shoots {
@@ -48,10 +49,11 @@ export function shoots(
   draw: Draw,
   { at, tall, n, leaf }: Shoots,
 ): void {
+  const nodes: Vec3[] = [];
   const lobes = at.flatMap((from) => {
     const many = 2 + Math.trunc(draw() * 3);
     return Array.from({ length: many }, (_, i) =>
-      shoot(of, draw, from, tall, i === 0),
+      shoot(of, draw, from, tall, i === 0, nodes),
     ).flat();
   });
   foliage(of, {
@@ -65,9 +67,19 @@ export function shoots(
       size: leaf.size * 0.8,
       spray: leaf.spray * 0.5,
       per: 20,
-      loose: 0.22,
+      loose: 0.08,
     },
     size: clamp(tall, 0.5, 1.2) ** 2,
+    twigs: {
+      nodes,
+      draw: (line) =>
+        strand(of, "canopy", line, {
+          half: (t) => lerp(0.006, 0.0025, t),
+          row: R.bark,
+          tone: -0.1,
+          stem: 0,
+        }),
+    },
   });
 }
 
@@ -77,6 +89,7 @@ function shoot(
   from: Vec3,
   tall: number,
   isFirst: boolean,
+  nodes: Vec3[],
 ): readonly Lobe[] {
   const a = draw() * TAU;
   const h = tall * (isFirst ? 0.9 + 0.4 * draw() : 0.45 + 0.4 * draw());
@@ -87,19 +100,21 @@ function shoot(
   const bent = (t: number, k: number): Vec3 =>
     along(along(mix(from, to, t), out, 0.1 * h), round, k);
   const line = curve([from, bent(0.3, bow), bent(0.68, -0.4 * bow), to], 12);
-  // Its last third is green wood among the leaves, too thin to draw.
-  const limb = limbOf(line.slice(0, 9), (t) => 0.012 * tall * (1 - 0.85 * t), {
-    sides: 5,
-  });
+  const limb = limbOf(
+    line,
+    (t) => Math.max(0.0035, 0.012 * tall * (1 - 0.8 * t)),
+    { sides: 5, free: true },
+  );
   timber(of, limb, R.bark, -0.06);
+  nodes.push(...line.slice(2));
   return [0.34, 0.46, 0.58, 0.7, 0.82, 0.95].map((t, j) => {
     const w = h * (0.12 - 0.012 * j) * (0.6 + 0.8 * draw());
     const b = a + j * 2.4 + draw();
-    const o = w * (0.5 + 1.1 * draw());
+    const o = w * (0.2 + 0.45 * draw());
     return {
       c: add(pointOn(line, t), [
         Math.cos(b) * o,
-        (draw() - 0.5) * w,
+        (draw() - 0.5) * 0.5 * w,
         Math.sin(b) * o,
       ]),
       r: [w, w * 0.7, w],
@@ -447,7 +462,7 @@ function leafed(
   for (let k = 0; k < per; k++) {
     const bunch = ((k * 5) % 7) / 7;
     const t = Math.min(1, 0.22 + 0.8 * bunch + 0.09 * draw());
-    const off = 0.3 * size * (1.35 - 0.8 * t) * (0.5 + draw());
+    const off = 0.1 * size * (1.2 - 0.6 * t) * (0.5 + draw());
     const w = (0.045 + 0.03 * draw()) * size;
     canopy.add({
       p: add(pointOn(rod, t), [
