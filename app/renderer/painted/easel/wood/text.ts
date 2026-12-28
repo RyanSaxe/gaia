@@ -37,7 +37,7 @@ void main() {
   gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4. - 1., 0., 1.);
 }`,
   fragment: `${HEAD}
-uniform sampler2D kept, painting, glow, note, figure;
+uniform sampler2D kept, painting, glow, note, figure, trail;
 // Boxes in pixels: the opening, and the name and the figure as shares of it.
 uniform vec4 hole, noteAt, figureAt;
 uniform vec2 size;
@@ -96,6 +96,8 @@ bool isWithin(vec2 t) {
 vec3 pictureAt(vec2 t, vec2 p) {
   vec3 paint = texture(painting, t).rgb;
   float pale = paleness(paint);
+  vec4 tr = texture(trail, t);
+  paint = paint * (1. - tr.a) + tr.rgb;
   vec2 f = (t - figureAt.xy) / figureAt.zw;
   if (isWithin(f)) {
     vec4 s = texture(figure, f);

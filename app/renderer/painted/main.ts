@@ -32,6 +32,7 @@ import type { Target } from "./go/pick.ts";
 import { OpenedLand } from "./opened-land.ts";
 import { Painter } from "./painter.ts";
 import { listen } from "./person/hands.ts";
+import { mountTouchControls } from "./person/touch-controls.ts";
 import { HeldKeys } from "./easel/held.ts";
 import { Owner, type Place as EaselPlace } from "./easel/owner.ts";
 import { WoodenEasel } from "./easel/wood/easel.ts";
@@ -306,8 +307,10 @@ async function entered(
     return { x: at[0], y: at[1], z: at[2], yaw, pitch };
   };
   const start = here();
-  const leaving = await entrance.open(start, (opening) =>
-    land.look(start, opening),
+  const leaving = await entrance.open(
+    start,
+    (opening) => land.look(start, opening),
+    (pose) => person.leapThroughPortal(pose),
   );
   stroll.begin();
   heard.enter();
@@ -336,6 +339,7 @@ async function entered(
   // From now on nobody waits, and the service may read the code.
   shown(given.world.world);
   listen({ canvas, owner, person, keys });
+  mountTouchControls({ owner, person });
   land.hold(false, held);
   const maps = new HungMaps(
     { painter, easel, owner, person, cover, land },

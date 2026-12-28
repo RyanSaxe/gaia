@@ -7,6 +7,7 @@
 
 import { KEYS } from "../../../keys.ts";
 import type { Seen } from "../arrive/seen.ts";
+import type { LeapPose } from "../arrive/ending.ts";
 import type { Ground } from "./furniture.ts";
 import { type HeldKey, HeldKeys } from "./held.ts";
 import type {
@@ -65,6 +66,8 @@ export interface Land {
   look(place: Place, opening: Opening): Promise<Seen>;
   /** One stands there now. */
   arrive(place: Place): void;
+  /** Advances the live 3D camera during the first-person leap through an open easel portal. */
+  leap?(pose: LeapPose): void;
   /** How the land lies where the easel will stand. */
   ground(): Ground;
   light(): HourLight;
@@ -111,6 +114,7 @@ export interface Cover {
 interface Farewell {
   readonly isCalm: boolean;
   readonly isHurried: boolean;
+  readonly onLeap?: (pose: LeapPose) => void;
 }
 export interface Leaving {
   /** Whether nothing hides the place any more. */
@@ -264,12 +268,30 @@ export class Owner implements Hand {
         readonly state: State;
       })
     | undefined;
+  /** Listeners notified whenever `this.is` transitions. */
+  readonly #stateListeners = new Set<(state: State) => void>();
+  #lastState: State = "walking";
   /** When the first page opened, when the last frame was, and when the land behind the page was drawn. */
   #since = 0;
   #framed = 0;
   /** How far the land had stepped back in the last frame. Frames may be left out, so the last one before it is still may not show all of it. */
   #quiet = 0;
   #drawn = 0;
+
+  /** Registers a listener notified whenever `owner.is` changes. */
+  onState(listener: (state: State) => void): () => void {
+    this.#stateListeners.add(listener);
+    listener(this.is);
+    return (): void => {
+      this.#stateListeners.delete(listener);
+    };
+  }
+  #notifyState(): void {
+    const next = this.is;
+    if (next === this.#lastState) return;
+    this.#lastState = next;
+    for (const listener of this.#stateListeners) listener(next);
+  }
 
   constructor({
     land,
@@ -379,6 +401,7 @@ export class Owner implements Hand {
       isHurried: false,
       phase: { is: "seeking", search: this.#land.find(to) },
     };
+    this.#notifyState();
   }
 
   /** To the map with the light of what one chose, and from the map back to where one was. */
@@ -588,6 +611,7 @@ export class Owner implements Hand {
     if (front === undefined || piece === undefined) {
       this.#leaveEasel();
       this.#land.hold(false);
+      this.#notifyState();
       return;
     }
     this.easel.beside();
@@ -595,6 +619,7 @@ export class Owner implements Hand {
     if (before !== undefined) this.#leanMap();
     this.#openPiece(front.entry);
     if (front.entry.is === "map") this.#leanBoard();
+    this.#notifyState();
   }
   /** Leans the map beside a board, if it is due. */
   #leanMap(): void {
@@ -782,13 +807,17 @@ export class Owner implements Hand {
     if (phase.is === "leaving") phase.leaving.hurry();
   }
   #stepOn(stepping: Stepping, now: number): void {
+    const passed = Math.max(0, now - this.#framed);
+    this.#framed = now;
     const { phase } = stepping;
     if (phase.is === "leaving") {
       this.#land.draw(phase.there);
       if (phase.leaving.isAway) this.#arrive(stepping);
       return;
     }
+    stepping.from.frame?.(passed);
     if (phase.is === "seeking") {
+      if (this.easel.isStale) this.easel.stand(this.#land.light(), 1);
       this.#seek(stepping, phase.search);
       return;
     }
@@ -804,12 +833,13 @@ export class Owner implements Hand {
     this.easel.stand(this.#land.light(), 1);
     if (phase.there === undefined || !cover.isDry) return;
     const { there } = phase;
+    this.#land.arrive(there);
     const leaving = cover.leave({
       isCalm: this.#land.isCalm(),
       isHurried: stepping.isHurried,
+      onLeap: (pose) => this.#land.leap?.(pose),
     });
     stepping.phase = { is: "leaving", there, leaving };
-    this.#land.arrive(there);
     this.#land.draw(there);
   }
   /** Looks for the place for a while, and lets the painter begin once it is found. */
@@ -838,6 +868,7 @@ export class Owner implements Hand {
     this.#stepping = undefined;
     this.#leaveEasel();
     this.#land.hold(false, held.all);
+    this.#notifyState();
   }
 }
 

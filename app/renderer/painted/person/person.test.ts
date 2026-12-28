@@ -103,4 +103,19 @@ describe("a person", () => {
     goOn(person, 3);
     expect(person.eye).toMatchObject({ yaw, pitch });
   });
+
+  it("walks smoothly with analog steer() input and clears it on halt()", () => {
+    const { person } = set();
+    person.steer(0.8, 0.25, false);
+    goOn(person, 2);
+    const [x, , z] = person.eye.at;
+    expect(z).toBeLessThan(-4);
+    expect(x).toBeGreaterThan(0.5);
+
+    person.halt();
+    const afterHalt = person.place;
+    goOn(person, 1);
+    expect(person.place.x).toBeCloseTo(afterHalt.x, 3);
+    expect(person.place.z).toBeCloseTo(afterHalt.z, 3);
+  });
 });

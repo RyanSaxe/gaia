@@ -66,6 +66,8 @@ class Hanging {
   strongest = 0;
   /** How often its light has changed since it was opened. */
   glowed = -1;
+  /** How many times the vermilion footpath overlay was painted (non-undefined). */
+  trails = 0;
 
   constructor(
     lights: readonly { id: string; strength: number }[] = [],
@@ -75,6 +77,9 @@ class Hanging {
       size: (): ReturnType<MapEasel["size"]> => ({ width: 1600, height: 1000 }),
       hang: () => {},
       figure: () => {},
+      trail: (picture) => {
+        if (picture !== undefined) this.trails++;
+      },
       glow: (_, strongest) => {
         this.strongest = strongest;
         this.glowed++;
@@ -200,15 +205,16 @@ describe("the map on the easel", () => {
     expect(map.went[0]).not.toHaveProperty("id");
   });
 
-  it("says the name at a finger's first touch and goes there at the second", () => {
+  it("travels directly on a finger tap, painting the vermilion footpath + X without lighting up a glow", () => {
     const map = new Hanging();
+    const glowBefore = map.glowed;
     map.send("click", placeOf("file:a.ts"), "touch");
-    expect(map.named).toEqual(["file:a.ts"]);
-    expect(map.went).toEqual([]);
-    map.send("click", placeOf("file:b.ts"), "touch");
-    expect(map.went).toEqual([]);
-    map.send("click", placeOf("file:b.ts"), "touch");
-    expect(map.went).toEqual([{ id: "file:b.ts" }]);
+    expect(map.went).toEqual([{ id: "file:a.ts" }]);
+    expect(map.trails).toBe(1);
+    expect(map.glowed).toBe(glowBefore);
+    map.page.frame(120);
+    map.page.frame(200);
+    expect(map.trails).toBeGreaterThanOrEqual(3);
   });
 
   it("lets a light come up softly and then rest", () => {

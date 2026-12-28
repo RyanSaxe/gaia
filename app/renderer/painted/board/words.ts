@@ -17,16 +17,22 @@ export interface Writing {
   readonly seed: number;
 }
 
-/** The brush gives white where there is paint, on black. This filter makes of white how thick a color lies. Reading the picture back from the graphics chip would hold up every key. */
-function inkFilter(color: string): string {
-  const id = `board-ink-${color.slice(1)}`;
-  if (document.getElementById(id) === null) {
-    const [r, g, b] = channelsOf(color).map((v) => v / 255);
-    const box = document.createElement("div");
-    box.innerHTML = `<svg class="board-light"><filter id="${id}" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feColorMatrix values="0 0 0 0 ${r} 0 0 0 0 ${g} 0 0 0 0 ${b} .96 0 0 0 0"/></filter></svg>`;
-    document.body.append(...box.children);
+/** Applies chalk ink color using pixel luminance as alpha so white-on-black lettering works in WebKit/Safari as well as Chromium (CanvasRenderingContext2D.filter = url(#...) is ignored in Safari). */
+function colorize(canvas: HTMLCanvasElement, color: string): void {
+  const { width, height } = canvas;
+  if (width === 0 || height === 0) return;
+  const g = contextOf(canvas);
+  const img = g.getImageData(0, 0, width, height);
+  const { data } = img;
+  const [r, gCh, b] = channelsOf(color);
+  for (let i = 0; i < data.length; i += 4) {
+    const cover = data[i] as number;
+    data[i] = r;
+    data[i + 1] = gCh;
+    data[i + 2] = b;
+    data[i + 3] = Math.round(cover * 0.96);
   }
-  return `url(#${id})`;
+  g.putImageData(img, 0, 0);
 }
 
 /** A word on nothing, in pixels of the picture. Its line begins at `x`, `y`. */
@@ -48,8 +54,8 @@ export function inked(
   canvas.width = written.canvas.width;
   canvas.height = written.canvas.height;
   const g = contextOf(canvas);
-  g.filter = inkFilter(color);
   g.drawImage(written.canvas, 0, 0);
+  colorize(canvas, color);
   return { ...written, canvas, size };
 }
 
