@@ -200,15 +200,11 @@ describe("the map on the easel", () => {
     expect(map.went[0]).not.toHaveProperty("id");
   });
 
-  it("says the name at a finger's first touch and goes there at the second", () => {
+  it("travels directly on a finger tap without needing a second tap", () => {
     const map = new Hanging();
     map.send("click", placeOf("file:a.ts"), "touch");
     expect(map.named).toEqual(["file:a.ts"]);
-    expect(map.went).toEqual([]);
-    map.send("click", placeOf("file:b.ts"), "touch");
-    expect(map.went).toEqual([]);
-    map.send("click", placeOf("file:b.ts"), "touch");
-    expect(map.went).toEqual([{ id: "file:b.ts" }]);
+    expect(map.went).toEqual([{ id: "file:a.ts" }]);
   });
 
   it("lets a light come up softly and then rest", () => {

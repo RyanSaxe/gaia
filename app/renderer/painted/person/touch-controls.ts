@@ -7,7 +7,7 @@ import type { Owner, State } from "../easel/owner.ts";
 import type { Person } from "./person.ts";
 
 /** Maximum knob travel in CSS pixels from the center of the stick. */
-const MAX_RADIUS = 36;
+const MAX_RADIUS = 24;
 /** Fractional radial deadzone below which tiny thumb tremors do not walk. */
 const DEADZONE = 0.12;
 /** Fractional radial push above which walking steps up to a brisk jog. */
@@ -74,7 +74,7 @@ export function mountTouchControls({
   mapBtn.type = "button";
   mapBtn.className = "gaia-touch-btn";
   mapBtn.setAttribute("aria-label", "Open map");
-  mapBtn.innerHTML = `${MAP_ICON}<span>Map</span>`;
+  mapBtn.innerHTML = MAP_ICON;
 
   const closeBtn = document.createElement("button");
   closeBtn.type = "button";
@@ -157,7 +157,7 @@ export function mountTouchControls({
     center = {
       x: rect.left + rect.width / 2,
       y: rect.top + rect.height / 2,
-      maxR: Math.max(24, rect.width * 0.32),
+      maxR: Math.max(18, rect.width * 0.32),
     };
     stick.dataset["active"] = "true";
     try {

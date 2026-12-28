@@ -7,8 +7,9 @@
 // Only where the same picture hangs behind the canvas, finished, there is nowhere to go:
 // then he steps back, and his strokes give way to it where they are.
 
-/** Milliseconds for the canvas and for what stands round it, for somebody who asked for less motion, and how much faster it goes for somebody in a hurry. */
+/** Milliseconds for the canvas and for stepping through the frame, for somebody who asked for less motion, and how much faster it goes for somebody in a hurry. */
 const ASIDE = 760;
+const STEP_IN = 540;
 const SOFTLY = 620;
 const CALM = 320;
 const HURRY = 2.4;
@@ -30,6 +31,25 @@ const softly = (duration: number): [Keyframe[], KeyframeAnimationOptions] => [
   [{ opacity: 1 }, { opacity: 0 }],
   { duration, fill: "forwards", easing: "ease-in-out" },
 ];
+/** Steps straight through the frame opening so the walls and easel expand smoothly past the screen edges. */
+function stepIn(
+  around: HTMLElement,
+  origin: readonly [number, number],
+): Animation {
+  around.style.transformOrigin = `${origin[0].toFixed(1)}px ${origin[1].toFixed(1)}px`;
+  around.style.willChange = "transform, opacity";
+  return around.animate(
+    [
+      { transform: "scale(1)", opacity: 1 },
+      { transform: "scale(1.42)", opacity: 0 },
+    ],
+    {
+      duration: STEP_IN,
+      fill: "forwards",
+      easing: "cubic-bezier(.32,0,.2,1)",
+    },
+  );
+}
 /** Out of the window to the right, with its shadow. */
 function aside(canvas: HTMLElement): Animation {
   const { left, height } = canvas.getBoundingClientRect();
@@ -47,6 +67,7 @@ function aside(canvas: HTMLElement): Animation {
 
 export class Ending {
   readonly #order: EndingOrder;
+  readonly #origin: readonly [number, number];
   #running: Animation[];
   #isHurried = false;
   /** Whether nothing hides the place any more. Whoever wants to walk may. */
@@ -56,6 +77,8 @@ export class Ending {
   constructor(order: EndingOrder) {
     const { canvas, isCalm, isHurried, isMelting } = order;
     this.#order = order;
+    const rect = canvas.getBoundingClientRect();
+    this.#origin = [rect.left + rect.width / 2, rect.top + rect.height / 2];
     const first =
       isCalm || isMelting
         ? canvas.animate(...softly(isCalm ? CALM : SOFTLY))
@@ -80,12 +103,11 @@ export class Ending {
     for (const it of this.#running) it.updatePlaybackRate(HURRY);
   }
   #uncover(): void {
-    if (this.isAway) return;
+    if (this.#isOver) return;
     const { around, canvas, isCalm } = this.#order;
-    this.isAway = true;
     canvas.style.visibility = "hidden";
     this.#running = around.map((it) =>
-      it.animate(...softly(isCalm ? CALM : SOFTLY)),
+      isCalm ? it.animate(...softly(CALM)) : stepIn(it, this.#origin),
     );
     this.#quicken();
     const [last] = this.#running;
@@ -95,6 +117,7 @@ export class Ending {
   #end(): void {
     if (this.#isOver) return;
     this.#isOver = true;
+    this.isAway = true;
     for (const it of this.#running) it.cancel();
     this.#running = [];
     this.#order.ended();

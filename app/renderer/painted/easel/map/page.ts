@@ -128,18 +128,14 @@ export class MapPage implements MapPiece {
       setCursor(event, at ? "pointer" : "default");
     }
     if (gesture !== "click" || at === undefined) return false;
-    this.#choose(at, isFinger);
+    this.#choose(at);
     return true;
   }
 
-  /** A finger can't rest on a house. Its first touch says the name, and the second goes there. */
-  #choose({ place, to }: Under, isFinger: boolean): void {
-    if (isFinger && this.#isNew(place)) this.#point(place);
-    else this.#hand?.go(to);
-  }
-
-  #isNew(place: MapPlace | undefined): boolean {
-    return place !== undefined && place.id !== this.#pointed;
+  /** Clicking or tapping any house, landmark, or open ground travels directly there. */
+  #choose({ place, to }: Under): void {
+    if (place !== undefined) this.#point(place);
+    this.#hand?.go(to);
   }
 
   shot(): undefined {
