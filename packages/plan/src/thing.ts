@@ -4,6 +4,7 @@
 import type { Block, Choice, Near, Seat, Stature } from "./blocks.ts";
 import type { RegionChosen } from "./character.ts";
 import { restsOf, toldOf } from "./choosing.ts";
+import { ecologyLean } from "./ecology.ts";
 import type { Facts } from "./facts.ts";
 import { type Asked, type Evidence, scoresOf } from "./ideas.ts";
 import { ASKED_IN, type Judge, type Question, decide } from "./judge.ts";
@@ -43,6 +44,8 @@ export interface Setting {
 export interface Country {
   readonly index: number;
   readonly seed: number;
+  readonly palette: string;
+  readonly chosen: RegionChosen;
   /** What is told of the whole region. */
   readonly told: Question["told"];
   readonly rests: Question["rests"];
@@ -74,9 +77,19 @@ function nearby(s: Setting): Near[] {
   return holds.filter(([, here]) => here).map(([near]) => near);
 }
 
+/** Blocks whose curated district kits already guarantee cohesion, so individual instances vary cleanly within the kit instead of cloning one prop. */
+const ENSEMBLE_BLOCKS = new Set([
+  "wilding",
+  "yardcraft",
+  "wayfinding",
+  "civic",
+  "working",
+]);
+
 /** How much a thing goes its own way in its choice number `i`. Things of one place mostly agree, so a grove is one or two kinds of tree with a few strangers in it. */
 function ownWay({ block, entity }: Standing, i: number): number {
   if (block.copies === 0) return 0.8;
+  if (ENSEMBLE_BLOCKS.has(block.id) && i === 0) return 0.9;
   const isTree = block.body.stature === "crown";
   // A failing one has a story of its own.
   if (isTree && i < 2 && entity.quality < 0.55) return 1.5;
@@ -103,8 +116,23 @@ function leaningForChoice(
   country: Country,
   blockId: string,
   choiceName: string,
+  seat: Seat,
+  waterDist: number,
 ): Record<string, number> {
   const lean = leaningNear(choice, near);
+  for (const [opt, by] of Object.entries(
+    ecologyLean(
+      blockId,
+      choiceName,
+      country.chosen,
+      country.palette,
+      near,
+      seat,
+      waterDist,
+    ),
+  )) {
+    lean[opt] = (lean[opt] ?? 0) + by;
+  }
   if (country.kit === undefined) return lean;
   const kitLean = districtChoiceLeaning(
     country.kit,
@@ -146,9 +174,11 @@ export function placedAs(
     ...districtNote,
     stands: near.map((n) => BESIDE[n]).join(", ") || "in the open",
   };
+  const countrySway = ENSEMBLE_BLOCKS.has(block.id) ? 0.22 : 0.55;
+  const fileSway = ENSEMBLE_BLOCKS.has(block.id) ? 0.35 : 0.45;
   const swayOf = (i: number): Asked["sway"] => [
-    [country.seed, 0.55],
-    [seeds(`file:${entity.file ?? entity.directory}`), 0.45],
+    [country.seed, countrySway],
+    [seeds(`file:${entity.file ?? entity.directory}`), fileSway],
     [seeds(bornAs(entity)), ownWay(thing, i)],
   ];
   const answers = Object.entries(block.choices).map(
@@ -167,7 +197,15 @@ export function placedAs(
           rests: thing.seat === "heart" ? country.rests : restsOf(thing.facts),
           guess: scoresOf(choice, { says, sway: swayOf(i) }),
         },
-        leaningForChoice(choice, near, country, block.id, name),
+        leaningForChoice(
+          choice,
+          near,
+          country,
+          block.id,
+          name,
+          thing.seat,
+          setting.water,
+        ),
       ),
     ],
   );

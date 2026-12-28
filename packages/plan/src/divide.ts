@@ -129,7 +129,7 @@ const CODE_GROUND = [22, 30, 48, 82, 140];
 /** File ground comes in coarse steps, so most edits leave every plot as it was. */
 const STEP = 1.8;
 const REGION_SHARE = 0.028;
-const OPEN_SHARE = 0.11;
+const OPEN_SHARE = 0.18;
 const LAKE_SHARE = 0.085;
 /** A directory with this much ground has a region of its own however large the world is, and one that fills more than the second is shared among several, in square meters. So whoever walks a few hundred meters comes to another country. */
 const REGION_LEAST = 25000;
@@ -137,10 +137,10 @@ const REGION_MOST = 40000;
 /** In a small world nothing narrower than a stone's throw is a country of its own, in square meters. */
 const REGION_FEWEST = 2000;
 /** The open ground and the lake of a world with next to nothing in it. */
-const OPEN_LEAST = 420;
+const OPEN_LEAST = 560;
 const LAKE_LEAST = 1500;
 /** Open ground and the lake stop growing here, in square meters, so a large world keeps real water and clearings without emptying out. */
-const MOST_OPEN = 5600;
+const MOST_OPEN = 8500;
 const MOST_LAKE = 160000;
 /** Below this much ground of code, the lake and the open ground shrink with it, down to a pond and a glade, so a small world is a full one. */
 const FULL = 12000;
@@ -529,11 +529,12 @@ export class Layout {
     const hamlets = this.#shared(homes).flatMap((group, k) => {
       if (k > 0 && group.length === 0) return [];
       const yard = { region: index, first: k === 0 };
-      const more = k === 0 ? [heart, open] : [];
+      const more = k === 0 ? [heart] : [];
       return [this.#hamlet(`hamlet:${key}:${k}`, yard, group, more)];
     });
     const own = [
       ...(index === 0 ? this.#withShore(hamlets) : hamlets),
+      open,
       ...r.files
         .filter((f) => !this.#isHome(f) && f !== lead)
         .map((f) => this.#leafOf(f)),

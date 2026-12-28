@@ -16,6 +16,7 @@ import type { Standing } from "./thing.ts";
 /** Ground that is kept open for what is new, and not from what stood there first. */
 const OPEN: ReadonlySet<Hold> = new Set<Hold>([
   "quiet",
+  "meadow",
   "green",
   "door",
   "cliff",

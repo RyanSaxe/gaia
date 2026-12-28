@@ -41,7 +41,7 @@ const HOUSEHOLD = 16;
 const CLOSE = 45;
 const NOWHERE: ReadonlySet<Hold> = new Set();
 /** What gives way where a thing finds no room on its own ground. */
-const GIVES_WAY: ReadonlySet<Hold> = new Set<Hold>(["quiet"]);
+const GIVES_WAY: ReadonlySet<Hold> = new Set<Hold>(["quiet", "meadow"]);
 
 /** Splits a count into odd groups of mixed size: 9 gives 5, 3 and 1. A person sees odd groups as natural and pairs as planted. */
 function oddGroups(count: number, most: number, seed: number): number[] {
@@ -71,7 +71,7 @@ export function quietOf(
   ground: number,
   foci: readonly Focus[],
 ): Quiet {
-  let radius = Math.min(12, Math.max(3.5, 0.34 * Math.sqrt(ground / Math.PI)));
+  let radius = Math.min(13, Math.max(4.2, 0.38 * Math.sqrt(ground / Math.PI)));
   const at = (r: number): Point => [
     f.x + Math.sin(f.turn) * (f.foot + r + 0.5),
     f.z + Math.cos(f.turn) * (f.foot + r + 0.5),
@@ -87,9 +87,9 @@ export function quietOf(
   return { x: cents(x), z: cents(z), radius: cents(radius) };
 }
 
-/** Maximum distance in meters from a focus to water for waterfront pieces to be offered there. */
+/** Maximum distance in meters from a focus to water or a lane for spatial-gated pieces to be offered there. */
 const WATER_REACH = 14;
-const NEAR_WATER: ReadonlySet<Near> = new Set(["water"]);
+const PATH_REACH = 10;
 
 export interface Gathers {
   readonly focus: Focus & { readonly file: CodeFile };
@@ -171,10 +171,14 @@ class Gatherer {
     const inGarden = stood.filter((s) => s.seat === "garden").length;
     const shown = byRank.slice(0, Math.max(0, this.#room() - inGarden));
     const lean = tallIn(gathering, this.#gathers.woodland);
-    const near =
-      this.#gathers.toWater(this.#f.x, this.#f.z) <= WATER_REACH
-        ? NEAR_WATER
-        : undefined;
+    const nearSet = new Set<Near>();
+    if (this.#gathers.toWater(this.#f.x, this.#f.z) <= WATER_REACH) {
+      nearSet.add("water");
+    }
+    if (this.#toWay(this.#f.x, this.#f.z) - this.#f.foot <= PATH_REACH) {
+      nearSet.add("path");
+    }
+    const near = nearSet.size > 0 ? nearSet : undefined;
     // Also chosen for what the garden may have no room for. Whoever judges over a network can then answer all of it at once.
     const company = byRank.map((def) =>
       this.#member(
@@ -223,8 +227,15 @@ class Gatherer {
    */
   #keepHouse(shown: readonly Coded[]): Set<string> {
     const beside = new Map(this.#gathers.kept);
+    const near =
+      this.#toWay(this.#f.x, this.#f.z) - this.#f.foot <= PATH_REACH
+        ? new Set<Near>(["path"])
+        : undefined;
     const household = shown.map((def) => {
-      const block = this.#choosing.block(def, "garden", { beside });
+      const block = this.#choosing.block(def, "garden", {
+        beside,
+        ...(near !== undefined && { near }),
+      });
       beside.set(block.id, (beside.get(block.id) ?? 0) + 1);
       return this.#member(def, "garden", block);
     });
@@ -256,6 +267,13 @@ class Gatherer {
     );
   }
 
+  #tooFarFromWater(m: Member, x: number, z: number): boolean {
+    return (
+      m.block.requires?.includes("water") === true &&
+      this.#gathers.toWater(x, z) > WATER_REACH + 8
+    );
+  }
+
   #canStandAt(
     m: Member,
     x: number,
@@ -266,6 +284,7 @@ class Gatherer {
     const q = cellAt(this.#d, x, z);
     if (q < 0 || (this.#d.plot[q] as number) < 0) return undefined;
     if (keepsToOwn && !this.#isOwn(q)) return undefined;
+    if (strictSlope && this.#tooFarFromWater(m, x, z)) return undefined;
     const grade = this.#gathers.slope(x, z);
     return strictSlope && grade > maxSlopeOf(m.block) ? undefined : grade;
   }

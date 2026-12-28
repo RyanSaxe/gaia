@@ -4,7 +4,7 @@
 import type { Block, Stature } from "./blocks.ts";
 import { heldIn } from "./numbers.ts";
 
-/** What takes up ground. `quiet` ground gives way when a place runs out of room. A hamlet's `green` and the ground before a `door` never do. */
+/** What takes up ground. `quiet` and `meadow` ground give way only when a place runs out of room. A hamlet's `green` and the ground before a `door` never do. */
 export type Hold =
   | Stature
   | "rock"
@@ -12,6 +12,7 @@ export type Hold =
   | "way"
   | "water"
   | "quiet"
+  | "meadow"
   | "green"
   | "door";
 
@@ -35,7 +36,7 @@ export interface Disc {
 }
 
 const isOpen = (d: Disc): boolean =>
-  d.as === "quiet" || d.as === "green" || d.as === "door";
+  d.as === "quiet" || d.as === "meadow" || d.as === "green" || d.as === "door";
 
 /** The least distance between a tall crown's center and another thing's. */
 function besideCrown(tree: Disc, other: Disc): number {

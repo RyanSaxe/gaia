@@ -247,4 +247,53 @@ describe("the plan of a painted world", () => {
     },
     SLOW,
   );
+
+  it("reserves region hearts for landmarks and keeps yardcraft in gardens", () => {
+    const hearts = plan.placed.filter((p) => p.seat === "heart");
+    expect(hearts.length).toBe(plan.regions.length);
+    expect(hearts.every((h) => h.kind === "landmark")).toBe(true);
+
+    const yardcraft = plan.placed.filter((p) => p.kind === "yardcraft");
+    expect(yardcraft.every((p) => p.seat === "garden")).toBe(true);
+  });
+
+  it("bans ecological clashes across district habitats", () => {
+    const bannedMushroomGrounds = new Set([
+      "tall-meadow",
+      "dry-grass",
+      "short-turf",
+      "heath",
+    ]);
+    const bannedMushroomWoods = new Set(["open", "orchard", "lone-trees"]);
+    const mushrooms = plan.placed.filter(
+      (p) => p.kind === "wilding" && p.chosen.kind === "mushroom-ring",
+    );
+    expect(
+      mushrooms.every((p) => {
+        const r = plan.regions[p.region];
+        return (
+          r !== undefined &&
+          !bannedMushroomGrounds.has(r.chosen.ground ?? "") &&
+          !bannedMushroomWoods.has(r.chosen.woodland ?? "")
+        );
+      }),
+    ).toBe(true);
+
+    const bannedSunflowerWoods = new Set(["old-wood", "pine-stand"]);
+    const sunflowers = plan.placed.filter(
+      (p) => p.kind === "wilding" && p.chosen.kind === "sunflower-scarecrow",
+    );
+    expect(
+      sunflowers.every((p) => {
+        const r = plan.regions[p.region];
+        return (
+          r !== undefined &&
+          r.palette !== "forest" &&
+          r.chosen.ground !== "moss-floor" &&
+          !bannedSunflowerWoods.has(r.chosen.woodland ?? "") &&
+          r.chosen.landform !== "stone-tor"
+        );
+      }),
+    ).toBe(true);
+  });
 });

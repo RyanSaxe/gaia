@@ -140,7 +140,7 @@ const BLOCKS: readonly Block[] = [
     says: "A working building where a craft or trade is carried on: a mill, glasshouse, beacon, observatory, smithy, granary, belfry or hall of records. For code that drives an engine, builds, observes, stores, indexes, serves or keeps watch over the rest.",
     stands: ["plot", "heart"],
     rank: [0.45, 1],
-    often: 0.08,
+    often: 0.055,
     speaks: {
       acts: 2.0,
       needed: 1.6,
@@ -189,7 +189,7 @@ const BLOCKS: readonly Block[] = [
     says: "A shared civic structure where paths meet, people gather or cross: a stall, pavilion, fountain, bridge, abbey, sundial or stone arch. For code that connects parts, mediates exchanges, shares state or anchors older foundations.",
     stands: ["plot", "heart"],
     rank: [0.3, 0.95],
-    often: 0.14,
+    often: 0.07,
     speaks: {
       tells: 1.2,
       needed: 1.4,
@@ -280,8 +280,9 @@ const BLOCKS: readonly Block[] = [
     id: "wayfinding",
     says: "A wayside fixture that guides travelers, posts notices or marks a threshold: a lantern, noticeboard, milestone, lychgate or stone bench alcove. For code that routes, exports entry points, documents usage or welcomes callers.",
     stands: ["plot", "company", "garden"],
+    requires: ["path"],
     rank: [0, 0.65],
-    often: 0.24,
+    often: 0.18,
     speaks: {
       tells: 1.6,
       needs: 1.0,
@@ -328,8 +329,9 @@ const BLOCKS: readonly Block[] = [
     id: "yardcraft",
     says: "A piece of homestead craft kept beside a house or lane: a vine pergola, dovecote, brick oven, haystack or orchard trellis. For helper code that bakes fixtures, tends caches, dispatches small notes or keeps tidy rows.",
     stands: ["garden", "company"],
+    requires: ["garden"],
     rank: [0, 0.7],
-    often: 0.35,
+    often: 0.24,
     speaks: {
       keeps: 1.4,
       acts: 0.8,
@@ -367,7 +369,7 @@ const BLOCKS: readonly Block[] = [
     says: "A lively natural stand or outcrop beyond the garden fence: bamboo, a mossy fallen log, sunflowers and scarecrow, cypress windbreak, mushroom ring or chalk ledge. For small utility code, test fixtures, guards and odd helpers.",
     stands: ["plot", "company"],
     rank: [0, 0.7],
-    often: 0.18,
+    often: 0.11,
     speaks: {
       checks: 0.6,
       shapes: 0.8,

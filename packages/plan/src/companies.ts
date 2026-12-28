@@ -50,17 +50,15 @@ interface Site {
 /** Sites lie on a loose lattice this wide, tied to the world and not to what stands on it, so an edit does not shift them. */
 const LATTICE = 6.5;
 /** The share of a file's low things that may leave, that of a wood's trees, and how many trees make a wood. */
-const LEND_LOW = 0.6;
-const LEND_TREES = 0.24;
-const LEND_OPEN_TREES = 0.12;
+const LEND_LOW = 0.4;
+const LEND_TREES = 0.2;
+const LEND_OPEN_TREES = 0.1;
 const FROM_TREES = 5;
 /** How often a file or a folder with nothing round it joins a company itself. */
-const LEND_ALONE = 0.9;
+const LEND_ALONE = 0.55;
 /** How far a thing may stand from its file. */
 const FARTHEST = 45;
 const FARTHEST_TO_SHORE = 70;
-/** How much farther a thing of another region seems. */
-const ABROAD = 35;
 const LOW: readonly Stature[] = ["full", "low", "hard"];
 
 /** What companies of each sort ask for, tallest first. A company takes the next best when its neighbors have none. */
@@ -106,12 +104,12 @@ const LIGHT_WISHES: readonly (readonly Stature[])[] = [
 const OPEN_WANT: Readonly<
   Record<RegionChosen["woodland"], readonly [number, number]>
 > = {
-  "old-wood": [13, 7],
-  "pine-stand": [13, 7],
-  orchard: [17, 8],
-  copses: [20, 10],
-  "lone-trees": [24, 12],
-  open: [28, 14],
+  "old-wood": [15, 8],
+  "pine-stand": [16, 8],
+  orchard: [22, 10],
+  copses: [26, 12],
+  "lone-trees": [34, 15],
+  open: [40, 18],
 };
 /** The sorts that matter most to a walker are served first. */
 const FIRST: Readonly<Record<Sort, number>> = {
@@ -123,9 +121,9 @@ const FIRST: Readonly<Record<Sort, number>> = {
   open: 1,
 };
 
-/** Ground a company may stand on although it is kept open. */
-const OPEN: ReadonlySet<Hold> = new Set<Hold>(["quiet"]);
-const OPEN_GREEN: ReadonlySet<Hold> = new Set<Hold>(["quiet", "green"]);
+/** Companies respect quiet front lawns and breathing meadows; only a lone specimen tree on a large green may enter `green`. */
+const OPEN: ReadonlySet<Hold> = new Set<Hold>();
+const OPEN_GREEN: ReadonlySet<Hold> = new Set<Hold>(["green"]);
 const openAt = (site: Site): ReadonlySet<Hold> =>
   site.sort === "green" ? OPEN_GREEN : OPEN;
 
@@ -315,15 +313,15 @@ function acrossLand(
     const site = { x, z, seed };
     if (way < 9) {
       const face = slopeOf((p) => toWay(...pointOf(d, p)), q);
-      return { ...site, sort: "way", want: 10, face };
+      return { ...site, sort: "way", want: 17, face };
     }
     if (water < 12) {
       const face = slopeOf((p) => relief.toWater[p] ?? 0, q);
-      return { ...site, sort: "shore", want: 11.5, face };
+      return { ...site, sort: "shore", want: 14, face };
     }
     if ((toHome[q] as number) < 40) {
       const face = slopeOf((p) => toHome[p] ?? 0, q);
-      return { ...site, sort: "home", want: 14.5, face };
+      return { ...site, sort: "home", want: 22, face };
     }
     const woodland = chosen[d.region[q] as number]?.woodland ?? "copses";
     const [base, wide] = OPEN_WANT[woodland];
@@ -442,16 +440,27 @@ class Companies {
   #crewFor(site: Site, wish: readonly Stature[]): Joining[] {
     const region = this.#d.region[cellAt(this.#d, site.x, site.z)] as number;
     const reach = site.sort === "shore" ? FARTHEST_TO_SHORE : FARTHEST;
+    // Same-region lending only: prevents forest props from migrating across a border into sunlit village meadows.
     const near = this.#lenders
-      .filter((lender) => lender.spare.length > 0)
+      .filter((lender) => lender.spare.length > 0 && lender.region === region)
       .map((lender) => ({
         lender,
-        far:
-          Math.hypot(lender.x - site.x, lender.z - site.z) +
-          (lender.region === region ? 0 : ABROAD),
+        far: Math.hypot(lender.x - site.x, lender.z - site.z),
       }))
       .filter(({ far }) => far < reach);
     const suits = (s: Standing): boolean => {
+      const req = s.block.requires;
+      if (req !== undefined) {
+        if (req.includes("water") && site.sort !== "shore") return false;
+        if (
+          req.includes("path") &&
+          site.sort !== "way" &&
+          site.sort !== "approach"
+        ) {
+          return false;
+        }
+        if (req.includes("garden")) return false;
+      }
       if (site.sort === "approach") return s.reach < 5;
       return site.sort !== "green" || s.reach > 3.5;
     };

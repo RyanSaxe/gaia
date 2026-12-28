@@ -4,7 +4,7 @@ import type { Placed, Point } from "@gaia/plan";
 import type { Site } from "./site.ts";
 
 /** A path that costs more than this leads nowhere. */
-const MOST = 48;
+const MOST = 36;
 
 /** A line from the door that bends toward a place on the way. */
 function bentTo(site: Site, goal: Point, bend: number): Point[] {
@@ -76,22 +76,24 @@ function costOf(site: Site, long: number, line: readonly Point[]): number {
 export function pathOf(site: Site): readonly Point[] | undefined {
   const [x0, z0] = site.shape.door;
   const rand = site.rand.fork("path");
+  const [fx, fz] = site.front;
   const goals = site.about
     .trodden(x0, z0)
     .map((goal) => {
       const dx = goal[0] - x0;
       const dz = goal[1] - z0;
       const behind = Math.max(0, -site.before(dx, dz));
-      return { goal, d: Math.hypot(dx, dz) + 0.9 * behind };
+      const aside = Math.abs(dx * fz - dz * fx);
+      return { goal, d: Math.hypot(dx, dz) + 2.4 * behind + 0.25 * aside };
     })
     .toSorted((a, b) => a.d - b.d)
-    .filter((_, i) => i % 3 === 0)
+    .filter((_, i) => i % 2 === 0)
     .slice(0, 7);
   let least = Infinity;
   let best: readonly Point[] | undefined;
   for (const { goal } of goals) {
     const long = Math.hypot(goal[0] - x0, goal[1] - z0);
-    const line = bentTo(site, goal, rand.range(-0.13, 0.13) * long);
+    const line = bentTo(site, goal, rand.range(-0.07, 0.07) * long);
     walkRound(site, line);
     const cost = costOf(site, long, line);
     if (cost >= least) continue;
