@@ -65,7 +65,7 @@ function broad(plot: Plot, draw: Draw, leaf: Leaf): void {
     const p = along(along(along(from, way, long * t), side, s * w), up, rise);
     return [p[0], p[1] + -droop * long * t * t, p[2]];
   };
-  const tipFlex = wide < 0.03 ? 0.055 : 0.032;
+  const tipFlex = wide < 0.03 ? 0.032 : 0.02;
   const above = up[1] > 0 ? up : scale(up, -1);
   plot.green.add(at, steps(rows), wide < 0.03 ? NARROW : ACROSS_LEAF, {
     row,
@@ -97,7 +97,7 @@ function broad(plot: Plot, draw: Draw, leaf: Leaf): void {
       tone: tone + 0.035 * s + lerp(-0.04, 0.02, draw()),
       face: 0,
       lift: 0.006,
-      flex: t ** 1.4 * tipFlex,
+      flex: t ** 1.4 * tipFlex * 0.28,
       seed: 0.5,
     });
   }
@@ -117,7 +117,7 @@ interface Petal {
 
 /** One narrow petal from throat to rim: a smooth sheet, then fine dabs drawn along it. */
 function petal(plot: Plot, draw: Draw, asked: Petal): void {
-  const { from, faces, long, wide, row, tone, flex = 0.045 } = asked;
+  const { from, faces, long, wide, row, tone, flex = 0.028 } = asked;
   const way = normalized(asked.way);
   const flat = normalized(cross(faces, way));
   const k = draw() * 9;
@@ -145,7 +145,7 @@ function petal(plot: Plot, draw: Draw, asked: Petal): void {
     toward: faces,
     soft: 0.5,
     keep: 0.7,
-    flex: (t) => flex + t * 0.012,
+    flex: (t) => flex + t * 0.008,
     tone: value,
   });
   for (let i = 0; i < 3; i++) {
@@ -164,7 +164,7 @@ function petal(plot: Plot, draw: Draw, asked: Petal): void {
       tone: value(t, s) + (isDeep ? -0.09 : 0.02) + afterOne(draw, 0.04),
       face: 0,
       lift: 0.006,
-      flex: flex + t * 0.012,
+      flex: (flex + t * 0.008) * 0.28,
       seed: 0.5,
     });
   }
@@ -189,7 +189,7 @@ interface Bud {
 function bud(
   plot: Plot,
   draw: Draw,
-  { at, way: to, long, row, tone, flex = 0.045 }: Bud,
+  { at, way: to, long, row, tone, flex = 0.028 }: Bud,
 ): void {
   const way = normalized(to);
   plot.petals.round(
@@ -221,7 +221,7 @@ function bud(
       tone: tone + wobble(draw, 0.12),
       face: 0.3,
       lift: 0.004,
-      flex,
+      flex: flex * 0.28,
       seed: 0.5,
     });
   }
@@ -286,7 +286,7 @@ export function daylily(
       lerp(y, top[1], 0.6),
       lerp(z, top[2], 0.4),
     ];
-    const stalkTipFlex = 0.045;
+    const stalkTipFlex = 0.028;
     plot.green.round(
       curve([[x, y, z], bend, top], 9),
       (t) => lerp(0.0042, 0.003, t),

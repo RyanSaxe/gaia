@@ -251,13 +251,12 @@ describe("surfaces", () => {
     expect(shadow?.told["uTime"]).toBe(2.5);
   });
 
-  it("flips backface normals and animates water, foam, and flickering lamps in painted surfaces", () => {
+  it("animates water, foam, and flickering lamps in painted surfaces", () => {
     const chip = new PaperChip();
     const surfaces = surfacesOn(chip);
     surfaces.holdThing("stone", stone());
     surfaces.draw(frameAt(8, { near: [group("stone", 8)] }));
     const program = chip.drawn[0]?.program ?? "";
-    expect(program).toContain("gl_FrontFacing");
     expect(program).toContain("isWater");
     expect(program).toContain("isFoam");
     expect(program).toContain("uTime");

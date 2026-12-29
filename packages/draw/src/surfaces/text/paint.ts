@@ -185,7 +185,7 @@ out vec4 fragColor;
 void main() {${TOLD[paint].read}
   vec2 vPalAB = vec2(float(vWM & 15u), float((vWM >> 4u) & 15u));${COUNTRIES[countries]}
   gDry = dryAt(vP.xz);
-  vec3 n = normalize(vN)${paint === "limb" ? "" : "*(gl_FrontFacing ? 1. : -1.)"};
+  vec3 n = normalize(vN);
   vec3 q = vP/patch_;
   vec3 w = pow(abs(n), vec3(${paint === "shares" ? "2.4" : "4."}));
   w /= w.x + w.y + w.z;

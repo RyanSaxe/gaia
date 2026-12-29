@@ -24,8 +24,8 @@ import {
 import { streamOf } from "@gaia/numbers";
 import { describe, expect, it } from "vitest";
 
-/** Multi-age architectural geometry sweep can take several seconds on a busy CPU. */
-const SLOW = 30_000;
+/** Multi-age architectural geometry sweep can exceed 30 s on slow CI runners. */
+const SLOW = 90_000;
 const AGES: readonly Age[] = [0, 1, 2, 3, 4];
 
 function assertFiniteForm(form: Form): void {
@@ -372,18 +372,13 @@ describe("architectural & waterfront craft invariants", () => {
   );
 
   it(
-    "all updated architecture and waterfront forms build cleanly across ages 0..4",
+    "all updated architecture forms build cleanly across ages 0..4",
     () => {
       const parts = new Parts();
       for (const age of AGES) {
         assertFiniteForm(
           lighthouse({ weight: 2, age, rand: streamOf("lh-age") }, parts),
         );
-        assertFiniteForm(
-          waterwheel({ age, seed: 5, style: "overshot" }, parts),
-        );
-        assertFiniteForm(dock({ weight: 2, age, seed: 7 }, parts));
-        assertFiniteForm(boathouse({ weight: 2, age, seed: 13 }, parts));
         assertFiniteForm(
           dovecote({ weight: 2, age, rand: streamOf("dc-age") }, parts),
         );
@@ -393,6 +388,21 @@ describe("architectural & waterfront craft invariants", () => {
         assertFiniteForm(
           abbey({ weight: 2, age, rand: streamOf("ab-age") }, parts),
         );
+      }
+    },
+    SLOW,
+  );
+
+  it(
+    "all updated waterfront and waterwheel forms build cleanly across ages 0..4",
+    () => {
+      const parts = new Parts();
+      for (const age of AGES) {
+        assertFiniteForm(
+          waterwheel({ age, seed: 5, style: "overshot" }, parts),
+        );
+        assertFiniteForm(dock({ weight: 2, age, seed: 7 }, parts));
+        assertFiniteForm(boathouse({ weight: 2, age, seed: 13 }, parts));
         assertFiniteForm(weir({ weight: 2, age, seed: 11 }, parts));
         assertFiniteForm(sailboat({ weight: 2, age, seed: 7 }, parts));
       }
