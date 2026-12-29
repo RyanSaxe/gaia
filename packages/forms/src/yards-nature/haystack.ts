@@ -5,6 +5,7 @@ import {
   type Stream,
   TAU,
   type Vec3,
+  clamp,
   drawsFrom,
   lerp,
   oneOf,
@@ -16,7 +17,7 @@ import { R } from "../paint/light.ts";
 import { MARK, type Marks } from "../paint/marks.ts";
 import { Paint, type Parts, TINT } from "../paint/paint.ts";
 import { normalized } from "../paint/turns.ts";
-import { Matrix4 } from "../three.ts";
+import { Matrix4, Vector3 } from "../three.ts";
 import {
   DECAY,
   WEIGHT_SCALE,
@@ -58,6 +59,47 @@ function strawSheaf(marks: Marks, draw: Draw): void {
   }
 }
 
+/** Weighted stone eaves-bobs tied by taut rope lines down from the rick crown (matching rick tilt). */
+function addRickRopesAndBobs(
+  paint: Paint,
+  draw: Draw,
+  pose: Matrix4,
+  radius: number,
+  h: number,
+): void {
+  // Horizontal rope collar cinching the bulging shoulder.
+  paint.wood.add(
+    torusOf(radius * 0.99, 0.015, 5, 16)
+      .turnedX(Math.PI / 2)
+      .shifted(0, h * 0.6, 0),
+    R.straw,
+    -0.08,
+    pose,
+  );
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * TAU + 0.3;
+    const [ca, sa] = [Math.cos(a), Math.sin(a)];
+    const crownPt: Vec3 = [ca * radius * 0.24, h * 0.94, sa * radius * 0.24];
+    const eavePt: Vec3 = [ca * radius * 0.99, h * 0.6, sa * radius * 0.99];
+    const bobPt: Vec3 = [ca * radius * 1.05, h * 0.45, sa * radius * 1.05];
+    paint.wood.bar(crownPt, eavePt, [0.022, 0.022], R.straw, -0.09, pose);
+    paint.wood.bar(eavePt, bobPt, [0.02, 0.02], R.straw, -0.09, pose);
+    const stonePose = pose
+      .clone()
+      .multiply(new Matrix4().makeTranslation(...bobPt));
+    roughBlock(
+      paint,
+      draw,
+      stonePose,
+      [0.13, 0.11, 0.12],
+      R.stone,
+      -0.06,
+      0.05,
+      0.1,
+    );
+  }
+}
+
 /** Tall rounded-base, bulging-shoulder, steeply peaked rural hayrick. */
 function buildHayrick(
   paint: Paint,
@@ -84,7 +126,7 @@ function buildHayrick(
     .multiply(new Matrix4().makeRotationZ(decay * wobble(draw, 0.18)));
   const baseRow = age >= 4 ? R.earth : R.thatch;
   paint.wood.add(turnedOf(outline, 14), baseRow, -0.04 - decay * 0.08, pose);
-  // Dense layered painterly straw sheaves wrapping the body and eaves.
+  // Dense layered painterly straw sheaves wrapping the tilted body and eaves.
   const rings = 4;
   for (let tier = 0; tier < rings; tier++) {
     const t = lerp(0.14, 0.84, tier / (rings - 1));
@@ -97,13 +139,16 @@ function buildHayrick(
     for (let i = 0; i < count; i++) {
       const a = (i / count) * TAU + tier * 0.5;
       const row = resolveStrawRow(age, draw);
+      const p = new Vector3(
+        Math.cos(a) * ringR * 0.92,
+        t * h,
+        Math.sin(a) * ringR * 0.92,
+      )
+        .applyMatrix4(pose)
+        .toArray();
       paint.part("fixture/straw-sheaf", (i + tier) % 6, strawSheaf, {
         bag: "leaves",
-        p: [
-          at[0] + Math.cos(a) * ringR * 0.92,
-          t * h,
-          at[2] + Math.sin(a) * ringR * 0.92,
-        ],
+        p,
         turn: a,
         size: lerp(0.36, 0.54, draw()) * (radius / 1.0),
         full: lerp(1, 0.62, decay),
@@ -112,24 +157,8 @@ function buildHayrick(
       });
     }
   }
-  // Weighted stone eaves-bobs tied around the bulging shoulder at age 0..3.
-  if (age <= 3) {
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * TAU + 0.3;
-      const sx = at[0] + Math.cos(a) * (radius * 1.04);
-      const sz = at[2] + Math.sin(a) * (radius * 1.04);
-      roughBlock(
-        paint,
-        draw,
-        new Matrix4().makeTranslation(sx, h * 0.46, sz),
-        [0.13, 0.11, 0.12],
-        R.stone,
-        -0.06,
-        0.05,
-        0.1,
-      );
-    }
-  }
+  // Weighted stone eaves-bobs tied by taut ropes around the bulging shoulder at age 0..3.
+  if (age <= 3) addRickRopesAndBobs(paint, draw, pose, radius, h);
   return { at, radius: radius * 0.95, height: h };
 }
 
@@ -187,16 +216,17 @@ function buildHandcart(
   at: Vec3,
   scale: number,
   age: Age,
-  decay: number,
 ): Block {
   const wheelR = 0.42 * scale;
   const bedW = 0.82 * scale;
   const bedL = 1.24 * scale;
+  // Level axle on both wheels (zero roll) and pitch forward so front shaft tips rest cleanly on the ground.
+  const shaftTipZ = bedL * 0.95;
+  const pitchX = Math.asin(clamp((wheelR + 0.03) / shaftTipZ, 0.2, 0.55));
   const cartPose = new Matrix4()
-    .makeTranslation(at[0], wheelR, at[2])
+    .makeTranslation(at[0], wheelR + 0.01, at[2])
     .multiply(new Matrix4().makeRotationY(-0.55))
-    .multiply(new Matrix4().makeRotationX(0.24))
-    .multiply(new Matrix4().makeRotationZ(decay * 0.22));
+    .multiply(new Matrix4().makeRotationX(pitchX));
   // Axle and twin spoked wheels.
   paint.built.bar(
     [-bedW * 0.62, 0, 0],
@@ -253,16 +283,19 @@ function buildHandcart(
     -0.02,
     { pose: cartPose },
   );
-  // Loose golden hay mound inside the cart bed at age 0..2.
+  // Loose golden hay mound resting cleanly inside the pitched cart bed at age 0..2.
   if (age <= 2) {
     for (let i = 0; i < 4; i++) {
+      const p = new Vector3(
+        wobble(draw, bedW * 0.42),
+        0.22 * scale,
+        wobble(draw, bedL * 0.44),
+      )
+        .applyMatrix4(cartPose)
+        .toArray();
       paint.part("fixture/straw-sheaf", i % 6, strawSheaf, {
         bag: "leaves",
-        p: [
-          at[0] + wobble(draw, 0.34),
-          wheelR + 0.22 * scale,
-          at[2] + wobble(draw, 0.34),
-        ],
+        p,
         turn: draw() * TAU,
         size: 0.34 * scale,
         full: lerp(1, 0.5, age / 2),
@@ -318,7 +351,6 @@ export function haystack(asked: HaystackAsked, parts: Parts): Form {
     [1.05 * scale, 0, 0.42 * scale],
     scale,
     age,
-    decay,
   );
   dressFoot(paint, draw, 1.65 * scale, age, 6 + weight * 2, R.poppy);
   return finishFixture(paint, weight, [rickSolid, cartSolid], {

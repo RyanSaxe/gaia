@@ -766,7 +766,7 @@ class WorkshopBuilder {
       at: [x + this.#forgeSide * 0.55, y + 0.65, z],
       reach: lerp(10.5, 5.2, site.decay),
     });
-    // Rising golden forge sparks / glow marks.
+    // Rising golden forge sparks / glow marks (all R.lamp with warm tone spread for GPU spark animation).
     for (let i = 0; i < 14; i++) {
       site.paint.bags.bloom.add({
         p: [
@@ -779,8 +779,8 @@ class WorkshopBuilder {
         w: lerp(0.08, 0.18, draw()),
         h: lerp(0.05, 0.12, draw()),
         mark: MARK.puff,
-        row: i % 2 === 0 ? R.lamp : R.coral,
-        tone: 0.25 + draw() * 0.1,
+        row: R.lamp,
+        tone: lerp(-0.08, 0.34, draw()),
         face: 1,
         seed: draw(),
       });
@@ -902,22 +902,56 @@ class WorkshopBuilder {
     site.post(x, z, 0.42, 1.05);
   }
 
-  /** Timber & iron-hooped quench trough filled with cool water (dry & mossy at age 4). */
+  /** Timber & iron-hooped recessed quench trough filled with cool water (dry & mossy at age 4). */
   #quenchTrough(x: number, z: number): void {
     const site = this.#site;
     const j = site.joiner(frameAt(x, 0, z, 0));
     const [tw, th, tl] = [0.68, 0.58, 1.18];
-    j.box([0, th * 0.5, 0], [tw, th, tl], R.timber, -0.08);
-    // Iron corner straps.
-    for (const y of [0.16, 0.44]) {
-      j.box([0, y, 0], [tw + 0.04, 0.05, tl + 0.04], R.dark, 0.06);
+    const wallT = 0.065;
+    const floorH = 0.16;
+    const wallH = th - floorH;
+    const wallMidY = floorH + wallH * 0.5;
+    // Recessed wooden trough floor and four enclosing plank walls.
+    j.box([0, floorH * 0.5, 0], [tw, floorH, tl], R.timber, -0.1);
+    for (const sx of [-1, 1]) {
+      j.box(
+        [sx * (tw * 0.5 - wallT * 0.5), wallMidY, 0],
+        [wallT, wallH, tl],
+        R.timber,
+        -0.07,
+      );
     }
+    for (const sz of [-1, 1]) {
+      j.box(
+        [0, wallMidY, sz * (tl * 0.5 - wallT * 0.5)],
+        [tw - wallT * 2, wallH, wallT],
+        R.timber,
+        -0.08,
+      );
+    }
+    // Exterior iron hoops wrapping cleanly around the outside timber walls without cutting through the basin.
+    for (const y of [0.16, 0.44]) {
+      for (const sx of [-1, 1]) {
+        j.box(
+          [sx * (tw * 0.5 + 0.012), y, 0],
+          [0.024, 0.05, tl + 0.04],
+          R.dark,
+          0.06,
+        );
+      }
+      for (const sz of [-1, 1]) {
+        j.box(
+          [0, y, sz * (tl * 0.5 + 0.012)],
+          [tw + 0.04, 0.05, 0.024],
+          R.dark,
+          0.06,
+        );
+      }
+    }
+    const innerW = tw * 0.5 - wallT + 0.005;
+    const innerL = tl * 0.5 - wallT + 0.005;
     const waterMesh = gridOf(
-      (u, v) => [
-        lerp(-tw * 0.42, tw * 0.42, u),
-        th + 0.015,
-        lerp(tl * 0.44, -tl * 0.44, v),
-      ],
+      (u, v) => [lerp(-innerW, innerW, u), th - 0.08, lerp(innerL, -innerL, v)],
       2,
       3,
     );

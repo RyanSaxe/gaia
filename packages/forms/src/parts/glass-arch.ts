@@ -234,7 +234,7 @@ function addShards(
       [cx + side * w * 0.48, baseY + shardH, z],
       [cx + side * (w * 0.48 - shardW), baseY + shardH * 0.4, z],
     ];
-    const index = side > 0 ? [0, 1, 2] : [0, 2, 1];
+    const index = side > 0 ? [0, 1, 2, 0, 2, 1] : [0, 2, 1, 0, 1, 2];
     paint.wood.add(Surface.of(corners, index), R.slate, 0.14 + 0.1 * draw());
   }
 }
@@ -253,9 +253,7 @@ function buildPane(
   const breakChance = age === 0 ? 0 : decay * 0.58;
   const isBroken = draw() < breakChance;
   if (isBroken) {
-    // Dark unlit backing recessed slightly + jagged shards.
-    const hole = planeOf(w * 0.96, h * 0.96, 2, 2).shifted(cx, cy, z - 0.03);
-    paint.wood.add(hole, R.dark, -0.05);
+    // True open broken pane framed only by jagged edge shards (no opaque backing slab).
     addShards(paint, draw, cx, cy, w, h, z + 0.005);
     return;
   }
@@ -296,7 +294,7 @@ function buildPane(
 
 /** Arched semicircular crown fanlight pane. */
 function buildFanlight(spec: ArchSpec, zFront: number, variant: number): void {
-  const { paint, draw, width, springY, archR, decay, age } = spec;
+  const { paint, draw, springY, archR, decay, age } = spec;
   const fanBroken = age >= 4 || (decay > 0.5 && draw() < decay * 0.5);
   const fanPts: Vec3[] = [[0, springY, zFront]];
   const fanTone: number[] = [-0.22];
@@ -313,16 +311,33 @@ function buildFanlight(spec: ArchSpec, zFront: number, variant: number): void {
   }
   const fanSurf = Surface.of(fanPts, fanIdx, fanTone);
   if (fanBroken) {
-    paint.wood.add(fanSurf.shifted(0, 0, -0.03), R.dark, -0.06);
-    addShards(
-      paint,
-      draw,
-      0,
-      springY + archR * 0.32,
-      width * 0.65,
-      archR * 0.6,
-      zFront + 0.01,
-    );
+    // Open broken fanlight with jagged rim shards anchored cleanly to the curved arch rib.
+    for (let i = 0; i < 3; i++) {
+      const a0 = lerp(0.12, Math.PI - 0.42, i / 2);
+      const a1 = a0 + lerp(0.18, 0.32, draw());
+      const inner = lerp(0.58, 0.74, draw());
+      const shard = Surface.of(
+        [
+          [
+            Math.cos(a0) * archR * 0.96,
+            springY + Math.sin(a0) * archR * 0.96,
+            zFront + 0.006,
+          ],
+          [
+            Math.cos(a1) * archR * 0.96,
+            springY + Math.sin(a1) * archR * 0.96,
+            zFront + 0.006,
+          ],
+          [
+            Math.cos((a0 + a1) * 0.5) * archR * inner,
+            springY + Math.sin((a0 + a1) * 0.5) * archR * inner,
+            zFront + 0.006,
+          ],
+        ],
+        [0, 1, 2, 0, 2, 1],
+      );
+      paint.wood.add(shard, R.slate, 0.12 + 0.1 * draw());
+    }
     return;
   }
   paint.wood.add(fanSurf, R.glass, 0.04);

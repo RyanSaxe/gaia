@@ -4,6 +4,7 @@
 import {
   TAU,
   type Vec3,
+  clamp,
   drawsFrom,
   fbm,
   lerp,
@@ -48,7 +49,7 @@ function lattice(
   site: Site,
   { frame, long, left, from, wide, beam }: Arm,
   draw: Draw,
-): void {
+): readonly number[] {
   const { decay } = site;
   const joiner = site.joiner(frame);
   const top: Vec3 = [0, long * left, 0];
@@ -81,56 +82,54 @@ function lattice(
     ];
     joiner.bar(a, b, 0.06, R.timber, 0.12, 0.05);
   }
+  return bars.map(([y]) => y);
 }
 
-function canvas(
+/** Sail cloth wind-flex weight at normalized `(u, v)`. */
+function sailClothFlex(u: number, v: number): number {
+  if (u <= 0 || u >= 1 || v <= 0 || v >= 1) return 0;
+  return Math.sin(Math.PI * u) * (0.35 + 0.25 * Math.sin(Math.PI * v));
+}
+
+/** Builds a flipped shaded back face sharing the exact same wind flex so sails read solidly from behind. */
+function flippedBackFace(
+  whole: Surface,
+  index: readonly number[],
+  tone: Float32Array,
+  flex: Float32Array,
+): Surface {
+  const pos = Float32Array.from(whole.positions);
+  for (let i = 2; i < pos.length; i += 3) pos[i] = (pos[i] as number) - 0.012;
+  const norm = Float32Array.from(whole.normals, (n) => -n);
+  const backIdx: number[] = [];
+  for (let i = 0; i < index.length; i += 3) {
+    backIdx.push(
+      index[i] as number,
+      index[i + 2] as number,
+      index[i + 1] as number,
+    );
+  }
+  const backTone = Float32Array.from(tone, (t) => t - 0.08);
+  return new Surface(pos, norm, backIdx, backTone, flex);
+}
+
+/** Paints wind-flexing canvas weave strokes exclusively over surviving sail cloth. */
+function paintSailWeave(
   site: Site,
-  { frame, long, left, from, wide }: Arm,
-  draw: Draw,
+  frame: Matrix4,
+  long: number,
+  from: number,
+  low: number,
+  wide: number,
+  o: number,
+  reachAt: (v: number) => number,
 ): void {
-  const { decay, wild, isRuined, isDerelict } = site;
-  if (isRuined && draw() < 0.55) return;
-  const rip = 0.75 - decay * 0.5;
-  const o = draw() * 50;
-  const low = isDerelict ? long * range(draw, 0.35, 0.7) : long * 0.97 * left;
-  const whole = gridOf(
-    (u, v) => [
-      wide * lerp(0.02, 0.98, u),
-      lerp(from + 0.06, low, v),
-      0.12 + 0.1 * Math.sin(u * Math.PI) * (1 + 0.5 * noise(v * 7 + o, 2)),
-    ],
-    ACROSS,
-    DOWN,
-  );
-  const isRipped = decay > 0.2;
-  const torn = (u: number, v: number): number => fbm(u * 1.6 + o, v * 5, 2);
-  const index = whole.index.filter((_, i, all) => {
-    if (!isRipped) return true;
-    const first = all[i - (i % 6)] as number;
-    const u = (first % (ACROSS + 1)) / ACROSS;
-    return torn(u, Math.floor(first / (ACROSS + 1)) / DOWN) < rip;
-  });
-  // Its strips of cloth lie three rows wide, each a hair lighter or darker than the next.
-  const tone = Float32Array.from({ length: whole.count }, (_, i) => {
-    const strip = Math.trunc(Math.floor(i / (ACROSS + 1)) / 3);
-    const stained = 0.12 * wild * noise(i * 0.13, o);
-    return -0.03 - stained + (strip % 2 > 0 ? 0.012 : -0.012);
-  });
-  const flex = Float32Array.from({ length: whole.count }, (_, i) => {
-    const col = i % (ACROSS + 1);
-    const row = Math.floor(i / (ACROSS + 1));
-    if (col === 0 || col === ACROSS || row === 0 || row === DOWN) return 0;
-    const u = col / ACROSS;
-    const v = row / DOWN;
-    return Math.sin(Math.PI * u) * (0.35 + 0.25 * Math.sin(Math.PI * v));
-  });
-  const cloth = new Surface(whole.positions, whole.normals, index, tone, flex);
-  site.joiner(frame).add(cloth, R.white, 0.02 - 0.1 * decay);
+  const { decay, wild } = site;
   const own = drawsFrom(o * 90 + 3);
   const n = outOf(frame);
   for (let i = 0; i < 40 * long; i++) {
     const [u, v] = [own(), own()];
-    if (isRipped && torn(u, v) > rip - 0.03) continue;
+    if (u > reachAt(v) - 0.05) continue;
     site.paint.bags.solids.add({
       p: placeIn(
         frame,
@@ -147,9 +146,72 @@ function canvas(
       tone: 0 - 0.1 * decay + (own() - 0.6) * 0.05 - 0.1 * wild,
       face: 0,
       lift: 0.02,
+      flex: sailClothFlex(u, v) * 0.28,
       seed: own(),
     });
   }
+}
+
+function canvas(
+  site: Site,
+  { frame, long, left, from, wide }: Arm,
+  barYs: readonly number[],
+  draw: Draw,
+): void {
+  const { decay, wild, isRuined, isDerelict } = site;
+  if (isRuined && draw() < 0.55) return;
+  const rip = 0.75 - decay * 0.5;
+  const o = draw() * 50;
+  const low = Math.min(
+    isDerelict ? long * range(draw, 0.35, 0.7) : long * 0.97 * left,
+    long * 0.97 * left,
+  );
+  if (barYs.length === 0 || low <= from + 0.25) return;
+  const whole = gridOf(
+    (u, v) => [
+      wide * lerp(0.02, 0.98, u),
+      lerp(from + 0.06, low, v),
+      0.12 + 0.1 * Math.sin(u * Math.PI) * (1 + 0.5 * noise(v * 7 + o, 2)),
+    ],
+    ACROSS,
+    DOWN,
+  );
+  const isRipped = decay > 0.2;
+  // Monotonic stock-anchored strip reach supported by intact lattice bars so torn sail scraps never float detached.
+  const reachAt = (v: number): number => {
+    const y = lerp(from + 0.06, low, v);
+    if (!barYs.some((by) => Math.abs(by - y) <= 0.58)) return 0;
+    if (!isRipped) return 1;
+    const ragged = rip * 1.25 - 0.1 + (fbm(v * 3.4 + o, o, 2) - 0.5) * 0.65;
+    return clamp(ragged, 0, 1);
+  };
+  const index = whole.index.filter((_, i, all) => {
+    const first = all[i - (i % 6)] as number;
+    const u = ((first % (ACROSS + 1)) + 0.5) / ACROSS;
+    const v = (Math.floor(first / (ACROSS + 1)) + 0.5) / DOWN;
+    return u <= reachAt(v);
+  });
+  if (index.length === 0) return;
+  // Its strips of cloth lie three rows wide, each a hair lighter or darker than the next.
+  const tone = Float32Array.from({ length: whole.count }, (_, i) => {
+    const strip = Math.trunc(Math.floor(i / (ACROSS + 1)) / 3);
+    const stained = 0.12 * wild * noise(i * 0.13, o);
+    return -0.03 - stained + (strip % 2 > 0 ? 0.012 : -0.012);
+  });
+  const flex = Float32Array.from({ length: whole.count }, (_, i) => {
+    const col = i % (ACROSS + 1);
+    const row = Math.floor(i / (ACROSS + 1));
+    return sailClothFlex(col / ACROSS, row / DOWN);
+  });
+  const cloth = new Surface(whole.positions, whole.normals, index, tone, flex);
+  const joiner = site.joiner(frame);
+  joiner.add(cloth, R.white, 0.02 - 0.1 * decay);
+  joiner.add(
+    flippedBackFace(whole, index, tone, flex),
+    R.white,
+    0.02 - 0.1 * decay,
+  );
+  paintSailWeave(site, frame, long, from, low, wide, o, reachAt);
   if (decay <= 0.6) return;
   const line = [
     placeIn(frame, 0, from, 0.1),
@@ -178,8 +240,8 @@ export function sails(
       wide: long * (of > 4 ? 0.155 : 0.2),
       beam,
     };
-    lattice(site, arm, draw);
-    canvas(site, arm, draw);
+    const barYs = lattice(site, arm, draw);
+    canvas(site, arm, barYs, draw);
   }
   const joiner = site.joiner(frame);
   const hub = cylinderOf(beam * 2, beam * 2.3, beam * 3, 12);

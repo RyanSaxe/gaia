@@ -431,10 +431,10 @@ function buildFurledSail(
     const tie = torusOf(0.145, 0.018, 6, 12).shifted(...pt);
     paint.wood.add(tie, R.dark, 0.04, pose);
   }
-  // Subtle canvas weave brushstrokes along the furled sail.
+  // Subtle canvas weave brushstrokes aligned with the boom and matched to furled sail flex.
   const midWorld = new Vector3(
     (boomStart[0] + boomTip[0]) * 0.5,
-    (boomStart[1] + boomTip[1]) * 0.5 + 0.22,
+    (boomStart[1] + boomTip[1]) * 0.5 + 0.19,
     (boomStart[2] + boomTip[2]) * 0.5,
   )
     .applyMatrix4(pose)
@@ -442,7 +442,7 @@ function buildFurledSail(
   paint.part("waterfront/sail-weave", age % 4, canvasWeave, {
     bag: "solids",
     p: midWorld,
-    turn: 0,
+    turn: 0.14,
     size: 0.48,
     mark: 0.24,
     full: lerp(0.8, 0.45, decay),

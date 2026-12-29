@@ -3,13 +3,13 @@
 // age 0..1 (extinguished at age 4), and stacked coopered oak barrels beside it.
 
 import { type Stream, TAU, type Vec3, drawsFrom, lerp } from "@gaia/numbers";
-import { type Draw, wobble } from "../beds/chance.ts";
+import { type Draw, UP, wobble } from "../beds/chance.ts";
 import { boxOf, cylinderOf, torusOf, turnedOf } from "../bodies.ts";
 import type { Age, Block, Form, Lamp, Post, Weight } from "../form.ts";
 import { R } from "../paint/light.ts";
 import { MARK } from "../paint/marks.ts";
 import { Paint, type Parts } from "../paint/paint.ts";
-import { Matrix4 } from "../three.ts";
+import { Matrix4, Vector3 } from "../three.ts";
 import {
   DECAY,
   WEIGHT_SCALE,
@@ -88,7 +88,130 @@ function buildHearthBase(
   }
 }
 
-/** Domed terracotta/plaster oven vault, arched brick throat, chimney flue, and glowing hearth. */
+/** Recessed glowing ember bed, clustered coals, and hearth firelight inside the oven firebox. */
+function buildEmberBed(
+  paint: Paint,
+  draw: Draw,
+  hearthY: number,
+  emberZ: number,
+  mouthZ: number,
+  scale: number,
+  age: Age,
+  lamps: Lamp[],
+): void {
+  const isLit = age <= 2;
+  const row = isLit ? R.lamp : R.dark;
+  const bedTone = isLit ? lerp(0.28, 0.06, age / 2) : -0.16;
+  paint.wood.add(
+    cylinderOf(0.14 * scale, 0.16 * scale, 0.05 * scale, 10).shifted(
+      0,
+      hearthY + 0.06 * scale,
+      emberZ,
+    ),
+    row,
+    bedTone,
+  );
+  const coalTone = isLit ? lerp(0.32, 0.08, age / 2) : -0.18;
+  for (let c = 0; c < 5; c++) {
+    paint.wood.add(
+      boxOf(0.06 * scale, 0.045 * scale, 0.06 * scale)
+        .turnedY(draw() * TAU)
+        .shifted(
+          wobble(draw, 0.18 * scale),
+          hearthY + 0.085 * scale + draw() * 0.02 * scale,
+          emberZ + wobble(draw, 0.14 * scale),
+        ),
+      row,
+      coalTone + wobble(draw, 0.08),
+    );
+  }
+  if (!isLit) return;
+  lamps.push({
+    at: [0, hearthY + 0.2 * scale, mouthZ + 0.22 * scale],
+    reach: lerp(3.4, 1.8, age / 2),
+  });
+  for (let i = 0; i < 6; i++) {
+    paint.bags.bloom.add({
+      p: [
+        wobble(draw, 0.16 * scale),
+        hearthY + (0.14 + draw() * 0.14) * scale,
+        emberZ + wobble(draw, 0.12 * scale),
+      ],
+      n: UP,
+      dir: [wobble(draw, 0.2), 1, wobble(draw, 0.2)],
+      w: lerp(0.05, 0.09, draw()) * scale,
+      h: lerp(0.04, 0.07, draw()) * scale,
+      mark: MARK.puff,
+      row: R.lamp,
+      tone: lerp(0.04, 0.32, draw()),
+      face: 1,
+      seed: draw(),
+    });
+  }
+}
+
+/** Recessed brick arch tunnel, open firebox cavity, and glowing ember bed (cold ash at age 3..4). */
+function buildFireboxArch(
+  paint: Paint,
+  draw: Draw,
+  hearthY: number,
+  mouthZ: number,
+  scale: number,
+  age: Age,
+  lamps: Lamp[],
+): void {
+  const tunnelD = 0.42 * scale;
+  const tunnelZ = mouthZ - 0.04 * scale;
+  // Left & right brick jamb cheek walls framing a true open firebox cavity.
+  for (const side of [-1, 1]) {
+    paint.built.box(
+      [side * 0.23 * scale, hearthY + 0.14 * scale, tunnelZ],
+      [0.13 * scale, 0.28 * scale, tunnelD],
+      R.clay,
+      -0.06,
+    );
+  }
+  // Recessed soot-blackened firebox back wall and hearth floor inside the tunnel.
+  paint.built.box(
+    [0, hearthY + 0.19 * scale, tunnelZ - tunnelD * 0.42],
+    [0.36 * scale, 0.36 * scale, 0.06 * scale],
+    R.dark,
+    -0.2,
+  );
+  paint.built.box(
+    [0, hearthY + 0.025 * scale, tunnelZ],
+    [0.34 * scale, 0.05 * scale, tunnelD * 0.88],
+    R.dark,
+    -0.16,
+  );
+  // Radial brick barrel vault voussoirs arching cleanly over the open mouth.
+  for (let i = 0; i <= 6; i++) {
+    const a = (i / 6) * Math.PI;
+    const vx = Math.cos(a) * 0.22 * scale;
+    const vy = hearthY + 0.2 * scale + Math.sin(a) * 0.21 * scale;
+    const pose = new Matrix4()
+      .makeTranslation(vx, vy, tunnelZ + 0.02 * scale)
+      .multiply(new Matrix4().makeRotationZ(a - Math.PI / 2));
+    paint.wood.add(
+      boxOf(0.095 * scale, 0.11 * scale, tunnelD * 1.04),
+      i % 2 === 0 ? R.rosy : R.clay,
+      -0.04 + wobble(draw, 0.08),
+      pose,
+    );
+  }
+  buildEmberBed(
+    paint,
+    draw,
+    hearthY,
+    tunnelZ - 0.04 * scale,
+    mouthZ,
+    scale,
+    age,
+    lamps,
+  );
+}
+
+/** Domed terracotta/plaster oven vault, recessed arched brick throat, chimney flue, and glowing hearth. */
 function buildOvenDome(
   paint: Paint,
   draw: Draw,
@@ -96,7 +219,7 @@ function buildOvenDome(
   age: Age,
   decay: number,
   lamps: Lamp[],
-): void {
+): Vec3 {
   const hearthY = 0.88 * scale;
   const domeR = 0.58 * scale;
   const outline: readonly (readonly [number, number])[] = [
@@ -113,52 +236,13 @@ function buildOvenDome(
     domeRow,
     -0.02 - decay * 0.08,
   );
-  // Protruding front brick arch tunnel + radial brick voussoirs.
-  const mouthZ = domeR * 0.88;
-  paint.built.box(
-    [0, hearthY + 0.22 * scale, mouthZ * 0.75],
-    [0.54 * scale, 0.44 * scale, 0.38 * scale],
-    R.clay,
-    -0.06,
-  );
-  for (let i = 0; i <= 6; i++) {
-    const a = (i / 6) * Math.PI;
-    const vx = Math.cos(a) * 0.23 * scale;
-    const vy = hearthY + 0.18 * scale + Math.sin(a) * 0.22 * scale;
-    const pose = new Matrix4()
-      .makeTranslation(vx, vy, mouthZ + 0.12 * scale)
-      .multiply(new Matrix4().makeRotationZ(a - Math.PI / 2));
-    paint.wood.add(
-      boxOf(0.08 * scale, 0.11 * scale, 0.12 * scale),
-      R.rosy,
-      -0.04 + wobble(draw, 0.08),
-      pose,
-    );
-  }
-  // Glowing ember bed inside oven mouth at age 0..2; cold ash at age 3..4.
-  const isLit = age <= 2;
-  const mouthPose = new Matrix4().makeTranslation(
-    0,
-    hearthY + 0.18 * scale,
-    mouthZ + 0.06 * scale,
-  );
-  paint.wood.add(
-    cylinderOf(0.18 * scale, 0.18 * scale, 0.06, 10).turnedX(Math.PI / 2),
-    isLit ? R.lamp : R.dark,
-    isLit ? lerp(0.32, 0.06, age / 2) : -0.12,
-    mouthPose,
-  );
-  if (isLit) {
-    lamps.push({
-      at: [0, hearthY + 0.2 * scale, mouthZ + 0.22 * scale],
-      reach: lerp(3.4, 1.8, age / 2),
-    });
-  }
+  const mouthZ = domeR * 0.92;
+  buildFireboxArch(paint, draw, hearthY, mouthZ, scale, age, lamps);
   // Tapered brick flue chimney rising from the front throat.
   const flueH = 1.05 * scale * (age >= 4 ? 0.65 : 1);
-  const flueZ = mouthZ * 0.56;
+  const flueZ = mouthZ * 0.68;
   const flueTilt = new Matrix4()
-    .makeTranslation(0, hearthY + 0.44 * scale, flueZ)
+    .makeTranslation(0, hearthY + 0.42 * scale, flueZ)
     .multiply(new Matrix4().makeRotationZ(decay * wobble(draw, 0.14)));
   paint.wood.add(
     cylinderOf(0.11 * scale, 0.16 * scale, flueH, 8).shifted(0, flueH * 0.5, 0),
@@ -178,6 +262,9 @@ function buildOvenDome(
       flueTilt,
     );
   }
+  const flueMouth = new Vector3(0, flueH + (age < 4 ? 0.17 * scale : 0), 0)
+    .applyMatrix4(flueTilt)
+    .toArray();
   // Painterly plaster/soot brushwork over the dome.
   for (let i = 0; i < 18; i++) {
     const a = draw() * TAU;
@@ -198,6 +285,7 @@ function buildOvenDome(
       seed: draw(),
     });
   }
+  return flueMouth;
 }
 
 /** One coopered oak barrel with curved stave profile and forged-iron hoops. */
@@ -247,7 +335,7 @@ export function brickOven(asked: BrickOvenAsked, parts: Parts): Form {
   const lamps: Lamp[] = [];
   layCobblePad(paint, draw, 1.48 * scale, decay);
   buildHearthBase(paint, draw, scale, age);
-  buildOvenDome(paint, draw, scale, age, decay, lamps);
+  const flueMouth = buildOvenDome(paint, draw, scale, age, decay, lamps);
   // Cluster of 2..4 coopered oak barrels flanking the oven.
   const bR = 0.25 * scale;
   const bH = 0.68 * scale;
@@ -289,10 +377,13 @@ export function brickOven(asked: BrickOvenAsked, parts: Parts): Form {
     }
   }
   dressFoot(paint, draw, 1.52 * scale, age, 6 + weight * 2, R.gold);
-  return finishFixture(paint, weight, solids, {
-    sink: 0.05,
-    drape: 0.4,
-    lamps,
-    frontPad: 1.3,
-  });
+  return {
+    ...finishFixture(paint, weight, solids, {
+      sink: 0.05,
+      drape: 0.4,
+      lamps,
+      frontPad: 1.3,
+    }),
+    ...(age <= 2 ? { chimneys: [flueMouth] } : {}),
+  };
 }

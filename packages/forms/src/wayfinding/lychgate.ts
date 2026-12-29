@@ -83,11 +83,71 @@ function buildDwarfWalls(spec: GateSpec, solids: (Post | Block)[]): void {
   }
 }
 
-/** Heavy oak posts, curved arch knee braces, tie beams, and king-post trusses. */
+/** Height of the central collar tie beam supporting the hanging entry lantern. */
+function collarTieY(spec: GateSpec): number {
+  return lerp(spec.eaveY - 0.18, spec.ridgeY + 0.02, 0.42);
+}
+
+/** Common rafters, central collar tie beam, longitudinal purlins, and ridge beam. */
+function buildRoofFraming(
+  spec: GateSpec,
+  halfZ: number,
+  runX: number,
+  halfRoofZ: number,
+): void {
+  const { paint, eaveY, ridgeY } = spec;
+  const rafterZs = [-halfRoofZ + 0.04, -halfZ, 0, halfZ, halfRoofZ - 0.04];
+  for (const z of rafterZs) {
+    const isOuter = Math.abs(z) > halfZ + 0.05;
+    const thick = isOuter ? 0.1 : 0.09;
+    for (const side of [-1, 1]) {
+      paint.built.bar(
+        [side * runX, eaveY - 0.18, z],
+        [0, ridgeY + 0.02, z],
+        [thick, 0.12],
+        R.timber,
+        isOuter ? -0.01 : -0.04,
+      );
+    }
+  }
+  const cyCollar = collarTieY(spec);
+  const collarHalfX = runX * (1 - 0.42);
+  paint.built.bar(
+    [-collarHalfX, cyCollar, 0],
+    [collarHalfX, cyCollar, 0],
+    [0.11, 0.12],
+    R.timber,
+    -0.03,
+  );
+  for (const side of [-1, 1]) {
+    for (const t of [0.22, 0.48, 0.74, 0.94]) {
+      const px = side * lerp(0.14, runX, t);
+      const py = lerp(ridgeY + 0.05, eaveY - 0.16, t) - 0.048;
+      paint.built.bar(
+        [px, py, -halfRoofZ],
+        [px, py, halfRoofZ],
+        [0.065, 0.055],
+        R.timber,
+        -0.06,
+      );
+    }
+  }
+  paint.built.bar(
+    [0, ridgeY, -halfRoofZ],
+    [0, ridgeY, halfRoofZ],
+    [0.13, 0.14],
+    R.timber,
+    -0.05,
+  );
+}
+
+/** Heavy oak posts, curved arch knee braces, tie beams, intermediate rafters, purlins, and king-post trusses. */
 function buildTimberArch(spec: GateSpec): void {
   const { paint, draw, span, depth, eaveY, ridgeY, wallH, decay } = spec;
   const halfX = span * 0.5 + 0.22;
   const halfZ = depth * 0.44;
+  const runX = span * 0.5 + 0.62;
+  const halfRoofZ = (depth + 0.72) * 0.47;
   for (const side of [-1, 1]) {
     const x = side * halfX;
     for (const sz of [-1, 1]) {
@@ -100,7 +160,6 @@ function buildTimberArch(spec: GateSpec): void {
         R.timber,
         -0.05,
       );
-      // Curved-feel diagonal arch brace spanning toward the center lane.
       paint.built.bar(
         [x, eaveY - 0.68, z],
         [x - side * 0.68, eaveY - 0.04, z],
@@ -109,16 +168,14 @@ function buildTimberArch(spec: GateSpec): void {
         -0.02,
       );
     }
-    // Side eaves plate beam.
     paint.built.bar(
-      [x, eaveY, -halfZ - 0.26],
-      [x, eaveY, halfZ + 0.26],
+      [x, eaveY, -halfRoofZ],
+      [x, eaveY, halfRoofZ],
       [0.14, 0.15],
       R.timber,
       -0.04,
     );
   }
-  // Front & back gable tie beams + king posts + struts.
   for (const sz of [-1, 1]) {
     const z = sz * halfZ;
     paint.built.bar(
@@ -143,24 +200,9 @@ function buildTimberArch(spec: GateSpec): void {
         R.timber,
         -0.03,
       );
-      // Bargeboard rafters.
-      paint.built.bar(
-        [side * (halfX + 0.36), eaveY - 0.18, z],
-        [0, ridgeY + 0.08, z],
-        [0.11, 0.13],
-        R.timber,
-        -0.01,
-      );
     }
   }
-  // Ridge purlin beam.
-  paint.built.bar(
-    [0, ridgeY, -halfZ - 0.34],
-    [0, ridgeY, halfZ + 0.34],
-    [0.13, 0.14],
-    R.timber,
-    -0.05,
-  );
+  buildRoofFraming(spec, halfZ, runX, halfRoofZ);
 }
 
 /** Adds mossy tufts across a weathered lychgate roof. */
@@ -232,10 +274,10 @@ function buildRoof(spec: GateSpec): void {
   addLychgateMoss(spec, runX, roofZ);
 }
 
-/** Suspended forged-iron entry lantern hanging below the center ridge. */
+/** Suspended forged-iron entry lantern hanging cleanly from the central collar tie beam. */
 function buildEntryLantern(spec: GateSpec, lamps: Lamp[]): void {
   const { paint, draw, eaveY, age } = spec;
-  const topY = eaveY + 0.34;
+  const topY = collarTieY(spec);
   const cy = eaveY - 0.22;
   paint.wood.bar([0, topY, 0], [0, cy + 0.22, 0], [0.026, 0.026], R.dark, 0.06);
   paint.wood.add(coneOf(0.22, 0.16, 6).shifted(0, cy + 0.2, 0), R.dark, 0.08);

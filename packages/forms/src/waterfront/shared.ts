@@ -109,7 +109,7 @@ export function waterfrontGlowHalo(marks: Marks, draw: Draw): void {
   }
 }
 
-/** Shared subtle woven-canvas brushstroke texture (18 marks <= 64). */
+/** Shared subtle woven-canvas brushstroke texture (18 marks <= 64) matched to furled sail flex. */
 export function canvasWeave(marks: Marks, draw: Draw): void {
   for (let i = 0; i < 18; i++) {
     const along = i < 12;
@@ -124,6 +124,7 @@ export function canvasWeave(marks: Marks, draw: Draw): void {
       tone: wobble(draw, 0.07) - 0.02,
       face: 0,
       lift: 0.01,
+      flex: 0.012,
       seed: draw(),
     });
   }
@@ -161,7 +162,7 @@ export function addWaterlineRipples(
   }
 }
 
-/** Adds a drooping catenary rope tube between `a` and `b`. */
+/** Adds a drooping catenary rope tube between `a` and `b` pinned at both endpoints with gentle mid-span sway. */
 export function addCatenaryRope(
   paint: Paint,
   a: Vec3,
@@ -174,6 +175,7 @@ export function addCatenaryRope(
   pose?: Matrix4,
 ): void {
   const steps = 12;
+  const sides = 6;
   const line: Vec3[] = [];
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
@@ -184,7 +186,16 @@ export function addCatenaryRope(
       lerp(a[2], b[2], t),
     ]);
   }
-  const rope = tubeOf(line, () => radius, { sides: 6, uneven: 0.08, seed });
+  const maxSway = clamp(0.15 + sag * 0.22, 0.15, 0.28);
+  const rope = tubeOf(line, () => radius, {
+    sides,
+    uneven: 0.08,
+    seed,
+  }).withFlex((_, vi) => {
+    const ring = Math.floor(vi / sides);
+    if (ring === 0 || ring === steps) return 0;
+    return Math.sin((ring / steps) * Math.PI) * maxSway;
+  });
   paint.wood.add(rope, row, tone, pose);
 }
 

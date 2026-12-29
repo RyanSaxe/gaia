@@ -62,15 +62,24 @@ const isIn = (p: Vec3, { c, w, h }: Lobe): boolean =>
     ((p[2] - c[2]) / w) ** 2 <
   0.55;
 
-const lobesOf = (draw: Draw, foot: Vec3, w: number, h: number): Lobe[] =>
+const lobesOf = (
+  draw: Draw,
+  ground: Ground,
+  x: number,
+  z: number,
+  w: number,
+  h: number,
+): Lobe[] =>
   Array.from({ length: LOBES }, (_, i) => {
     const a = i * 2.4 + draw();
     const o = i > 0 ? 0.52 : 0;
+    const lx = x + Math.cos(a) * o * w;
+    const lz = z + Math.sin(a) * o * w;
     return {
       c: [
-        foot[0] + Math.cos(a) * o * w,
-        foot[1] + h * (i > 0 ? 0.3 + 0.16 * draw() : 0.5),
-        foot[2] + Math.sin(a) * o * w,
+        lx,
+        ground.height(lx, lz) + h * (i > 0 ? 0.3 + 0.16 * draw() : 0.5),
+        lz,
       ],
       w: w * (0.42 + 0.16 * draw()),
       h: h * (0.36 + 0.14 * draw()),
@@ -124,9 +133,8 @@ export function mound(
   ground: Ground,
   { x, z, w, h, n, size = 0.048, row = R.leaf, marks = LEAVES }: Mound,
 ): Lobe[] {
-  const foot = ground.height(x, z);
   const k = draw() * 99;
-  const lobes = lobesOf(draw, [x, foot, z], w, h);
+  const lobes = lobesOf(draw, ground, x, z, w, h);
   const isHidden = (p: Vec3, own: Lobe): boolean =>
     p[1] < ground.height(p[0], p[2]) - 0.02 ||
     lobes.some((lobe) => lobe !== own && isIn(p, lobe)) ||
@@ -140,7 +148,7 @@ export function mound(
     const [p, d] = placeOn(lobe, y, a, isBase ? 0.86 : 0.88 + 0.2 * draw());
     if (isHidden(p, lobe)) continue;
     i++;
-    const rise = (p[1] - foot) / h;
+    const rise = (p[1] - ground.height(p[0], p[2])) / h;
     const tuft = noise(p[0] * 9 + k, p[2] * 9 + p[1] * 8);
     const lying = { p, d, rise, tuft, value: lobe.tone };
     leafOn(bags.leaves, draw, lying, { size, row, marks }, isBase);
@@ -360,7 +368,6 @@ export function meadow(
   { x, z, w, h, row, n = 18, size = 0.032 }: Meadow,
 ): void {
   const first = draw() * 6.2832;
-  const foot = ground.height(x, z);
   mound(paint, draw, ground, {
     x,
     z,
@@ -376,9 +383,12 @@ export function meadow(
     const a = c * 2.4 + first + wobble(draw, 0.5);
     const o = w * Math.sqrt((c + 0.5) / (n / 7)) + wobble(draw, 0.14);
     const t = h * (0.62 + 0.36 * draw());
-    const p: Vec3 = [x + Math.cos(a) * o, foot + t, z + Math.sin(a) * o];
+    const px = x + Math.cos(a) * o;
+    const pz = z + Math.sin(a) * o;
+    const foot = ground.height(px, pz);
+    const p: Vec3 = [px, foot + t, pz];
     paint.bags.leaves.add({
-      p: [p[0], foot + t * 0.55, p[2]],
+      p: [px, foot + t * 0.55, pz],
       n: UP,
       dir: [wobble(draw, 0.16), 1, wobble(draw, 0.16)],
       w: t * 0.47,
@@ -387,6 +397,7 @@ export function meadow(
       row: R.leaf,
       tone: -0.26 + wobble(draw, 0.1),
       face: 0.9,
+      flex: 0.008,
       seed: 0.5,
     });
     blossom(paint.bags.bloom, draw, {

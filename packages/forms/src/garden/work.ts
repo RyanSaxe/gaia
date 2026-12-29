@@ -41,16 +41,26 @@ const SKEP = [
   [0, 0.52],
 ] as const;
 
-/** A hive of coiled straw. */
+/** A hive of coiled straw, with its coils and straw streaks tilted cohesively with the body. */
 function skep({ paint }: Site, draw: Draw, x: number, tilt: number): void {
   const { wood, bags } = paint;
-  const body = turnedOf(SKEP, 14).turnedZ(tilt).shifted(x, 0.36, 0);
+  const pivotY = 0.36;
+  const ct = Math.cos(tilt);
+  const st = Math.sin(tilt);
+  const rotZ = ([vx, vy, vz]: Vec3): Vec3 => [
+    vx * ct - vy * st,
+    vx * st + vy * ct,
+    vz,
+  ];
+  const body = turnedOf(SKEP, 14).turnedZ(tilt).shifted(x, pivotY, 0);
   wood.add(body, R.thatch, 0);
   for (let j = 1; j < 8; j++) {
     const y = j * 0.055;
     const coil = torusOf(skepAt(y, 0.268), 0.012, 4, 14)
       .turnedX(Math.PI / 2)
-      .shifted(x, 0.36 + y, 0);
+      .shifted(0, y, 0)
+      .turnedZ(tilt)
+      .shifted(x, pivotY, 0);
     wood.add(coil, R.thatch, -0.1);
   }
   for (let j = 0; j < 90; j++) {
@@ -58,10 +68,11 @@ function skep({ paint }: Site, draw: Draw, x: number, tilt: number): void {
     const y = draw() * 0.42;
     const o = skepAt(y, 0.272);
     const [cos, sin] = [Math.cos(a), Math.sin(a)];
+    const [px, py, pz] = rotZ([cos * o, y, sin * o]);
     bags.solids.add({
-      p: [x + cos * o, 0.36 + y, sin * o],
-      n: normalized([cos, 0.35, sin]),
-      dir: [-sin, 0.25, cos],
+      p: [x + px, pivotY + py, pz],
+      n: normalized(rotZ([cos, 0.35, sin])),
+      dir: rotZ([-sin, 0.25, cos]),
       w: lerp(0.04, 0.09, draw()),
       h: 0.011,
       mark: MARK.streak,
@@ -113,9 +124,21 @@ export function hives(yard: Yard, seed: number): void {
         box([0.46, 0.2, 0.42], 0.73, row, 0);
         box([0.54, 0.05, 0.5], 0.85, R.slate, 0.05);
       }
-      // The way in.
+      // The way in, tilted cohesively with the hive body.
       const door = boxOf(0.16, 0.03, 0.03);
-      wood.add(door.shifted(at, 0.39, isStraw ? 0.26 : 0.22), R.dark, 0);
+      if (isStraw) {
+        wood.add(
+          door.shifted(0, 0.03, 0.26).turnedZ(tilt).shifted(at, 0.36, 0),
+          R.dark,
+          0,
+        );
+      } else {
+        wood.add(
+          door.turnedZ(tilt).shifted(at - tilt * 0.39, 0.39, 0.22),
+          R.dark,
+          0,
+        );
+      }
     }
   });
   turf(yard, { ...MIDDLE, n: 16, wide: 0.9, wild: wildAt(age) });

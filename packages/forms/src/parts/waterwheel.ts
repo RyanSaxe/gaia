@@ -325,7 +325,63 @@ function buildTrough(w: WheelFrame, isOvershot: boolean): void {
   if (isOvershot) buildLaunder(w, dryTrough);
 }
 
-/** Elevated timber flume chute feeding an overshot wheel. */
+/** Stepped stone headrace pier and intake abutment grounding the upstream launder end to `sink: 1.2`. */
+function buildHeadracePier(
+  w: WheelFrame,
+  chuteY: number,
+  chuteW: number,
+  zFrom: number,
+): void {
+  const { paint } = w;
+  const pierZ = zFrom - 0.26;
+  const midY = chuteY * 0.44;
+  // Wide stepped lower stone footing sunk to -1.2 m.
+  paint.built.box(
+    [0, (midY - 1.2) * 0.5, pierZ],
+    [chuteW + 0.82, midY + 1.2, 0.96],
+    R.stone,
+    -0.12,
+  );
+  // Upper stone abutment shaft supporting the launder mouth.
+  const shaftH = chuteY - midY + 0.04;
+  paint.built.box(
+    [0, midY + shaftH * 0.5, pierZ],
+    [chuteW + 0.54, shaftH, 0.74],
+    R.stone,
+    -0.06,
+  );
+  // Flanking stone intake cheeks and rear headwall sealing the upstream chute opening.
+  for (const side of [-1, 1]) {
+    paint.built.box(
+      [side * (chuteW * 0.5 + 0.14), chuteY + 0.18, pierZ],
+      [0.24, 0.38, 0.76],
+      R.stone,
+      -0.04,
+    );
+    // Diagonal timber knee braces under the cantilevered launder.
+    paint.built.bar(
+      [side * (chuteW * 0.42), chuteY - 0.56, zFrom + 0.08],
+      [side * (chuteW * 0.42), chuteY - 0.04, zFrom + 0.64],
+      [0.09, 0.09],
+      R.timber,
+      -0.07,
+    );
+  }
+  paint.built.box(
+    [0, chuteY + 0.18, pierZ - 0.26],
+    [chuteW + 0.52, 0.38, 0.22],
+    R.stone,
+    -0.05,
+  );
+  // Dressed stone coping lintel crowning the headrace intake.
+  paint.wood.add(
+    boxOf(chuteW + 0.68, 0.1, 0.84).shifted(0, chuteY + 0.4, pierZ),
+    R.bone,
+    -0.02,
+  );
+}
+
+/** Elevated timber flume chute feeding an overshot wheel from a grounded stone headrace pier. */
 function buildLaunder(w: WheelFrame, isDry: boolean): void {
   const { paint, draw, radius, width, axleY, decay } = w;
   const chuteY = axleY + radius + 0.26;
@@ -334,7 +390,9 @@ function buildLaunder(w: WheelFrame, isDry: boolean): void {
   const zTo = -radius * 0.18;
   const zMid = (zFrom + zTo) * 0.5;
   const zLen = zTo - zFrom;
+  buildHeadracePier(w, chuteY, chuteW, zFrom);
   paint.built.box([0, chuteY, zMid], [chuteW, 0.07, zLen], R.timber, -0.06);
+  const trestleZ = lerp(zFrom, zTo, 0.48);
   for (const side of [-1, 1]) {
     paint.built.box(
       [side * (chuteW * 0.5), chuteY + 0.14, zMid],
@@ -343,14 +401,37 @@ function buildLaunder(w: WheelFrame, isDry: boolean): void {
       -0.03,
     );
     paint.built.bar(
-      [side * (chuteW * 0.45), -1.2, zFrom + 0.25],
-      [side * (chuteW * 0.45), chuteY, zFrom + 0.25],
-      [0.12, 0.12],
+      [side * (chuteW * 0.45), -1.2, trestleZ],
+      [side * (chuteW * 0.45), chuteY, trestleZ],
+      [0.11, 0.11],
       R.timber,
       -0.08,
     );
   }
+  paint.built.bar(
+    [-chuteW * 0.48, chuteY - 0.08, trestleZ],
+    [chuteW * 0.48, chuteY - 0.08, trestleZ],
+    [0.1, 0.1],
+    R.timber,
+    -0.06,
+  );
   if (isDry) return;
+  const flumeWater = gridOf(
+    (u, v) => [
+      lerp(-chuteW * 0.44, chuteW * 0.44, u),
+      chuteY + 0.12 + 0.012 * Math.sin(v * 12),
+      lerp(zTo, zFrom, v),
+    ],
+    3,
+    6,
+  );
+  paint.washes.push({
+    mesh: flumeWater,
+    row: R.water,
+    shift: 0.08,
+    patch: 0.7,
+    rough: 0.08,
+  });
   const streamCount = Math.round(lerp(42, 12, decay));
   for (let i = 0; i < streamCount; i++) {
     const k = draw();

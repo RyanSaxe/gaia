@@ -20,7 +20,7 @@ import { R, SUNUP } from "../paint/light.ts";
 import { MARK, type Marks } from "../paint/marks.ts";
 import { Paint, type Parts, TINT } from "../paint/paint.ts";
 import { normalized } from "../paint/turns.ts";
-import { Matrix4 } from "../three.ts";
+import { Matrix4, Vector3 } from "../three.ts";
 import { tubeOf } from "../tube.ts";
 import {
   DECAY,
@@ -334,12 +334,14 @@ function addSunflower(
     [x + leanX * 0.45, h * 0.55, z + leanZ * 0.45],
     [x + leanX, h - decay * 0.28, z + leanZ],
   ];
+  const stalkFlex = ([, py]: Vec3): number =>
+    py <= 0 ? 0 : clamp(py / Math.max(0.2, h)) ** 1.5 * 0.12;
   paint.wood.add(
     tubeOf(pts, (t) => lerp(0.03, 0.016, t), {
       sides: 6,
       uneven: 0.1,
       seed: idx + 5,
-    }),
+    }).withFlex(stalkFlex),
     age >= 4 ? R.straw : R.lawn,
     -0.06,
   );
@@ -369,10 +371,12 @@ function addSunflower(
   const discR = lerp(0.1, 0.14, draw());
   const headPose = new Matrix4()
     .makeTranslation(...head)
-    .multiply(new Matrix4().makeRotationX(droop))
-    .multiply(new Matrix4().makeRotationY(wobble(draw, 0.5)));
+    .multiply(new Matrix4().makeRotationY(wobble(draw, 0.5)))
+    .multiply(new Matrix4().makeRotationX(droop));
   paint.wood.add(
-    cylinderOf(discR, discR * 0.82, 0.042, 10).turnedX(Math.PI / 2),
+    cylinderOf(discR, discR * 0.82, 0.042, 10)
+      .turnedX(Math.PI / 2)
+      .withFlex(() => clamp(head[1] / Math.max(0.2, h)) ** 1.5 * 0.12),
     R.dark,
     -0.06,
     headPose,
@@ -381,14 +385,18 @@ function addSunflower(
   for (let p = 0; p < petals; p++) {
     const a = (p / petals) * TAU + wobble(draw, 0.12);
     const livePetal = p % 2 === 0 ? R.sun : R.gold;
+    const petalPos = new Vector3(
+      Math.cos(a) * (discR * 1.32),
+      Math.sin(a) * (discR * 1.32),
+      0.024,
+    ).applyMatrix4(headPose);
+    const petalDir = new Vector3(Math.cos(a), Math.sin(a), 0.18)
+      .transformDirection(headPose)
+      .normalize();
     paint.bags.bloom.add({
-      p: [
-        head[0] + Math.cos(a) * (discR * 1.36),
-        head[1] + Math.sin(a) * (discR * 1.36) * Math.cos(droop),
-        head[2] + 0.04 - Math.sin(a) * (discR * 1.36) * Math.sin(droop),
-      ],
+      p: petalPos.toArray(),
       n: SUNUP,
-      dir: [Math.cos(a), Math.sin(a) * Math.cos(droop), 0.2],
+      dir: petalDir.toArray(),
       w: lerp(0.095, 0.135, draw()),
       h: lerp(0.04, 0.056, draw()),
       mark: MARK.petal,
@@ -512,16 +520,18 @@ function buildWattleHerbBorder(ctx: PatchCtx): void {
     [0.36, 0.86],
     [0.28, 0.87],
   ];
+  const bathTilt = decay * wobble(draw, 0.2);
   paint.wood.add(
-    turnedOf(bathOutline, 10)
-      .turnedZ(decay * wobble(draw, 0.2))
-      .shifted(bx, 0, bz),
+    turnedOf(bathOutline, 10).turnedZ(bathTilt).shifted(bx, 0, bz),
     R.stone,
     0.02 - decay * 0.08,
   );
   if (age <= 2) {
     paint.wood.add(
-      cylinderOf(0.28, 0.28, 0.02, 10).shifted(bx, 0.84, bz),
+      cylinderOf(0.28, 0.28, 0.02, 10)
+        .shifted(0, 0.84, 0)
+        .turnedZ(bathTilt)
+        .shifted(bx, 0, bz),
       R.water,
       0.06,
     );

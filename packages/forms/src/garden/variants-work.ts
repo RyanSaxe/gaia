@@ -23,6 +23,40 @@ import {
 } from "../wayfinding/shared.ts";
 import { MIDDLE, type Yard, standIn, turf, wildAt } from "./yard.ts";
 
+/** Top plate beams and three sloped rafters supporting a lean-to shed roof. */
+function buildLeanToFrame(
+  paint: Yard["firm"]["paint"],
+  w: number,
+  backZ: number,
+  frontZ: number,
+  backY: number,
+  frontY: number,
+): void {
+  paint.built.bar(
+    [-w * 0.52, backY, backZ],
+    [w * 0.52, backY, backZ],
+    [0.075, 0.075],
+    R.timber,
+    -0.04,
+  );
+  paint.built.bar(
+    [-w * 0.52, frontY, frontZ],
+    [w * 0.52, frontY, frontZ],
+    [0.075, 0.075],
+    R.timber,
+    -0.04,
+  );
+  for (const rx of [-w * 0.48, 0, w * 0.48]) {
+    paint.built.bar(
+      [rx, backY + 0.04, backZ - 0.08],
+      [rx, frontY - 0.02, frontZ + 0.1],
+      [0.065, 0.075],
+      R.timber,
+      -0.03,
+    );
+  }
+}
+
 /** Hives variant "roofed": timber lean-to bee shelter with shingled roof & painted boxes. */
 export function hivesRoofed(yard: Yard, seed: number): void {
   const { age } = yard;
@@ -65,6 +99,7 @@ export function hivesRoofed(yard: Yard, seed: number): void {
         roll: tilt,
       });
     }
+    buildLeanToFrame(paint, w, -0.38, 0.36, 1.54, 1.3);
     // Sloped lean-to shingled roof over the bee bench.
     const cols = 7;
     for (let i = 0; i < cols; i++) {
@@ -372,6 +407,7 @@ export function woodpileRoofed(yard: Yard, seed: number): void {
         );
       }
     }
+    buildLeanToFrame(paint, w, -0.34, 0.34, 1.58, 1.34);
     // Sloped shed roof boards pitching toward the front with generous eaves overhang.
     for (let i = 0; i < 6; i++) {
       if (age >= 4 && draw() < 0.28) continue;
@@ -459,7 +495,18 @@ function buildBarrowChassis(
       -0.05,
     );
   }
-  paint.built.box([0, 0.42, 0.06], [0.56, 0.26, 0.86], R.timber, -0.03);
+  // Recessed wooden barrow bed: floor plank + four enclosing side walls.
+  paint.built.box([0, 0.32, 0.06], [0.54, 0.04, 0.84], R.timber, -0.05);
+  for (const side of [-1, 1]) {
+    paint.built.box(
+      [side * 0.26, 0.44, 0.06],
+      [0.04, 0.22, 0.86],
+      R.timber,
+      -0.02,
+    );
+  }
+  paint.built.box([0, 0.44, 0.47], [0.56, 0.22, 0.04], R.timber, -0.01);
+  paint.built.box([0, 0.44, -0.35], [0.56, 0.22, 0.04], R.timber, -0.03);
   paint.wood.add(
     torusOf(0.19, 0.03, 6, 14)
       .turnedY(Math.PI / 2)
@@ -485,15 +532,15 @@ export function barrowHarvest(yard: Yard, seed: number): void {
   const { age } = yard;
   const { paint, draw } = buildBarrowChassis(yard, seed + 157);
   if (age <= 3) {
-    // Plump ribbed harvest pumpkins & bright red apples mounded inside the bed.
+    // Plump ribbed harvest pumpkins & bright red apples mounded inside the recessed bed.
     const pumpkins: readonly Vec3[] = [
-      [-0.1, 0.62, 0.14],
-      [0.14, 0.6, -0.08],
-      [-0.04, 0.66, -0.18],
+      [-0.1, 0.48, 0.14],
+      [0.12, 0.46, -0.08],
+      [-0.04, 0.52, -0.16],
     ];
     for (const [i, [x, y, z]] of pumpkins.entries()) {
       if (age === 3 && i === 2) continue;
-      const r = lerp(0.13, 0.17, draw());
+      const r = lerp(0.13, 0.16, draw());
       const row = i % 2 === 0 ? R.coral : R.gold;
       paint.wood.add(
         sphereOf(r, 10, 7).scaled(1.1, 0.76, 1.1).shifted(x, y, z),
@@ -509,9 +556,9 @@ export function barrowHarvest(yard: Yard, seed: number): void {
     for (let i = 0; i < 6; i++) {
       paint.wood.add(
         sphereOf(0.048, 7, 5).shifted(
-          wobble(draw, 0.38),
-          0.58 + draw() * 0.14,
-          wobble(draw, 0.55),
+          wobble(draw, 0.34),
+          0.42 + draw() * 0.14,
+          0.06 + wobble(draw, 0.52),
         ),
         oneOf([R.poppy, R.coral, R.gold], draw),
         0.04,
@@ -525,11 +572,11 @@ export function barrowHarvest(yard: Yard, seed: number): void {
 export function barrowPlanter(yard: Yard, seed: number): void {
   const { age } = yard;
   const { paint, draw } = buildBarrowChassis(yard, seed + 167);
-  // Three clay terracotta pots standing inside the barrow bed.
+  // Three clay terracotta pots standing on the recessed barrow floor.
   const pots: readonly Vec3[] = [
-    [-0.12, 0.58, 0.2],
-    [0.12, 0.58, 0.1],
-    [0, 0.58, -0.16],
+    [-0.1, 0.43, 0.2],
+    [0.1, 0.43, 0.1],
+    [0, 0.43, -0.14],
   ];
   const potColors = [R.coral, R.rose, R.gold] as const;
   for (const [i, [x, y, z]] of pots.entries()) {

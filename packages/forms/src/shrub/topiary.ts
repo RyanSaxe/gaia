@@ -153,18 +153,20 @@ const SHAPES: Readonly<
     }),
 };
 
-/** What has died back. Only the outer half of a clipped shape does so in one piece, and its branches are left. Of a shape of many parts only a few are drawn. */
+/** What has died back. Dying starts from the top/ends, leaving bare limbs without stranding an isolated dead tier over an empty gap. */
 function diedBack(g: Growing, all: readonly Bough[]): readonly Bough[] {
   const { care, weight } = g;
   const { length } = all;
   const share = lerp(0.05, 0.5, care.dry);
   const dead = care.dry < 0.15 ? 0 : Math.round(length * share);
+  const cutoff = Math.max(1, length - dead);
+  const keepDead = Math.min(length, cutoff + Math.max(1, Math.floor(dead / 3)));
   return all.flatMap((bough, i): readonly Bough[] => {
-    if (i < length - dead || i === 0) return [bough];
+    if (i < cutoff) return [bough];
     if (i % Math.ceil(length / 8) === 0 || length < 8) {
       bareLimb(g, bough, 5 + weight, 0.8);
     }
-    return (length - i) % 3 === 0 ? [{ ...bough, dead: 0.9 }] : [];
+    return i < keepDead ? [{ ...bough, dead: 0.9 }] : [];
   });
 }
 
@@ -206,7 +208,7 @@ function trunk(
   }
 }
 
-/** The branches that what still lives grew on, where the trunk has split. */
+/** The branches connecting offset boughs back into the trunk or its split forks. */
 function branches(
   { planter, draw, weight }: Growing,
   boughs: readonly Bough[],
@@ -215,10 +217,11 @@ function branches(
   split: number,
 ): void {
   for (const { c, r } of boughs) {
-    if (Math.abs(c[0]) <= 0.06) continue;
+    if (Math.hypot(c[0], c[2]) <= 0.06) continue;
     const side = Math.sign(c[0]) || 1;
     const y = clamp(c[1] - 0.5 * r[1] - 0.12 * h, 0, crown);
-    const x = side * split * y;
+    const t = clamp(y / Math.max(0.1, crown));
+    const x = split > 0 ? side * split * crown * t ** 1.4 : 0;
     const way: Vec3 = [c[0] - x, c[1] - y, c[2]];
     const how = { sag: 0, steps: 3, crook: 0.12 };
     const line = arch([x, y, 0], way, Math.hypot(...way), draw, how);
@@ -289,11 +292,20 @@ function clipped(
   return { shape, feet };
 }
 
-/** Leans the two halves of a shape away from each other, each on its own fork of the trunk. */
-const parted = (all: readonly Bough[], split: number): readonly Bough[] =>
+/** Leans the two halves of a shape away from each other while keeping bird head/neck/beak and tail assemblies cohesive. */
+const parted = (
+  all: readonly Bough[],
+  split: number,
+  style: Style,
+): readonly Bough[] =>
   all.map((bough, i): Bough => {
     const [x, y, z] = bough.c;
-    const side = i % 2 === 0 ? -1 : 1;
+    let side = i % 2 === 0 ? -1 : 1;
+    if (style === "bird" && Math.abs(x) > 0.05) {
+      side = x < 0 ? -1 : 1;
+    } else if (style === "spiral" && Math.abs(x) > 0.05) {
+      side = x < 0 ? -1 : 1;
+    }
     return { ...bough, c: [x + side * split * y, y * (1 - 0.35 * split), z] };
   });
 
@@ -352,7 +364,7 @@ export function topiary(g: Growing): Grown {
   const h = Math.max(...shape.map(topOf));
   const split = isLow || care.lean < 0.5 ? 0 : 0.24 * care.lean * care.lean;
   const all = [...shape, ...feet];
-  const boughs = diedBack(g, split > 0 ? parted(all, split) : all);
+  const boughs = diedBack(g, split > 0 ? parted(all, split, style) : all);
   heap(planter, draw, boughs, {
     n: n * 0.86,
     care: { ...care, leaf: lerp(0.62, 1, care.leaf) },
@@ -366,13 +378,11 @@ export function topiary(g: Growing): Grown {
     rough: 0.2 + 0.7 * care.shaggy,
   });
   const onTrunk = boughs.filter(
-    ({ c, r, dead }) =>
-      dead === undefined &&
-      Math.abs(Math.abs(c[0]) - split * c[1]) < r[0] * 0.6,
+    ({ c, r }) => Math.abs(Math.abs(c[0]) - split * c[1]) < r[0] * 0.85,
   );
   const crown = Math.max(0.1, ...onTrunk.map(({ c }) => c[1]));
   if (!isLow) trunk(g, boughs, q, crown, split);
-  if (split > 0 && style !== "spiral") branches(g, boughs, h, crown, split);
+  if (split > 0 || style === "spiral") branches(g, boughs, h, crown, split);
   unclipped(g, boughs);
   const base = baseOf(g, boughs, style, q);
   edging(g, base, cut.turn);

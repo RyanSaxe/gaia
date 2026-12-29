@@ -111,7 +111,7 @@ function addMushroom(
   }
 }
 
-/** Mossy half-buried fallen birch/oak nurse log with clustered shelf fungi. */
+/** Mossy half-buried fallen birch/oak nurse log with clustered shelf fungi seated on its rotated bark. */
 function buildMossyNurseLog(
   paint: Paint,
   draw: Draw,
@@ -121,27 +121,36 @@ function buildMossyNurseLog(
 ): void {
   const len = 1.45 * scale;
   const r = 0.17 * scale;
-  const pose = new Matrix4()
+  const yaw = wobble(draw, 0.8);
+  const tilt = 0.05;
+  const logFrame = new Matrix4()
     .makeTranslation(0, r * 0.42, 0)
-    .multiply(new Matrix4().makeRotationY(wobble(draw, 0.8)))
-    .multiply(new Matrix4().makeRotationZ(Math.PI / 2 + 0.05));
+    .multiply(new Matrix4().makeRotationY(yaw));
+  const pose = logFrame
+    .clone()
+    .multiply(new Matrix4().makeRotationZ(Math.PI / 2 + tilt));
   paint.wood.add(
     cylinderOf(r * 0.88, r * 1.08, len, 10),
     R.bark,
     -0.08 - decay * 0.06,
     pose,
   );
-  // Shelf clusters & tiny ochre caps fruiting along the damp log bark.
+  // Shelf clusters & tiny ochre caps fruiting directly along the rotated damp log bark.
   for (let i = 0; i < 8; i++) {
-    const x = lerp(-len * 0.42, len * 0.42, i / 7) + wobble(draw, 0.08);
-    const z = wobble(draw, 0.24);
+    const lx = lerp(-len * 0.42, len * 0.42, i / 7) + wobble(draw, 0.06);
+    const lz = wobble(draw, r * 1.1);
+    const localR = lerp(r * 0.88, r * 1.08, (lx + len * 0.5) / len);
+    const crownY =
+      Math.sqrt(Math.max(0.01, localR * localR - lz * lz)) * 0.72 -
+      lx * Math.sin(tilt);
+    const worldPos = new Vector3(lx, crownY, lz).applyMatrix4(logFrame);
     const row = oneOf([R.ochre, R.cream, R.thatch], draw);
     addMushroom(
       paint,
       draw,
-      x,
-      r * 0.65,
-      z,
+      worldPos.x,
+      Math.max(0.02, worldPos.y),
+      worldPos.z,
       lerp(0.08, 0.18, draw()) * scale,
       lerp(0.055, 0.105, draw()) * scale,
       row,

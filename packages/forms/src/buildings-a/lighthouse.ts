@@ -21,7 +21,6 @@ import {
   type Opening,
   type Profile,
   type Sheet,
-  brokenTop,
   drumOf,
 } from "../landmark/sheet.ts";
 import { type Site, at5, range } from "../landmark/site.ts";
@@ -143,7 +142,7 @@ class LighthouseBuilder {
   /** Tapered limewashed stone tower shaft with string bands and spiral-stair slits. */
   #towerShaft(): Sheet {
     const site = this.#site;
-    const { rank, decay, isRuined } = site;
+    const { rank, decay } = site;
     const base = frameAt(0, this.#plinthH, 0, 0);
     const profile: Profile = [
       [this.#baseR * 1.08, -0.5],
@@ -176,18 +175,7 @@ class LighthouseBuilder {
     const wall = roundWall(site, base, profile, this.#seed + 37, {
       openings,
       skin: "plaster",
-      top: isRuined
-        ? brokenTop(
-            whole,
-            this.#seed + 41,
-            this.#shaftH * 0.96,
-            this.#shaftH + 0.12,
-            {
-              breach: 0.5 - this.#side * 0.25,
-              wide: 0.22,
-            },
-          )
-        : undefined,
+      // Keep the masonry shaft continuous up to the gallery deck even in ruin so the heavy stone gallery never floats.
       holes: site.isFailing ? 0.76 : undefined,
       thick: 0.44 + rank * 0.04,
       ledges: [this.#shaftH * 0.35, this.#shaftH * 0.68, this.#shaftH],
@@ -196,11 +184,7 @@ class LighthouseBuilder {
       leaf: 0.08,
     });
     const { sheet, standing, field } = wall;
-    if (isRuined && field !== undefined) {
-      site.ring(sheet, field, this.#galleryY * 0.8, 0.5);
-    } else {
-      site.post(0, 0, this.#baseR * 1.05, this.#galleryY);
-    }
+    site.post(0, 0, this.#baseR * 1.05, this.#galleryY);
     fit(site, sheet, openings, site.draws("dress"), {
       standing,
       lit: 0.55,

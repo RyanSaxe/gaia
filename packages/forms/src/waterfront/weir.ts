@@ -630,7 +630,44 @@ function buildSpillwayFoam(spec: WeirSpec, poolW: number): void {
   }
 }
 
-/** Gleaming painted aqua water overflow curtain + white foam boil (or dry mossy silt bed at age 4). */
+/** Evaluates upstream water height: level impounded pond near the crest curving smoothly down below waterline inside the upstream wing walls. */
+function upstreamPoolY(damH: number, u: number, v: number): number {
+  const dropFrac = clamp((v - 0.44) / 0.56, 0, 1);
+  const smoothDrop = dropFrac * dropFrac * (3 - 2 * dropFrac);
+  const ripple = 0.02 * Math.sin(u * 9 + v * 6) * (1 - smoothDrop);
+  return lerp(damH * 0.94, -0.36, smoothDrop) + ripple;
+}
+
+/** Evaluates recessed dry basin silt height at age 4 so mud never floats proud above live brook water. */
+function dryBasinY(u: number, v: number): number {
+  const rim = Math.sin(u * Math.PI) ** 0.45 * Math.sin(v * Math.PI) ** 0.45;
+  return lerp(-0.28, -0.05, rim) + 0.014 * Math.sin(u * 8 + v * 7);
+}
+
+/** Solid stepped masonry backing tucked under the upstream water transition so viewing from upstream never exposes a hollow gap. */
+function buildUpstreamBacking(spec: WeirSpec): void {
+  const { paint, span, damH, damD, hue } = spec;
+  const zNear = -damD * 0.45;
+  const zFar = -damD * 0.5 - 1.04;
+  const steps = [
+    { v0: 0, v1: 0.5, topY: damH * 0.84 },
+    { v0: 0.46, v1: 0.78, topY: damH * 0.42 },
+    { v0: 0.74, v1: 1, topY: 0.02 },
+  ] as const;
+  for (const s of steps) {
+    const z0 = lerp(zNear, zFar, s.v0);
+    const z1 = lerp(zNear, zFar, s.v1);
+    const h = s.topY + 0.44;
+    paint.built.box(
+      [0, s.topY - h * 0.5, (z0 + z1) * 0.5],
+      [span * 0.98, h, Math.abs(z0 - z1)],
+      hue.main,
+      hue.tone - 0.16,
+    );
+  }
+}
+
+/** Gleaming painted aqua water overflow curtain + white foam boil (or recessed mossy silt bed at age 4). */
 function buildSpillwayWater(spec: WeirSpec): void {
   const { paint, draw, age, decay, span, damH, damD } = spec;
   const isDry = age >= 4;
@@ -638,21 +675,22 @@ function buildSpillwayWater(spec: WeirSpec): void {
   const upPool = gridOf(
     (u, v) => [
       lerp(-poolW * 0.5, poolW * 0.5, u),
-      isDry ? 0.04 : damH * 0.94 + 0.02 * Math.sin(u * 9 + v * 6),
-      lerp(-damD * 0.45, -damD * 0.5 - 1.1, v),
+      isDry ? dryBasinY(u, v) : upstreamPoolY(damH, u, v),
+      lerp(-damD * 0.45, -damD * 0.5 - 1.04, v),
     ],
     8,
-    5,
+    7,
   );
   const downPool = gridOf(
     (u, v) => [
       lerp(-poolW * 0.5, poolW * 0.5, u),
-      0.06 + (isDry ? 0 : 0.028 * Math.sin(u * 12 + v * 10)),
+      isDry ? dryBasinY(u, v) : 0.06 + 0.028 * Math.sin(u * 12 + v * 10),
       lerp(damD * 0.5 + 1.35, damD * 0.42, v),
     ],
     8,
     6,
   );
+  if (!isDry) buildUpstreamBacking(spec);
   for (const mesh of [upPool, downPool]) {
     paint.washes.push({
       mesh,

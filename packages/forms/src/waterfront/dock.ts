@@ -292,7 +292,7 @@ function buildRowboat(
   return new Vector3(0, bowPt[1] + 0.04, bowPt[2]).applyMatrix4(pose).toArray();
 }
 
-/** Wooden deck cleat, coiled mooring line, and optional fisherman's crate on the pier deck. */
+/** Wooden deck cleat, coiled mooring line, and optional fisherman's crate seated on guaranteed-intact timber pads. */
 function buildDockFittings(
   paint: Paint,
   draw: Draw,
@@ -303,9 +303,20 @@ function buildDockFittings(
   deckY: number,
   bowRing: Vec3,
 ): void {
-  const cleatX = pierW * 0.41;
+  // Align cleat directly over the continuous starboard stringer (0.387 * pierW) and bridge intact planks to center stringer.
+  const cleatX = pierW * 0.385;
   const cleatZ = pierL * 0.18;
   const ropeRow = age >= 3 ? R.earth : R.straw;
+  const padTone = -0.04 - (age >= 4 ? 0.08 : 0);
+  if (age >= 3) {
+    // Guaranteed-intact oak backing planks spanning center-to-starboard stringers so cleat & rope coil never float over missing age-4 planks.
+    paint.built.box(
+      [pierW * 0.2, deckY - 0.004, cleatZ + 0.08],
+      [pierW * 0.54, 0.052, 0.72],
+      R.timber,
+      padTone,
+    );
+  }
   // Bolted oak mooring cleat with twin horn tips and iron bolt heads.
   paint.built.box(
     [cleatX, deckY + 0.07, cleatZ],
@@ -352,8 +363,17 @@ function buildDockFittings(
   );
   // Shoreward fisherman's slatted crate + bait bucket on medium/large docks.
   if (weight < 2) return;
-  const crateX = -pierW * 0.24;
+  const crateX = -pierW * 0.22;
   const crateZ = -pierL * 0.28;
+  if (age >= 3) {
+    // Intact deck platform spanning port-to-center stringers beneath the crate & bait bucket.
+    paint.built.box(
+      [-pierW * 0.16, deckY - 0.004, crateZ + 0.04],
+      [pierW * 0.68, 0.052, 0.68],
+      R.timber,
+      padTone,
+    );
+  }
   const tilt = age >= 4 ? 0.22 : wobble(draw, 0.04);
   paint.built.box(
     [crateX, deckY + 0.24, crateZ],

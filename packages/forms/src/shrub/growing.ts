@@ -258,7 +258,7 @@ export function aged<T extends Bough>(
   const bare = Math.round(dying * smooth(0.3, 0.8, care.dry) * 0.75);
   const now = order.map(({ i, bough }, rank) => {
     const low = care.lean > 0.5 ? 1 - 0.3 * care.lean * sink * draw() : 1;
-    if (rank >= dying) return { i, rank, bough: sunk(bough, low, care) };
+    if (rank >= dying) return { i, rank, bough: sunk(bough, low, sink, care) };
     const dead = { ...bough, dead: lerp(0.7, 1, draw()) };
     bareLimb(g, dead, 4 + weight);
     return { i, rank, bough: dead };
@@ -268,11 +268,16 @@ export function aged<T extends Bough>(
   return (left.length > 1 ? left : all).map(({ bough }) => bough);
 }
 
-/** A bough that has sunk outward, where a plant has fallen open. */
-function sunk<T extends Bough>(bough: T, low: number, { lean }: Care): T {
-  if (lean <= 0.5) return bough;
+/** A bough that has sunk outward, where a plant has fallen open. Anchored boughs with `sink: 0` stay seated on their woody arms. */
+function sunk<T extends Bough>(
+  bough: T,
+  low: number,
+  sink: number,
+  { lean }: Care,
+): T {
+  if (lean <= 0.5 || sink <= 0) return bough;
   const { c, r } = bough;
-  const out = 1 + 0.12 * lean;
+  const out = 1 + 0.12 * lean * sink;
   return {
     ...bough,
     c: [c[0] * out, c[1] * low, c[2] * out],

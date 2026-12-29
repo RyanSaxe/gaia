@@ -46,7 +46,7 @@ export interface AwningAsked {
 
 const DECAY = [0, 0.14, 0.4, 0.72, 1] as const;
 
-/** Shared woven canvas brushstroke part (18 marks <= 64). */
+/** Shared woven canvas brushstroke part (18 marks <= 64) swaying in lockstep with canopy flex. */
 function clothWeave(marks: Marks, draw: Draw): void {
   for (let i = 0; i < 18; i++) {
     const along = i < 12;
@@ -61,9 +61,20 @@ function clothWeave(marks: Marks, draw: Draw): void {
       tone: wobble(draw, 0.06) - 0.02,
       face: 0,
       lift: 0.01,
+      flex: 0.04,
       seed: draw(),
     });
   }
+}
+
+/** Canopy surface wind-flex weight at normalized depth `v` for a stripe reaching `maxV`. */
+function canopyFlex(v: number, maxV: number): number {
+  if (v <= 0 || maxV <= 0) return 0;
+  const f = Math.min(1, v / maxV);
+  if (maxV >= 0.94) {
+    return f >= 1 ? 0 : Math.sin(Math.PI * f) * 0.25;
+  }
+  return f ** 1.3 * 0.42;
 }
 
 interface AwningSpec {
@@ -209,10 +220,7 @@ function buildStripeRibbon(
     const rowIdx = Math.floor(i / 3);
     if (rowIdx === rows) return 0;
     const sv = rowIdx / rows;
-    if (maxV >= 0.94) {
-      return rowIdx === 0 ? 0 : Math.sin(Math.PI * (1 - sv)) * 0.25;
-    }
-    return (1 - sv) ** 1.3 * 0.42;
+    return canopyFlex((1 - sv) * maxV, maxV);
   });
   const cloth = new Surface(
     mesh.positions,
@@ -248,8 +256,9 @@ function buildStripeRibbon(
     patch: 0.75,
     rough: 0.08,
   });
-  // Crisp painterly weave strokes distributed across intact parts of the stripe.
-  for (const vFrac of [0.28, 0.72]) {
+  // Crisp painterly weave strokes positioned where canopy sway (0.28 * flex) matches part flex 0.04.
+  const weaveStops = maxV >= 0.94 ? [0.22, 0.78] : [maxV * 0.55];
+  for (const vFrac of weaveStops) {
     if (vFrac > maxV - 0.06) continue;
     const pt = canopyPoint(spec, (u0 + u1) * 0.5, vFrac);
     paint.part(
@@ -260,7 +269,7 @@ function buildStripeRibbon(
         bag: "solids",
         p: [pt[0], pt[1] + 0.015, pt[2]],
         turn: wobble(draw, 0.08),
-        size: spec.depth * 0.26,
+        size: spec.depth * 0.24,
         mark: 0.28,
         full: lerp(0.7, 0.4, decay),
         row,
@@ -306,6 +315,12 @@ function buildValance(
       [left[0], left[1] - tabDrop * 0.62, left[2] + sway],
     ];
     const index = [0, 4, 3, 0, 3, 1, 1, 3, 2];
+    const backIndex = [0, 3, 4, 0, 1, 3, 1, 2, 3];
+    const backCorners: Vec3[] = corners.map(([cx, cy, cz]) => [
+      cx,
+      cy,
+      cz - 0.008,
+    ]);
     const valanceFlex = [0, 0, 0.36, 0.58, 0.36];
     const row = resolveStripeRow(i % 2 === 0, stripeRow, age);
     paint.wood.add(
@@ -313,7 +328,12 @@ function buildValance(
       row,
       -0.06 - decay * 0.1,
     );
-    // Ragged fringe dabs when weathered.
+    paint.wood.add(
+      Surface.of(backCorners, backIndex, undefined, valanceFlex),
+      row,
+      -0.12 - decay * 0.1,
+    );
+    // Ragged fringe dabs moving in lockstep (0.28 * surfaceFlex) with the fluttering valance tip.
     if (decay > 0.35) {
       paint.bags.solids.add({
         p: [mid[0], mid[1] - tabDrop * 0.9, mid[2] + 0.02],
@@ -325,13 +345,18 @@ function buildValance(
         row,
         tone: -0.14,
         face: 0.25,
+        flex: 0.52 * 0.28,
         seed: draw(),
       });
     }
   }
-  // Rain stains over worn canvas.
+  // Rain stains constrained to intact canvas and flexing in lockstep with the canopy.
   for (let i = 0; i < Math.round(decay * 14); i++) {
-    const pt = canopyPoint(spec, draw(), draw());
+    const u = draw();
+    const sIdx = Math.min(stripes - 1, Math.floor(u * stripes));
+    const reach = reaches[sIdx] ?? 1;
+    const v = draw() * reach * 0.92;
+    const pt = canopyPoint(spec, u, v);
     paint.bags.stains.add({
       p: [pt[0], pt[1] + 0.02, pt[2]],
       n: UP,
@@ -343,6 +368,7 @@ function buildValance(
       tone: -0.16,
       face: 0,
       lift: 0.015,
+      flex: canopyFlex(v, reach) * 0.28,
       seed: draw(),
     });
   }

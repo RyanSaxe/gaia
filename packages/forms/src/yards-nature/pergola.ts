@@ -94,8 +94,13 @@ interface PergolaSpec {
   readonly decay: number;
 }
 
-/** Stone shoes, timber posts, side diagonal lattices, eaves beams, and cross-rafters. */
-function buildFrame(spec: PergolaSpec, solids: Post[]): void {
+interface Rafter {
+  readonly z: number;
+  readonly drop: number;
+}
+
+/** Stone shoes, timber posts, side diagonal lattices, eaves beams, and surviving cross-rafters. */
+function buildFrame(spec: PergolaSpec, solids: Post[]): Rafter[] {
   const { paint, draw, spanX, lengthZ, heightY, bays, age, decay } = spec;
   const hx = spanX * 0.5;
   const hz = lengthZ * 0.5;
@@ -105,18 +110,19 @@ function buildFrame(spec: PergolaSpec, solids: Post[]): void {
       const z = lerp(-hz, hz, b / bays);
       const leanX = decay * wobble(draw, 0.08);
       const leanZ = decay * wobble(draw, 0.08);
+      // Deeply seated stone pier shoes and posts extending to -0.65 m so pergolas never float on slopes.
       roughBlock(
         paint,
         draw,
-        new Matrix4().makeTranslation(x, 0.06, z),
-        [0.28, 0.22, 0.28],
+        new Matrix4().makeTranslation(x, -0.22, z),
+        [0.3, 0.78, 0.3],
         R.stone,
         -0.05,
         0.03,
         0.08,
       );
       paint.built.bar(
-        [x, -0.25, z],
+        [x, -0.65, z],
         [x + leanX, heightY, z + leanZ],
         [0.13, 0.13],
         R.timber,
@@ -143,8 +149,9 @@ function buildFrame(spec: PergolaSpec, solids: Post[]): void {
     // Side lattice cross-slats along each bay.
     buildSideLattice(spec, x, bays);
   }
-  // Overhead notched cross-rafters spanning across X.
+  // Overhead notched cross-rafters spanning across X, returning every surviving rafter.
   const rafters = bays * 3 + 2;
+  const surviving: Rafter[] = [];
   for (let i = 0; i < rafters; i++) {
     if (age >= 4 && draw() < 0.26) continue;
     const z = lerp(-hz - 0.22, hz + 0.22, i / (rafters - 1));
@@ -156,7 +163,9 @@ function buildFrame(spec: PergolaSpec, solids: Post[]): void {
       R.timber,
       -0.02 + wobble(draw, 0.06),
     );
+    surviving.push({ z, drop });
   }
+  return surviving;
 }
 
 /** Open wooden cross-lattice rails on each side bay for climbing vines. */
@@ -190,8 +199,15 @@ function buildSideLattice(spec: PergolaSpec, x: number, bays: number): void {
   }
 }
 
-/** Gnarled woody vine stems climbing posts and crisscrossing the rafters. */
-function buildVineWood(spec: PergolaSpec): void {
+/** Height of a rafter at horizontal offset `x`. */
+function rafterYAt(spec: PergolaSpec, rafter: Rafter, x: number): number {
+  const half = spec.spanX * 0.5 + 0.36;
+  const frac = (x + half) / (2 * half);
+  return spec.heightY + 0.11 + rafter.drop * frac;
+}
+
+/** Gnarled woody vine stems climbing posts and twining along surviving rafters. */
+function buildVineWood(spec: PergolaSpec, rafters: readonly Rafter[]): void {
   const { paint, draw, spanX, lengthZ, heightY, bays } = spec;
   const hx = spanX * 0.5;
   const hz = lengthZ * 0.5;
@@ -204,7 +220,7 @@ function buildVineWood(spec: PergolaSpec): void {
         const a = t * TAU * 1.4 + b + side;
         pts.push([
           side * hx + Math.cos(a) * 0.11,
-          lerp(-0.08, heightY + 0.14, t),
+          lerp(-0.25, heightY + 0.14, t),
           z + Math.sin(a) * 0.11,
         ]);
       }
@@ -216,15 +232,23 @@ function buildVineWood(spec: PergolaSpec): void {
       paint.wood.add(stem, R.bark, -0.08);
     }
   }
-  // Overhead twining woody runners across the rafters.
-  for (let i = 0; i < bays + 2; i++) {
-    const z = lerp(-hz, hz, draw());
+  if (rafters.length === 0) return;
+  // Overhead twining woody runners strictly following surviving rafters.
+  const runnerCount = Math.min(rafters.length, bays + 2);
+  for (let i = 0; i < runnerCount; i++) {
+    const rafter = rafters[
+      Math.floor((i / runnerCount) * rafters.length)
+    ] as Rafter;
     const pts: Vec3[] = Array.from({ length: 6 }, (_, k) => {
       const t = k / 5;
+      const x = lerp(-hx, hx, t);
       return [
-        lerp(-hx, hx, t),
-        heightY + 0.16 + Math.sin(t * Math.PI) * 0.08 + wobble(draw, 0.05),
-        z + wobble(draw, 0.28),
+        x,
+        rafterYAt(spec, rafter, x) +
+          0.05 +
+          Math.sin(t * Math.PI) * 0.05 +
+          wobble(draw, 0.03),
+        rafter.z + wobble(draw, 0.08),
       ];
     });
     paint.wood.add(
@@ -235,20 +259,45 @@ function buildVineWood(spec: PergolaSpec): void {
   }
 }
 
-/** Airy overlapping vine leaf sprays and hanging grape bunches (zero dark cores!). */
-function dressVines(spec: PergolaSpec): void {
+/** Hanging grape clusters suspended cleanly beneath surviving rafters at age 0..3. */
+function dressGrapes(spec: PergolaSpec, rafters: readonly Rafter[]): void {
+  const { paint, draw, spanX, bays, age } = spec;
+  if (age >= 4 || rafters.length === 0) return;
+  const bunches = Math.round((6 + bays * 4) * lerp(1, 0.25, age / 3));
+  const grapeRow = draw() < 0.72 ? R.violet : R.rose;
+  for (let i = 0; i < bunches; i++) {
+    const rafter = oneOf(rafters, draw);
+    const x = wobble(draw, spanX * 0.78);
+    paint.part("fixture/grape-cluster", i % 6, grapeCluster, {
+      bag: "bloom",
+      p: [x, rafterYAt(spec, rafter, x) - 0.04, rafter.z + wobble(draw, 0.08)],
+      turn: draw() * TAU,
+      size: lerp(0.75, 1.05, draw()),
+      full: lerp(1, 0.5, age / 3),
+      row: grapeRow,
+      tone: wobble(draw, 0.06),
+    });
+  }
+}
+
+/** Airy overlapping vine leaf sprays and hanging grape bunches anchored strictly to surviving rafters (zero hovering foliage). */
+function dressVines(spec: PergolaSpec, rafters: readonly Rafter[]): void {
   const { paint, draw, spanX, lengthZ, heightY, bays, age, decay } = spec;
   const hx = spanX * 0.5;
   const leafRow = age >= 4 ? R.rust : R.leaf;
-  const canopyCount = Math.round((10 + bays * 8) * lerp(1, 0.42, decay));
+  const canopyCount =
+    rafters.length === 0
+      ? 0
+      : Math.round((10 + bays * 8) * lerp(1, 0.42, decay));
   for (let i = 0; i < canopyCount; i++) {
-    const x = wobble(draw, spanX * 0.96);
-    const z = wobble(draw, lengthZ * 0.98);
+    const rafter = oneOf(rafters, draw);
+    const x = wobble(draw, spanX * 0.94);
+    const y = rafterYAt(spec, rafter, x) + 0.09 + wobble(draw, 0.06);
     paint.part("fixture/vine-canopy", i % 8, vineCanopy, {
       bag: "leaves",
-      p: [x, heightY + 0.22 + wobble(draw, 0.12), z],
+      p: [x, y, rafter.z + wobble(draw, 0.14)],
       turn: draw() * TAU,
-      size: lerp(0.46, 0.68, draw()),
+      size: lerp(0.46, 0.66, draw()),
       full: lerp(1, 0.45, decay),
       row: draw() < 0.3 ? R.moss : leafRow,
       tone: wobble(draw, 0.06),
@@ -272,25 +321,7 @@ function dressVines(spec: PergolaSpec): void {
       tone: -0.04,
     });
   }
-  // Hanging grape clusters suspended cleanly beneath the rafters at age 0..3.
-  if (age >= 4) return;
-  const bunches = Math.round((6 + bays * 4) * lerp(1, 0.25, age / 3));
-  const grapeRow = draw() < 0.72 ? R.violet : R.rose;
-  for (let i = 0; i < bunches; i++) {
-    paint.part("fixture/grape-cluster", i % 6, grapeCluster, {
-      bag: "bloom",
-      p: [
-        wobble(draw, spanX * 0.8),
-        heightY + 0.04,
-        wobble(draw, lengthZ * 0.88),
-      ],
-      turn: draw() * TAU,
-      size: lerp(0.75, 1.05, draw()),
-      full: lerp(1, 0.5, age / 3),
-      row: grapeRow,
-      tone: wobble(draw, 0.06),
-    });
-  }
+  dressGrapes(spec, rafters);
 }
 
 /** Builds a walk-through timber vine pergola draped in overlapping leaves & grapes. */
@@ -313,9 +344,9 @@ export function pergola(asked: PergolaAsked, parts: Parts): Form {
     decay,
   };
   const solids: Post[] = [];
-  buildFrame(spec, solids);
-  buildVineWood(spec);
-  dressVines(spec);
+  const rafters = buildFrame(spec, solids);
+  buildVineWood(spec, rafters);
+  dressVines(spec, rafters);
   dressFoot(
     paint,
     draw,
@@ -325,7 +356,8 @@ export function pergola(asked: PergolaAsked, parts: Parts): Form {
     R.violet,
   );
   return finishFixture(paint, weight, solids, {
-    sink: 0.05,
+    sink: 0.45,
+    drape: 0.4,
     frontPad: 1.3 * scale,
   });
 }
