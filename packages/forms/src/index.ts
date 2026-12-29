@@ -184,6 +184,8 @@ export {
 export {
   BAGS,
   type Bag,
+  type Motion,
+  type MovingPart,
   Paint,
   Parts,
   type Place,
@@ -193,7 +195,7 @@ export {
   hashOf,
   rankOf,
 } from "./paint/paint.ts";
-export { pour } from "./paint/pour.ts";
+export { motionUnder, pour } from "./paint/pour.ts";
 export type {
   Grain,
   Plank,

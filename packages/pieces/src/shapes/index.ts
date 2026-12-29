@@ -13,9 +13,16 @@
 // that is the farthest that any corner of what is left of the surface lies from it,
 // and for those for afar how far the outline moves.
 
+import type { Motion } from "@gaia/forms";
 import type { Vec3 } from "@gaia/numbers";
 import { Box } from "../box.ts";
-import { type Ball, type Index, type Skin, type Style } from "../skins.ts";
+import {
+  type Ball,
+  type Index,
+  type Skin,
+  type Style,
+  motionKey,
+} from "../skins.ts";
 import {
   type Corners,
   type Pieces,
@@ -60,6 +67,7 @@ export interface Shape {
   })[];
   readonly palette?: Skin["palette"];
   readonly range?: Skin["range"];
+  readonly motion?: Motion;
   readonly ball: Ball;
 }
 
@@ -102,13 +110,14 @@ function listsOf(skins: readonly Skin[]): Part[][] {
   const lists = new Map<string, Part[]>();
   for (const [turn, skin] of skins.entries()) {
     const part = { ...onePalette(skin), turn };
-    const { stride, mixes, flex, style } = part;
-    const key = [
+    const { stride, mixes, flex, style, motion } = part;
+    const key = JSON.stringify([
       stride,
       mixes === undefined,
       flex === undefined,
       style.apart ? turn : "",
-    ].join();
+      motionKey(motion),
+    ]);
     listIn(lists, key).push(part);
   }
   return [...lists.values()];
@@ -349,7 +358,7 @@ class Laying {
     runs: readonly number[],
     more: Partial<Shape>,
   ): void {
-    const { turn, style, palette, range, ball } = this.#part(group);
+    const { turn, style, palette, range, motion, ball } = this.#part(group);
     this.drafts.push({
       turn,
       level,
@@ -360,6 +369,7 @@ class Laying {
       ball,
       ...(palette && { palette }),
       ...(range && { range }),
+      ...(motion && { motion }),
       ...more,
     });
   }
@@ -433,10 +443,10 @@ class Laying {
   #alike(triangles: Triangles): readonly (readonly number[])[] {
     const draws = new Map<string, number[][]>();
     for (const group of triangles.keys()) {
-      const { style, palette } = this.#part(group);
+      const { style, palette, motion } = this.#part(group);
       const key =
         style.rows === undefined
-          ? `|${style.cast}|${palette?.join()}`
+          ? `|${style.cast}|${palette?.join()}|${motionKey(motion)}`
           : String(group);
       const lists = listIn(draws, key);
       const last = lists.at(-1);

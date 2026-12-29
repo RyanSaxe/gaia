@@ -173,7 +173,7 @@ function pads(
     const tone =
       0.02 + 0.14 * (noise(px * 0.8, pz * 0.8) - 0.5) + 0.05 * (draw() - 0.5);
     const dir: Vec3 = [draw() - 0.5, 0, draw() - 0.5];
-    const leaf = { dir, mark: MARK.dab, face: 0, lift: 0 };
+    const leaf = { dir, mark: MARK.dab, face: 0, lift: 0, flex: 0.015 };
     if (fine === 0) {
       solids.add({
         ...leaf,
@@ -225,6 +225,7 @@ function waterLily(
       tone: isOuter ? -0.03 : 0.05,
       face: 0.3,
       seed: draw(),
+      flex: 0.015,
     });
   }
   marks.add({
@@ -238,6 +239,7 @@ function waterLily(
     tone: 0,
     face: 0.8,
     seed: draw(),
+    flex: 0.015,
   });
 }
 
@@ -270,6 +272,7 @@ function duckweed(
       face: 0,
       lift: 0,
       seed: draw(),
+      flex: 0.015,
     });
   }
 }

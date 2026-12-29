@@ -71,6 +71,51 @@ export interface Placed extends Place {
   readonly marks: number;
 }
 
+/** Rigid-body GPU motion applied to a moving sub-part in local space before stand placement. */
+export type Motion =
+  | {
+      readonly kind: "spin";
+      /** Local-space pivot point in meters. */
+      readonly pivot: Vec3;
+      /** Local-space unit rotation axis. */
+      readonly axis: Vec3;
+      /** Radians per second. */
+      readonly speed: number;
+      readonly phase?: number;
+    }
+  | {
+      readonly kind: "bob";
+      /** Local-space buoyancy pivot (typically waterline center). */
+      readonly pivot: Vec3;
+      /** Vertical heave amplitude in meters. */
+      readonly amp: number;
+      /** Gentle roll/pitch amplitude in radians (default 0.045). */
+      readonly roll?: number;
+      /** Radians per second (default 1.35). */
+      readonly speed?: number;
+      readonly phase?: number;
+    }
+  | {
+      readonly kind: "sway";
+      /** Local-space suspension pivot (top beam/hook). */
+      readonly pivot: Vec3;
+      /** Local-space unit hinge axis. */
+      readonly axis: Vec3;
+      /** Max swing angle in radians. */
+      readonly amp: number;
+      /** Radians per second (default 1.2). */
+      readonly speed?: number;
+      readonly phase?: number;
+    };
+
+/** Surfaces painted into a rigidly moving sub-part (waterwheel, windmill sails, boat hull, hanging lantern). */
+export interface MovingPart {
+  readonly motion: Motion;
+  readonly wood: Solids;
+  readonly built: Solids;
+  readonly washes: Wash[];
+}
+
 export interface Wash {
   readonly mesh: Mesh;
   /** Its ramp, or that of each vertex. One of up to four ramps needs none. */
@@ -151,6 +196,8 @@ export class Paint {
   /** What was made: posts, planks and walls. */
   readonly built = new Solids();
   readonly washes: Wash[] = [];
+  /** Sub-parts whose surfaces move rigidly on the GPU in local space. */
+  readonly movingParts: MovingPart[] = [];
   #placed: Placed[] = [];
   readonly #parts: Parts;
   #placedMarks = 0;
@@ -158,6 +205,19 @@ export class Paint {
   constructor(parts: Parts) {
     this.#parts = parts;
     this.built.grained(streaks(this.bags.solids, this.built.draw));
+  }
+
+  /** Creates a moving sub-part bucket whose wood, built solids and washes share `motion`. */
+  moving(motion: Motion): MovingPart {
+    // Moving timber is not grained into static billboard marks, which would stay fixed while the solid moves.
+    const part: MovingPart = {
+      motion,
+      wood: new Solids(),
+      built: new Solids(),
+      washes: [],
+    };
+    this.movingParts.push(part);
+    return part;
   }
 
   /** Places a part. */

@@ -21,6 +21,7 @@ export {
 } from "./marks.ts";
 export { merged } from "./merge.ts";
 export { Box } from "./box.ts";
+export type { Motion } from "@gaia/forms";
 export {
   type Ball,
   type Index,

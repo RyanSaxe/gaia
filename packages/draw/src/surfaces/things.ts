@@ -4,7 +4,7 @@ import type { Shapes } from "@gaia/pieces";
 import { Program } from "../gl/program.ts";
 import type { Frame, Slice } from "../view/frame.ts";
 import type { Group } from "../view/seen.ts";
-import { Painter } from "./painter.ts";
+import { Painter, Told, tellMotion } from "./painter.ts";
 import {
   type HeldShapes,
   type Run,
@@ -61,11 +61,13 @@ export class Things {
   readonly #held = new Map<string, Held>();
   readonly #painter: Painter;
   readonly #depth: Program;
+  readonly #depthTold: Told;
 
   constructor(gl: Gl) {
     this.#gl = gl;
     this.#painter = new Painter(gl, "thing", ["given"]);
     this.#depth = new Program(gl, depthText("thing"));
+    this.#depthTold = new Told(this.#depth);
   }
 
   get programs(): readonly Program[] {
@@ -156,8 +158,10 @@ export class Things {
     for (const group of near) {
       const held = this.#held.get(group.build);
       if (!held) continue;
-      this.#depth.set("uDrape", held.drape);
-      this.#drawRuns(runsOf(group, held), group);
+      this.#depthTold.number("uDrape", held.drape);
+      this.#drawRuns(runsOf(group, held), group, (run) =>
+        tellMotion(this.#depthTold, run.motion),
+      );
     }
   }
 
