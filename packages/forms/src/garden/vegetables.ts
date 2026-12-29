@@ -107,6 +107,7 @@ function head(
       row,
       tone: lerp(-0.16, 0.05, f) + wobble(draw, 0.06),
       face: 0.35,
+      flex: lerp(0.014, 0.003, f),
       seed: draw(),
     });
   }

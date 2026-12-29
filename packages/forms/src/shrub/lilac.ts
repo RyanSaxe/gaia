@@ -113,8 +113,8 @@ export function lilac(g: Growing): Grown {
     return boughAt(draw, x, z, w * k, top, tall);
   });
   const [row, near] = oneOf(LILACS[temper], draw);
-  for (const bough of crown) stem(g, bough);
   const boughs = aged(g, crown, { sink: 0.3 });
+  for (const bough of boughs) stem(g, bough);
   heap(planter, draw, boughs, {
     n: n * 0.56,
     care,

@@ -101,22 +101,29 @@ function mapRuinRow(row: number): number {
 }
 
 /** Replaces glowing night ramps with cold dark/slate in ruins so age 4 never glows. */
-function darkenPaintForRuin(paint: Paint): void {
-  for (let i = 0; i < paint.wood.rows.length; i++) {
-    const r = paint.wood.rows[i] as number;
-    if (GLOW_ROWS.has(r)) paint.wood.rows[i] = mapRuinRow(r);
+function darkenSolidsAndWashes(
+  target: Pick<Paint, "wood" | "built" | "washes">,
+): void {
+  for (let i = 0; i < target.wood.rows.length; i++) {
+    const r = target.wood.rows[i] as number;
+    if (GLOW_ROWS.has(r)) target.wood.rows[i] = mapRuinRow(r);
   }
-  for (let i = 0; i < paint.built.rows.length; i++) {
-    const r = paint.built.rows[i] as number;
-    if (GLOW_ROWS.has(r)) paint.built.rows[i] = mapRuinRow(r);
+  for (let i = 0; i < target.built.rows.length; i++) {
+    const r = target.built.rows[i] as number;
+    if (GLOW_ROWS.has(r)) target.built.rows[i] = mapRuinRow(r);
   }
-  for (let i = 0; i < paint.washes.length; i++) {
-    const wash = paint.washes[i];
+  for (let i = 0; i < target.washes.length; i++) {
+    const wash = target.washes[i];
     if (wash === undefined) continue;
     if (typeof wash.row === "number" && GLOW_ROWS.has(wash.row)) {
-      paint.washes[i] = { ...wash, row: mapRuinRow(wash.row) };
+      target.washes[i] = { ...wash, row: mapRuinRow(wash.row) };
     }
   }
+}
+
+function darkenPaintForRuin(paint: Paint): void {
+  darkenSolidsAndWashes(paint);
+  for (const part of paint.movingParts) darkenSolidsAndWashes(part);
   if (paint.placed.length > 0) {
     const updated = paint.placed.map((entry) =>
       entry.row !== undefined && GLOW_ROWS.has(entry.row)

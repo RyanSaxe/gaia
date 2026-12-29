@@ -2,11 +2,70 @@
 // corners share a vertex array: their indices lie behind each other in one buffer, so
 // that those a pass of depth alone draws together are neighbors and become one draw.
 
-import type { Ball, Pool, Shape, Shapes, TileSurface } from "@gaia/pieces";
+import type {
+  Ball,
+  Motion,
+  Pool,
+  Shape,
+  Shapes,
+  TileSurface,
+} from "@gaia/pieces";
 import { STAND_BYTES } from "../view/stand.ts";
 import { AT } from "./text/index.ts";
 
 type Gl = WebGL2RenderingContext;
+
+const UP_AXIS = [0, 1, 0] as const;
+
+export interface EncodedMotion {
+  readonly kind: number;
+  readonly pivot: readonly number[];
+  readonly axis: readonly number[];
+  readonly params: readonly [number, number, number, number];
+}
+
+/** Encodes a `Motion` into its GPU uniform values (`uMotionKind`, `uMotionPivot`, `uMotionAxis`, `uMotionParams`). */
+export function encodeMotion(motion: Motion): EncodedMotion {
+  const phase = motion.phase ?? 0;
+  if (motion.kind === "spin") {
+    return {
+      kind: 1,
+      pivot: motion.pivot,
+      axis: motion.axis,
+      params: [motion.speed, 0, 0, phase],
+    };
+  }
+  if (motion.kind === "bob") {
+    return {
+      kind: 2,
+      pivot: motion.pivot,
+      axis: UP_AXIS,
+      params: [motion.speed ?? 1.35, motion.amp, motion.roll ?? 0.045, phase],
+    };
+  }
+  return {
+    kind: 3,
+    pivot: motion.pivot,
+    axis: motion.axis,
+    params: [motion.speed ?? 1.2, motion.amp, 0, phase],
+  };
+}
+
+const sameList = (a: readonly number[], b: readonly number[]): boolean =>
+  a.length === b.length && a.every((v, i) => v === b[i]);
+
+function sameMotion(a: Motion | undefined, b: Motion | undefined): boolean {
+  if (a === b) return true;
+  if (a === undefined || b === undefined) return false;
+  const ea = encodeMotion(a);
+  const eb = encodeMotion(b);
+  return (
+    ea.kind === eb.kind &&
+    sameList(ea.pivot, eb.pivot) &&
+    sameList(ea.axis, eb.axis) &&
+    sameList(ea.params, eb.params)
+  );
+}
 
 /** A stretch of indices. */
 export interface Run {
@@ -18,6 +77,8 @@ export interface Run {
   readonly count: number;
   /** What it lies in. Stretches that were joined don't tell. */
   readonly ball?: Ball;
+  /** Optional local-space GPU rigid motion shared by every corner in this run. */
+  readonly motion?: Motion;
 }
 
 export interface HeldShape extends Run {
@@ -191,7 +252,8 @@ function joined(gl: Gl, runs: readonly Run[]): readonly Run[] {
     const size = run.type === gl.UNSIGNED_SHORT ? 2 : 4;
     const cut = run.mode === gl.TRIANGLE_STRIP ? size : 0;
     const i = made.findLastIndex(
-      ({ vao, mode }) => vao === run.vao && mode === run.mode,
+      ({ vao, mode, motion }) =>
+        vao === run.vao && mode === run.mode && sameMotion(motion, run.motion),
     );
     const last = made[i];
     if (last && last.first + last.count * size + cut === run.first) {
@@ -199,8 +261,16 @@ function joined(gl: Gl, runs: readonly Run[]): readonly Run[] {
       const { ball: _ball, ...rest } = last;
       made[i] = { ...rest, count };
     } else {
-      const { vao, mode, type, first, count, ball } = run;
-      made.push({ vao, mode, type, first, count, ...(ball && { ball }) });
+      const { vao, mode, type, first, count, ball, motion } = run;
+      made.push({
+        vao,
+        mode,
+        type,
+        first,
+        count,
+        ...(ball && { ball }),
+        ...(motion && { motion }),
+      });
     }
   }
   return made;
@@ -233,15 +303,16 @@ const lookOf = ({
   styles,
   palette,
   ball,
-}: Pick<Shape, "ball" | "palette" | "style" | "styles">): Omit<
-  HeldShape,
-  Exclude<keyof Run, "ball">
-> => ({
+  motion,
+}: Pick<Shape, "ball" | "palette" | "style" | "styles"> & {
+  readonly motion?: Motion;
+}): Omit<HeldShape, Exclude<keyof Run, "ball" | "motion">> => ({
   ball,
   patch: style.patch,
   rough: style.rough,
   second: style.second,
   palette: palette ?? NOWHERE,
+  ...(motion && { motion }),
   ...(style.rows && { rows: style.rows }),
   ...(styles && {
     styles: styles.flatMap(({ patch, rough, second, from }) => [

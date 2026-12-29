@@ -4,7 +4,15 @@
 // entry porch, and warm miller's lamps. At age 4 tiles slip, wheel paddles snap,
 // moss clogs trough and stonework, and all lamps extinguish.
 
-import { type Vec3, clamp, drawsFrom, lerp, noise, oneOf } from "@gaia/numbers";
+import {
+  TAU,
+  type Vec3,
+  clamp,
+  drawsFrom,
+  lerp,
+  noise,
+  oneOf,
+} from "@gaia/numbers";
 import { type Draw, UP, wobble } from "../beds/chance.ts";
 import { cylinderOf } from "../bodies.ts";
 import type { Form } from "../form.ts";
@@ -734,25 +742,33 @@ class WatermillBuilder {
       .shifted(0, beamEnd[1] - 0.16, beamEnd[2] - 0.14);
     j.add(wheel, R.dark, 0.08);
     if (!site.isRuined) {
+      const sackPart = site.paint.moving({
+        kind: "sway",
+        pivot: j.at(0, beamEnd[1] - 0.16, beamEnd[2] - 0.14),
+        axis: [0, 0, 1],
+        amp: 0.055,
+        speed: 1.0,
+        phase: ((this.#seed * 0.6180339887) % 1) * TAU,
+      });
       const rope = cylinderOf(0.022, 0.022, 1.4, 6).shifted(
         0,
         beamEnd[1] - 0.88,
         beamEnd[2] - 0.14,
       );
-      j.add(rope, R.straw, 0.02);
+      sackPart.wood.add(rope, R.straw, 0.02, frame);
       // Plump miller's flour sack suspended from the hoist rope.
       const sack = cylinderOf(0.18, 0.28, 0.62, 10).shifted(
         0,
         beamEnd[1] - 1.72,
         beamEnd[2] - 0.14,
       );
-      j.add(sack, R.cream, -0.06);
+      sackPart.wood.add(sack, R.cream, -0.06, frame);
       const tie = cylinderOf(0.14, 0.18, 0.14, 8).shifted(
         0,
         beamEnd[1] - 1.38,
         beamEnd[2] - 0.14,
       );
-      j.add(tie, R.straw, -0.04);
+      sackPart.wood.add(tie, R.straw, -0.04, frame);
     }
   }
 

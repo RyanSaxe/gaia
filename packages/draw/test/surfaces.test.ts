@@ -11,7 +11,16 @@ import {
   frameOf,
   sliceOf,
 } from "@gaia/draw";
-import { Paint, Parts, curve, gridOf, limbOf, sphereOf } from "@gaia/forms";
+import {
+  type Motion,
+  Paint,
+  Parts,
+  boxOf,
+  curve,
+  gridOf,
+  limbOf,
+  sphereOf,
+} from "@gaia/forms";
 import {
   DOORSTEP,
   FAR,
@@ -21,7 +30,7 @@ import {
   skinsOf,
 } from "@gaia/pieces";
 import { describe, expect, it } from "vitest";
-import { PaperChip } from "./chip.ts";
+import { type Drawn, PaperChip } from "./chip.ts";
 
 const LIGHT = {} as LightValues;
 
@@ -240,6 +249,111 @@ describe("surfaces", () => {
       expect(pass?.program).toContain("uNoise");
     }
     expect(shadow?.told["uTime"]).toBe(2.5);
+  });
+
+  it("animates water, foam, and flickering lamps in painted surfaces", () => {
+    const chip = new PaperChip();
+    const surfaces = surfacesOn(chip);
+    surfaces.holdThing("stone", stone());
+    surfaces.draw(frameAt(8, { near: [group("stone", 8)] }));
+    const program = chip.drawn[0]?.program ?? "";
+    expect(program).toContain("isWater");
+    expect(program).toContain("isFoam");
+    expect(program).toContain("uTime");
+    expect(program).toContain("flicker");
+  });
+
+  it("wires GPU rigid motion uniforms into painted and depth thing shaders without merging moving runs", () => {
+    const spin: Motion = {
+      kind: "spin",
+      pivot: [0, 2.2, 0],
+      axis: [0, 0, 1],
+      speed: 0.85,
+      phase: 0.3,
+    };
+    const bob: Motion = {
+      kind: "bob",
+      pivot: [0, 0, 0],
+      amp: 0.06,
+      roll: 0.04,
+      speed: 1.4,
+      phase: 0.5,
+    };
+    const sway: Motion = {
+      kind: "sway",
+      pivot: [1.2, 3, 0],
+      axis: [1, 0, 0],
+      amp: 0.1,
+      speed: 1.1,
+      phase: 0.2,
+    };
+    const paint = new Paint(new Parts());
+    paint.washes.push({
+      mesh: boxOf(2, 2, 2),
+      row: 3,
+      patch: 1,
+      rough: 0.15,
+    });
+    paint.moving(spin).washes.push({
+      mesh: gridOf((u, v) => [u, 2.2 + v, 0], 3, 3).withFlex(
+        (_, i) => Math.floor(i / 4) / 3,
+      ),
+      row: 4,
+      patch: 0.8,
+      rough: 0.1,
+    });
+    paint.moving(bob).built.box([0, 0, 0], [1.5, 0.5, 3], 5);
+    paint.moving(sway).built.box([1.2, 2.5, 0], [0.3, 0.4, 0.3], 6);
+
+    const { shapes, pools } = shaped(skinsOf([paint]), { levels: [DOORSTEP] });
+    const chip = new PaperChip();
+    const surfaces = surfacesOn(chip);
+    surfaces.holdThing("mill", {
+      look: { shapes, pools, sweeps: [] },
+      radius: 4,
+    });
+    const near = [group("mill", 8)];
+    surfaces.draw(frameAt(8, { near }));
+    expect(chip.drawn).toHaveLength(4);
+    const [stat, spun, bobbed, swayed] = chip.drawn as [
+      Drawn,
+      Drawn,
+      Drawn,
+      Drawn,
+    ];
+    expect(chip.drawn.map((d) => d.told["uMotionKind"])).toEqual([0, 1, 2, 3]);
+    expect(stat.told["uMotionPivot"]).toBeUndefined();
+    expect(spun.told["uMotionPivot"]).toEqual([0, 2.2, 0]);
+    expect(spun.told["uMotionAxis"]).toEqual([0, 0, 1]);
+    expect(spun.told["uMotionParams"]).toEqual([0.85, 0, 0, 0.3]);
+    expect(bobbed.told["uMotionParams"]).toEqual([1.4, 0.06, 0.04, 0.5]);
+    expect(swayed.told["uMotionAxis"]).toEqual([1, 0, 0]);
+    expect(swayed.told["uMotionParams"]).toEqual([1.1, 0.1, 0, 0.2]);
+    expect(stat.program).toContain("applyRigidMotion");
+    expect(stat.program).toContain("rotAxis");
+
+    // Shadow cast and depth hide keep static & moving runs separate and set motion uniforms.
+    chip.drawn.length = 0;
+    const matrix = Float32Array.from([
+      1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1,
+    ]);
+    surfaces.cast(
+      sliceOf(
+        matrix,
+        { from: [0, 99, 0], pixels: 20, seen: seenOf(8, { near }), time: 1.5 },
+        LIGHT,
+      ),
+    );
+    expect(chip.drawn).toHaveLength(4);
+    const [castStatic, castSpin] = chip.drawn as [Drawn, Drawn];
+    expect(chip.drawn.map((d) => d.told["uMotionKind"])).toEqual([0, 1, 2, 3]);
+    expect(castStatic.program).toContain("applyRigidMotion");
+    expect(castSpin.told["uMotionPivot"]).toEqual([0, 2.2, 0]);
+
+    chip.drawn.length = 0;
+    surfaces.hide(frameAt(8, { near }));
+    expect(chip.drawn).toHaveLength(4);
+    expect(chip.drawn.map((d) => d.told["uMotionKind"])).toEqual([0, 1, 2, 3]);
   });
 });
 

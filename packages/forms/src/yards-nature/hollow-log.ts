@@ -10,6 +10,7 @@ import { R } from "../paint/light.ts";
 import { MARK } from "../paint/marks.ts";
 import { Paint, type Parts } from "../paint/paint.ts";
 import { normalized } from "../paint/turns.ts";
+import { gridOf } from "../surface.ts";
 import { tubeOf } from "../tube.ts";
 import { Matrix4 } from "../three.ts";
 import {
@@ -27,7 +28,50 @@ export interface HollowLogAsked {
   readonly rand: Stream;
 }
 
-/** Hollowed horizontal trunk shell with dark recessed interior bore and splintered ends. */
+/** Annular wood end-wall + inward-facing dark recessed cavity tunnel at one end of a hollow log. */
+function buildRecessedOpening(
+  paint: Paint,
+  side: -1 | 1,
+  endX: number,
+  cy: number,
+  rimR: number,
+  recessDepth: number,
+): void {
+  const innerR = rimR * 0.64;
+  // Annular heartwood wall ring with a real open hole in the center.
+  const ring = gridOf(
+    (u, v) => {
+      const a = u * TAU;
+      const r = side > 0 ? lerp(innerR, rimR, v) : lerp(rimR, innerR, v);
+      return [endX, cy + Math.sin(a) * r, Math.cos(a) * r];
+    },
+    12,
+    1,
+  );
+  paint.wood.add(ring, R.bone, -0.08);
+  // Inward-facing recessed dark cavity tunnel running deep inside the log.
+  const deepX = endX - side * recessDepth;
+  const x0 = Math.min(endX, deepX);
+  const x1 = Math.max(endX, deepX);
+  const bore = gridOf(
+    (u, v) => {
+      const a = u * TAU;
+      const x = lerp(x0, x1, v);
+      const r = innerR * lerp(0.92, 1, side > 0 ? v : 1 - v);
+      return [x, cy + Math.sin(a) * r, Math.cos(a) * r];
+    },
+    12,
+    2,
+  );
+  paint.wood.add(bore, R.dark, -0.18);
+  // Recessed dark interior back wall deep inside the cavity.
+  const backCap = discOf(innerR * 0.94, 12)
+    .turnedY((side * Math.PI) / 2)
+    .shifted(deepX, cy, 0);
+  paint.wood.add(backCap, R.dark, -0.2);
+}
+
+/** Hollowed horizontal trunk shell with true recessed interior bore and splintered ends. */
 function buildHollowTrunk(
   paint: Paint,
   draw: Draw,
@@ -38,23 +82,16 @@ function buildHollowTrunk(
 ): void {
   const cy = radius * 0.76;
   const barkRow = age >= 4 ? R.timber : R.bark;
-  // Open-ended outer log shell + dark inner hollow cavity discs recessed inside both ends.
+  // Open-ended outer log shell + real recessed hollow openings at both ends.
   const shell = cylinderOf(radius * 0.92, radius * 1.06, length, 12, 4, true)
     .turnedZ(Math.PI / 2)
     .shifted(0, cy, 0);
   paint.wood.add(shell, barkRow, -0.06 - decay * 0.04);
-  for (const side of [-1, 1]) {
+  const recessDepth = length * 0.34;
+  for (const side of [-1, 1] as const) {
     const endX = side * (length * 0.5);
-    const rimR = side > 0 ? radius * 0.92 : radius * 1.06;
-    // Pale-wood wall thickness ring around the dark hollow mouth.
-    const outerCap = discOf(rimR, 12)
-      .turnedY((side * Math.PI) / 2)
-      .shifted(endX, cy, 0);
-    paint.wood.add(outerCap, R.bone, -0.08);
-    const darkHole = discOf(rimR * 0.66, 12)
-      .turnedY((side * Math.PI) / 2)
-      .shifted(endX + side * 0.012, cy, 0);
-    paint.wood.add(darkHole, R.dark, -0.14);
+    const rimR = side < 0 ? radius * 0.92 : radius * 1.06;
+    buildRecessedOpening(paint, side, endX, cy, rimR, recessDepth);
     // Jagged splintered bark lips protruding past the broken end.
     for (let s = 0; s < 5; s++) {
       const a = (s / 5) * TAU + wobble(draw, 0.35);

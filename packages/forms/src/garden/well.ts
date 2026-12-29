@@ -256,9 +256,69 @@ function windlass({ site }: Sunk): void {
   paint.wood.add(bucket, R.timber, 0.04);
 }
 
-/** Boards in three courses on both sides of its roof. One side has gone when few come. */
+/** Timber gable trusses, ridge beam, purlins, and roof boards in three courses. One slope has gone when few come. */
 function roofOf({ site, draw, age }: Sunk): void {
-  for (const e of age > 2 ? [-1] : [-1, 1]) {
+  const slopes = age > 2 ? ([-1] as const) : ([-1, 1] as const);
+  // Ridge beam uniting the two gable trusses along the peak of the roof.
+  board(site, {
+    from: [-0.86, 2.08, 0],
+    to: [0.86, 2.08, 0],
+    wide: 0.075,
+    thick: 0.075,
+    across: [0, 0, 1],
+    row: R.timber,
+    tone: -0.05,
+  });
+  // Gable tie beams, king posts, and rafters resting directly on top of the windlass posts (y = 1.72).
+  for (const sx of [-0.71, 0.71]) {
+    board(site, {
+      from: [sx, 1.68, -0.56],
+      to: [sx, 1.68, 0.56],
+      wide: 0.085,
+      thick: 0.075,
+      across: [1, 0, 0],
+      row: R.timber,
+      tone: -0.04,
+    });
+    board(site, {
+      from: [sx, 1.68, 0],
+      to: [sx, 2.08, 0],
+      wide: 0.075,
+      thick: 0.075,
+      across: [1, 0, 0],
+      row: R.timber,
+      tone: -0.04,
+    });
+    for (const e of slopes) {
+      board(site, {
+        from: [sx, 2.09, 0],
+        to: [sx, 1.61, e * 0.62],
+        wide: 0.07,
+        thick: 0.07,
+        across: [1, 0, 0],
+        row: R.timber,
+        tone: -0.03,
+      });
+    }
+  }
+  // Longitudinal purlins tying the rafters together under the roof courses.
+  for (const e of slopes) {
+    for (const [py, pz] of [
+      [1.87, 0.28],
+      [1.68, 0.52],
+    ] as const) {
+      board(site, {
+        from: [-0.85, py, e * pz],
+        to: [0.85, py, e * pz],
+        wide: 0.055,
+        thick: 0.055,
+        across: [0, 1, 0],
+        row: R.timber,
+        tone: -0.04,
+      });
+    }
+  }
+  for (const e of slopes) {
     for (let i = 0; i < 9; i++) {
       for (let j = 0; j < 3; j++) {
         const u = lerp(-0.85, 0.85, (i + 0.5) / 9);

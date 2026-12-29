@@ -6,8 +6,24 @@ import { type Mesh, vertexOf } from "../mesh.ts";
 import { Surface } from "../surface.ts";
 import { Matrix4, Quaternion, Vector3 } from "../three.ts";
 import { PER_MARK } from "./marks.ts";
-import { BAGS, type Paint, type Placed } from "./paint.ts";
+import {
+  BAGS,
+  type Motion,
+  type Paint,
+  type Placed,
+  type Wash,
+} from "./paint.ts";
 import type { Solids, Sweep } from "./solids.ts";
+
+/** Transforms a `Motion`'s local-space pivot (full matrix) and rotation/hinge axis (upper 3x3, re-normalized) through `pose`. */
+export function motionUnder(motion: Motion, pose: Matrix4): Motion {
+  const pivot: Vec3 = new Vector3(...motion.pivot).applyMatrix4(pose).toArray();
+  if (motion.kind === "bob") return { ...motion, pivot };
+  const axis: Vec3 = new Vector3(...motion.axis)
+    .transformDirection(pose)
+    .toArray();
+  return { ...motion, pivot, axis };
+}
 
 /** Where a paint is set down: its place, and the way it is turned about the upright axis. */
 class Spot {
@@ -16,6 +32,7 @@ class Spot {
   readonly #cos: number;
   readonly #sin: number;
   readonly #spin: Quaternion;
+  readonly #pose: Matrix4;
 
   constructor(at: Vec3, yaw: number) {
     this.#at = at;
@@ -23,6 +40,7 @@ class Spot {
     this.#cos = Math.cos(yaw);
     this.#sin = Math.sin(yaw);
     this.#spin = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), yaw);
+    this.#pose = new Matrix4().makeRotationY(yaw).setPosition(...at);
   }
 
   turned(way: Vec3): Vec3 {
@@ -38,17 +56,23 @@ class Spot {
     ];
   }
 
-  mesh({ positions, normals, index, flex }: Mesh): Surface {
-    const pose = new Matrix4()
-      .makeRotationY(this.#yaw)
-      .setPosition(...this.#at);
+  mesh(from: Mesh): Surface {
+    const { positions, normals, index, flex } = from;
+    const tone =
+      "tone" in from
+        ? (from as { readonly tone?: ArrayLike<number> | undefined }).tone
+        : undefined;
     return new Surface(
       Float32Array.from(positions),
       Float32Array.from(normals),
       index,
-      undefined,
+      tone && Float32Array.from(tone),
       flex && Float32Array.from(flex),
-    ).under(pose);
+    ).under(this.#pose);
+  }
+
+  motion(from: Motion): Motion {
+    return motionUnder(from, this.#pose);
   }
 
   placed({ p, turn, light, ...rest }: Placed): Placed {
@@ -118,6 +142,18 @@ function pourSolids(to: Solids, from: Solids, spot: Spot): void {
   for (const sweep of from.sweeps) to.sweeps.push(swept(sweep, spot));
 }
 
+function pourWashes(to: Wash[], from: readonly Wash[], spot: Spot): void {
+  for (const wash of from) {
+    const mesh = spot.mesh(wash.mesh);
+    const tone = wash.tone ?? mesh.tone;
+    to.push({
+      ...wash,
+      mesh,
+      ...(tone === undefined ? {} : { tone }),
+    });
+  }
+}
+
 /** Pours all of a paint into another, set down at a place and turned by `yaw`. The paint it came from stays as it was. */
 export function pour(
   to: Paint,
@@ -145,8 +181,12 @@ export function pour(
   }
   pourSolids(to.wood, from.wood, spot);
   pourSolids(to.built, from.built, spot);
-  for (const wash of from.washes) {
-    to.washes.push({ ...wash, mesh: spot.mesh(wash.mesh) });
+  pourWashes(to.washes, from.washes, spot);
+  for (const part of from.movingParts) {
+    const dest = to.moving(spot.motion(part.motion));
+    pourSolids(dest.wood, part.wood, spot);
+    pourSolids(dest.built, part.built, spot);
+    pourWashes(dest.washes, part.washes, spot);
   }
   to.placeAgain([...to.placed, ...from.placed.map((use) => spot.placed(use))]);
 }

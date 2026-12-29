@@ -82,6 +82,7 @@ function nettle({ bags: { leaves } }: Paint, draw: Draw, k: number): void {
     row: R.leaf,
     tone: -0.16,
     face: 0.95,
+    flex: 0.006,
     seed: 0.5,
   });
 }

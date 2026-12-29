@@ -83,8 +83,46 @@ vec3 clothNormal(vec3 n, float rippleGrad) {
 }
 `;
 
+/** Rigid local-space motion for spinning wheels/sails, bobbing boats, and swaying fixtures; zero cost when uMotionKind < 0.5. */
+const RIGID_MOTION = /* glsl */ `
+uniform float uMotionKind;
+uniform vec3 uMotionPivot, uMotionAxis;
+uniform vec4 uMotionParams; // x: speed, y: amp, z: roll, w: phase
+vec3 rotAxis(vec3 v, vec3 k, float a) {
+  float c = cos(a), s = sin(a);
+  return v*c + cross(k, v)*s + k*(dot(k, v)*(1.0 - c));
+}
+void applyRigidMotion(inout vec3 at, inout vec3 nm) {
+  if (uMotionKind < 0.5) return;
+  vec3 rel = at - uMotionPivot;
+  if (uMotionKind < 1.5) {
+    // spin
+    float a = uTime*uMotionParams.x + uMotionParams.w;
+    at = uMotionPivot + rotAxis(rel, uMotionAxis, a);
+    nm = rotAxis(nm, uMotionAxis, a);
+  } else if (uMotionKind < 2.5) {
+    // bob (vertical heave + gentle multi-axis pitch/roll rock)
+    float t = uTime*uMotionParams.x + uMotionParams.w;
+    float heave = sin(t)*uMotionParams.y + sin(t*1.63 + 1.1)*uMotionParams.y*0.35;
+    float rx = sin(t*0.87 + 0.4)*uMotionParams.z;
+    float rz = cos(t*1.11 + 1.7)*uMotionParams.z*0.75;
+    rel = rotAxis(rel, vec3(1., 0., 0.), rx);
+    rel = rotAxis(rel, vec3(0., 0., 1.), rz);
+    nm = rotAxis(rotAxis(nm, vec3(1., 0., 0.), rx), vec3(0., 0., 1.), rz);
+    at = uMotionPivot + rel + vec3(0., heave, 0.);
+  } else {
+    // sway (gentle wind-paced pendulum around pivot & axis)
+    float t = uTime*uMotionParams.x + uMotionParams.w;
+    float a = (sin(t) + 0.35*sin(t*1.73 + 0.9))*uMotionParams.y;
+    at = uMotionPivot + rotAxis(rel, uMotionAxis, a);
+    nm = rotAxis(nm, uMotionAxis, a);
+  }
+}
+`;
+
 const THING = /* glsl */ `
-  vec3 at = solidPos(), nm = solidNormal();${placeStand("uDrape")}
+  vec3 at = solidPos(), nm = solidNormal();
+  applyRigidMotion(at, nm);${placeStand("uDrape")}
   float rippleGrad = 0.0;
   p += clothWind(p, aFlex, rippleGrad);
   vP = p;${TURN_STAND}
@@ -107,7 +145,8 @@ const placeText = (place: Place): string =>
 
 function paintedCorners(place: Place, paint: "ramps" | "shares"): string {
   const { declared, told } = TELL[paint];
-  return /* glsl */ `${HEAD}${PLACE}${PAINT}${placeText(place)}${CLOTH_WIND}${CLOTH_NORMAL}${declared}
+  const motion = place === "thing" ? RIGID_MOTION : "";
+  return /* glsl */ `${HEAD}${PLACE}${PAINT}${placeText(place)}${CLOTH_WIND}${motion}${CLOTH_NORMAL}${declared}
 out vec3 vP, vN;
 flat out uint vWM;
 
@@ -144,9 +183,10 @@ export const depthText = (place: Place): ProgramText => ({
   label: `the depth of a ${place}`,
   vertex:
     place === "thing"
-      ? /* glsl */ `${HEAD}${PLACE}${placeText(place)}${CLOTH_WIND}
+      ? /* glsl */ `${HEAD}${PLACE}${placeText(place)}${CLOTH_WIND}${RIGID_MOTION}
 void main() {${readStand(false)}
-  vec3 at = solidPos();${placeStand("uDrape")}
+  vec3 at = solidPos(), nm = vec3(0., 1., 0.);
+  applyRigidMotion(at, nm);${placeStand("uDrape")}
   float rippleGrad = 0.0;
   p += clothWind(p, aFlex, rippleGrad);
   gl_Position = uViewProj*vec4(p, 1.);

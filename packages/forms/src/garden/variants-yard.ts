@@ -22,7 +22,7 @@ import { polar } from "../shrub/growing.ts";
 import { Surface, gridOf } from "../surface.ts";
 import { thread } from "../tree/twigs.ts";
 import { tubeOf } from "../tube.ts";
-import { Matrix4 } from "../three.ts";
+import { Matrix4, Vector3 } from "../three.ts";
 import {
   DECAY,
   flowerTuft,
@@ -38,23 +38,40 @@ import { MIDDLE, type Yard, standIn, turf, wildAt } from "./yard.ts";
 
 const WELL_STONE_ROWS = [R.stone, R.stone, R.bone, R.ochre, R.lichen] as const;
 
-/** Ground-seated dark mortar shaft, shadowed water basin, and subtle surface glint strokes. */
+/** Ground-seated hollow octagonal stone curb ring around a visible water pool. */
 function buildWellShaftAndWater(
   paint: Yard["firm"]["paint"],
   draw: () => number,
 ): void {
+  // Sub-grade foundation plinth terminating well below the water pool (top y = 0.08).
   paint.wood.add(
     cylinderOf(0.75, 0.81, 0.36, 8).shifted(0, -0.1, 0),
     R.stone,
     -0.18,
   );
-  paint.wood.add(
-    cylinderOf(0.64, 0.67, 1.04, 8).shifted(0, 0.2, 0),
-    R.stone,
-    -0.25,
+  // True hollow octagonal curb wall (outer r ~0.65, inner r = 0.50) so the water pool at y = 0.56 is open to the sky.
+  const curbOutline: readonly (readonly [number, number])[] = [
+    [0.67, -0.3],
+    [0.64, 0.72],
+    [0.5, 0.72],
+    [0.5, 0.42],
+  ];
+  const curbRing = gridOf(
+    (u, v) => {
+      const a = -u * TAU;
+      const [r, y] = curbOutline[Math.round(v * 3)] as readonly [
+        number,
+        number,
+      ];
+      return polar(a, r, y);
+    },
+    8,
+    3,
   );
+  paint.wood.add(curbRing, R.stone, -0.25);
+  // Dark recessed well basin floor + shimmering water surface clearly visible inside the curb.
   paint.wood.add(
-    cylinderOf(0.5, 0.5, 0.04, 16).shifted(0, 0.53, 0),
+    cylinderOf(0.5, 0.5, 0.04, 16).shifted(0, 0.52, 0),
     R.dark,
     -0.06,
   );
@@ -78,6 +95,76 @@ function buildWellShaftAndWater(
       seed: draw(),
     });
   }
+}
+
+/** Recessed hollow stone trough with four enclosing walls and an open interior basin. */
+function buildHollowStoneTrough(
+  paint: Yard["firm"]["paint"],
+  draw: () => number,
+  [cx, cy, cz]: Vec3,
+  [w, h, d]: Vec3,
+  wallT: number,
+  fillRow: number,
+  fillTone: number,
+): void {
+  const baseY = cy - h * 0.5;
+  const topY = cy + h * 0.5;
+  const floorH = Math.max(0.08, h * 0.42);
+  const wallH = h - floorH;
+  const wallMidY = baseY + floorH + wallH * 0.5;
+  // Solid bottom stone slab.
+  roughBlock(
+    paint,
+    draw,
+    new Matrix4().makeTranslation(cx, baseY + floorH * 0.5, cz),
+    [w, floorH, d],
+    R.stone,
+    -0.06,
+    0.025,
+    0.04,
+  );
+  // Four enclosing stone walls forming a true recessed cavity.
+  for (const sz of [-1, 1]) {
+    roughBlock(
+      paint,
+      draw,
+      new Matrix4().makeTranslation(
+        cx,
+        wallMidY,
+        cz + sz * (d * 0.5 - wallT * 0.5),
+      ),
+      [w, wallH, wallT],
+      R.stone,
+      -0.03 + wobble(draw, 0.03),
+      0.02,
+      0.06,
+    );
+  }
+  const innerD = Math.max(0.12, d - wallT * 2);
+  for (const sx of [-1, 1]) {
+    roughBlock(
+      paint,
+      draw,
+      new Matrix4().makeTranslation(
+        cx + sx * (w * 0.5 - wallT * 0.5),
+        wallMidY,
+        cz,
+      ),
+      [wallT, wallH, innerD + 0.02],
+      R.stone,
+      -0.04 + wobble(draw, 0.03),
+      0.02,
+      0.06,
+    );
+  }
+  const innerW = Math.max(0.12, w - wallT * 2);
+  // Water or earth fill recessed ~6 cm below the stone rim.
+  paint.built.box(
+    [cx, topY - 0.06, cz],
+    [innerW, 0.03, innerD],
+    fillRow,
+    fillTone,
+  );
 }
 
 /** One course of staggered octagonal ashlar blocks and painterly stone face marks. */
@@ -184,6 +271,35 @@ function buildWellCopingAndMoss(
   }
 }
 
+/** Side windlass support rails and perimeter eaves tie beams connecting the four well corner posts. */
+function buildWellFrameRails(paint: Yard["firm"]["paint"]): void {
+  for (const sx of [-0.52, 0.52]) {
+    paint.built.bar(
+      [sx, 1.32, -0.52],
+      [sx, 1.32, 0.52],
+      [0.085, 0.085],
+      R.timber,
+      -0.04,
+    );
+    paint.built.bar(
+      [sx, 1.85, -0.54],
+      [sx, 1.85, 0.54],
+      [0.085, 0.085],
+      R.timber,
+      -0.05,
+    );
+  }
+  for (const sz of [-0.52, 0.52]) {
+    paint.built.bar(
+      [-0.54, 1.85, sz],
+      [0.54, 1.85, sz],
+      [0.085, 0.085],
+      R.timber,
+      -0.05,
+    );
+  }
+}
+
 /** Four corner pillars, hipped clay-tile roof, windlass crank, rope coil & hooped bucket. */
 function buildWellSuperstructure(
   paint: Yard["firm"]["paint"],
@@ -215,6 +331,7 @@ function buildWellSuperstructure(
     );
     return;
   }
+  buildWellFrameRails(paint);
   paint.wood.add(
     coneOf(1.12, 0.78, 4)
       .turnedY(Math.PI / 4)
@@ -293,24 +410,72 @@ export function wellHipped(yard: Yard, seed: number): void {
     for (let c = 0; c < 4; c++) buildWellCourse(paint, draw, seed, c, 0.175);
     buildWellCopingAndMoss(paint, draw, age, decay);
     buildWellSuperstructure(paint, draw, age, decay);
-    roughBlock(
+    buildHollowStoneTrough(
       paint,
       draw,
-      new Matrix4().makeTranslation(0.95, 0.2, 0.18),
-      [0.46, 0.38, 0.72],
-      R.stone,
-      -0.04,
-      0.03,
-      0.06,
-    );
-    paint.built.box(
-      [0.95, 0.36, 0.18],
-      [0.32, 0.04, 0.56],
+      [0.95, 0.2, 0.18],
+      [0.48, 0.38, 0.74],
+      0.08,
       age >= 4 ? R.earth : R.water,
       -0.08,
     );
   });
   turf(yard, { ...MIDDLE, n: 16, wide: 0.95, wild: wildAt(age) });
+}
+
+/** Animated pouring water stream and trough splash plume from the pitcher pump spout. */
+function buildPumpStream(
+  paint: Yard["firm"]["paint"],
+  draw: () => number,
+  tilt: Matrix4,
+): void {
+  const spoutTip = new Vector3(0, 0.88, 0.42).applyMatrix4(tilt);
+  const waterY = 0.4;
+  const splashZ = 0.46;
+  for (let i = 0; i < 14; i++) {
+    const t = (i + 0.5) / 14;
+    const isFoam = i % 2 === 0;
+    paint.bags.bloom.add({
+      p: [
+        spoutTip.x + wobble(draw, 0.012),
+        lerp(spoutTip.y, waterY, t),
+        lerp(spoutTip.z, splashZ, t * t) + wobble(draw, 0.01),
+      ],
+      n: [0, 0.2, 0.98],
+      dir: normalized([wobble(draw, 0.06), -1, 0.12]),
+      w: lerp(0.036, 0.056, draw()),
+      h: lerp(0.012, 0.022, draw()),
+      mark: isFoam ? MARK.streak : MARK.dab,
+      row: isFoam ? R.foam : R.water,
+      tone: (isFoam ? 0.1 : -0.02) + wobble(draw, 0.06),
+      face: 0.72,
+      lift: 0.008,
+      flex: 0.012,
+      seed: draw(),
+    });
+  }
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * TAU + wobble(draw, 0.35);
+    const r = lerp(0.02, 0.09, draw());
+    paint.bags.bloom.add({
+      p: [
+        spoutTip.x + Math.cos(a) * r,
+        waterY + lerp(0.01, 0.05, draw()),
+        splashZ + Math.sin(a) * r,
+      ],
+      n: UP,
+      dir: normalized([Math.cos(a) * 0.6, 0.8, Math.sin(a) * 0.6]),
+      w: lerp(0.024, 0.044, draw()),
+      h: lerp(0.018, 0.032, draw()),
+      mark: i % 3 === 0 ? MARK.dab : MARK.streak,
+      row: i % 3 === 0 ? R.water : R.foam,
+      tone: 0.08 + wobble(draw, 0.06),
+      face: 0.8,
+      lift: 0.01,
+      flex: 0.01,
+      seed: draw(),
+    });
+  }
 }
 
 /** Well variant "pump": cast-iron village pitcher pump on cobbled pad pouring into a stone trough. */
@@ -358,32 +523,16 @@ export function wellPump(yard: Yard, seed: number): void {
       tilt,
     );
     // Hollowed stone basin trough catching the spout stream.
-    roughBlock(
+    buildHollowStoneTrough(
       paint,
       draw,
-      new Matrix4().makeTranslation(0, 0.24, 0.48),
-      [0.76, 0.44, 0.56],
-      R.stone,
-      -0.03,
-      0.035,
-      0.08,
-    );
-    paint.built.box(
-      [0, 0.43, 0.48],
-      [0.6, 0.04, 0.4],
+      [0, 0.24, 0.48],
+      [0.78, 0.44, 0.58],
+      0.09,
       age >= 4 ? R.moss : R.water,
       -0.04,
     );
-    if (age <= 2) {
-      paint.wood.bar(
-        [0, 0.88, 0.42],
-        [0, 0.46, 0.44],
-        [0.022, 0.022],
-        R.foam,
-        0.14,
-        tilt,
-      );
-    }
+    if (age <= 2) buildPumpStream(paint, draw, tilt);
     if (age >= 2) {
       paint.part("fixture/moss-cushion", 2, mossCushion, {
         bag: "leaves",

@@ -16,7 +16,7 @@ import {
   scale,
   smooth,
 } from "@gaia/numbers";
-import { about, calm, strayed, wobble } from "../beds/chance.ts";
+import { about, calm, wobble } from "../beds/chance.ts";
 import type { Age } from "../form.ts";
 import { R, SUNUP } from "../paint/light.ts";
 import { MARK } from "../paint/marks.ts";
@@ -107,25 +107,82 @@ const litBy =
     return lerp(-0.145, 0.055, clamp(light));
   };
 
-/** Turns a closed surface into foliage: dark paint in the light of its clumps, then sprays of small leaves all over it, `per` to the square meter and `half` their size. */
+/** Woody interior stems and twigs rooted into the ground along the hedge spine, giving authentic structural depth without any solid inner loaf. */
+function woodyCore(
+  { paint }: Site,
+  { yard, spots, high, k }: Row,
+  seed: number,
+): void {
+  const { height, detail, age } = yard;
+  const draw = drawsFrom(seed + 19);
+  let stride = 2;
+  if (detail > 1) stride = 4;
+  else if (detail === 1) stride = 3;
+  const wild = wildAt(age);
+  for (let i = 0; i < spots.length; i += stride) {
+    const [x, z] = spots[i] as Spot;
+    const [tx, tz] = tangent(spots, i);
+    const h = high[i] as number;
+    const baseY = height(x, z) - 0.08;
+    const leanX = wobble(draw, 0.14);
+    const leanZ = wobble(draw, 0.14);
+    const topY = baseY + 0.08 + h * lerp(0.68, 0.84, draw());
+    const thick = lerp(0.014, 0.024, draw());
+    paint.wood.bar(
+      [x, baseY, z],
+      [x + leanX, topY, z + leanZ],
+      [thick, thick],
+      R.bark,
+      -0.18 + wobble(draw, 0.06),
+    );
+    if (detail > 1) continue;
+    // Two angled side-branches reaching toward the hedge shoulders so gaps reveal dark wood.
+    for (const side of [-1, 1]) {
+      const startFrac = lerp(0.32, 0.62, draw());
+      const sx = x + leanX * startFrac;
+      const sy = lerp(baseY + 0.08, topY, startFrac);
+      const sz = z + leanZ * startFrac;
+      const reach = WIDE * lerp(0.45, 0.78, draw());
+      const alongStep = wobble(draw, 0.24);
+      const ex = sx - tz * side * reach + tx * alongStep;
+      const ey = sy + h * lerp(0.16, 0.34, draw());
+      const ez = sz + tx * side * reach + tz * alongStep;
+      paint.wood.bar(
+        [sx, sy, sz],
+        [ex, ey, ez],
+        [thick * 0.62, thick * 0.62],
+        R.bark,
+        -0.2 + 0.04 * wild + wobble(draw, 0.04),
+      );
+      // Fine twig strokes inside the crown for close-up density.
+      if (detail === 0 && (i + k) % 2 === 0) {
+        leaf(paint.bags.leaves, {
+          p: [ex, ey, ez],
+          dir: normalized([-tz * side, 0.5 + draw() * 0.4, tx * side]),
+          long: lerp(0.1, 0.16, draw()),
+          wide: 0.008,
+          row: R.bark,
+          tone: -0.22,
+          n: normalized([-tz * side, 0.4, tx * side]),
+          flex: 0.004,
+        });
+      }
+    }
+  }
+}
+
+/** Turns a hedge envelope into pure overlapping foliage: shaded interior leaves plus sunlit outer sprays, `per` to the square meter and `half` their size. Zero solid wash body. */
 function foliate(
-  { paint, canvas }: Site,
+  { canvas }: Site,
   body: Surface,
   value: Value,
   { per, half, seed }: Record<"per" | "half" | "seed", number>,
 ): void {
-  // The leaves turn from the sun and the body does not, so it is darker where the sun strikes it.
-  const tone = Array.from({ length: body.count }, (_, i) => {
-    const n = body.normal(i);
-    const struck = lerp(-0.03, -0.21, smooth(-0.2, 0.6, dot(n, SUNUP)));
-    return value(body.place(i), n) + struck;
-  });
-  paint.washes.push({ mesh: body, tone, row: R.leaf, patch: 0.3, rough: 0.1 });
   const laid: HedgeLeaf[] = [];
-  scatter(body, per, seed, (p, d, draw) => {
+  scatter(body, per * 1.35, seed, (p, d, draw) => {
     const v = value(p, d);
     const layer = draw();
-    const s = half * lerp(0.8, 1.2, draw());
+    const s = half * lerp(0.84, 1.24, draw());
     const own = {
       n: calm(about(d, 0.3, draw), 0.45),
       dir: anyWay(draw),
@@ -147,31 +204,43 @@ interface Leaf {
   readonly draw: () => number;
 }
 
-/** A quiet shade of leaves lies under, then single leaves in two close greens. No mark holds one flat shape as large as a hand. */
+/** Deep interior leaves lie behind, a quiet mid-shade over them, then sunlit outer leaves. No solid inner mass and no flat shape as large as a hand. */
 function leafOf(
   { p, d, v, s, layer, draw }: Leaf,
   own: Pick<Dab, "n" | "row"> & Partial<Dab>,
 ): Dab {
-  if (layer < 0.34) {
+  if (layer < 0.24) {
     return {
       ...own,
-      p,
+      p: along(p, d, -0.025 - 0.055 * draw()),
+      w: s * 1.45,
+      h: s * 1.25,
+      mark: MARK.ragged,
+      row: R.deep,
+      tone: v - 0.11,
+      flex: 0.004,
+    };
+  }
+  if (layer < 0.48) {
+    return {
+      ...own,
+      p: along(p, d, -0.01 + 0.015 * draw()),
       w: s * 1.3,
       h: s * 1.15,
       mark: MARK.birch,
       tone: v - 0.045,
-      flex: 0.004,
+      flex: 0.006,
     };
   }
   return {
     ...own,
-    p: along(p, d, 0.008 + 0.035 * draw()),
+    p: along(p, d, 0.008 + 0.03 * draw()),
     w: s,
     h: s * 0.86,
-    mark: layer < 0.82 ? MARK.leaves : MARK.birch,
-    tone: v + (layer < 0.6 ? -0.005 : 0.03) + wobble(draw, 0.025),
+    mark: layer < 0.84 ? MARK.leaves : MARK.birch,
+    tone: v + (layer < 0.66 ? -0.005 : 0.03) + wobble(draw, 0.025),
     lift: 0.004,
-    flex: 0.008,
+    flex: 0.01,
   };
 }
 
@@ -326,7 +395,7 @@ function bodyOf(row: Row): Surface {
   return Surface.of(points, flipped(index));
 }
 
-/** Flowers in handfuls over the parts of a hedge where they open. */
+/** Flowers in snug handfuls over the parts of a hedge where they open. */
 function inFlower(
   { firm }: Yard,
   body: Surface,
@@ -336,9 +405,19 @@ function inFlower(
 ): void {
   scatter(body, front ? 3.4 : 2.2, seed + 2, (p, d, draw) => {
     if (d[1] < -0.1 || fbm(p[0] * 0.9 + k, p[2] * 0.9 + p[1], 2) < 0.5) return;
+    const u = normalized(Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [d[2], 0, -d[0]]);
+    const v = normalized([
+      d[1] * u[2] - d[2] * u[1],
+      d[2] * u[0] - d[0] * u[2],
+      d[0] * u[1] - d[1] * u[0],
+    ]);
     for (let i = 0; i < 5; i++) {
+      const tangentOff = add(
+        scale(u, wobble(draw, 0.1)),
+        scale(v, wobble(draw, 0.08)),
+      );
       blossom(firm, draw, {
-        p: add(along(p, d, 0.07), strayed(draw, 0.2, 0.16, 0.2)),
+        p: add(along(p, d, 0.016 + 0.02 * draw()), tangentOff),
         n: d,
         size: lerp(0.024, 0.036, draw()),
         row,
@@ -381,13 +460,15 @@ export function hedge(yard: Yard, asked: Hedge): void {
   const spots = spaced(points, step);
   const k = seed % 97;
   const high = heightsOf(yard, spots, k);
-  const body = bodyOf({ yard, spots, high, k });
+  const row = { yard, spots, high, k };
+  const body = bodyOf(row);
   const value = litBy(KEPT[isClipped(age) ? "clipped" : "shaggy"].clump, k);
   const area = high
     .slice(1)
     .reduce((sum, h) => sum + step * (2 * h + 2 * WIDE), 0);
   const per =
     clamp(share / Math.max(1, area), least, most) * lerp(1, 0.8, wild);
+  woodyCore(firm, row, seed);
   foliate(firm, body, value, { per, half, seed });
   if (detail > 1) return;
   const young = { per: lerp(5, 9, wild), seed: seed + 1, long: 0.9 + wild };

@@ -13,6 +13,7 @@ import { MARK } from "../paint/marks.ts";
 import { Paint, type Parts } from "../paint/paint.ts";
 import { type AwningStripe, awning } from "../parts/awning.ts";
 import { mountPart } from "../parts/budget.ts";
+import { gridOf } from "../surface.ts";
 import { Matrix4 } from "../three.ts";
 import {
   CIVIC_DECAY,
@@ -289,7 +290,39 @@ function fillProduce(
   }
 }
 
-/** One woven straw basket filled with colorful painted produce. */
+/** Hollow woven straw basket shell with outer tapered wall, rim lip, recessed inner wall, and floor. */
+function addHollowBasketShell(
+  paint: Paint,
+  radius: number,
+  h: number,
+  tone: number,
+  pose: Matrix4,
+): void {
+  const wallT = Math.min(0.024, radius * 0.14);
+  const profile: readonly (readonly [number, number])[] = [
+    [radius * 0.72, 0],
+    [radius, h],
+    [radius - wallT, h],
+    [radius * 0.72 - wallT, h * 0.14],
+    [0.008, h * 0.14],
+  ];
+  const shell = gridOf(
+    (u, v) => {
+      const a = -u * TAU;
+      const [r, y] = profile[Math.round(v * 4)] as readonly [number, number];
+      return [Math.cos(a) * r, y, Math.sin(a) * r];
+    },
+    10,
+    4,
+  );
+  paint.wood.add(shell, R.straw, tone, pose);
+  const rim = torusOf(radius * 0.98, 0.022, 6, 12)
+    .turnedX(Math.PI / 2)
+    .shifted(0, h, 0);
+  paint.wood.add(rim, R.thatch, tone + 0.06, pose);
+}
+
+/** One hollow woven straw basket filled with colorful painted produce (genuinely hollow when empty). */
 function buildBasket(
   paint: Paint,
   draw: Draw,
@@ -298,25 +331,16 @@ function buildBasket(
   kind: "apples" | "bread" | "greens" | "flowers",
   age: Age,
 ): void {
-  const [bx, by, bz] = at;
   const h = radius * 0.78;
-  const body = cylinderOf(radius, radius * 0.72, h, 10).shifted(
-    bx,
-    by + h * 0.5,
-    bz,
-  );
-  paint.wood.add(body, R.straw, -0.04 + wobble(draw, 0.06));
-  const rim = torusOf(radius * 0.98, 0.024, 6, 12)
-    .turnedX(Math.PI / 2)
-    .shifted(bx, by + h, bz);
-  paint.wood.add(rim, R.thatch, 0.02);
+  const pose = new Matrix4().makeTranslation(...at);
+  addHollowBasketShell(paint, radius, h, -0.04 + wobble(draw, 0.06), pose);
   const fillCount = PRODUCE_COUNT[age];
   if (fillCount > 0) fillProduce(paint, draw, at, radius, h, kind, fillCount);
 }
 
-/** Abandoned ruin state: organically scattered overturned crates and a tipped empty basket. */
-function buildRuinedWares(spec: StallSpec, cw: number, cz: number): void {
-  const { paint, draw, depth, counterY, weight } = spec;
+/** Abandoned ruin state: organically scattered overturned crates and a grounded tipped empty hollow basket. */
+function buildRuinedWares(spec: StallSpec, cw: number): void {
+  const { paint, draw, depth, weight } = spec;
   const slots: readonly (readonly [
     x: number,
     y: number,
@@ -339,12 +363,14 @@ function buildRuinedWares(spec: StallSpec, cw: number, cz: number): void {
       .multiply(new Matrix4().makeRotationX(wobble(draw, 0.24)));
     buildCrateAtPose(paint, draw, pose, [0.46, 0.34, 0.38]);
   }
-  // One tipped empty straw basket resting on its side atop the broken counter.
-  const tipped = cylinderOf(0.19, 0.14, 0.16, 10)
-    .turnedZ(Math.PI * 0.46)
-    .turnedY(0.5 + wobble(draw, 0.4))
-    .shifted(-cw * 0.22, counterY + 0.16, cz + 0.04);
-  paint.wood.add(tipped, R.straw, -0.14);
+  // One tipped hollow empty straw basket grounded squarely on the cobbled front apron.
+  const basketR = 0.19;
+  const basketH = 0.16;
+  const tippedPose = new Matrix4()
+    .makeTranslation(-cw * 0.16, basketR * 0.94, depth * 0.56)
+    .multiply(new Matrix4().makeRotationY(0.5 + wobble(draw, 0.4)))
+    .multiply(new Matrix4().makeRotationZ(Math.PI * 0.48));
+  addHollowBasketShell(paint, basketR, basketH, -0.14, tippedPose);
 }
 
 /** Hanging dried herb bunches and wooden price placard under the eaves at age 0..2. */
@@ -353,27 +379,35 @@ function buildEaveTrim(spec: StallSpec): void {
   if (age >= 3) return;
   const signX = -width * 0.28;
   const signZ = depth * 0.46;
-  paint.wood.bar(
+  const signPart = paint.moving({
+    kind: "sway",
+    pivot: [signX, frontH, signZ],
+    axis: [1, 0, 0],
+    amp: 0.08,
+    speed: 1.5,
+    phase: draw() * TAU,
+  });
+  signPart.wood.bar(
     [signX - 0.22, frontH, signZ],
     [signX - 0.22, frontH - 0.16, signZ],
     [0.02, 0.02],
     R.dark,
     0.06,
   );
-  paint.wood.bar(
+  signPart.wood.bar(
     [signX + 0.22, frontH, signZ],
     [signX + 0.22, frontH - 0.16, signZ],
     [0.02, 0.02],
     R.dark,
     0.06,
   );
-  paint.built.box(
+  signPart.built.box(
     [signX, frontH - 0.26, signZ],
     [0.62, 0.22, 0.035],
     R.timber,
     -0.06,
   );
-  paint.wood.add(
+  signPart.wood.add(
     boxOf(0.52, 0.15, 0.042).shifted(signX, frontH - 0.26, signZ),
     R.cream,
     0.02,
@@ -444,7 +478,7 @@ function buildWares(spec: StallSpec): void {
   const cw = width * 0.86;
   const cz = depth * 0.16;
   if (age >= 4) {
-    buildRuinedWares(spec, cw, cz);
+    buildRuinedWares(spec, cw);
     return;
   }
   const kinds = ["apples", "bread", "greens", "flowers"] as const;

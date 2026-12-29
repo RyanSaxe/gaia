@@ -267,16 +267,18 @@ function buildWalls(spec: ShedSpec): void {
     isLit ? R.room : R.dark,
     isLit ? 0.32 - age * 0.1 : -0.15,
   );
-  // Warm interior slipway side lining when thriving so night light fills the boat bay.
-  for (const side of [-1, 1] as const) {
-    const innerPanel = planeOf(length * 0.88, wallH * 0.72, 2, 2)
-      .turnedY((-side * Math.PI) / 2)
-      .shifted(side * (hw - 0.1), wallMidY + 0.1, 0);
-    paint.wood.add(
-      innerPanel,
-      isLit ? R.room : R.dark,
-      isLit ? 0.18 - age * 0.08 : -0.16,
-    );
+  // Warm interior slipway side lining when walls are intact; omitted at age 4 so daylight shines cleanly through missing exterior boards.
+  if (age < 4) {
+    for (const side of [-1, 1] as const) {
+      const innerPanel = planeOf(length * 0.88, wallH * 0.72, 2, 2)
+        .turnedY((-side * Math.PI) / 2)
+        .shifted(side * (hw - 0.1), wallMidY + 0.1, 0);
+      paint.wood.add(
+        innerPanel,
+        isLit ? R.room : R.dark,
+        isLit ? 0.18 - age * 0.08 : -0.16,
+      );
+    }
   }
   for (const zSign of [-1, 1] as const) {
     const z = zSign * hl;

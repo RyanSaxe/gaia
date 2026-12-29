@@ -240,12 +240,16 @@ export function measureForm(
       );
     }
   };
+  const scanLayer = (layer: Pick<Paint, "built" | "wood" | "washes">): void => {
+    scanPositions(layer.built.positions);
+    scanPositions(layer.wood.positions);
+    for (const sweep of layer.built.sweeps) scanPositions(sweep.positions);
+    for (const sweep of layer.wood.sweeps) scanPositions(sweep.positions);
+    for (const wash of layer.washes) scanPositions(wash.mesh.positions);
+  };
   for (const paint of paints) {
-    scanPositions(paint.built.positions);
-    scanPositions(paint.wood.positions);
-    for (const sweep of paint.built.sweeps) scanPositions(sweep.positions);
-    for (const sweep of paint.wood.sweeps) scanPositions(sweep.positions);
-    for (const wash of paint.washes) scanPositions(wash.mesh.positions);
+    scanLayer(paint);
+    for (const part of paint.movingParts) scanLayer(part);
     for (const bag of BAGS) {
       const { numbers } = paint.bags[bag];
       for (let i = 0; i < numbers.length; i += PER_MARK) {

@@ -16,7 +16,7 @@ import {
   smooth,
   sub,
 } from "@gaia/numbers";
-import { type Draw, gapOf, strayed, wobble } from "../beds/chance.ts";
+import { type Draw, gapOf, wobble } from "../beds/chance.ts";
 import type { Mesh } from "../mesh.ts";
 import { R } from "../paint/light.ts";
 import { MARK } from "../paint/marks.ts";
@@ -205,16 +205,24 @@ export function climb(
   });
   const share = at5([0, 0, 0.1, 0.45, 1], site.care);
   if (share === 0) return;
-  // Where somebody looks after it roses climb with the ivy, gathered in drifts on its lit side.
+  // Where somebody looks after it roses climb with the ivy, gathered in snug drifts on the foliage surface.
   scatter(surface, 19 * share, seed + 31, (p, n, draw) => {
     if (cover(...sheet.find(p)) < 0.62) return;
     const drift = fbm((p[0] + p[2] * 0.8) / 1.3 + seed * 2, p[1] / 1.6, 2);
     if (drift < 0.52) return;
+    const u = normalized(Math.abs(n[1]) > 0.9 ? [1, 0, 0] : [n[2], 0, -n[0]]);
+    const v = normalized(cross(n, u));
     for (let i = 0; i < 4; i++) {
       const w = size * (0.36 + 0.3 * draw());
-      const off = strayed(draw, 0.3, 0.3, 0.3);
+      const du = wobble(draw, 0.2);
+      const dv = wobble(draw, 0.2);
+      const off: Vec3 = [
+        u[0] * du + v[0] * dv,
+        u[1] * du + v[1] * dv,
+        u[2] * du + v[2] * dv,
+      ];
       site.paint.bags.bloom.add({
-        p: add(along(p, n, thick + 0.07), off),
+        p: add(along(p, n, thick * lerp(0.55, 0.92, draw()) + 0.015), off),
         n: normalized([
           n[0] + wobble(draw, 0.4),
           n[1] + 0.35,
@@ -227,7 +235,7 @@ export function climb(
         row: site.rose,
         tone: -0.05 + wobble(draw, 0.16),
         face: 0.6,
-        lift: 0.03,
+        lift: 0.012,
         seed: draw(),
         flex: 0.005,
       });

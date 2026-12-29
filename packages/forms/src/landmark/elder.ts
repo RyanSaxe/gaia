@@ -20,7 +20,7 @@ import {
   crownTree,
 } from "../crowns/index.ts";
 import { pointOn } from "../lines.ts";
-import { frameAt, placeIn, within } from "../home/space.ts";
+import { frameAt, placeIn, wayIn, within } from "../home/space.ts";
 import { SIDES, type Side } from "../home/volumes.ts";
 import { vertexOf } from "../mesh.ts";
 import { R } from "../paint/light.ts";
@@ -479,10 +479,30 @@ class Elder {
     const [first, ...rest] = boughs.filter(([, y]) => y < 5.4);
     if (first === undefined) return;
     const [x, y, z] = rest.reduce((a, b) => (far(b) < far(a) ? b : a), first);
-    const joiner = this.#site.joiner(frameAt(x, 0, z, Math.atan2(x, z)));
-    joiner.box([0, 0.55, 0], [0.62, 0.06, 0.24], R.timber, 0.08);
+    const frame = frameAt(x, 0, z, Math.atan2(x, z));
+    const pivot = placeIn(frame, 0, y, 0);
+    const axis = wayIn(frame, 1, 0, 0);
+    const phase = ((this.#seed * 0.6180339887) % 1) * TAU;
+    const moving = this.#site.paint.moving({
+      kind: "sway",
+      pivot,
+      axis,
+      amp: 0.09,
+      speed: 1.1,
+      phase,
+    });
+    moving.built.box([0, 0.55, 0], [0.62, 0.06, 0.24], R.timber, 0.08, {
+      pose: frame,
+    });
     for (const off of [-0.27, 0.27]) {
-      joiner.bar([off, 0.55, 0], [off, y, 0], 0.028, R.ochre, -0.05);
+      moving.wood.bar(
+        [off, 0.55, 0],
+        [off, y, 0],
+        [0.028, 0.028],
+        R.ochre,
+        -0.05,
+        frame,
+      );
     }
   }
 }

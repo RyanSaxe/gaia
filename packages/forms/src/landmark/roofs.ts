@@ -21,7 +21,7 @@ import { frameAt, placeIn } from "../home/space.ts";
 import { R } from "../paint/light.ts";
 import { MARK, type Mark } from "../paint/marks.ts";
 import { normalized } from "../paint/turns.ts";
-import { gridOf } from "../surface.ts";
+import { Surface, gridOf } from "../surface.ts";
 import type { Matrix4 } from "../three.ts";
 import { climb } from "./climb.ts";
 import { garland } from "./garland.ts";
@@ -537,7 +537,19 @@ function finial(site: Site, tip: Vec3, { radius, shape }: RoundRoof): void {
       const col = i % 15;
       return col === 0 ? 0 : (col / 14) ** 1.15;
     });
-    joiner.add(cloth, site.rose === R.daisy ? R.coral : site.rose, 0.02);
+    const row = site.rose === R.daisy ? R.coral : site.rose;
+    const back = new Surface(
+      cloth.positions,
+      cloth.normals.map((v) => -v),
+      cloth.index.map((v, i, a) => {
+        if (i % 3 === 0) return a[i + 1] as number;
+        return i % 3 === 1 ? (a[i - 1] as number) : v;
+      }),
+      cloth.tone,
+      cloth.flex,
+    );
+    joiner.add(cloth, row, 0.02);
+    joiner.add(back, row, 0.02);
   }
   const pole = cylinderOf(0.018, 0.025, 1.1, 5)
     .shifted(0, 0.9, 0)

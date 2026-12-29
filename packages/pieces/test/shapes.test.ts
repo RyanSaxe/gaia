@@ -1,4 +1,15 @@
-import { Paint, Parts, boxOf, gridOf, sphereOf } from "@gaia/forms";
+import {
+  type Motion,
+  Paint,
+  Parts,
+  Surface,
+  boxOf,
+  gridOf,
+  motionUnder,
+  poseOf,
+  pour,
+  sphereOf,
+} from "@gaia/forms";
 import {
   DOORSTEP,
   FAR,
@@ -6,6 +17,7 @@ import {
   type Pool,
   type Shape,
   type Shapes,
+  type Skin,
   farther,
   shaped,
   skinsOf,
@@ -32,6 +44,26 @@ function placesOf({ corners, stride, low, step, up }: Pool): Place[] {
 }
 
 const strayOf = ({ error = -1 }: Shape): number => error;
+
+const decodeHalf = (half: number): number => {
+  const sign = (half & 0x8000) === 0 ? 1 : -1;
+  const exponent = (half >> 10) & 31;
+  const rest = half & 1023;
+  return exponent === 0
+    ? sign * 2 ** -14 * (rest / 1024)
+    : sign * 2 ** (exponent - 15) * (1 + rest / 1024);
+};
+
+const tonesOf = (skin: Skin): number[] => {
+  const view = new DataView(
+    skin.corners.buffer,
+    skin.corners.byteOffset,
+    skin.corners.byteLength,
+  );
+  return Array.from({ length: skin.count }, (_, i) =>
+    decodeHalf(view.getUint16(i * skin.stride + 16, true)),
+  );
+};
 const farthest = (shapes: readonly Shape[]): Shape =>
   shapes.reduce((a, b) => (strayOf(b) > strayOf(a) ? b : a));
 
@@ -187,5 +219,139 @@ describe("surfaces", () => {
     );
     expect(Math.min(...flexValues)).toBe(0);
     expect(Math.max(...flexValues)).toBe(255);
+  });
+
+  it("preserves Surface.tone on Paint.washes through packing and pour()", () => {
+    const base = gridOf((u, v) => [u, v, 0], 2, 2);
+    const tones = Float32Array.from({ length: base.count }, (_, i) =>
+      i % 2 === 0 ? -0.25 : 0.35,
+    );
+    const toned = new Surface(base.positions, base.normals, base.index, tones);
+
+    const part = new Paint(new Parts());
+    part.washes.push({ ...PLAIN, mesh: toned });
+
+    const directTones = tonesOf(skinsOf([part])[0] as Skin);
+    expect(Math.min(...directTones)).toBeCloseTo(-0.25, 2);
+    expect(Math.max(...directTones)).toBeCloseTo(0.35, 2);
+
+    const mounted = new Paint(new Parts());
+    pour(mounted, part, [1, 2, 3], Math.PI / 4);
+    const pouredTones = tonesOf(skinsOf([mounted])[0] as Skin);
+    expect(Math.min(...pouredTones)).toBeCloseTo(-0.25, 2);
+    expect(Math.max(...pouredTones)).toBeCloseTo(0.35, 2);
+
+    // Explicit wash.tone still overrides Surface.tone.
+    const override = new Paint(new Parts());
+    override.washes.push({
+      ...PLAIN,
+      mesh: toned,
+      tone: new Float32Array(base.count).fill(0.15),
+    });
+    const overrideTones = tonesOf(skinsOf([override])[0] as Skin);
+    expect(Math.min(...overrideTones)).toBeCloseTo(0.15, 2);
+    expect(Math.max(...overrideTones)).toBeCloseTo(0.15, 2);
+  });
+
+  it("keeps Paint.moving() skins separate from static masonry at zero extra vertex bytes and preserves Shape.motion across LODs", () => {
+    const spin: Motion = {
+      kind: "spin",
+      pivot: [0, 2, 0],
+      axis: [0, 0, 1],
+      speed: 0.75,
+      phase: 0.4,
+    };
+    const sway: Motion = {
+      kind: "sway",
+      pivot: [1, 3, 0],
+      axis: [1, 0, 0],
+      amp: 0.12,
+    };
+    const paint = new Paint(new Parts());
+    paint.built.box([0, 1, 0], [2, 2, 2], 3);
+    const wheel = paint.moving(spin);
+    wheel.built.box([0, 2, 0.2], [1.5, 1.5, 0.2], 3);
+    wheel.washes.push({
+      ...PLAIN,
+      mesh: sphereOf(0.4, 16, 12).shifted(0, 2, 0),
+    });
+    const lantern = paint.moving(sway);
+    lantern.built.box([1, 2.5, 0], [0.3, 0.5, 0.3], 3);
+
+    const skins = skinsOf([paint]);
+    expect(skins.some((s) => s.motion === undefined)).toBe(true);
+    expect(skins.some((s) => s.motion?.kind === "spin")).toBe(true);
+    expect(skins.some((s) => s.motion?.kind === "sway")).toBe(true);
+
+    const { shapes, pools } = shaped(skins, { levels: [DOORSTEP, MIDDLE] });
+    const staticShapes = shapes.filter((s) => s.motion === undefined);
+    const spinShapes = shapes.filter((s) => s.motion?.kind === "spin");
+    const swayShapes = shapes.filter((s) => s.motion?.kind === "sway");
+    expect(staticShapes.length).toBeGreaterThan(0);
+    expect(spinShapes.length).toBeGreaterThan(0);
+    expect(swayShapes.length).toBeGreaterThan(0);
+
+    // Static, spin, and sway parts never share a corner pool and add zero extra vertex bytes.
+    const staticPools = new Set(staticShapes.map((s) => s.pool));
+    const spinPools = new Set(spinShapes.map((s) => s.pool));
+    const swayPools = new Set(swayShapes.map((s) => s.pool));
+    for (const p of spinPools) {
+      expect(staticPools.has(p)).toBe(false);
+      expect(swayPools.has(p)).toBe(false);
+    }
+    for (const pool of pools) {
+      expect(pool.stride).toBe(12);
+    }
+  });
+
+  it("transforms movingParts pivot and axis through pour() and Matrix4 poses", () => {
+    const wheel = new Paint(new Parts());
+    wheel
+      .moving({
+        kind: "spin",
+        pivot: [0, 1.8, 0],
+        axis: [0, 0, 1],
+        speed: 0.9,
+        phase: 0.2,
+      })
+      .built.box([0, 1.8, 0], [1, 1, 0.2], 3);
+    wheel
+      .moving({ kind: "bob", pivot: [0, 0.2, 1], amp: 0.08 })
+      .built.box([0, 0.2, 1], [0.5, 0.2, 0.5], 3);
+
+    const mill = new Paint(new Parts());
+    // Quarter-turn around +Y: [0, 0, 1] -> [1, 0, 0]
+    pour(mill, wheel, [4, 0.5, -2], Math.PI / 2);
+
+    const [spinPart, bobPart] = mill.movingParts;
+    expect(spinPart?.motion.kind).toBe("spin");
+    const spinMotion = spinPart?.motion as Extract<Motion, { kind: "spin" }>;
+    expect(spinMotion.pivot[0]).toBeCloseTo(4, 5);
+    expect(spinMotion.pivot[1]).toBeCloseTo(2.3, 5);
+    expect(spinMotion.pivot[2]).toBeCloseTo(-2, 5);
+    expect(spinMotion.axis[0]).toBeCloseTo(1, 5);
+    expect(spinMotion.axis[1]).toBeCloseTo(0, 5);
+    expect(spinMotion.axis[2]).toBeCloseTo(0, 5);
+
+    const bobMotion = bobPart?.motion as Extract<Motion, { kind: "bob" }>;
+    expect(bobMotion.pivot[0]).toBeCloseTo(5, 5);
+    expect(bobMotion.pivot[1]).toBeCloseTo(0.7, 5);
+    expect(bobMotion.pivot[2]).toBeCloseTo(-2, 5);
+    // Original wheel paint remains untouched.
+    expect(wheel.movingParts[0]?.motion.pivot).toEqual([0, 1.8, 0]);
+
+    // Full Matrix4 with scale + rotation + translation transforms pivot by full pose and re-normalizes axis.
+    const pose = poseOf([2, 0, 0], [0, 0, 2], [0, -2, 0], [1, 2, 3]);
+    const transformed = motionUnder(
+      { kind: "sway", pivot: [0, 1, 0], axis: [0, 0, 1], amp: 0.15 },
+      pose,
+    ) as Extract<Motion, { kind: "sway" }>;
+    expect(transformed.pivot[0]).toBeCloseTo(1, 5);
+    expect(transformed.pivot[1]).toBeCloseTo(2, 5);
+    expect(transformed.pivot[2]).toBeCloseTo(5, 5);
+    expect(Math.hypot(...transformed.axis)).toBeCloseTo(1, 5);
+    expect(transformed.axis[0]).toBeCloseTo(0, 5);
+    expect(transformed.axis[1]).toBeCloseTo(-1, 5);
+    expect(transformed.axis[2]).toBeCloseTo(0, 5);
   });
 });

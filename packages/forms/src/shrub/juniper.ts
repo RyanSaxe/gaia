@@ -173,8 +173,9 @@ function old(g: Growing, h: number, wind: number): Plume[] {
       const long = k * lerp(0.7, 1.2, draw());
       forked(g, at, out, long, 0.006 + 0.0012 * weight);
     }
+    const tip = arm.at(-1) as Vec3;
     return {
-      c: [end[0], end[1] + 0.06, end[2]],
+      c: [tip[0], tip[1] + 0.04, tip[2]],
       r: [k, k * lerp(0.36, 0.5, draw()), k * 0.9],
       tone: wobble(draw, 0.08),
       isHigh: true,

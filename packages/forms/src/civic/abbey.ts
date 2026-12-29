@@ -267,13 +267,105 @@ function buildPierStack(
   }
 }
 
+/** Distance from `(0, oculusY)` along angle `a` to the enclosing two-centered Gothic arch rib. */
+function gothicRayToArch(
+  archSpan: number,
+  springY: number,
+  oculusY: number,
+  a: number,
+): number {
+  const dx = Math.cos(a);
+  const dy = Math.sin(a);
+  const side = dx >= 0 ? 1 : -1;
+  const ox = side * archSpan * 0.5;
+  const oy = oculusY - springY;
+  const b = ox * dx + oy * dy;
+  const c = ox * ox + oy * oy - archSpan * archSpan;
+  return -b + Math.sqrt(Math.max(0, b * b - c));
+}
+
+/** Height of the enclosing two-centered Gothic arch rib at horizontal coordinate `x`. */
+function gothicArchYAtX(archSpan: number, springY: number, x: number): number {
+  const dx = Math.abs(x) + archSpan * 0.5;
+  return springY + Math.sqrt(Math.max(0, archSpan * archSpan - dx * dx));
+}
+
+/** Carved Gothic rose oculus connected structurally to mullions and enclosing arch ribs. */
+function buildRoseCrown(
+  spec: AbbeySpec,
+  zBack: number,
+  mullionXs: readonly number[],
+  oculusR: number,
+  oculusY: number,
+): void {
+  const { paint, archSpan, springY, palette } = spec;
+  const ring = torusOf(oculusR, 0.068, 7, 16).shifted(0, oculusY, zBack);
+  paint.wood.add(ring, palette.trim, palette.tone + 0.06);
+  for (let s = 0; s < 6; s++) {
+    const a = (s / 6) * TAU;
+    paint.wood.bar(
+      [0, oculusY, zBack],
+      [Math.cos(a) * oculusR, oculusY + Math.sin(a) * oculusR, zBack],
+      [0.04, 0.05],
+      palette.trim,
+      palette.tone + 0.04,
+    );
+  }
+  // Radial cusp/spandrel ribs anchoring the oculus ring solidly into the enclosing pointed arch.
+  for (const a of [0, Math.PI / 4, Math.PI / 2, (3 * Math.PI) / 4, Math.PI]) {
+    const sOuter = gothicRayToArch(archSpan, springY, oculusY, a) + 0.05;
+    const sInner = oculusR - 0.02;
+    paint.wood.bar(
+      [Math.cos(a) * sInner, oculusY + Math.sin(a) * sInner, zBack],
+      [Math.cos(a) * sOuter, oculusY + Math.sin(a) * sOuter, zBack],
+      [0.065, 0.09],
+      palette.trim,
+      palette.tone + 0.04,
+    );
+  }
+  // Pointed lancet sub-arch shoulders bracing each mullion into the outer piers and oculus base.
+  for (const mx of mullionXs) {
+    const side = Math.sign(mx);
+    const seatY = oculusY - Math.sqrt(Math.max(0, oculusR * oculusR - mx * mx));
+    paint.wood.bar(
+      [side * archSpan * 0.48, springY, zBack],
+      [mx, seatY, zBack],
+      [0.065, 0.085],
+      palette.trim,
+      palette.tone + 0.04,
+    );
+    paint.wood.bar(
+      [mx, seatY - 0.04, zBack],
+      [0, oculusY - oculusR + 0.02, zBack],
+      [0.06, 0.08],
+      palette.trim,
+      palette.tone + 0.04,
+    );
+  }
+}
+
+/** Top height of one vertical mullion, seated cleanly into the rose ring or enclosing arch. */
+function mullionTopY(
+  spec: AbbeySpec,
+  mx: number,
+  oculusR: number,
+  oculusY: number,
+  hasRose: boolean,
+): number {
+  if (spec.age >= 3) return spec.springY * 0.82;
+  if (hasRose) {
+    return oculusY - Math.sqrt(Math.max(0, oculusR * oculusR - mx * mx)) + 0.04;
+  }
+  return gothicArchYAtX(spec.archSpan, spec.springY, mx) + 0.04;
+}
+
 /** Delicate Gothic stone mullion tracery and carved rose oculus inside the pointed arch. */
 function buildTracery(spec: AbbeySpec, zBack: number): void {
   const { paint, draw, archSpan, springY, apexY, palette, age } = spec;
   const mullionXs = [-archSpan * 0.17, archSpan * 0.17];
   const oculusR = archSpan * 0.19;
   const oculusY = lerp(springY + 0.25, apexY - oculusR * 1.15, 0.55);
-  // Slender vertical stone mullions rising from the low nave sill to the pointed sub-arches.
+  const hasRose = age <= 2 && spec.traceryStyle === "rose";
   const sillY = 0.72;
   dressedBlock(
     paint,
@@ -287,7 +379,7 @@ function buildTracery(spec: AbbeySpec, zBack: number): void {
   );
   for (const mx of mullionXs) {
     if (age >= 3 && draw() < 0.4) continue;
-    const topY = age >= 3 ? springY * 0.82 : oculusY - oculusR * 0.85;
+    const topY = mullionTopY(spec, mx, oculusR, oculusY, hasRose);
     paint.wood.add(
       cylinderOf(0.055, 0.065, topY - sillY, 8).shifted(
         mx,
@@ -298,41 +390,27 @@ function buildTracery(spec: AbbeySpec, zBack: number): void {
       palette.tone + 0.04,
     );
   }
-  // Horizontal transom bar tying the mullions halfway up.
-  if (age <= 2) {
-    paint.wood.bar(
-      [-archSpan * 0.48, lerp(sillY, springY, 0.55), zBack],
-      [archSpan * 0.48, lerp(sillY, springY, 0.55), zBack],
-      [0.09, 0.12],
-      palette.trim,
-      palette.tone + 0.03,
-    );
+  if (age > 2) return;
+  paint.wood.bar(
+    [-archSpan * 0.48, lerp(sillY, springY, 0.55), zBack],
+    [archSpan * 0.48, lerp(sillY, springY, 0.55), zBack],
+    [0.09, 0.12],
+    palette.trim,
+    palette.tone + 0.03,
+  );
+  if (hasRose) {
+    buildRoseCrown(spec, zBack, mullionXs, oculusR, oculusY);
+    return;
   }
-  // Carved Gothic rose oculus or soaring lancet trefoil crown inside the pointed arch.
-  if (age <= 2 && spec.traceryStyle === "rose") {
-    const ring = torusOf(oculusR, 0.068, 7, 16).shifted(0, oculusY, zBack);
-    paint.wood.add(ring, palette.trim, palette.tone + 0.06);
-    for (let s = 0; s < 6; s++) {
-      const a = (s / 6) * TAU;
-      paint.wood.bar(
-        [0, oculusY, zBack],
-        [Math.cos(a) * oculusR, oculusY + Math.sin(a) * oculusR, zBack],
-        [0.04, 0.05],
-        palette.trim,
-        palette.tone + 0.04,
-      );
-    }
-  } else if (age <= 2) {
-    paint.wood.add(
-      cylinderOf(0.06, 0.07, apexY - sillY - 0.35, 8).shifted(
-        0,
-        (sillY + apexY - 0.35) * 0.5,
-        zBack,
-      ),
-      palette.trim,
-      palette.tone + 0.04,
-    );
-  }
+  paint.wood.add(
+    cylinderOf(0.06, 0.07, apexY - sillY + 0.04, 8).shifted(
+      0,
+      (sillY + apexY + 0.04) * 0.5,
+      zBack,
+    ),
+    palette.trim,
+    palette.tone + 0.04,
+  );
 }
 
 /** Broken clerestory nave side wall with pointed lancet arches & toothed ruin crest + low stub opposite wall. */

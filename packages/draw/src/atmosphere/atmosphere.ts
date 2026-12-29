@@ -1,8 +1,9 @@
 // Living atmosphere: biome-, time-, and wind-aware sunlit petals and pollen drifting in
 // loose breeze pockets by day, warm sparse amber fireflies hovering low over lush ground
-// at night, and soft painterly smoke wisps rising from inhabited chimneys. Everything
-// advances purely on the GPU from `uTime`, with zero per-frame CPU uploads and seamless
-// camera-centered wrapping so nothing pops while walking.
+// at night, soft painterly smoke wisps rising from inhabited chimneys, and distant soaring
+// birds gliding high across daytime and dusk skies. Everything advances purely on the GPU
+// from `uTime`, with zero per-frame CPU uploads and seamless camera-centered wrapping so
+// nothing pops while walking.
 
 import { type Vec3, add, scale, turnY } from "@gaia/numbers";
 import type { Stand } from "@gaia/pieces";
@@ -39,6 +40,10 @@ export interface MoteHabitat {
 const MOTE_POCKETS = 12;
 const MOTES_PER_POCKET = 15;
 const MOTE_COUNT = MOTE_POCKETS * MOTES_PER_POCKET;
+/** Distant soaring birds organized as 4 small loose gliding arcs × 4 birds. */
+const BIRD_FLOCKS = 4;
+const BIRDS_PER_FLOCK = 4;
+const BIRD_COUNT = BIRD_FLOCKS * BIRDS_PER_FLOCK;
 /** How many billowing watercolor puffs rise from each inhabited chimney. */
 const PUFFS_PER_VENT = 22;
 /** Maximum inhabited chimneys drawn simultaneously in one instanced call. */
@@ -112,6 +117,48 @@ function moteInstances(): Float32Array {
     data[base + 2] = fract(pz + oz);
     data[base + 3] = halton(k, 7);
     data[base + 4] = halton(pocket + 1, 11);
+  }
+  return data;
+}
+
+/** Four well-separated high-altitude thermal centers (normalized tile XZ, altitude m, orbit radius m). */
+const FLOCK_SEEDS: readonly (readonly [number, number, number, number])[] = [
+  [0.24, 0.27, 25, 20],
+  [0.74, 0.29, 33, 23],
+  [0.28, 0.72, 41, 18],
+  [0.73, 0.71, 49, 24],
+];
+
+/** Builds 16 distant soaring birds in 4 small loose gliding arcs (8 floats per instance). */
+function birdInstances(): Float32Array {
+  const data = new Float32Array(BIRD_COUNT * 8);
+  for (let i = 0; i < BIRD_COUNT; i++) {
+    const flock = Math.floor(i / BIRDS_PER_FLOCK);
+    const slot = i % BIRDS_PER_FLOCK;
+    const [fx, fz, alt, radius] = FLOCK_SEEDS[flock] as readonly [
+      number,
+      number,
+      number,
+      number,
+    ];
+    const k = i + 1;
+    // Loose gliding echelon/arc behind the flock leader with organic spacing.
+    const trail = slot * 0.145 + (halton(k, 7) - 0.5) * 0.04;
+    const lateral =
+      ((slot % 2 === 0 ? 1 : -1) * (0.9 + slot * 0.95) +
+        (halton(k, 11) - 0.5) * 1.1) *
+      (flock % 2 === 0 ? 1 : -1);
+    const vertical = (halton(k, 13) - 0.5) * 5.2;
+    const seed = halton(k, 5);
+    const base = i * 8;
+    data[base] = fx;
+    data[base + 1] = fz;
+    data[base + 2] = alt;
+    data[base + 3] = radius;
+    data[base + 4] = trail;
+    data[base + 5] = lateral;
+    data[base + 6] = vertical;
+    data[base + 7] = seed;
   }
   return data;
 }
@@ -413,20 +460,167 @@ void main() {
 `,
 };
 
+const BIRDS_TEXT: ProgramText = {
+  label: "living sky birds",
+  vertex: /* glsl */ `${VERSION}
+layout(location = 0) in vec4 aFlock; // xy = tile XZ [0..1), z = base altitude (m), w = orbit radius (m)
+layout(location = 1) in vec4 aBird;  // x = arc phase lag, y = radial offset (m), z = vertical offset (m), w = seed
+uniform mat4 uViewProj;
+uniform vec3 uEye, uCamRight, uCamUp, uBeam;
+uniform vec4 uGlow, uHabitatInfo;
+uniform float uTime, uAirK;
+uniform sampler2D uHabitat;
+out vec2 vUV;
+out float vFlap, vAlpha, vHaze, vElev, vWarm;
+
+void main() {
+  float beamG = uBeam.g > 0.0 ? uBeam.g : 1.0;
+  // Visible across dawn, full day, and golden dusk; fades smoothly through blue hour to zero at night.
+  float dayVis = smoothstep(0.36, 0.56, beamG);
+  if (dayVis <= 0.005) {
+    gl_Position = vec4(2.0);
+    return;
+  }
+
+  float seed = aBird.w;
+  const float skySpan = 260.0;
+  vec2 centerRelXZ = (fract(aFlock.xy - uEye.xz / skySpan) - 0.5) * skySpan;
+  vec2 centerXZ = uEye.xz + centerRelXZ;
+
+  // Gentle counter-rotating thermal figure-8 / elongated circle arcs.
+  float dir = aFlock.x < 0.5 ? 1.0 : -1.0;
+  float flockPhase = aFlock.x * 17.3 + aFlock.y * 29.1;
+  float omega = 0.078 + 0.028 * fract(aFlock.z * 0.37);
+  float theta = uTime * omega * dir + flockPhase - aBird.x * dir;
+  float R = aFlock.w;
+
+  vec2 loopPos = vec2(
+    cos(theta) * R,
+    sin(theta) * R * 0.72 + sin(2.0 * theta) * R * 0.18
+  );
+  vec2 velXZ = vec2(
+    -sin(theta) * R,
+    cos(theta) * R * 0.72 + 2.0 * cos(2.0 * theta) * R * 0.18
+  ) * dir;
+  vec2 fwd = normalize(velXZ + vec2(1e-4, 0.0));
+  vec2 side = vec2(-fwd.y, fwd.x);
+
+  // Anchor high above terrain (22..52 m) using rough elevation at the flock center so flight stays smooth.
+  float groundY = uHabitatInfo.w > 0.5
+    ? uHabitatInfo.y + textureLod(uHabitat, centerXZ / uHabitatInfo.x + 0.5, 0.0).r * uHabitatInfo.z
+    : max(0.0, uEye.y - 2.0);
+  float bob = sin(theta * 0.5 + seed * 6.283185) * 1.4;
+  float alt = clamp(aFlock.z + aBird.z + bob, 22.0, 52.0);
+
+  vec3 p;
+  p.xz = centerXZ + loopPos + side * aBird.y;
+  p.y = max(groundY, 0.0) + alt;
+
+  vec3 toBird = p - uEye;
+  float distXZ = length(toBird.xz);
+  float dist3D = length(toBird);
+  float edgeFade = smoothstep(skySpan * 0.49, skySpan * 0.37, distXZ)
+    * smoothstep(18.0, 32.0, dist3D);
+  vAlpha = dayVis * edgeFade * (0.76 + 0.12 * fract(seed * 19.3));
+  if (vAlpha <= 0.01) {
+    gl_Position = vec4(2.0);
+    return;
+  }
+
+  // Natural soaring rhythm: calm glides punctuated by slow languid wingbeats.
+  float cycle = uTime * (0.28 + 0.08 * fract(seed * 7.3)) + seed * 19.7;
+  float burst = smoothstep(-0.15, 0.55, sin(cycle * 0.42 + seed * 6.283185));
+  float beat = sin(uTime * (2.6 + 0.7 * fract(seed * 13.1)) + seed * 41.0);
+  vFlap = mix(0.22 + 0.08 * sin(cycle), beat * 0.85, burst);
+
+  float airK = uAirK > 0.0 ? uAirK : 0.0042;
+  vHaze = clamp(1.0 - exp(-dist3D * airK * 1.5), 0.22, 0.72);
+  vElev = smoothstep(0.05, 0.42, toBird.y / max(dist3D, 1.0));
+  vWarm = smoothstep(0.36, 0.75, uGlow.a);
+
+  vec2 corner = vec2((gl_VertexID & 1) != 0 ? 1.0 : -1.0, (gl_VertexID & 2) != 0 ? 1.0 : -1.0);
+  vUV = corner;
+
+  // Subtle turn bank and foreshortening as each bird wheels across the sky.
+  float across = dot(vec3(fwd.x, 0.0, fwd.y), uCamRight);
+  float bank = clamp(across * 0.22 + sin(theta) * 0.14 * dir, -0.32, 0.32);
+  float cs = cos(bank), sn = sin(bank);
+  float span = (0.86 + 0.32 * fract(seed * 23.7)) * mix(1.0, 0.84, abs(across) * 0.5);
+  vec2 scaled = vec2(corner.x * span, corner.y * span * 0.62);
+  vec2 rotC = vec2(scaled.x * cs - scaled.y * sn, scaled.x * sn + scaled.y * cs);
+  vec3 wp = p + uCamRight * rotC.x + uCamUp * rotC.y;
+  gl_Position = uViewProj * vec4(wp, 1.0);
+}
+`,
+  fragment: /* glsl */ `${VERSION}
+in vec2 vUV;
+in float vFlap, vAlpha, vHaze, vElev, vWarm;
+uniform vec3 uSkyLow, uSkyMid, uAir;
+uniform vec4 uGlow;
+out vec4 fragColor;
+
+void main() {
+  float ax = abs(vUV.x);
+  if (ax > 0.98) discard;
+
+  // Painterly V/M-curved gull-wing silhouette with tapered brushstroke tips.
+  float innerArch = sin(min(ax, 0.55) / 0.55 * 1.570796) * (0.14 + 0.16 * max(vFlap, 0.0));
+  float outerT = max(ax - 0.12, 0.0);
+  float outerLift = outerT * sqrt(outerT) * (0.42 * vFlap - 0.08);
+  float wy = innerArch + outerLift - 0.06;
+
+  float wingSpan = 0.94;
+  float spanT = clamp(ax / wingSpan, 0.0, 1.0);
+  float wingThick = mix(0.115, 0.020, spanT * (0.45 + 0.55 * spanT))
+    * smoothstep(wingSpan + 0.04, wingSpan - 0.10, ax);
+  float wingDist = abs(vUV.y - wy) - wingThick;
+
+  // Compact bird body & tail center.
+  vec2 bp = vec2(vUV.x * 5.2, (vUV.y + 0.06) * 6.8);
+  float bodyDist = length(bp) - 1.0;
+  float bodyA = smoothstep(0.34, -0.22, bodyDist);
+
+  float aa = max(fwidth(wingDist), 0.032);
+  float wingA = smoothstep(aa, -aa * 0.65, wingDist);
+  float shape = max(wingA, bodyA * 0.92);
+  float a = shape * vAlpha;
+  if (a < 0.015) discard;
+
+  // Warm dark slate/umber silhouette softened into the surrounding sky & aerial haze.
+  vec3 slate = vec3(0.20, 0.19, 0.22);
+  vec3 umber = vec3(0.30, 0.23, 0.20);
+  vec3 birdCol = mix(slate, umber, 0.35 + 0.55 * vWarm);
+  vec3 skyCol = uSkyMid.g > 0.0
+    ? mix(uSkyLow, uSkyMid, vElev)
+    : (uAir.g > 0.0 ? uAir : vec3(0.68, 0.80, 0.85));
+  vec3 duskSky = uGlow.a > 0.0 ? mix(skyCol, uGlow.rgb, 0.22 * vWarm) : skyCol;
+  vec3 col = mix(birdCol, duskSky, vHaze);
+
+  fragColor = vec4(col, a);
+}
+`,
+};
+
 export class Atmosphere implements Drawn {
-  readonly programs: readonly [motes: Program, smoke: Program];
+  readonly programs: readonly [motes: Program, smoke: Program, birds: Program];
   readonly #gl: Gl;
   readonly #motesVao: WebGLVertexArrayObject;
   readonly #motesBuf: WebGLBuffer;
   readonly #smokeVao: WebGLVertexArrayObject;
   readonly #smokeBuf: WebGLBuffer;
+  readonly #birdsVao: WebGLVertexArrayObject;
+  readonly #birdsBuf: WebGLBuffer;
   #habitatTex: WebGLTexture | undefined;
   readonly #habitatInfo = new Float32Array([0, 0, 1, 0]);
   #smokeCount = 0;
 
   constructor(gl: Gl, vents: readonly ChimneyVent[] = []) {
     this.#gl = gl;
-    this.programs = [new Program(gl, MOTES_TEXT), new Program(gl, SMOKE_TEXT)];
+    this.programs = [
+      new Program(gl, MOTES_TEXT),
+      new Program(gl, SMOKE_TEXT),
+      new Program(gl, BIRDS_TEXT),
+    ];
 
     // Static clustered mote instance buffer uploaded once (180 motes × 5 floats).
     const moteData = moteInstances();
@@ -452,6 +646,20 @@ export class Atmosphere implements Drawn {
     gl.vertexAttribDivisor(0, 1);
     gl.enableVertexAttribArray(1);
     gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 24, 16);
+    gl.vertexAttribDivisor(1, 1);
+
+    // Static soaring sky birds instance buffer uploaded once (16 birds × 8 floats).
+    const birdData = birdInstances();
+    this.#birdsVao = gl.createVertexArray();
+    this.#birdsBuf = gl.createBuffer();
+    gl.bindVertexArray(this.#birdsVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.#birdsBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, birdData, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 32, 0);
+    gl.vertexAttribDivisor(0, 1);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 16);
     gl.vertexAttribDivisor(1, 1);
     gl.bindVertexArray(null);
 
@@ -510,7 +718,7 @@ export class Atmosphere implements Drawn {
     if (frame.isBare || !frame.hasNear || frame.isOfParts) return;
     const gl = this.#gl;
     const { right, up } = basisOf(frame.camera.eye);
-    const [motes, smoke] = this.programs;
+    const [motes, smoke, birds] = this.programs;
 
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(
@@ -520,6 +728,16 @@ export class Atmosphere implements Drawn {
       gl.ONE_MINUS_SRC_ALPHA,
     );
     gl.depthMask(false);
+
+    birds.use(frame.values);
+    birds.set("uCamRight", right);
+    birds.set("uCamUp", up);
+    birds.set("uHabitatInfo", this.#habitatInfo);
+    if (this.#habitatTex !== undefined) {
+      birds.bind("uHabitat", gl.TEXTURE_2D, this.#habitatTex);
+    }
+    gl.bindVertexArray(this.#birdsVao);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, BIRD_COUNT);
 
     if (this.#smokeCount > 0) {
       smoke.use(frame.values);
@@ -552,5 +770,7 @@ export class Atmosphere implements Drawn {
     gl.deleteBuffer(this.#motesBuf);
     gl.deleteVertexArray(this.#smokeVao);
     gl.deleteBuffer(this.#smokeBuf);
+    gl.deleteVertexArray(this.#birdsVao);
+    gl.deleteBuffer(this.#birdsBuf);
   }
 }

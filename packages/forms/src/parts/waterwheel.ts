@@ -6,9 +6,11 @@ import { TAU, type Vec3, clamp, drawsFrom, lerp, oneOf } from "@gaia/numbers";
 import { type Draw, UP, wobble } from "../beds/chance.ts";
 import { boxOf, cylinderOf } from "../bodies.ts";
 import type { Age, Block, Form } from "../form.ts";
+import { wayIn } from "../home/space.ts";
 import { R } from "../paint/light.ts";
 import { MARK, type Marks } from "../paint/marks.ts";
 import { Paint, type Parts, TINT } from "../paint/paint.ts";
+import type { Solids } from "../paint/solids.ts";
 import { spread } from "../paint/touches.ts";
 import { normalized, poseOf } from "../paint/turns.ts";
 import { gridOf } from "../surface.ts";
@@ -57,6 +59,10 @@ function mossTuft(marks: Marks, draw: Draw): void {
 
 interface WheelFrame {
   readonly paint: Paint;
+  /** Target solids bucket for the rotating wheel assembly (moving when flowing, static when stopped). */
+  readonly wheelWood: Solids;
+  readonly wheelBuilt: Solids;
+  readonly isSpinning: boolean;
   readonly draw: Draw;
   readonly radius: number;
   readonly width: number;
@@ -68,26 +74,26 @@ interface WheelFrame {
 
 /** Adds an oak hub bound with iron hoops and projecting axle shaft. */
 function buildHub(w: WheelFrame): void {
-  const { paint, radius, width, cant } = w;
+  const { wheelWood, radius, width, cant } = w;
   const hubR = clamp(radius * 0.22, 0.24, 0.42);
   const hubW = width + 0.34;
   const drum = cylinderOf(hubR, hubR, hubW, 14).turnedZ(Math.PI / 2);
-  paint.wood.add(drum, R.timber, -0.1, cant);
+  wheelWood.add(drum, R.timber, -0.1, cant);
   const axle = cylinderOf(hubR * 0.42, hubR * 0.42, hubW + 0.9, 10).turnedZ(
     Math.PI / 2,
   );
-  paint.wood.add(axle, R.dark, 0.06, cant);
+  wheelWood.add(axle, R.dark, 0.06, cant);
   for (const side of [-1, 1]) {
     const hoop = cylinderOf(hubR * 1.06, hubR * 1.06, 0.08, 14)
       .turnedZ(Math.PI / 2)
       .shifted(side * (hubW * 0.36), 0, 0);
-    paint.wood.add(hoop, R.dark, 0.1, cant);
+    wheelWood.add(hoop, R.dark, 0.1, cant);
   }
 }
 
 /** Builds twin segmented shroud rings and radial spokes. */
 function buildRimAndSpokes(w: WheelFrame, spokes: number, spin: number): void {
-  const { paint, draw, radius, width, decay, cant } = w;
+  const { wheelWood, wheelBuilt, draw, radius, width, decay, cant } = w;
   const innerR = radius * 0.74;
   const rimR = radius * 0.88;
   const rimThick = clamp(radius * 0.14, 0.16, 0.28);
@@ -102,7 +108,7 @@ function buildRimAndSpokes(w: WheelFrame, spokes: number, spin: number): void {
       const p0: Vec3 = [x, Math.sin(a0) * rimR, Math.cos(a0) * rimR];
       const p1: Vec3 = [x, Math.sin(a1) * rimR, Math.cos(a1) * rimR];
       const wet = p0[1] < -radius * 0.25 ? -0.16 : 0;
-      paint.built.bar(
+      wheelBuilt.bar(
         p0,
         p1,
         [rimThick, 0.09],
@@ -112,7 +118,7 @@ function buildRimAndSpokes(w: WheelFrame, spokes: number, spin: number): void {
       );
       if (i % 2 === 0) {
         const splice = boxOf(0.12, rimThick * 0.72, 0.16).shifted(...p0);
-        paint.wood.add(splice, R.dark, 0.06, cant);
+        wheelWood.add(splice, R.dark, 0.06, cant);
       }
     }
     for (let i = 0; i < spokes; i++) {
@@ -120,7 +126,7 @@ function buildRimAndSpokes(w: WheelFrame, spokes: number, spin: number): void {
       const snapped = decay > 0.7 && draw() < 0.18;
       const reach = snapped ? lerp(0.45, 0.75, draw()) * innerR : radius * 0.94;
       const end: Vec3 = [x * 0.96, Math.sin(a) * reach, Math.cos(a) * reach];
-      paint.built.bar(
+      wheelBuilt.bar(
         [x * 0.85, 0, 0],
         end,
         [0.11, 0.08],
@@ -132,6 +138,32 @@ function buildRimAndSpokes(w: WheelFrame, spokes: number, spin: number): void {
   }
 }
 
+/** Places a static moss tuft on a stopped waterwheel paddle. */
+function addBucketMoss(
+  w: WheelFrame,
+  i: number,
+  sin: number,
+  cos: number,
+  outerR: number,
+): void {
+  const { paint, draw, width, decay, isSpinning } = w;
+  // Keep static moss tufts off spinning paddles so they never hover in mid-air while the wheel turns.
+  if (isSpinning || decay <= 0.2 || draw() >= 0.25 + decay * 0.65) return;
+  paint.part("parts/wheel-moss", i % 6, mossTuft, {
+    bag: "leaves",
+    p: [
+      wobble(draw, width * 0.7),
+      w.axleY + sin * outerR * 0.92,
+      cos * outerR * 0.92,
+    ],
+    turn: draw() * TAU,
+    size: lerp(0.18, 0.36, decay) * lerp(0.8, 1.25, draw()),
+    full: lerp(0.45, 1, decay),
+    row: draw() < 0.65 ? R.moss : R.ivy,
+    tone: -0.12 + wobble(draw, 0.08),
+  });
+}
+
 /** Builds one paddle board and optional algae/moss clump. */
 function buildSingleBucket(
   w: WheelFrame,
@@ -140,7 +172,7 @@ function buildSingleBucket(
   innerR: number,
   outerR: number,
 ): void {
-  const { paint, draw, width, decay, age, cant } = w;
+  const { wheelBuilt, draw, width, decay, age, cant } = w;
   const missChance = age >= 4 ? 0.36 : decay * 0.18;
   if (draw() < missChance) return;
   const midR = (innerR + outerR) * 0.5;
@@ -163,27 +195,14 @@ function buildSingleBucket(
   ];
   const plankPose = cant.clone().multiply(poseOf([1, 0, 0], v, n, center));
   const wet = sin < -0.2 ? -0.18 : -0.05;
-  paint.built.box(
+  wheelBuilt.box(
     [0, 0, 0],
     [width * 0.96 * brokenLen, outerR - innerR, 0.055],
     R.timber,
     wet + wobble(draw, 0.08),
     { roll: warp * 0.3, pose: plankPose },
   );
-  if (decay <= 0.2 || draw() >= 0.25 + decay * 0.65) return;
-  paint.part("parts/wheel-moss", i % 6, mossTuft, {
-    bag: "leaves",
-    p: [
-      wobble(draw, width * 0.7),
-      w.axleY + sin * outerR * 0.92,
-      cos * outerR * 0.92,
-    ],
-    turn: draw() * TAU,
-    size: lerp(0.18, 0.36, decay) * lerp(0.8, 1.25, draw()),
-    full: lerp(0.45, 1, decay),
-    row: draw() < 0.65 ? R.moss : R.ivy,
-    tone: -0.12 + wobble(draw, 0.08),
-  });
+  addBucketMoss(w, i, sin, cos, outerR);
 }
 
 /** Builds angled wooden buckets/paddles between the twin shrouds and mossy decay. */
@@ -325,7 +344,63 @@ function buildTrough(w: WheelFrame, isOvershot: boolean): void {
   if (isOvershot) buildLaunder(w, dryTrough);
 }
 
-/** Elevated timber flume chute feeding an overshot wheel. */
+/** Stepped stone headrace pier and intake abutment grounding the upstream launder end to `sink: 1.2`. */
+function buildHeadracePier(
+  w: WheelFrame,
+  chuteY: number,
+  chuteW: number,
+  zFrom: number,
+): void {
+  const { paint } = w;
+  const pierZ = zFrom - 0.26;
+  const midY = chuteY * 0.44;
+  // Wide stepped lower stone footing sunk to -1.2 m.
+  paint.built.box(
+    [0, (midY - 1.2) * 0.5, pierZ],
+    [chuteW + 0.82, midY + 1.2, 0.96],
+    R.stone,
+    -0.12,
+  );
+  // Upper stone abutment shaft supporting the launder mouth.
+  const shaftH = chuteY - midY + 0.04;
+  paint.built.box(
+    [0, midY + shaftH * 0.5, pierZ],
+    [chuteW + 0.54, shaftH, 0.74],
+    R.stone,
+    -0.06,
+  );
+  // Flanking stone intake cheeks and rear headwall sealing the upstream chute opening.
+  for (const side of [-1, 1]) {
+    paint.built.box(
+      [side * (chuteW * 0.5 + 0.14), chuteY + 0.18, pierZ],
+      [0.24, 0.38, 0.76],
+      R.stone,
+      -0.04,
+    );
+    // Diagonal timber knee braces under the cantilevered launder.
+    paint.built.bar(
+      [side * (chuteW * 0.42), chuteY - 0.56, zFrom + 0.08],
+      [side * (chuteW * 0.42), chuteY - 0.04, zFrom + 0.64],
+      [0.09, 0.09],
+      R.timber,
+      -0.07,
+    );
+  }
+  paint.built.box(
+    [0, chuteY + 0.18, pierZ - 0.26],
+    [chuteW + 0.52, 0.38, 0.22],
+    R.stone,
+    -0.05,
+  );
+  // Dressed stone coping lintel crowning the headrace intake.
+  paint.wood.add(
+    boxOf(chuteW + 0.68, 0.1, 0.84).shifted(0, chuteY + 0.4, pierZ),
+    R.bone,
+    -0.02,
+  );
+}
+
+/** Elevated timber flume chute feeding an overshot wheel from a grounded stone headrace pier. */
 function buildLaunder(w: WheelFrame, isDry: boolean): void {
   const { paint, draw, radius, width, axleY, decay } = w;
   const chuteY = axleY + radius + 0.26;
@@ -334,7 +409,9 @@ function buildLaunder(w: WheelFrame, isDry: boolean): void {
   const zTo = -radius * 0.18;
   const zMid = (zFrom + zTo) * 0.5;
   const zLen = zTo - zFrom;
+  buildHeadracePier(w, chuteY, chuteW, zFrom);
   paint.built.box([0, chuteY, zMid], [chuteW, 0.07, zLen], R.timber, -0.06);
+  const trestleZ = lerp(zFrom, zTo, 0.48);
   for (const side of [-1, 1]) {
     paint.built.box(
       [side * (chuteW * 0.5), chuteY + 0.14, zMid],
@@ -343,14 +420,37 @@ function buildLaunder(w: WheelFrame, isDry: boolean): void {
       -0.03,
     );
     paint.built.bar(
-      [side * (chuteW * 0.45), -1.2, zFrom + 0.25],
-      [side * (chuteW * 0.45), chuteY, zFrom + 0.25],
-      [0.12, 0.12],
+      [side * (chuteW * 0.45), -1.2, trestleZ],
+      [side * (chuteW * 0.45), chuteY, trestleZ],
+      [0.11, 0.11],
       R.timber,
       -0.08,
     );
   }
+  paint.built.bar(
+    [-chuteW * 0.48, chuteY - 0.08, trestleZ],
+    [chuteW * 0.48, chuteY - 0.08, trestleZ],
+    [0.1, 0.1],
+    R.timber,
+    -0.06,
+  );
   if (isDry) return;
+  const flumeWater = gridOf(
+    (u, v) => [
+      lerp(-chuteW * 0.44, chuteW * 0.44, u),
+      chuteY + 0.12 + 0.012 * Math.sin(v * 12),
+      lerp(zTo, zFrom, v),
+    ],
+    3,
+    6,
+  );
+  paint.washes.push({
+    mesh: flumeWater,
+    row: R.water,
+    shift: 0.08,
+    patch: 0.7,
+    rough: 0.08,
+  });
   const streamCount = Math.round(lerp(42, 12, decay));
   for (let i = 0; i < streamCount; i++) {
     const k = draw();
@@ -369,6 +469,40 @@ function buildLaunder(w: WheelFrame, isDry: boolean): void {
       seed: draw(),
     });
   }
+}
+
+/** Selects moving or static solid buckets for the wheel depending on flow state (`age <= 2`). */
+function wheelTargets(
+  paint: Paint,
+  draw: Draw,
+  age: Age,
+  radius: number,
+  axleY: number,
+  cant: Matrix4,
+  style: "overshot" | "undershot",
+): Pick<WheelFrame, "wheelWood" | "wheelBuilt" | "isSpinning"> {
+  if (age > 2) {
+    return {
+      wheelWood: paint.wood,
+      wheelBuilt: paint.built,
+      isSpinning: false,
+    };
+  }
+  // Overshot water falls over the top toward +Z (positive spin about +X); undershot pushes the bottom toward +Z (positive spin about -X).
+  const speedScale = clamp(1.65 / radius, 0.72, 1.25);
+  const baseSpeed = ([0.72, 0.58, 0.36, 0, 0] as const)[age];
+  const rotor = paint.moving({
+    kind: "spin",
+    pivot: [0, axleY, 0],
+    axis: wayIn(cant, style === "overshot" ? 1 : -1, 0, 0),
+    speed: baseSpeed * speedScale * lerp(0.92, 1.08, draw()),
+    phase: draw() * TAU,
+  });
+  return {
+    wheelWood: rotor.wood,
+    wheelBuilt: rotor.built,
+    isSpinning: true,
+  };
 }
 
 /** Builds a wooden waterwheel sub-part with iron axle hub and brook apron. */
@@ -394,6 +528,7 @@ export function waterwheel(asked: WaterwheelAsked, parts: Parts): Form {
   const spin = draw() * TAU;
   const frame: WheelFrame = {
     paint,
+    ...wheelTargets(paint, draw, age, radius, axleY, cant, style),
     draw,
     radius,
     width,

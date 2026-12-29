@@ -1,7 +1,7 @@
 // Noticeboard and postbox: shingled oak bulletin board with pinned painted
 // paper notices and wax seals, beside a stand-alone timber village postbox.
 
-import { type Stream, TAU, drawsFrom, lerp, oneOf } from "@gaia/numbers";
+import { type Stream, TAU, clamp, drawsFrom, lerp, oneOf } from "@gaia/numbers";
 import { type Draw, wobble } from "../beds/chance.ts";
 import { boxOf } from "../bodies.ts";
 import type { Age, Block, Form, Post, Weight } from "../form.ts";
@@ -184,10 +184,16 @@ function buildNotes(
     const roll = wobble(draw, 0.1 + decay * 0.28);
     const row = age >= 4 ? R.bone : oneOf(PAPER_ROWS, draw);
     const tone = age >= 4 ? -0.08 : 0.04 + wobble(draw, 0.06);
-    paint.built.box([nx, ny, 0.035], [nw, nh, 0.008], row, tone, {
-      roll,
-      pose: lean,
-    });
+    const paper = boxOf(nw, nh, 0.008, 2, 3, 1)
+      .withFlex(([px, py]) => {
+        const down = clamp((nh * 0.5 - py) / nh);
+        if (down < 0.15) return 0;
+        const corner = clamp(Math.abs(px) / (nw * 0.5));
+        return down ** 1.4 * lerp(0.06, 0.1, corner);
+      })
+      .turnedZ(roll)
+      .shifted(nx, ny, 0.035);
+    paint.built.add(paper, row, tone, lean);
     // Tiny wax seal pin + handwritten ink line streaks transformed with board lean.
     const pinPos = new Vector3(nx, ny + nh * 0.36, 0.048)
       .applyMatrix4(lean)

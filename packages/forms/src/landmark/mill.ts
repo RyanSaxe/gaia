@@ -296,11 +296,19 @@ class Mill {
     this.#brow(y, z);
     const own = site.draws("sails");
     if (rank > 0) this.#tail(own);
+    const speed = range(
+      own,
+      at5([0, 0.18, 0.21, 0.35, 0.4], site.care),
+      at5([0, 0.22, 0.27, 0.43, 0.5], site.care),
+    );
+    const phase = range(own, 0, TAU);
     const wheel = {
       long: long * (wings > 4 ? 0.92 : 1),
       start: spin,
       arms: Array.from({ length: wings }, (_, i) => i),
       of: wings,
+      speed,
+      phase,
     };
     sails(site, frameAt(0, y, z, 0), wheel, own);
   }

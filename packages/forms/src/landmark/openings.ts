@@ -415,7 +415,12 @@ class Window {
         positions[i * 3] = s * (w * 0.5 - (0.13 + (s * x) / w) * w * waist);
       }
       const { normals, index, tone } = cloth;
-      const tied = new Surface(positions, normals, index, tone);
+      const tied = new Surface(positions, normals, index, tone).withFlex(
+        ([, py]) => {
+          const down = clamp(1 - py / (spring * 0.96));
+          return down < 0.05 ? 0 : 0.12 * down ** 1.4;
+        },
+      );
       this.#inner.add(tied.shifted(0, 0.02, 0.012), R.cream);
     }
   }

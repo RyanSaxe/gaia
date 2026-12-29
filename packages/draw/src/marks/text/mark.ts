@@ -1,6 +1,7 @@
 // The vertex shader of plain marks. They lie in a picture as `@gaia/pieces` packs them
 // (marks.ts there), and one row of a draw holds up to 2,048 of one thing.
 
+import { RAMPS } from "@gaia/palettes";
 import { HIDDEN } from "../../light/text/hidden.ts";
 import { VERSION, lightOfMarks } from "../../light/text/index.ts";
 import { GONE, type Touch, cornersOf, endOf, outputsOf } from "./form.ts";
@@ -16,6 +17,58 @@ import {
   twigged,
   vitalityShedding,
 } from "./stand.ts";
+
+const WATER_ROW = `${RAMPS.indexOf("water")}.`;
+const FOAM_ROW = `${RAMPS.indexOf("foam")}.`;
+const LAMP_ROW = `${RAMPS.indexOf("lamp")}.`;
+
+/** GPU motion for water/foam mist, falling streaks, splash boil, forge embers and lantern halos. */
+function liveMark(isCast: boolean, isSoft: boolean): string {
+  if (isCast) return "";
+  const waterBody = isSoft
+    ? /* glsl */ `float age = fract(uTime*.24 + seed);
+    p.y += (age - .35)*.75;
+    p.xz += vec2(.86, -.50)*((age - .35)*.28)
+      + vec2(sin(uTime*.9 + seed*19.), cos(uTime*.8 + seed*27.))*(.06*age);
+    float env = sin(3.14159265*age);
+    sc *= max(env, 0.);
+    vF *= smoothstep(0., .18, age)*(1. - smoothstep(.78, 1., age));
+    if (sc <= .002) ${GONE}`
+    : /* glsl */ `if (st.upright || abs(dW.y) > .32) {
+      vec3 dir = st.upright ? vec3(0., -1., 0.) : (dW.y > 0. ? -normalize(dW) : normalize(dW));
+      float cycle = fract(uTime*(1.8 + .7*fract(seed*7.3)) + seed);
+      p += dir*((cycle - .5)*.55);
+      vec3 lat = normalize(cross(dir, abs(dir.x) < .8 ? vec3(1., 0., 0.) : vec3(0., 0., 1.)));
+      p += lat*(sin(uTime*6.2 + seed*29.)*.018);
+      sc *= .50 + .50*sin(3.14159265*cycle);
+      liveTone += .03*sin(uTime*7. + seed*31.);
+    } else {
+      p.y += sin(uTime*4.8 + seed*19. + p.x*2.1)*.028;
+      sc *= .82 + .24*sin(uTime*3.9 + seed*13.7);
+      liveTone += .045*sin(uTime*5.2 + seed*29. + p.z*1.7);
+    }`;
+  const lampBody = isSoft
+    ? /* glsl */ `float dusk = sat((.72 - beam().g)*2.5);
+    float breath = .88 + .14*sin(uTime*5.4 + seed*23.) + .05*sin(uTime*11.1 + seed*41.);
+    sc *= breath*mix(.18, 1., dusk);
+    vF *= mix(.20, 1., dusk);
+    liveTone += .05*sin(uTime*6.2 + seed*31.);`
+    : /* glsl */ `float age = fract(uTime*.75 + seed);
+    p.y += age*.62;
+    float ang = uTime*3.8 + seed*37. + age*5.;
+    p.xz += vec2(sin(ang), cos(ang))*(.09*(.35 + .65*age));
+    float env = sin(3.14159265*age);
+    sc *= max(env, 0.);
+    liveTone += .08*sin(uTime*9. + seed*43.);
+    if (sc <= .002) ${GONE}`;
+  return /* glsl */ `
+  float liveTone = 0.;
+  if (abs(st.row - ${FOAM_ROW}) < .5 || abs(st.row - ${WATER_ROW}) < .5) {
+    ${waterBody}
+  } else if (abs(st.row - ${LAMP_ROW}) < .5) {
+    ${lampBody}
+  }`;
+}
 
 const UNPACKED = /* glsl */ `
 vec3 wayFrom(float ex, float ey) {
@@ -178,7 +231,7 @@ void main() {${cornersOf(touch)}
     waveCrest = ww.z;
     float meadow = smoothstep(.015, .085, st.flex)*(1. - uOwn);
     nWind = normalize(nW + vec3(ww.x, 0., ww.y)*meadow*.26);
-  }
+  }${liveMark(isCast, isSoft)}
   vec3 N = normalize(mix(nW, E, st.face) + 1e-4);
   vec3 T;
   if (st.upright) {
@@ -194,7 +247,7 @@ void main() {${cornersOf(touch)}
   float waveSheen = (uOwn < .25 && uThru <= .20)
     ? waveCrest*smoothstep(.015, .085, st.flex)*smoothstep(135., 26., d)*.105*(1. - gDry*.65)*(1. - uDull*.72)
     : 0.;
-  vec3 color = lit(p0, nWind, st.row, st.tone + waveSheen + (uGap > 0. ? gapAt(p0) : 0.) + (seed - .5)*uJit, st.ao, uOwn, uThru);${
+  vec3 color = lit(p0, nWind, st.row, st.tone + waveSheen + liveTone + (uGap > 0. ? gapAt(p0) : 0.) + (seed - .5)*uJit, st.ao, uOwn, uThru);${
     isSoft ? "\n  vC = color;\n  vR = seed;" : ""
   }`
   }${endOf(touch)}

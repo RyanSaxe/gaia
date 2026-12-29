@@ -88,10 +88,29 @@ class GreenhouseBuilder {
 
   get #crownY(): number {
     if (this.#roofStyle === "gable") return this.#wallH + this.#vaultR * 1.02;
-    if (this.#roofStyle === "clerestory") {
-      return this.#wallH + this.#vaultR * 0.92;
-    }
     return this.#wallH + this.#vaultR * 0.84;
+  }
+
+  get #lanternPeakY(): number {
+    const lw = this.#w * 0.34;
+    return this.#crownY - 0.04 + 0.62 + lw * 0.36;
+  }
+
+  #gableY(x: number): number {
+    return this.#wallH + (1 - Math.abs(x) / this.#vaultR) * this.#vaultR * 1.02;
+  }
+
+  /** Z-spans for the clerestory monitor (split cleanly around any central atrium). */
+  #clerestorySpans(): readonly (readonly [number, number])[] {
+    const halfLantern = this.#l * 0.36;
+    if (this.#site.rank < 3) return [[-halfLantern, halfLantern]];
+    const atriumR = this.#w * 0.36;
+    const edge = atriumR * 0.94;
+    if (halfLantern <= edge + 0.45) return [];
+    return [
+      [-halfLantern, -edge],
+      [edge, halfLantern],
+    ];
   }
 
   get #age(): Age {
@@ -119,44 +138,67 @@ class GreenhouseBuilder {
     return this.#l * 0.5 + 3.4;
   }
 
-  /** Raised glass clerestory ridge monitor on clerestory-style greenhouses. */
+  /** Raised glass clerestory ridge monitor seated squarely on the barrel vault with closed gable ends. */
   #clerestoryLantern(): void {
+    for (const [z0, z1] of this.#clerestorySpans()) {
+      this.#clerestorySpan(z0, z1);
+    }
+  }
+
+  #clerestorySpan(zStart: number, zEnd: number): void {
     const site = this.#site;
     const lw = this.#w * 0.34;
-    const ll = this.#l * 0.72;
     const lh = 0.62;
-    const y0 = this.#crownY - 0.12;
+    const halfW = lw * 0.5;
+    const yBase =
+      this.#wallH +
+      this.#vaultR *
+        0.84 *
+        Math.sqrt(Math.max(0.1, 1 - (halfW / this.#vaultR) ** 2)) -
+      0.06;
+    const y0 = this.#crownY - 0.04;
+    const yTop = y0 + lh;
+    const peakY = yTop + lw * 0.36;
+    const len = zEnd - zStart;
+    const zMid = (zStart + zEnd) * 0.5;
     const j = site.joiner();
-    const posts = Math.max(4, this.#bays + 1);
+    const posts = Math.max(3, Math.round(len / 1.4) + 1);
     for (const sx of SIDES) {
       for (let i = 0; i < posts; i++) {
-        const z = lerp(-ll * 0.48, ll * 0.48, i / (posts - 1));
+        const z = lerp(zStart, zEnd, i / (posts - 1));
         j.bar(
-          [sx * lw * 0.5, y0 - 0.14, z],
-          [sx * lw * 0.5, y0 + lh, z],
+          [sx * halfW, yBase, z],
+          [sx * halfW, yTop, z],
           0.06,
           this.#ribRow,
           0.04,
         );
       }
       j.bar(
-        [sx * lw * 0.5, y0 + lh, -ll * 0.5],
-        [sx * lw * 0.5, y0 + lh, ll * 0.5],
+        [sx * halfW, yTop, zStart],
+        [sx * halfW, yTop, zEnd],
         0.065,
         this.#ribRow,
         0.04,
       );
+      j.bar(
+        [sx * halfW, y0, zStart],
+        [sx * halfW, y0, zEnd],
+        0.055,
+        this.#ribRow,
+        0.04,
+      );
       if (!site.isRuined) {
-        const pane = planeOf(ll * 0.96, lh, 2, 2)
+        const pane = planeOf(len * 0.96, lh, 2, 2)
           .turnedY((sx * Math.PI) / 2)
-          .shifted(sx * lw * 0.48, y0 + lh * 0.5, 0);
+          .shifted(sx * halfW * 0.96, y0 + lh * 0.5, zMid);
         site.paint.wood.add(pane, R.glass, 0.02);
       }
       const cap = gridOf(
         (u, v) => [
-          sx * lerp(0, lw * 0.62, u),
-          lerp(y0 + lh + lw * 0.36, y0 + lh - 0.04, u),
-          lerp(-ll * 0.54, ll * 0.54, sx > 0 ? 1 - v : v),
+          sx * lerp(0, lw * 0.6, u),
+          lerp(peakY, yTop - 0.04, u),
+          lerp(zStart - 0.06, zEnd + 0.06, sx > 0 ? 1 - v : v),
         ],
         2,
         2,
@@ -170,6 +212,48 @@ class GreenhouseBuilder {
         cast: false,
       });
     }
+    j.bar(
+      [0, peakY, zStart - 0.06],
+      [0, peakY, zEnd + 0.06],
+      0.065,
+      this.#ribRow,
+      0.04,
+    );
+    this.#clerestoryGableEnd(zStart, -1, halfW, y0, yTop, peakY);
+    this.#clerestoryGableEnd(zEnd, 1, halfW, y0, yTop, peakY);
+  }
+
+  /** Closes one gable end of a clerestory lantern span with framing and glazing. */
+  #clerestoryGableEnd(
+    z: number,
+    zSign: -1 | 1,
+    halfW: number,
+    y0: number,
+    yTop: number,
+    peakY: number,
+  ): void {
+    const site = this.#site;
+    const j = site.joiner();
+    j.bar([-halfW, y0, z], [halfW, y0, z], 0.055, this.#ribRow, 0.04);
+    j.bar([-halfW, yTop, z], [halfW, yTop, z], 0.055, this.#ribRow, 0.04);
+    j.bar([0, y0, z], [0, peakY, z], 0.045, this.#ribRow, 0.05);
+    for (const sx of SIDES) {
+      j.bar([sx * halfW, yTop, z], [0, peakY, z], 0.06, this.#ribRow, 0.04);
+    }
+    if (site.isRuined) return;
+    const rect = planeOf(halfW * 1.92, yTop - y0, 2, 2)
+      .turnedY(zSign > 0 ? 0 : Math.PI)
+      .shifted(0, (y0 + yTop) * 0.5, z - zSign * 0.015);
+    site.paint.wood.add(rect, R.glass, 0.02);
+    const tri = Surface.of(
+      [
+        [-halfW * 0.96, yTop, z - zSign * 0.015],
+        [halfW * 0.96, yTop, z - zSign * 0.015],
+        [0, peakY - 0.02, z - zSign * 0.015],
+      ],
+      zSign > 0 ? [0, 1, 2] : [0, 2, 1],
+    );
+    site.paint.wood.add(tri, R.mist, 0.02);
   }
 
   /** Stepped stone conservatory stove chimney rising cleanly beside one rear corner. */
@@ -177,9 +261,11 @@ class GreenhouseBuilder {
     const sx = this.#chimneySide;
     const cx = sx * (this.#w * 0.5 + 0.42);
     const cz = -this.#l * 0.32;
+    const roofTop =
+      this.#roofStyle === "clerestory" ? this.#lanternPeakY : this.#crownY;
     addStoneChimneyStack(this.#site, frameAt(cx, 0, cz, 0), {
       width: 0.72,
-      topY: this.#crownY + 1.05,
+      topY: roofTop + 1.05,
       pots: 1,
       seed: this.#seed + 820,
       hasBreast: true,
@@ -341,7 +427,7 @@ class GreenhouseBuilder {
     }
   }
 
-  /** Glazed arched front & back gable ends with curved iron ribs & mullions. */
+  /** Glazed arched or pitched front & back gable ends matching the active roof profile. */
   #endGables(): void {
     const site = this.#site;
     const [w, l, sh, wh, vr] = [
@@ -353,8 +439,11 @@ class GreenhouseBuilder {
     ];
     for (const sz of SIDES) {
       const z = sz * (l * 0.5);
-      // End curved glassArch bay on the back gable (front has the vestibule door).
       if (sz < 0) {
+        if (this.#roofStyle === "gable") {
+          this.#backGableWall(z);
+          continue;
+        }
         const backArch = glassArch(
           {
             age: this.#age,
@@ -375,14 +464,93 @@ class GreenhouseBuilder {
           Math.PI,
         );
       } else {
-        // Front gable glazed lunette above the vestibule roof + side sidelights.
         this.#frontGlazedEnd(z);
       }
     }
   }
 
+  /** Full-width pitched gable rear glazing wall closing the triangular peak at `wh + 1.02 * vr`. */
+  #backGableWall(z: number): void {
+    const site = this.#site;
+    const draw = drawsFrom(this.#seed + 187);
+    const [w, sh, wh] = [this.#w, this.#sillH, this.#wallH];
+    const halfW = w * 0.5;
+    const j = site.joiner(frameAt(0, 0, z, 0));
+    const vBays = Math.max(4, Math.round(w / 0.85));
+    const hBays = Math.max(2, Math.round((wh - sh) / 0.62));
+    for (let i = 0; i <= vBays; i++) {
+      const mx = lerp(-halfW, halfW, i / vBays);
+      const thick = i === 0 || i === vBays ? 0.09 : 0.045;
+      j.bar([mx, sh, 0], [mx, wh, 0], thick, this.#ribRow, 0.05);
+    }
+    for (let k = 0; k <= hBays; k++) {
+      const my = lerp(sh, wh, k / hBays);
+      const thick = k === 0 || k === hBays ? 0.075 : 0.038;
+      j.bar([-halfW, my, 0], [halfW, my, 0], thick, this.#ribRow, 0.05);
+    }
+    if (!site.isRuined) {
+      const pane = planeOf(w * 0.96, wh - sh - 0.06, 4, 3)
+        .turnedY(Math.PI)
+        .shifted(0, (sh + wh) * 0.5, z + 0.02);
+      this.#glazePane(pane, draw, 0.01);
+    }
+    this.#gableEndTriangle(z, -1, draw);
+  }
+
+  /** Pitched triangular gable end framing, mullions, and glazing reaching `wh + 1.02 * vr`. */
+  #gableEndTriangle(z: number, zSign: -1 | 1, draw: Draw): void {
+    const site = this.#site;
+    const [wh, vr] = [this.#wallH, this.#vaultR];
+    const peakY = wh + vr * 1.02;
+    const j = site.joiner(frameAt(0, 0, z, 0));
+    j.bar([-vr, wh, 0], [vr, wh, 0], 0.08, this.#ribRow, 0.04);
+    for (const sx of SIDES) {
+      j.bar([sx * vr, wh, 0], [0, peakY, 0], 0.09, this.#ribRow, 0.04);
+    }
+    for (let i = 1; i < 6; i++) {
+      const mx = lerp(-vr, vr, i / 6);
+      j.bar(
+        [mx, wh, 0.015 * zSign],
+        [mx, this.#gableY(mx), 0.015 * zSign],
+        0.045,
+        this.#ribRow,
+        0.06,
+      );
+    }
+    const zGlass = z - 0.02 * zSign;
+    if (site.isRuined) {
+      for (const sx of SIDES) {
+        const midX = sx * vr * lerp(0.45, 0.68, draw());
+        const shard = Surface.of(
+          [
+            [sx * vr * 0.96, wh + 0.02, zGlass],
+            [midX, this.#gableY(midX) - 0.02, zGlass],
+            [sx * vr * lerp(0.52, 0.76, draw()), wh + 0.02, zGlass],
+          ],
+          [0, 1, 2, 0, 2, 1],
+        );
+        site.paint.wood.add(shard, R.slate, -0.14 + wobble(draw, 0.06));
+      }
+      return;
+    }
+    const tri = Surface.of(
+      [
+        [-vr * 0.97, wh, zGlass],
+        [vr * 0.97, wh, zGlass],
+        [0, peakY - 0.01, zGlass],
+      ],
+      zSign > 0 ? [0, 1, 2] : [0, 2, 1],
+    );
+    site.paint.wood.add(tri, R.mist, 0.04);
+  }
+
   #frontGlazedEnd(z: number): void {
     const draw = drawsFrom(this.#seed + 193);
+    if (this.#roofStyle === "gable") {
+      this.#gableEndTriangle(z, 1, draw);
+      this.#frontSidelights(z, draw);
+      return;
+    }
     const [wh, vr] = [this.#wallH, this.#vaultR];
     const j = this.#site.joiner(frameAt(0, 0, z, 0));
     for (let i = 0; i < 16; i++) {
@@ -684,41 +852,122 @@ class GreenhouseBuilder {
     }
   }
 
-  /** Ornate iron ridge cresting and twin end finials crowning the glasshouse. */
+  /** Ornate iron ridge cresting and twin end finials crowning clear roof & lantern ridges without clipping. */
   #ridgeCresting(): void {
     const site = this.#site;
     const draw = drawsFrom(this.#seed + 251);
-    const j = site.joiner();
-    const y = this.#crownY;
     const halfL = this.#l * 0.5;
-    const posts = Math.max(8, Math.round(this.#l / 0.55));
     const finialRow = site.isRuined ? R.rust : R.gold;
-    if (!site.isRuined) {
-      j.bar([0, y + 0.26, -halfL], [0, y + 0.26, halfL], 0.036, R.dark, 0.08);
+    const hasAtrium = site.rank >= 3;
+    const atriumClear = hasAtrium ? this.#w * 0.36 + 0.14 : 0;
+    if (this.#roofStyle === "clerestory") {
+      const halfLantern = this.#l * 0.36 + 0.1;
+      const clearZ = Math.max(halfLantern, atriumClear);
+      if (halfL > clearZ + 0.25) {
+        this.#drawCrestRun(
+          -halfL,
+          -clearZ,
+          this.#crownY,
+          true,
+          false,
+          finialRow,
+          draw,
+        );
+        this.#drawCrestRun(
+          clearZ,
+          halfL,
+          this.#crownY,
+          false,
+          true,
+          finialRow,
+          draw,
+        );
+      }
+      for (const [z0, z1] of this.#clerestorySpans()) {
+        this.#drawCrestRun(
+          z0,
+          z1,
+          this.#lanternPeakY,
+          false,
+          false,
+          finialRow,
+          draw,
+        );
+      }
+      return;
     }
-    for (let i = 0; i <= posts; i++) {
-      if (site.isRuined && draw() < 0.45) continue;
-      this.#crestPost(i, posts, y, halfL, finialRow, draw);
+    if (hasAtrium && halfL > atriumClear + 0.25) {
+      this.#drawCrestRun(
+        -halfL,
+        -atriumClear,
+        this.#crownY,
+        true,
+        false,
+        finialRow,
+        draw,
+      );
+      this.#drawCrestRun(
+        atriumClear,
+        halfL,
+        this.#crownY,
+        false,
+        true,
+        finialRow,
+        draw,
+      );
+      return;
     }
+    this.#drawCrestRun(
+      -halfL,
+      halfL,
+      this.#crownY,
+      true,
+      true,
+      finialRow,
+      draw,
+    );
   }
 
-  #crestPost(
-    i: number,
-    posts: number,
+  #drawCrestRun(
+    zStart: number,
+    zEnd: number,
     y: number,
-    halfL: number,
+    finialStart: boolean,
+    finialEnd: boolean,
     finialRow: number,
     draw: Draw,
   ): void {
     const site = this.#site;
-    const z = lerp(-halfL, halfL, i / posts);
+    const len = zEnd - zStart;
+    if (len < 0.2) return;
+    if (!site.isRuined) {
+      site
+        .joiner()
+        .bar([0, y + 0.26, zStart], [0, y + 0.26, zEnd], 0.036, R.dark, 0.08);
+    }
+    const posts = Math.max(2, Math.round(len / 0.55));
+    for (let i = 0; i <= posts; i++) {
+      if (site.isRuined && draw() < 0.45) continue;
+      const z = lerp(zStart, zEnd, i / posts);
+      const isFinial = (i === 0 && finialStart) || (i === posts && finialEnd);
+      this.#crestPost(z, y, isFinial, finialRow, draw);
+    }
+  }
+
+  #crestPost(
+    z: number,
+    y: number,
+    isFinial: boolean,
+    finialRow: number,
+    draw: Draw,
+  ): void {
+    const site = this.#site;
     const tilt = site.isRuined ? wobble(draw, 0.14) : 0;
-    const isEnd = i === 0 || i === posts;
-    const h = isEnd ? 0.68 : 0.28;
+    const h = isFinial ? 0.68 : 0.28;
     site
       .joiner()
-      .bar([0, y, z], [tilt, y + h, z], isEnd ? 0.045 : 0.026, R.dark, 0.08);
-    if (!isEnd) return;
+      .bar([0, y, z], [tilt, y + h, z], isFinial ? 0.045 : 0.026, R.dark, 0.08);
+    if (!isFinial) return;
     site.paint.wood.add(
       sphereOf(0.085, 8, 6).shifted(tilt, y + h * 0.58, z),
       finialRow,

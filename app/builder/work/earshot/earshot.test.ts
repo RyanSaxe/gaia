@@ -2,11 +2,14 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
+import type { MeasuredLand } from "@gaia/land";
+import type { Placed } from "@gaia/plan";
 import { describe, expect, it } from "vitest";
 import type { EarshotRecord } from "../../earshot.ts";
 import { laid } from "../../laid.ts";
 import { Shelf } from "../../shelf.ts";
 import { recordsIn } from "../../shelved.ts";
+import { isWaterWork, listsOf, waterWorksOf } from "./index.ts";
 import { type Standing, healthFrom, weightFrom } from "./mood.ts";
 import { byte, patchesOf, sheetOf } from "./sheets.ts";
 import { type Block, type View, viewsOver } from "./view.ts";
@@ -115,4 +118,100 @@ it("comes back from its file as it was", async () => {
   } finally {
     await rm(folder, { recursive: true });
   }
+});
+
+const placedAt = (
+  kind: string,
+  chosen: Record<string, string>,
+  quality: number,
+  x: number,
+  z: number,
+): Placed =>
+  ({
+    kind,
+    chosen,
+    x,
+    z,
+    reach: 4,
+    foot: 3,
+    entity: { importance: 0.6, quality },
+  }) as unknown as Placed;
+
+const levelLand = (
+  streams: readonly {
+    readonly points: readonly (readonly [number, number])[];
+  }[] = [],
+): MeasuredLand =>
+  ({
+    plan: {
+      size: 120,
+      ground: { streams, waters: [] },
+    },
+    wild: { seaward: undefined, toSea: () => 100 },
+    held: { yards: { places: [] } },
+  }) as unknown as MeasuredLand;
+
+describe("built water sound emitters", () => {
+  it("emits brook sound points for healthy fountains, aqueduct arches, arcades, weirs, and watermills", () => {
+    const healthy = [
+      placedAt("civic", { kind: "fountain" }, 0.9, 10, -4),
+      placedAt("civic", { kind: "aqueduct-arch" }, 0.78, -12, 8),
+      placedAt("landmark", { form: "arcade" }, 0.85, 22, 16),
+      placedAt("waterfront", { kind: "weir" }, 0.6, -5, -18),
+      placedAt("working", { kind: "watermill" }, 0.92, 30, -24),
+    ];
+
+    for (const feature of healthy) {
+      expect(isWaterWork(feature)).toBe(true);
+    }
+    expect(waterWorksOf(healthy)).toEqual([
+      [10, -4],
+      [-12, 8],
+      [22, 16],
+      [-5, -18],
+      [30, -24],
+    ]);
+
+    const { brooks } = listsOf(levelLand(), healthy);
+    expect(Array.from(brooks)).toEqual([
+      10, -4, -12, 8, 22, 16, -5, -18, 30, -24,
+    ]);
+  });
+
+  it("silences ruined and failing water features while ignoring non-water buildings", () => {
+    const silent = [
+      // Ruined (quality <= 0.48 -> wholeness 0, age 4) and failing (quality 0.52 -> wholeness < 0.25, age 3).
+      placedAt("civic", { kind: "fountain" }, 0.25, 1, 2),
+      placedAt("civic", { kind: "aqueduct-arch" }, 0.52, 3, 4),
+      placedAt("landmark", { form: "arcade" }, 0.3, 5, 6),
+      placedAt("waterfront", { kind: "weir" }, 0.5, 7, 8),
+      placedAt("working", { kind: "watermill" }, 0.2, 9, 10),
+      // Healthy structures without running water.
+      placedAt("civic", { kind: "gazebo" }, 0.95, 11, 12),
+      placedAt("landmark", { form: "hall" }, 0.95, 13, 14),
+      placedAt("waterfront", { kind: "dock" }, 0.95, 15, 16),
+      placedAt("working", { kind: "workshop" }, 0.95, 17, 18),
+      placedAt("home", {}, 0.95, 19, 20),
+    ];
+
+    expect(waterWorksOf(silent)).toEqual([]);
+
+    // Natural streams remain intact alongside built emitters when combined in `listsOf`.
+    const fountain = placedAt("civic", { kind: "fountain" }, 0.9, 40, -15);
+    const { brooks } = listsOf(
+      levelLand([
+        {
+          points: [
+            [0, 0],
+            [11, 0],
+          ],
+        },
+      ]),
+      [...silent, fountain],
+    );
+    expect(brooks.length).toBeGreaterThanOrEqual(4);
+    expect([brooks[brooks.length - 2], brooks[brooks.length - 1]]).toEqual([
+      40, -15,
+    ]);
+  });
 });

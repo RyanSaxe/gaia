@@ -7,7 +7,7 @@
 
 import { TAU, type Vec3, drawsFrom, lerp } from "@gaia/numbers";
 import { type Draw, wobble } from "../beds/chance.ts";
-import { cylinderOf, sphereOf } from "../bodies.ts";
+import { boxOf, cylinderOf, sphereOf } from "../bodies.ts";
 import type { Age, Form } from "../form.ts";
 import { frameAt } from "../home/space.ts";
 import type { Side } from "../home/volumes.ts";
@@ -21,7 +21,6 @@ import {
   type Opening,
   type Profile,
   type Sheet,
-  brokenTop,
   drumOf,
 } from "../landmark/sheet.ts";
 import { type Site, at5, range } from "../landmark/site.ts";
@@ -143,7 +142,7 @@ class LighthouseBuilder {
   /** Tapered limewashed stone tower shaft with string bands and spiral-stair slits. */
   #towerShaft(): Sheet {
     const site = this.#site;
-    const { rank, decay, isRuined } = site;
+    const { rank, decay } = site;
     const base = frameAt(0, this.#plinthH, 0, 0);
     const profile: Profile = [
       [this.#baseR * 1.08, -0.5],
@@ -176,18 +175,7 @@ class LighthouseBuilder {
     const wall = roundWall(site, base, profile, this.#seed + 37, {
       openings,
       skin: "plaster",
-      top: isRuined
-        ? brokenTop(
-            whole,
-            this.#seed + 41,
-            this.#shaftH * 0.96,
-            this.#shaftH + 0.12,
-            {
-              breach: 0.5 - this.#side * 0.25,
-              wide: 0.22,
-            },
-          )
-        : undefined,
+      // Keep the masonry shaft continuous up to the gallery deck even in ruin so the heavy stone gallery never floats.
       holes: site.isFailing ? 0.76 : undefined,
       thick: 0.44 + rank * 0.04,
       ledges: [this.#shaftH * 0.35, this.#shaftH * 0.68, this.#shaftH],
@@ -196,11 +184,7 @@ class LighthouseBuilder {
       leaf: 0.08,
     });
     const { sheet, standing, field } = wall;
-    if (isRuined && field !== undefined) {
-      site.ring(sheet, field, this.#galleryY * 0.8, 0.5);
-    } else {
-      site.post(0, 0, this.#baseR * 1.05, this.#galleryY);
-    }
+    site.post(0, 0, this.#baseR * 1.05, this.#galleryY);
     fit(site, sheet, openings, site.draws("dress"), {
       standing,
       lit: 0.55,
@@ -401,15 +385,54 @@ class LighthouseBuilder {
       [0, centerY - 0.72, 0],
       0,
     );
-    // Radiant Fresnel lens core cylinder.
-    const lens = cylinderOf(roomR * 0.42, roomR * 0.42, 0.74, 12).shifted(
+    // Rotating faceted Fresnel lens prism assembly + opposite glowing beam cones inside the lantern drum.
+    const draw = drawsFrom(this.#seed + 173);
+    const rotor = site.paint.moving({
+      kind: "spin",
+      pivot: [0, centerY, 0],
+      axis: [0, 1, 0],
+      speed: 0.75,
+      phase: draw() * TAU,
+    });
+    const prismTone = 0.34 - this.#age * 0.05;
+    const lens = cylinderOf(roomR * 0.42, roomR * 0.42, 0.74, 8).shifted(
       0,
       centerY,
       0,
     );
-    site.paint.wood.add(lens, R.lamp, 0.34);
-    // Subtle warm golden light halo puffs radiating from the beacon.
-    const draw = drawsFrom(this.#seed + 173);
+    rotor.wood.add(lens, R.lamp, prismTone);
+    for (const end of [-1, 1] as const) {
+      const cap = cylinderOf(
+        end > 0 ? roomR * 0.32 : roomR * 0.45,
+        end > 0 ? roomR * 0.45 : roomR * 0.32,
+        0.13,
+        8,
+      ).shifted(0, centerY + end * 0.4, 0);
+      rotor.wood.add(cap, R.gold, 0.06);
+    }
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * TAU;
+      const rib = boxOf(0.036, 0.82, 0.036).shifted(
+        Math.sin(a) * roomR * 0.44,
+        centerY,
+        Math.cos(a) * roomR * 0.44,
+      );
+      rotor.wood.add(rib, R.gold, 0.04);
+    }
+    const beamLen = roomR * 0.5;
+    const beamMid = roomR * 0.36 + beamLen * 0.5;
+    for (const dir of [-1, 1] as const) {
+      const cone = cylinderOf(
+        dir > 0 ? roomR * 0.32 : roomR * 0.14,
+        dir > 0 ? roomR * 0.14 : roomR * 0.32,
+        beamLen,
+        10,
+      )
+        .turnedX(Math.PI / 2)
+        .shifted(0, centerY, dir * beamMid);
+      rotor.wood.add(cone, R.lamp, 0.38 - this.#age * 0.06);
+    }
+    // Subtle warm golden ambient glow puffs inside the static lantern glass drum.
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * TAU;
       site.paint.bags.stains.add({

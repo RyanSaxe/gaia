@@ -5,11 +5,44 @@
 //   16  tone 16, openness 8, share of the second ramp 8
 //   20  the shares of four ramps 4 x 8, where a wash has them
 
-import type { Paint, Solids, Wash } from "@gaia/forms";
+import type { Motion, Paint, Solids, Wash } from "@gaia/forms";
 import type { Vec3 } from "@gaia/numbers";
 import { Box } from "./box.ts";
 import { toByte, toHalf, toSigned } from "./codes.ts";
 import { listIn } from "./lists.ts";
+
+/** Stable cache/grouping key for an optional GPU rigid motion. */
+export function motionKey(motion: Motion | undefined): string {
+  if (motion === undefined) return "";
+  const phase = motion.phase ?? 0;
+  if (motion.kind === "spin") {
+    return JSON.stringify([
+      "spin",
+      motion.pivot,
+      motion.axis,
+      motion.speed,
+      phase,
+    ]);
+  }
+  if (motion.kind === "bob") {
+    return JSON.stringify([
+      "bob",
+      motion.pivot,
+      motion.amp,
+      motion.roll ?? 0.045,
+      motion.speed ?? 1.35,
+      phase,
+    ]);
+  }
+  return JSON.stringify([
+    "sway",
+    motion.pivot,
+    motion.axis,
+    motion.amp,
+    motion.speed ?? 1.2,
+    phase,
+  ]);
+}
 
 /** All that a run of corners has in common. */
 export interface Style {
@@ -44,6 +77,8 @@ export interface Skin {
   readonly palette?: readonly [first: number, second: number, share: number];
   /** Per-corner cloth wind weight (0..255), present only on cloth surfaces. */
   readonly flex?: Uint8Array;
+  /** Optional local-space GPU rigid motion shared by every corner in this skin. */
+  readonly motion?: Motion;
   /** Whether it is only drawn close to, or only from farther off, where another stands for it. */
   readonly range?: "near" | "afar";
 }
@@ -59,6 +94,7 @@ interface Sheet {
   readonly mix: Float32Array;
   readonly share?: Float32Array;
   readonly flex?: Float32Array;
+  readonly motion?: Motion;
   readonly index?: ArrayLike<number>;
 }
 
@@ -112,7 +148,13 @@ function hasAnyFlex(flex: ArrayLike<number> | undefined): boolean {
   return false;
 }
 
-function sheetOf(wash: Wash): Sheet {
+function meshToneOf(mesh: Wash["mesh"]): ArrayLike<number> | undefined {
+  return "tone" in mesh
+    ? (mesh as { readonly tone?: ArrayLike<number> | undefined }).tone
+    : undefined;
+}
+
+function sheetOf(wash: Wash, motion?: Motion): Sheet {
   const { mesh, rows, second } = wash;
   const n = mesh.positions.length / 3;
   const mix = filled(second?.mix, n, 0);
@@ -124,12 +166,13 @@ function sheetOf(wash: Wash): Sheet {
     positions: Float32Array.from(mesh.positions),
     normals: Float32Array.from(mesh.normals),
     rows: rowsOf(wash, n),
-    tone: filled(wash.tone, n, 0),
+    tone: filled(wash.tone ?? meshToneOf(mesh), n, 0),
     open: filled(wash.ao, n, 1),
     mix,
     index: mesh.index,
     ...(rows === undefined ? {} : { share: filled(wash.share, n * 4, 0) }),
     ...(flex === undefined ? {} : { flex }),
+    ...(motion === undefined ? {} : { motion }),
   };
 }
 
@@ -248,6 +291,7 @@ function splitFlex(solids: Loose): readonly Loose[] {
 function solidSheet(
   solids: Loose,
   look: { readonly patch: number; readonly rough: number },
+  motion?: Motion,
 ): Sheet[] {
   if (solids.rows.length === 0) return [];
   return splitFlex(solids).map((part) => {
@@ -258,11 +302,12 @@ function solidSheet(
       ...made,
       open: new Float32Array(n).fill(1),
       mix: new Float32Array(n),
+      ...(motion === undefined ? {} : { motion }),
     };
   });
 }
 
-const keyOf = ({ style, index, flex }: Sheet): string =>
+const keyOf = ({ style, index, flex, motion }: Sheet): string =>
   JSON.stringify([
     style.patch,
     style.rough,
@@ -274,6 +319,7 @@ const keyOf = ({ style, index, flex }: Sheet): string =>
     style.apart,
     index !== undefined,
     flex !== undefined,
+    motionKey(motion),
   ]);
 
 const at = (of: Float32Array, i: number): number => of[i] as number;
@@ -340,7 +386,7 @@ function flexBytesOf(
 
 /** One run of corners from sheets that look alike. */
 function skinOf(sheets: readonly Sheet[]): Skin {
-  const { style, index } = sheets[0] as Sheet;
+  const { style, index, motion } = sheets[0] as Sheet;
   const stride = style.rows === undefined ? 20 : 24;
   const count = sheets.reduce((n, { rows }) => n + rows.length, 0);
   const corners = new Uint8Array(count * stride);
@@ -365,6 +411,7 @@ function skinOf(sheets: readonly Sheet[]): Skin {
     low: box.low,
     high: box.high,
     ...(flex === undefined ? {} : { flex }),
+    ...(motion === undefined ? {} : { motion }),
     ...(index === undefined ? {} : { index: indexOf(joined, count) }),
   };
 }
@@ -393,6 +440,31 @@ export interface Joining {
   readonly tile?: number | undefined;
 }
 
+function bucketSheets(
+  {
+    washes,
+    wood,
+    built,
+  }: {
+    readonly washes: readonly Wash[];
+    readonly wood: Solids;
+    readonly built: Solids;
+  },
+  solid: (solids: Solids) => Loose,
+  motion?: Motion,
+): Sheet[] {
+  return [
+    ...washes
+      .filter(({ mesh }) => mesh.index.length > 0)
+      .map((wash) => sheetOf(wash, motion)),
+    ...solidSheet(solid(wood), WOOD, motion),
+    ...solidSheet(solid(built), BUILT, motion),
+  ];
+}
+
+const movingSolid = (solids: Solids): Loose =>
+  solids.sweeps.length > 0 ? loosened(solids) : solids;
+
 /** All surfaces of a thing: its washes, its wood and what was built. Those that look alike are one run, in the order in which the first of each was painted. */
 export function skinsOf(
   paints: readonly Paint[],
@@ -400,10 +472,11 @@ export function skinsOf(
 ): Skin[] {
   const solid = hasLimbs ? loosened : (solids: Solids): Loose => solids;
   const alike = new Map<string, Sheet[]>();
-  const sheets = paints.flatMap(({ washes, wood, built }) => [
-    ...washes.filter(({ mesh }) => mesh.index.length > 0).map(sheetOf),
-    ...solidSheet(solid(wood), WOOD),
-    ...solidSheet(solid(built), BUILT),
+  const sheets = paints.flatMap((paint) => [
+    ...bucketSheets(paint, solid),
+    ...paint.movingParts.flatMap((part) =>
+      bucketSheets(part, movingSolid, part.motion),
+    ),
   ]);
   for (const sheet of sheets) {
     const where = tile === undefined ? "" : tileOf(sheet, tile);

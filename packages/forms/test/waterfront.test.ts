@@ -22,6 +22,12 @@ const SLOW = 45_000;
 const WEIGHTS = [0, 1, 2, 3, 4] as const satisfies readonly Weight[];
 const AGES = [0, 1, 2, 3, 4] as const satisfies readonly Age[];
 
+const allWoodFlex = (form: ReturnType<typeof sailboat>): number[] => [
+  ...(form.paints[0]?.wood.flex ?? []),
+  ...(form.paints[0]?.movingParts.flatMap((part) => part.wood.flex ?? []) ??
+    []),
+];
+
 const WATERFRONT_BUILDERS = [
   {
     name: "dock",
@@ -262,11 +268,11 @@ describe("waterfront and crossing forms", () => {
   it("sailboat pins pennant hoist and ruined sail rags at flex 0 while streaming free tips", () => {
     const fresh = sailboat({ weight: 2, age: 0, seed: 7 }, new Parts());
     const ruined = sailboat({ weight: 2, age: 4, seed: 7 }, new Parts());
-    const freshFlex = fresh.paints[0]?.wood.flex ?? [];
+    const freshFlex = allWoodFlex(fresh);
     expect(freshFlex.length).toBeGreaterThan(0);
     expect(Math.min(...freshFlex)).toBe(0);
     expect(Math.max(...freshFlex)).toBeCloseTo(1, 2);
-    const ruinedFlex = ruined.paints[0]?.wood.flex ?? [];
+    const ruinedFlex = allWoodFlex(ruined);
     expect(ruinedFlex.length).toBeGreaterThan(0);
     expect(Math.min(...ruinedFlex)).toBe(0);
     expect(Math.max(...ruinedFlex)).toBeGreaterThanOrEqual(0.85);

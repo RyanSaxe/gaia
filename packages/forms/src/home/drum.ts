@@ -12,7 +12,7 @@ import { climbOver, garland } from "./climbing.ts";
 import { footOf, isLushOf } from "./creeper.ts";
 import { type Field, carved, rooted } from "./fields.ts";
 import { footing } from "./framing.ts";
-import type { Joiner } from "./joiner.ts";
+import { Joiner } from "./joiner.ts";
 import { ROUND } from "./laying.ts";
 import { masonry } from "./masonry.ts";
 import { layRoof } from "./roof.ts";
@@ -538,9 +538,18 @@ class Tower {
     const ball = sphereOf(0.1 * k, 12, 8).shifted(0, top + 0.22 * k, 0);
     joiner.add(ball, R.sun, -0.05);
     const y = top + 0.85 * k;
-    joiner.box([0, y, 0], [0.7 * k, 0.035, 0.035], R.dark, 0.05);
+    const vane = this.#site.paint.moving({
+      kind: "sway",
+      pivot: joiner.at(0, y, 0),
+      axis: joiner.way(0, 1, 0),
+      amp: 0.24,
+      speed: 0.7,
+      phase: this.#draw() * ROUND,
+    });
+    const vaneJoiner = new Joiner(vane.built, this.#v.frame);
+    vaneJoiner.box([0, y, 0], [0.7 * k, 0.035, 0.035], R.dark, 0.05);
     const tail: Vec3 = [0.18 * k, 0.15 * k, 0.02];
-    joiner.box([-0.3 * k, y, 0], tail, R.dark, 0.05);
+    vaneJoiner.box([-0.3 * k, y, 0], tail, R.dark, 0.05);
   }
 }
 

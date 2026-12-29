@@ -15,6 +15,8 @@ interface Look {
   readonly soft: number;
   /** How much of its form it keeps. Left out, it takes the sun as it lies. */
   readonly keep?: number;
+  /** Wind flex weight from foot (`t = 0`) to tip (`t = 1`). */
+  readonly flex?: (t: number, s: number) => number;
 }
 
 /** Shares of the way, in `n` even steps. */
@@ -30,7 +32,9 @@ export class Sheets {
   readonly #normals: number[] = [];
   readonly #row: number[] = [];
   readonly #tone: number[] = [];
+  readonly #flex: number[] = [];
   readonly #index: number[] = [];
+  #hasFlex = false;
 
   /** A sheet through a place for every `t` and `s`. */
   add(
@@ -72,11 +76,12 @@ export class Sheets {
     rows: readonly (readonly Vec3[])[],
     ts: readonly number[],
     ss: readonly number[],
-    { row, tone, toward, soft, keep }: Look,
+    { row, tone, toward, soft, keep, flex }: Look,
     outAt: (p: Vec3, j: number) => Vec3,
   ): void {
     const first = this.#positions.length / 3;
     const wide = ss.length;
+    if (flex !== undefined) this.#hasFlex = true;
     const point = (j: number, i: number): Vec3 =>
       rows[clamp(j, 0, ts.length - 1)]?.[clamp(i, 0, wide - 1)] as Vec3;
     for (const [j, t] of ts.entries()) {
@@ -91,6 +96,7 @@ export class Sheets {
         this.#normals.push(...(keep === undefined ? lit : calm(lit, keep)));
         this.#row.push(row);
         this.#tone.push(tone(t, s));
+        this.#flex.push(flex === undefined ? 0 : clamp(flex(t, s)));
         if (j === 0 || i === 0) continue;
         const k = first + j * wide + i;
         this.#index.push(k, k - 1, k - wide, k - 1, k - wide - 1, k - wide);
@@ -106,6 +112,7 @@ export class Sheets {
         positions: this.#positions,
         normals: this.#normals,
         index: this.#index,
+        ...(this.#hasFlex ? { flex: this.#flex } : {}),
       },
       row: this.#row,
       tone: this.#tone,

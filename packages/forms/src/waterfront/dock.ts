@@ -8,7 +8,8 @@ import { type Draw, wobble } from "../beds/chance.ts";
 import { boxOf, cylinderOf, turnedOf } from "../bodies.ts";
 import type { Age, Block, Form, Lamp, Post, Weight } from "../form.ts";
 import { R } from "../paint/light.ts";
-import { Paint, type Parts } from "../paint/paint.ts";
+import { type MovingPart, Paint, type Parts } from "../paint/paint.ts";
+import type { Solids } from "../paint/solids.ts";
 import { mountPart } from "../parts/budget.ts";
 import { pier } from "../parts/pier.ts";
 import { Surface, gridOf } from "../surface.ts";
@@ -46,7 +47,7 @@ const BOAT_RAMPS = {
 } as const;
 
 interface RowboatSpec {
-  readonly paint: Paint;
+  readonly boat: MovingPart;
   readonly draw: Draw;
   readonly age: Age;
   readonly decay: number;
@@ -55,9 +56,24 @@ interface RowboatSpec {
   readonly boatColor: "sky" | "coral" | "cream";
 }
 
+/** Appends loose triangles and optional cloth flex weights from `from` into `into`. */
+function appendSolids(into: Solids, from: Solids): void {
+  const before = into.rows.length;
+  for (const v of from.positions) into.positions.push(v);
+  for (const v of from.normals) into.normals.push(v);
+  for (const v of from.rows) into.rows.push(v);
+  for (const v of from.tone) into.tone.push(v);
+  if (from.flex !== undefined) {
+    into.flex ??= Array.from({ length: before }, () => 0);
+    for (const f of from.flex) into.flex.push(f);
+  } else if (into.flex !== undefined) {
+    for (let i = 0; i < from.rows.length; i++) into.flex.push(0);
+  }
+}
+
 /** Bent-oak interior ribs curving smoothly from gunwale to keel to gunwale. */
 function buildRowboatRibs(spec: RowboatSpec): void {
-  const { paint, profile, pose } = spec;
+  const { boat, profile, pose } = spec;
   const stations = [0.16, 0.28, 0.4, 0.52, 0.64, 0.76, 0.86];
   for (const u of stations) {
     const line: Vec3[] = [];
@@ -67,7 +83,7 @@ function buildRowboatRibs(spec: RowboatSpec): void {
       const v = Math.abs(f * 2 - 1);
       line.push(hullPoint(profile, side, u, lerp(0.06, 0.96, v), 0.065));
     }
-    paint.wood.add(
+    boat.wood.add(
       tubeOf(line, () => 0.022, { sides: 5, uneven: 0 }),
       R.timber,
       -0.04,
@@ -78,7 +94,7 @@ function buildRowboatRibs(spec: RowboatSpec): void {
 
 /** Three wooden thwarts (seats), bilge floorboards, and iron oarlocks. */
 function buildRowboatThwarts(spec: RowboatSpec): void {
-  const { paint, draw, age, decay, profile, pose } = spec;
+  const { boat, draw, age, decay, profile, pose } = spec;
   const thwarts: readonly (readonly [number, number])[] = [
     [0.14, 0.34],
     [0.5, 0.3],
@@ -90,7 +106,7 @@ function buildRowboatThwarts(spec: RowboatSpec): void {
     const y = lerp(st.keel, st.sheer, 0.72);
     const span = Math.max(0.32, st.halfBeam * 1.84);
     const tilt = age >= 4 ? wobble(draw, 0.14) : 0;
-    paint.built.box(
+    boat.built.box(
       [0, y, st.z],
       [span, 0.045, depth],
       R.timber,
@@ -100,7 +116,7 @@ function buildRowboatThwarts(spec: RowboatSpec): void {
   }
   // Slatted wooden bilge duckboards.
   for (const xOff of [-0.14, 0, 0.14]) {
-    paint.built.box(
+    boat.built.box(
       [xOff, profile.keelY + 0.12, 0],
       [0.1, 0.028, profile.length * 0.56],
       R.timber,
@@ -111,13 +127,13 @@ function buildRowboatThwarts(spec: RowboatSpec): void {
   // Iron oarlocks mounted on port & starboard midship gunwales.
   for (const side of [-1, 1] as const) {
     const gun = hullPoint(profile, side, 0.48, 1, 0.01);
-    paint.wood.add(
+    boat.wood.add(
       cylinderOf(0.022, 0.022, 0.09, 6).shifted(gun[0], gun[1] + 0.04, gun[2]),
       R.dark,
       0.1,
       pose,
     );
-    paint.wood.bar(
+    boat.wood.bar(
       [gun[0], gun[1] + 0.08, gun[2] - 0.035],
       [gun[0], gun[1] + 0.08, gun[2] + 0.035],
       [0.024, 0.024],
@@ -130,7 +146,7 @@ function buildRowboatThwarts(spec: RowboatSpec): void {
 
 /** Hand-shaped wooden oars (tapered loom + flat paddle blade) resting inside the rowboat. */
 function buildRowboatOars(spec: RowboatSpec): void {
-  const { paint, draw, age, profile, pose } = spec;
+  const { boat, draw, age, profile, pose } = spec;
   const oarCount = age >= 4 ? 1 : 2;
   const oarLen = profile.length * 0.72;
   for (let i = 0; i < oarCount; i++) {
@@ -145,7 +161,7 @@ function buildRowboatOars(spec: RowboatSpec): void {
       .multiply(new Matrix4().makeRotationY(yaw))
       .multiply(new Matrix4().makeRotationX(age >= 4 ? 0.12 : 0.02));
     // Shaft / loom.
-    paint.wood.add(
+    boat.wood.add(
       cylinderOf(0.022, 0.026, oarLen * 0.74, 8)
         .turnedX(Math.PI / 2)
         .shifted(0, 0, oarLen * 0.12),
@@ -154,7 +170,7 @@ function buildRowboatOars(spec: RowboatSpec): void {
       oarPose,
     );
     // Flat tapered oar blade toward stern.
-    paint.built.box(
+    boat.built.box(
       [0, 0, -oarLen * 0.34],
       [0.14, 0.022, oarLen * 0.34],
       R.timber,
@@ -162,7 +178,7 @@ function buildRowboatOars(spec: RowboatSpec): void {
       { pose: oarPose },
     );
     // Painted blade tip stripe.
-    paint.wood.add(
+    boat.wood.add(
       boxOf(0.144, 0.025, 0.12).shifted(0, 0, -oarLen * 0.45),
       age >= 4 ? R.earth : R.poppy,
       0,
@@ -171,28 +187,9 @@ function buildRowboatOars(spec: RowboatSpec): void {
   }
 }
 
-/** Waterlogged dark bilge water & mossy fouling inside/outside the listing rowboat at age 4. */
+/** Waterlogged dark bilge water inside the listing rowboat at age 4 (no static hull marks that would detach). */
 function buildRowboatDecay(spec: RowboatSpec): void {
-  const { paint, draw, age, decay, profile, pose } = spec;
-  if (age < 2) return;
-  const bow = new Vector3(0, 0.06, profile.length * 0.28)
-    .applyMatrix4(pose)
-    .toArray();
-  const stern = new Vector3(0, 0.06, -profile.length * 0.28)
-    .applyMatrix4(pose)
-    .toArray();
-  for (const [idx, spot] of [bow, stern].entries()) {
-    paint.part("waterfront/waterline", (idx + 3) % 6, waterfrontWaterlineBand, {
-      bag: "leaves",
-      p: [spot[0], 0.04, spot[2]],
-      turn: draw() * TAU,
-      size: profile.beam * 0.65,
-      mark: 0.36,
-      full: lerp(0.4, 1, decay),
-      row: R.moss,
-      tone: -0.12,
-    });
-  }
+  const { boat, age, profile, pose } = spec;
   if (age < 4) return;
   // Dark stagnant water filling the half-sunk bilge (1 - v so normals face upward +Y).
   const bilge = gridOf(
@@ -204,7 +201,7 @@ function buildRowboatDecay(spec: RowboatSpec): void {
     4,
     6,
   ).under(pose);
-  paint.washes.push({
+  boat.washes.push({
     mesh: bilge,
     row: R.water,
     second: {
@@ -215,27 +212,12 @@ function buildRowboatDecay(spec: RowboatSpec): void {
     patch: 0.6,
     rough: 0.1,
   });
-  const mossAt = new Vector3(
-    profile.beam * 0.3,
-    profile.keelY + profile.depth * 0.85,
-    0.1,
-  )
-    .applyMatrix4(pose)
-    .toArray();
-  paint.part("waterfront/moss-cap", 2, waterfrontMossCap, {
-    bag: "leaves",
-    p: mossAt,
-    turn: draw() * TAU,
-    size: 0.38,
-    full: 1,
-    row: R.moss,
-    tone: -0.08,
-  });
 }
 
-/** Builds the complete clinker-built rowboat and returns its world-space bow mooring ring position. */
+/** Builds the complete clinker-built rowboat inside a `bob` motion bucket and returns its bow mooring ring position. */
 function buildRowboat(
   paint: Paint,
+  parts: Parts,
   draw: Draw,
   age: Age,
   decay: number,
@@ -265,8 +247,18 @@ function buildRowboat(
     .multiply(new Matrix4().makeRotationZ(listRoll))
     .multiply(new Matrix4().makeRotationX(listPitch));
 
+  const boat = paint.moving({
+    kind: "bob",
+    pivot: [at[0], 0.04, at[2]],
+    amp: 0.04,
+    roll: 0.038,
+    speed: 1.55,
+    phase: draw() * TAU,
+  });
+
   const baseColors = BOAT_RAMPS[boatColor];
-  buildHullShell(paint, profile, pose, {
+  const shellPaint = new Paint(parts);
+  buildHullShell(shellPaint, profile, pose, {
     topside: age >= 4 ? R.slate : baseColors.topside,
     stripe: age >= 4 ? R.bone : baseColors.stripe,
     boot: age >= 4 ? R.earth : baseColors.boot,
@@ -274,8 +266,9 @@ function buildRowboat(
     trim: R.timber,
     decay,
   });
+  appendSolids(boat.wood, shellPaint.wood);
   const spec: RowboatSpec = {
-    paint,
+    boat,
     draw,
     age,
     decay,
@@ -292,7 +285,7 @@ function buildRowboat(
   return new Vector3(0, bowPt[1] + 0.04, bowPt[2]).applyMatrix4(pose).toArray();
 }
 
-/** Wooden deck cleat, coiled mooring line, and optional fisherman's crate on the pier deck. */
+/** Wooden deck cleat, coiled mooring line, and optional fisherman's crate seated on guaranteed-intact timber pads. */
 function buildDockFittings(
   paint: Paint,
   draw: Draw,
@@ -303,9 +296,20 @@ function buildDockFittings(
   deckY: number,
   bowRing: Vec3,
 ): void {
-  const cleatX = pierW * 0.41;
+  // Align cleat directly over the continuous starboard stringer (0.387 * pierW) and bridge intact planks to center stringer.
+  const cleatX = pierW * 0.385;
   const cleatZ = pierL * 0.18;
   const ropeRow = age >= 3 ? R.earth : R.straw;
+  const padTone = -0.04 - (age >= 4 ? 0.08 : 0);
+  if (age >= 3) {
+    // Guaranteed-intact oak backing planks spanning center-to-starboard stringers so cleat & rope coil never float over missing age-4 planks.
+    paint.built.box(
+      [pierW * 0.2, deckY - 0.004, cleatZ + 0.08],
+      [pierW * 0.54, 0.052, 0.72],
+      R.timber,
+      padTone,
+    );
+  }
   // Bolted oak mooring cleat with twin horn tips and iron bolt heads.
   paint.built.box(
     [cleatX, deckY + 0.07, cleatZ],
@@ -352,8 +356,17 @@ function buildDockFittings(
   );
   // Shoreward fisherman's slatted crate + bait bucket on medium/large docks.
   if (weight < 2) return;
-  const crateX = -pierW * 0.24;
+  const crateX = -pierW * 0.22;
   const crateZ = -pierL * 0.28;
+  if (age >= 3) {
+    // Intact deck platform spanning port-to-center stringers beneath the crate & bait bucket.
+    paint.built.box(
+      [-pierW * 0.16, deckY - 0.004, crateZ + 0.04],
+      [pierW * 0.68, 0.052, 0.68],
+      R.timber,
+      padTone,
+    );
+  }
   const tilt = age >= 4 ? 0.22 : wobble(draw, 0.04);
   paint.built.box(
     [crateX, deckY + 0.24, crateZ],
@@ -531,6 +544,7 @@ export function dock(asked: DockAsked, parts: Parts): Form {
   const boatYaw = age >= 4 ? 0.24 : -0.12 + wobble(draw, 0.08);
   const bowRing = buildRowboat(
     paint,
+    parts,
     draw,
     age,
     decay,
