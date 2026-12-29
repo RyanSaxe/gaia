@@ -46,15 +46,16 @@ const habitatWith = (span: number): MoteHabitat => ({
 });
 
 describe("living atmosphere", () => {
-  it("draws motes alone when no chimneys exist, and motes plus smoke when vents are set", () => {
+  it("draws distant birds and motes without chimneys, plus smoke when vents are set", () => {
     const chip = new PaperChip();
     const atmosphere = new Atmosphere(chip.gl);
     atmosphere.draw(frameWith());
     expect(chip.drawn).toHaveLength(0);
 
     atmosphere.blend(frameWith());
-    expect(chip.drawn).toHaveLength(1);
-    expect(chip.drawn[0]?.things).toBe(180);
+    expect(chip.drawn).toHaveLength(2);
+    expect(chip.drawn[0]?.things).toBe(16);
+    expect(chip.drawn[1]?.things).toBe(180);
 
     chip.drawn.length = 0;
     const vents = chimneysAt([[1, 6, -2]], {
@@ -66,9 +67,10 @@ describe("living atmosphere", () => {
     expect(vents[0]?.at[1]).toBeCloseTo(9, 4);
     atmosphere.setVents(vents);
     atmosphere.blend(frameWith());
-    expect(chip.drawn).toHaveLength(2);
-    expect(chip.drawn[0]?.things).toBe(22);
-    expect(chip.drawn[1]?.things).toBe(180);
+    expect(chip.drawn).toHaveLength(3);
+    expect(chip.drawn[0]?.things).toBe(16);
+    expect(chip.drawn[1]?.things).toBe(22);
+    expect(chip.drawn[2]?.things).toBe(180);
 
     atmosphere.drop();
     expect(chip.held.size).toBe(0);
@@ -80,8 +82,11 @@ describe("living atmosphere", () => {
 
     atmosphere.setHabitat(habitatWith(240));
     atmosphere.blend(frameWith());
-    expect(chip.drawn).toHaveLength(1);
+    expect(chip.drawn).toHaveLength(2);
     expect(chip.drawn[0]?.told["uHabitatInfo"]).toEqual(
+      new Float32Array([240, -2, 18, 1]),
+    );
+    expect(chip.drawn[1]?.told["uHabitatInfo"]).toEqual(
       new Float32Array([240, -2, 18, 1]),
     );
     expect(chip.allocated).toContainEqual([4, 4]);
@@ -89,9 +94,29 @@ describe("living atmosphere", () => {
     // Replacing habitat deletes the previous texture so GPU resources never leak.
     atmosphere.setHabitat(habitatWith(320));
     atmosphere.blend(frameWith());
-    expect(chip.drawn[1]?.told["uHabitatInfo"]).toEqual(
+    expect(chip.drawn[2]?.told["uHabitatInfo"]).toEqual(
       new Float32Array([320, -2, 18, 1]),
     );
+    expect(chip.drawn[3]?.told["uHabitatInfo"]).toEqual(
+      new Float32Array([320, -2, 18, 1]),
+    );
+
+    atmosphere.drop();
+    expect(chip.held.size).toBe(0);
+  });
+
+  it("gates sky birds to daytime/dusk and compiles clean, bounded GLSL", () => {
+    const chip = new PaperChip();
+    const atmosphere = new Atmosphere(chip.gl);
+    expect(atmosphere.programs).toHaveLength(3);
+
+    atmosphere.blend(frameWith());
+    const birdsProgram = chip.drawn[0]?.program ?? "";
+    expect(birdsProgram).toContain("smoothstep(0.36, 0.56, beamG)");
+    expect(birdsProgram).toContain(
+      "clamp(aFlock.z + aBird.z + bob, 22.0, 52.0)",
+    );
+    expect(birdsProgram).toContain("vFlap");
 
     atmosphere.drop();
     expect(chip.held.size).toBe(0);

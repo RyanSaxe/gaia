@@ -66,6 +66,39 @@ const isBuilt = ({ kind }: Placed): boolean =>
   kind === "working" ||
   kind === "civic";
 
+/** Minimum wholeness for built waterworks to carry flowing water (`tired`..`thriving`, matching `age <= 2`; `failing` and `ruined` run dry). */
+const FLOWING_WHOLENESS = 0.25;
+
+/** Whether a placed structure carries live, audible water (fountains, aqueducts, arcades, weirs, watermills). */
+export function isWaterWork({
+  kind,
+  chosen,
+  entity,
+}: Pick<Placed, "kind" | "chosen" | "entity">): boolean {
+  if (wholeness(entity.quality) < FLOWING_WHOLENESS) return false;
+  switch (kind) {
+    case "civic":
+      return (
+        chosen["kind"] === "fountain" || chosen["kind"] === "aqueduct-arch"
+      );
+    case "landmark":
+      return chosen["form"] === "arcade";
+    case "waterfront":
+      return chosen["kind"] === "weir";
+    case "working":
+      return chosen["kind"] === "watermill";
+    default:
+      return false;
+  }
+}
+
+/** Sound points for every flowing built water feature in `placed`. */
+export function waterWorksOf(
+  placed: readonly Pick<Placed, "kind" | "chosen" | "entity" | "x" | "z">[],
+): Point[] {
+  return placed.filter(isWaterWork).map(({ x, z }): Point => [x, z]);
+}
+
 const BUILT_TALL: Readonly<Record<string, (size: number) => number>> = {
   home: (size) => 7 + size,
   landmark: (size) => 8 + 4 * size,
@@ -108,7 +141,10 @@ function crownsOver(
 const flat = (points: readonly Point[]): Float32Array =>
   Float32Array.from(points.flat());
 
-function listsOf(land: MeasuredLand, placed: readonly Placed[]): EarshotLists {
+export function listsOf(
+  land: MeasuredLand,
+  placed: readonly Placed[],
+): EarshotLists {
   const { streams, waters } = land.plan.ground;
   return {
     houses: Float32Array.from(
@@ -119,7 +155,10 @@ function listsOf(land: MeasuredLand, placed: readonly Placed[]): EarshotLists {
         .filter(isCrown)
         .flatMap((t) => [t.x, t.z, t.reach, wholeness(t.entity.quality)]),
     ),
-    brooks: flat(streams.flatMap(({ points }) => along(points, BROOK))),
+    brooks: flat([
+      ...streams.flatMap(({ points }) => along(points, BROOK)),
+      ...waterWorksOf(placed),
+    ]),
     shores: flat(
       waters.flatMap(({ shore }) =>
         along([...shore, shore[0] as Point], SHORE),
