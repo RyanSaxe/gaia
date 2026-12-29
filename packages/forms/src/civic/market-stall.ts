@@ -379,27 +379,35 @@ function buildEaveTrim(spec: StallSpec): void {
   if (age >= 3) return;
   const signX = -width * 0.28;
   const signZ = depth * 0.46;
-  paint.wood.bar(
+  const signPart = paint.moving({
+    kind: "sway",
+    pivot: [signX, frontH, signZ],
+    axis: [1, 0, 0],
+    amp: 0.08,
+    speed: 1.5,
+    phase: draw() * TAU,
+  });
+  signPart.wood.bar(
     [signX - 0.22, frontH, signZ],
     [signX - 0.22, frontH - 0.16, signZ],
     [0.02, 0.02],
     R.dark,
     0.06,
   );
-  paint.wood.bar(
+  signPart.wood.bar(
     [signX + 0.22, frontH, signZ],
     [signX + 0.22, frontH - 0.16, signZ],
     [0.02, 0.02],
     R.dark,
     0.06,
   );
-  paint.built.box(
+  signPart.built.box(
     [signX, frontH - 0.26, signZ],
     [0.62, 0.22, 0.035],
     R.timber,
     -0.06,
   );
-  paint.wood.add(
+  signPart.wood.add(
     boxOf(0.52, 0.15, 0.042).shifted(signX, frontH - 0.26, signZ),
     R.cream,
     0.02,

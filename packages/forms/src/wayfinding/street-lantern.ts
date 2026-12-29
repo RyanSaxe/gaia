@@ -2,7 +2,14 @@
 // cobbled stone pad with a hanging wayside sign or flower basket at larger
 // weights, warm night Lamp glow, and mossy dark-shard decay at age 4.
 
-import { type Stream, TAU, drawsFrom, lerp, oneOf } from "@gaia/numbers";
+import {
+  type Stream,
+  TAU,
+  type Vec3,
+  drawsFrom,
+  lerp,
+  oneOf,
+} from "@gaia/numbers";
 import { type Draw, wobble } from "../beds/chance.ts";
 import { cylinderOf } from "../bodies.ts";
 import type { Age, Block, Form, Lamp, Post, Weight } from "../form.ts";
@@ -71,18 +78,42 @@ function buildHangingSign(
     0.06,
     postLean,
   );
-  paint.built.box(
+  const pivot: Vec3 = new Vector3(0, y + 0.16, z)
+    .applyMatrix4(postLean)
+    .toArray();
+  const axis: Vec3 = new Vector3(0, 0, 1)
+    .transformDirection(postLean)
+    .toArray();
+  const signPart = paint.moving({
+    kind: "sway",
+    pivot,
+    axis,
+    amp: 0.085,
+    speed: 1.45,
+    phase: draw() * TAU,
+  });
+  for (const dz of [-0.14, 0.14]) {
+    signPart.wood.bar(
+      [0, y + 0.16, z + dz],
+      [0, y + 0.11, z + dz],
+      [0.016, 0.016],
+      R.dark,
+      0.06,
+      postLean,
+    );
+  }
+  signPart.built.box(
     [0, y, z],
     [0.045, 0.24, 0.44],
     R.timber,
     0.02 - decay * 0.08,
     { roll, pose: postLean },
   );
-  paint.built.box([0.026, y, z], [0.008, 0.17, 0.34], R.cream, 0.04, {
+  signPart.built.box([0.026, y, z], [0.008, 0.17, 0.34], R.cream, 0.04, {
     roll,
     pose: postLean,
   });
-  paint.built.box([-0.026, y, z], [0.008, 0.17, 0.34], R.cream, 0.04, {
+  signPart.built.box([-0.026, y, z], [0.008, 0.17, 0.34], R.cream, 0.04, {
     roll,
     pose: postLean,
   });

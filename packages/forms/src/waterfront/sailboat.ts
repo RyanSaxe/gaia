@@ -8,7 +8,8 @@ import { type Draw, wobble } from "../beds/chance.ts";
 import { boxOf, cylinderOf, torusOf, turnedOf } from "../bodies.ts";
 import type { Age, Block, Form, Lamp, Post, Weight } from "../form.ts";
 import { R } from "../paint/light.ts";
-import { Paint, type Parts } from "../paint/paint.ts";
+import { type MovingPart, Paint, type Parts } from "../paint/paint.ts";
+import type { Solids } from "../paint/solids.ts";
 import { Surface, gridOf } from "../surface.ts";
 import { Matrix4, Vector3 } from "../three.ts";
 import { tubeOf } from "../tube.ts";
@@ -21,12 +22,9 @@ import {
   addWeatheredPiling,
   buildHullShell,
   byWeight,
-  canvasWeave,
   finishWaterfront,
   hullPoint,
   hullStation,
-  waterfrontMossCap,
-  waterfrontWaterlineBand,
 } from "./shared.ts";
 
 export interface SailboatAsked {
@@ -44,7 +42,8 @@ const SLOOP_PALETTES = {
 } as const;
 
 interface SloopSpec {
-  readonly paint: Paint;
+  readonly hull: MovingPart;
+  readonly parts: Parts;
   readonly draw: Draw;
   readonly weight: Weight;
   readonly age: Age;
@@ -58,9 +57,24 @@ interface SloopSpec {
   readonly lamps: Lamp[];
 }
 
+/** Appends loose triangles and optional cloth flex weights from `from` into `into`. */
+function appendSolids(into: Solids, from: Solids): void {
+  const before = into.rows.length;
+  for (const v of from.positions) into.positions.push(v);
+  for (const v of from.normals) into.normals.push(v);
+  for (const v of from.rows) into.rows.push(v);
+  for (const v of from.tone) into.tone.push(v);
+  if (from.flex !== undefined) {
+    into.flex ??= Array.from({ length: before }, () => 0);
+    for (const f of from.flex) into.flex.push(f);
+  } else if (into.flex !== undefined) {
+    for (let i = 0; i < from.rows.length; i++) into.flex.push(0);
+  }
+}
+
 /** Natural timber foredeck, side decks, raised cabin trunk with portholes, and curved cockpit coaming. */
 function buildDeckAndCockpit(spec: SloopSpec): void {
-  const { paint, age, decay, weight, profile, pose } = spec;
+  const { hull, age, decay, weight, profile, pose } = spec;
   const { length, beam } = profile;
   // Foredeck covering u in [0.58, 0.99] (normals pointing +Y).
   const foredeck = gridOf(
@@ -74,7 +88,7 @@ function buildDeckAndCockpit(spec: SloopSpec): void {
     6,
     6,
   );
-  paint.wood.add(foredeck, R.timber, 0.06 - decay * 0.1, pose);
+  hull.wood.add(foredeck, R.timber, 0.06 - decay * 0.1, pose);
   // Side deck walkways flanking the cockpit well (u in [0.02, 0.58]).
   for (const side of [-1, 1] as const) {
     const walkway = gridOf(
@@ -89,14 +103,14 @@ function buildDeckAndCockpit(spec: SloopSpec): void {
       2,
       6,
     );
-    paint.wood.add(walkway, R.timber, 0.04 - decay * 0.1, pose);
+    hull.wood.add(walkway, R.timber, 0.04 - decay * 0.1, pose);
     // Raised varnished cockpit coaming wall along each side.
     const coamLine: Vec3[] = [];
     for (let i = 0; i <= 8; i++) {
       const st = hullStation(profile, lerp(0.1, 0.56, i / 8));
       coamLine.push([side * st.halfBeam * 0.62, st.sheer + 0.09, st.z]);
     }
-    paint.wood.add(
+    hull.wood.add(
       tubeOf(coamLine, () => 0.045, { sides: 6, uneven: 0 }),
       R.timber,
       -0.08,
@@ -104,7 +118,7 @@ function buildDeckAndCockpit(spec: SloopSpec): void {
     );
     // Cockpit slatted bench inside the well.
     const benchSt = hullStation(profile, 0.3);
-    paint.built.box(
+    hull.built.box(
       [side * benchSt.halfBeam * 0.44, benchSt.sheer - 0.24, benchSt.z],
       [0.24, 0.04, length * 0.36],
       R.timber,
@@ -114,7 +128,7 @@ function buildDeckAndCockpit(spec: SloopSpec): void {
   }
   // Curved wooden tiller at stern.
   const sternSt = hullStation(profile, 0.08);
-  paint.wood.bar(
+  hull.wood.bar(
     [0, sternSt.sheer + 0.02, sternSt.z - 0.06],
     [0, sternSt.sheer + 0.14, sternSt.z + 0.85],
     [0.048, 0.048],
@@ -128,14 +142,14 @@ function buildDeckAndCockpit(spec: SloopSpec): void {
   const cabW = beam * 0.56;
   const cabL = length * 0.26;
   const cabH = 0.34;
-  paint.built.box(
+  hull.built.box(
     [0, cabSt.sheer + cabH * 0.42, cabSt.z],
     [cabW, cabH, cabL],
     age >= 4 ? R.bone : R.white,
     0.02 - decay * 0.12,
     { pose },
   );
-  paint.wood.add(
+  hull.wood.add(
     boxOf(cabW + 0.08, 0.06, cabL + 0.08).shifted(
       0,
       cabSt.sheer + cabH * 0.94,
@@ -151,11 +165,11 @@ function buildDeckAndCockpit(spec: SloopSpec): void {
     const brass = torusOf(0.082, 0.016, 6, 12)
       .turnedY(Math.PI / 2)
       .shifted(portX, portY, cabSt.z);
-    paint.wood.add(brass, R.gold, -0.06 - decay * 0.15, pose);
+    hull.wood.add(brass, R.gold, -0.06 - decay * 0.15, pose);
     const pane = cylinderOf(0.072, 0.072, 0.02, 10)
       .turnedZ(Math.PI / 2)
       .shifted(portX, portY, cabSt.z);
-    paint.wood.add(
+    hull.wood.add(
       pane,
       age >= 4 ? R.slate : R.glass,
       age >= 4 ? -0.14 : 0.06,
@@ -173,7 +187,7 @@ function buildMastAndSpars(spec: SloopSpec): {
   readonly boomStart: Vec3;
 } {
   const {
-    paint,
+    hull,
     draw,
     weight,
     age,
@@ -187,7 +201,7 @@ function buildMastAndSpars(spec: SloopSpec): {
   const isCracked = age >= 4;
   const breakH = mastH * 0.36;
   const lowerH = isCracked ? breakH : mastH;
-  paint.wood.add(
+  hull.wood.add(
     cylinderOf(0.056, 0.095, lowerH + 0.45, 10).shifted(
       0,
       deckY + lowerH * 0.5 - 0.22,
@@ -207,7 +221,7 @@ function buildMastAndSpars(spec: SloopSpec): {
     restGunwale[2],
   ];
   if (isCracked) {
-    paint.wood.bar(
+    hull.wood.bar(
       breakPt,
       snappedMastEnd,
       [0.066, 0.066],
@@ -216,7 +230,7 @@ function buildMastAndSpars(spec: SloopSpec): {
       pose,
     );
     // Splintered wood shards at the break crown.
-    paint.wood.bar(
+    hull.wood.bar(
       [0.03, breakPt[1] - 0.06, mastZ],
       [0.08, breakPt[1] + 0.18, mastZ - 0.05],
       [0.03, 0.025],
@@ -227,7 +241,7 @@ function buildMastAndSpars(spec: SloopSpec): {
     mastTop = breakPt;
   } else {
     // Masthead truck ball finial & streaming swallowtail pennant (pinned at hoist, billowing to tail).
-    paint.wood.add(
+    hull.wood.add(
       cylinderOf(0.07, 0.07, 0.05, 10).shifted(0, deckY + mastH + 0.03, mastZ),
       R.gold,
       0.06,
@@ -257,8 +271,8 @@ function buildMastAndSpars(spec: SloopSpec): {
       pFront.tone,
       pFront.flex,
     );
-    paint.wood.add(pFront, R.poppy, 0.05, pose);
-    paint.wood.add(pBack, R.poppy, 0.05, pose);
+    hull.wood.add(pFront, R.poppy, 0.05, pose);
+    hull.wood.add(pBack, R.poppy, 0.05, pose);
   }
   // Wooden mast hoops stacked above the boom gooseneck.
   const boomY = deckY + 0.62;
@@ -266,7 +280,7 @@ function buildMastAndSpars(spec: SloopSpec): {
     const hoop = torusOf(0.115, 0.016, 6, 12)
       .turnedX(Math.PI / 2 + wobble(draw, 0.05))
       .shifted(0, boomY + 0.14 + i * 0.11, mastZ);
-    paint.wood.add(hoop, R.timber, -0.06, pose);
+    hull.wood.add(hoop, R.timber, -0.06, pose);
   }
   // Boom extending aft from mast gooseneck; when cracked, rests cleanly on the starboard quarter gunwale above the cabin.
   const quarterGunwale = hullPoint(profile, 1, 0.12, 1);
@@ -274,11 +288,11 @@ function buildMastAndSpars(spec: SloopSpec): {
   const boomTip: Vec3 = isCracked
     ? [quarterGunwale[0] + 0.12, quarterGunwale[1] + 0.06, quarterGunwale[2]]
     : [0, boomY + 0.08, mastZ - boomLen];
-  paint.wood.bar(boomStart, boomTip, [0.068, 0.068], R.timber, 0.02, pose);
+  hull.wood.bar(boomStart, boomTip, [0.068, 0.068], R.timber, 0.02, pose);
   // Stern boom crutch (X-timber rest on the transom).
   if (!isCracked) {
     const crutchZ = mastZ - boomLen + 0.25;
-    paint.built.bar(
+    hull.built.bar(
       [-0.22, deckY - 0.06, crutchZ],
       [0.14, boomY + 0.16, crutchZ],
       [0.048, 0.048],
@@ -286,7 +300,7 @@ function buildMastAndSpars(spec: SloopSpec): {
       -0.06,
       pose,
     );
-    paint.built.bar(
+    hull.built.bar(
       [0.22, deckY - 0.06, crutchZ],
       [-0.14, boomY + 0.16, crutchZ],
       [0.048, 0.048],
@@ -297,7 +311,7 @@ function buildMastAndSpars(spec: SloopSpec): {
   }
   // Optional angled gaff yard on larger sloops (weight >= 2).
   if (weight >= 2 && !isCracked) {
-    paint.wood.bar(
+    hull.wood.bar(
       [0, boomY + 0.32, mastZ - 0.1],
       [0, boomY + 0.68, mastZ - boomLen * 0.72],
       [0.052, 0.052],
@@ -317,7 +331,7 @@ function buildTatteredRags(
   breakPt: Vec3,
   snappedMastEnd: Vec3,
 ): void {
-  const { paint, draw, pose, profile } = spec;
+  const { hull, draw, pose, profile } = spec;
   // Exterior tattered sail strips draped cleanly outboard over the starboard rail from the collapsed upper mast.
   for (let i = 0; i < 3; i++) {
     const t0 = 0.26 + i * 0.22;
@@ -338,7 +352,7 @@ function buildTatteredRags(
     const drop = lerp(0.45, 0.72, draw());
     const tipA: Vec3 = [outX, a[1] - drop, a[2] - 0.06];
     const tipB: Vec3 = [outX - 0.06, b[1] - drop * 0.75, b[2] + 0.04];
-    paint.wood.add(
+    hull.wood.add(
       Surface.of(
         [a, b, tipB, tipA],
         [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2],
@@ -370,7 +384,7 @@ function buildTatteredRags(
       Math.min(p0[1], p1[1]) - lerp(0.36, 0.56, draw()),
       p1[2] - 0.1,
     ];
-    paint.wood.add(
+    hull.wood.add(
       Surface.of([p0, p1, tail], [0, 1, 2, 0, 2, 1], undefined, [0, 0, 0.9]),
       R.bone,
       -0.06 + wobble(draw, 0.06),
@@ -387,7 +401,7 @@ function buildFurledSail(
   breakPt: Vec3,
   snappedMastEnd: Vec3,
 ): void {
-  const { paint, age, decay, pose } = spec;
+  const { hull, age, decay, pose } = spec;
   if (age >= 4) {
     buildTatteredRags(spec, boomStart, boomTip, breakPt, snappedMastEnd);
     return;
@@ -418,7 +432,7 @@ function buildFurledSail(
     return 0.08 * top * Math.abs(Math.sin(t * Math.PI * 6));
   });
   const sailRow = age >= 3 ? R.bone : R.cream;
-  paint.wood.add(bundle, sailRow, 0.05 - decay * 0.1, pose);
+  hull.wood.add(bundle, sailRow, 0.05 - decay * 0.1, pose);
   // Dark rope sail-ties cinching the furled canvas to the boom at intervals.
   const ties = 5;
   for (let i = 1; i <= ties; i++) {
@@ -429,35 +443,17 @@ function buildFurledSail(
       lerp(boomStart[2], boomTip[2], t),
     ];
     const tie = torusOf(0.145, 0.018, 6, 12).shifted(...pt);
-    paint.wood.add(tie, R.dark, 0.04, pose);
+    hull.wood.add(tie, R.dark, 0.04, pose);
   }
-  // Subtle canvas weave brushstrokes aligned with the boom and matched to furled sail flex.
-  const midWorld = new Vector3(
-    (boomStart[0] + boomTip[0]) * 0.5,
-    (boomStart[1] + boomTip[1]) * 0.5 + 0.19,
-    (boomStart[2] + boomTip[2]) * 0.5,
-  )
-    .applyMatrix4(pose)
-    .toArray();
-  paint.part("waterfront/sail-weave", age % 4, canvasWeave, {
-    bag: "solids",
-    p: midWorld,
-    turn: 0.14,
-    size: 0.48,
-    mark: 0.24,
-    full: lerp(0.8, 0.45, decay),
-    row: sailRow,
-    tone: -0.02 - decay * 0.08,
-  });
 }
 
 /** Crisp taut standing rigging stays (forestay, shrouds, backstay) and bowsprit. */
 function buildRigging(spec: SloopSpec, mastTop: Vec3): Vec3 {
-  const { paint, age, profile, pose } = spec;
+  const { hull, parts, age, profile, pose } = spec;
   const bowTop = hullPoint(profile, 1, 0.99, 1);
   // Short projecting timber bowsprit.
   const spritEnd: Vec3 = [0, bowTop[1] + 0.14, bowTop[2] + 0.62];
-  paint.wood.bar(
+  hull.wood.bar(
     [0, bowTop[1] - 0.02, bowTop[2] - 0.32],
     spritEnd,
     [0.058, 0.058],
@@ -469,8 +465,9 @@ function buildRigging(spec: SloopSpec, mastTop: Vec3): Vec3 {
   const stayThick: readonly [number, number] = [0.016, 0.016];
   // Forestay from masthead to bowsprit tip (slackened at age 4).
   if (age >= 4) {
+    const slack = new Paint(parts);
     addCatenaryRope(
-      paint,
+      slack,
       mastTop,
       spritEnd,
       0.55,
@@ -480,22 +477,25 @@ function buildRigging(spec: SloopSpec, mastTop: Vec3): Vec3 {
       71,
       pose,
     );
+    appendSolids(hull.wood, slack.wood);
   } else {
-    paint.wood.bar(mastTop, spritEnd, stayThick, stayRow, 0.06, pose);
+    hull.wood.bar(mastTop, spritEnd, stayThick, stayRow, 0.06, pose);
   }
   // Port & starboard shrouds to midship chainplates.
   for (const side of [-1, 1] as const) {
     const chain = hullPoint(profile, side, 0.56, 0.98);
     if (age >= 4 && side > 0) {
-      addCatenaryRope(paint, mastTop, chain, 0.42, 0.014, stayRow, 0, 72, pose);
+      const slack = new Paint(parts);
+      addCatenaryRope(slack, mastTop, chain, 0.42, 0.014, stayRow, 0, 72, pose);
+      appendSolids(hull.wood, slack.wood);
     } else {
-      paint.wood.bar(mastTop, chain, stayThick, stayRow, 0.06, pose);
+      hull.wood.bar(mastTop, chain, stayThick, stayRow, 0.06, pose);
     }
   }
   // Backstay to stern transom.
   if (age < 4) {
     const sternTop = hullStation(profile, 0.02);
-    paint.wood.bar(
+    hull.wood.bar(
       mastTop,
       [0, sternTop.sheer, sternTop.z],
       stayThick,
@@ -517,6 +517,7 @@ function buildMooringStakeAndBuoy(
   decay: number,
   stakeAt: Vec3,
   bowCleatWorld: Vec3,
+  phase: number,
   solids: (Post | Block)[],
 ): void {
   const ropeRow = age >= 3 ? R.earth : R.straw;
@@ -557,8 +558,16 @@ function buildMooringStakeAndBuoy(
     ],
     12,
   );
-  paint.wood.add(buoyBody, age >= 4 ? R.earth : R.poppy, 0.02, buoyTilt);
-  paint.wood.add(
+  const buoyPart = paint.moving({
+    kind: "bob",
+    pivot: [buoyX, 0.02, buoyZ],
+    amp: 0.045,
+    roll: 0.075,
+    speed: 1.75,
+    phase: phase + 1.9,
+  });
+  buoyPart.wood.add(buoyBody, age >= 4 ? R.earth : R.poppy, 0.02, buoyTilt);
+  buoyPart.wood.add(
     cylinderOf(0.195, 0.202, 0.08, 12).shifted(0, 0.08, 0),
     age >= 4 ? R.bone : R.cream,
     0.04,
@@ -577,46 +586,13 @@ function buildMooringStakeAndBuoy(
   );
 }
 
-/** Waterline moss & fouling along the sloop hull and deck at age >= 2. */
-function buildHullMoss(spec: SloopSpec): void {
-  const { paint, draw, age, decay, profile, pose, mastZ, deckY } = spec;
-  if (age < 2) return;
-  for (const [idx, u] of [0.22, 0.5, 0.78].entries()) {
-    const pt = new Vector3(...hullPoint(profile, 1, u, 0.42))
-      .applyMatrix4(pose)
-      .toArray();
-    paint.part("waterfront/waterline", (idx + 2) % 6, waterfrontWaterlineBand, {
-      bag: "leaves",
-      p: [pt[0], 0.04, pt[2]],
-      turn: draw() * TAU,
-      size: profile.beam * 0.58,
-      mark: 0.36,
-      full: lerp(0.45, 1, decay),
-      row: R.moss,
-      tone: -0.1,
-    });
-  }
-  if (age < 4) return;
-  const capAt = new Vector3(0.1, deckY + 0.08, mastZ - 0.3)
-    .applyMatrix4(pose)
-    .toArray();
-  paint.part("waterfront/moss-cap", 4, waterfrontMossCap, {
-    bag: "leaves",
-    p: capAt,
-    turn: draw() * TAU,
-    size: 0.48,
-    full: 1,
-    row: R.moss,
-    tone: -0.08,
-  });
-}
-
 /** Builds a graceful moored coastal sailboat with furled sail, rigging, buoy, and riding lantern. */
 export function sailboat(asked: SailboatAsked, parts: Parts): Form {
   const { weight, age, seed, hullColor = "cream" } = asked;
   const draw = drawsFrom(seed * 257 + 83);
   const paint = new Paint(parts);
   const decay = DECAY_BY_AGE[age];
+  const phase = draw() * TAU;
 
   const length = byWeight([3.9, 4.5, 5.1, 5.8, 6.5], weight);
   const beam = byWeight([1.45, 1.62, 1.8, 2.0, 2.2], weight);
@@ -634,15 +610,27 @@ export function sailboat(asked: SailboatAsked, parts: Parts): Form {
   const sinkDrop = age >= 4 ? -0.16 : -decay * 0.06;
   const listRoll = age >= 4 ? -0.34 : -decay * 0.09;
   const listPitch = age >= 4 ? 0.08 : decay * 0.03;
+  const hullCenterX = 0;
+  const hullCenterZ = -0.35;
   const hullPose = new Matrix4()
-    .makeTranslation(0, sinkDrop, -0.35)
+    .makeTranslation(hullCenterX, sinkDrop, hullCenterZ)
     .multiply(new Matrix4().makeRotationY(0.14))
     .multiply(new Matrix4().makeRotationZ(listRoll))
     .multiply(new Matrix4().makeRotationX(listPitch));
 
+  const hullPart = paint.moving({
+    kind: "bob",
+    pivot: [hullCenterX, 0.05, hullCenterZ],
+    amp: 0.05,
+    roll: 0.042,
+    speed: 1.35,
+    phase,
+  });
+
   const palette = SLOOP_PALETTES[hullColor];
   const isRuined = age >= 4;
-  buildHullShell(paint, profile, hullPose, {
+  const shellPaint = new Paint(parts);
+  buildHullShell(shellPaint, profile, hullPose, {
     topside: isRuined ? R.slate : palette.topside,
     stripe: isRuined ? R.bone : palette.stripe,
     boot: isRuined ? R.earth : palette.boot,
@@ -650,6 +638,7 @@ export function sailboat(asked: SailboatAsked, parts: Parts): Form {
     trim: R.timber,
     decay,
   });
+  appendSolids(hullPart.wood, shellPaint.wood);
 
   const mastZ = length * 0.14;
   const mastSt = hullStation(profile, 0.64);
@@ -657,7 +646,8 @@ export function sailboat(asked: SailboatAsked, parts: Parts): Form {
   const boomLen = length * 0.56;
   const lamps: Lamp[] = [];
   const spec: SloopSpec = {
-    paint,
+    hull: hullPart,
+    parts,
     draw,
     weight,
     age,
@@ -680,7 +670,7 @@ export function sailboat(asked: SailboatAsked, parts: Parts): Form {
   // Small stern riding lantern staff & brass lantern (`Lamp` extinguishes at age 4).
   const sternSt = hullStation(profile, 0.04);
   const staffX = -sternSt.halfBeam * 0.52;
-  paint.wood.bar(
+  hullPart.wood.bar(
     [staffX, sternSt.sheer - 0.06, sternSt.z],
     [staffX, sternSt.sheer + 0.96, sternSt.z],
     [0.036, 0.036],
@@ -688,19 +678,19 @@ export function sailboat(asked: SailboatAsked, parts: Parts): Form {
     0.08,
     hullPose,
   );
-  addHangingLantern(paint, draw, lamps, {
+  const lanternPaint = new Paint(parts);
+  addHangingLantern(lanternPaint, draw, lamps, {
     localAt: [staffX, sternSt.sheer + 0.88, sternSt.z + 0.12],
     pose: hullPose,
     age,
     reach: byWeight([5.0, 5.6, 6.3, 7.0, 7.8], weight),
     scale: 0.92,
   });
-
-  buildHullMoss(spec);
+  appendSolids(hullPart.wood, lanternPaint.wood);
 
   const solids: (Post | Block)[] = [
     {
-      at: [0, 0.5, -0.35],
+      at: [hullCenterX, 0.5, hullCenterZ],
       half: [beam * 0.54, 0.85, length * 0.52],
       turn: 0.14,
     },
@@ -713,12 +703,13 @@ export function sailboat(asked: SailboatAsked, parts: Parts): Form {
     decay,
     stakeAt,
     bowCleatWorld,
+    phase,
     solids,
   );
   addWaterlineRipples(
     paint,
     draw,
-    [0, -0.35],
+    [hullCenterX, hullCenterZ],
     beam * 0.62,
     length * 0.56,
     24 + weight * 4,

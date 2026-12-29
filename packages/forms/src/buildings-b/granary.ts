@@ -3,7 +3,7 @@
 // gable hoist beam with pulley rope and sack bales, shuttered upper loading doors,
 // stacked grain sacks under the eaves, and warm doorway lantern at night.
 
-import { type Vec3, clamp, lerp, noise } from "@gaia/numbers";
+import { TAU, type Vec3, clamp, drawsFrom, lerp, noise } from "@gaia/numbers";
 import { type Draw, wobble } from "../beds/chance.ts";
 import { boxOf, cylinderOf, turnedOf } from "../bodies.ts";
 import type { Age, Form } from "../form.ts";
@@ -646,7 +646,8 @@ class Granary {
   #pulleyAndBale(tipY: number, tipZ: number, isBroken: boolean): void {
     const site = this.#site;
     const wheelY = tipY - 0.24;
-    const carver = site.carver(frameAt(0, wheelY, tipZ - 0.14, 0));
+    const pulleyZ = tipZ - 0.14;
+    const carver = site.carver(frameAt(0, wheelY, pulleyZ, 0));
     carver.add(
       cylinderOf(0.16, 0.16, 0.06, 12).turnedZ(Math.PI / 2),
       R.dark,
@@ -655,26 +656,68 @@ class Granary {
     carver.box([0, 0.11, 0], [0.1, 0.26, 0.05], R.dark, 0.06);
     const ropeLen = isBroken ? 0.65 : Math.max(1.2, this.#wallH * 0.56);
     const ropeEndY = wheelY - ropeLen;
-    site
-      .carver()
-      .bar(
-        [0, wheelY - 0.05, tipZ - 0.14],
-        [isBroken ? 0.18 : 0, ropeEndY, tipZ - 0.14],
-        0.042,
-        R.straw,
-        -0.06,
-      );
-    if (isBroken) return;
+    if (isBroken) {
+      site
+        .carver()
+        .bar(
+          [0, wheelY - 0.05, pulleyZ],
+          [0.18, ropeEndY, pulleyZ],
+          0.042,
+          R.straw,
+          -0.06,
+        );
+      return;
+    }
+    const balePart = site.paint.moving({
+      kind: "sway",
+      pivot: [0, wheelY, pulleyZ],
+      axis: [0, 0, 1],
+      amp: 0.055,
+      speed: 0.95,
+      phase: ((this.#seed * 0.6180339887) % 1) * TAU,
+    });
+    balePart.wood.bar(
+      [0, wheelY - 0.05, pulleyZ],
+      [0, ropeEndY, pulleyZ],
+      [0.042, 0.042],
+      R.straw,
+      -0.06,
+    );
     // Suspended plump burlap grain bale swinging below the pulley!
-    const baleFrame = frameAt(0, ropeEndY - 0.58, tipZ - 0.14, 0.3);
-    grainSack(site, baleFrame, 1.28, this.#seed + 99);
-    site
-      .carver(baleFrame)
-      .add(
-        cylinderOf(0.28, 0.28, 0.05, 10).shifted(0, 0.42, 0),
-        R.straw,
-        -0.08,
-      );
+    const baleFrame = frameAt(0, ropeEndY - 0.58, pulleyZ, 0.3);
+    const sackDraw = drawsFrom((this.#seed + 99) * 41 + 19);
+    const s = 1.28 * lerp(0.92, 1.08, sackDraw());
+    const row = sackDraw() < 0.65 ? R.straw : R.ochre;
+    const h = 0.62 * s;
+    const r = 0.25 * s;
+    const sack = turnedOf(
+      [
+        [r * 0.78, 0],
+        [r * 1.06, h * 0.28],
+        [r * 1.0, h * 0.64],
+        [r * 0.56, h * 0.82],
+        [r * 0.34, h * 0.89],
+        [r * 0.58, h * 1.04],
+        [r * 0.14, h * 1.06],
+      ],
+      10,
+    )
+      .scaled(1, 1, 0.78)
+      .turnedZ(wobble(sackDraw, 0.16))
+      .turnedX(wobble(sackDraw, 0.14));
+    balePart.wood.add(sack, row, -0.04 + wobble(sackDraw, 0.08), baleFrame);
+    balePart.wood.add(
+      cylinderOf(r * 0.38, r * 0.38, 0.04 * s, 8).shifted(0, h * 0.88, 0),
+      R.dark,
+      0.04,
+      baleFrame,
+    );
+    balePart.wood.add(
+      cylinderOf(0.28, 0.28, 0.05, 10).shifted(0, 0.42, 0),
+      R.straw,
+      -0.08,
+      baleFrame,
+    );
   }
 
   /** Steeply pitched clay-tile roof with sagging ridge, exposed rafters and slipped tiles in ruin. */

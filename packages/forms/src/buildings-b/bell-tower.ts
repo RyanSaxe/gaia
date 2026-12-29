@@ -8,7 +8,8 @@ import { TAU, type Vec3, add, clamp, lerp } from "@gaia/numbers";
 import { type Draw, wobble } from "../beds/chance.ts";
 import { boxOf, cylinderOf, sphereOf, turnedOf } from "../bodies.ts";
 import type { Age, Form } from "../form.ts";
-import { frameAt, placeIn, within } from "../home/space.ts";
+import { Joiner } from "../home/joiner.ts";
+import { frameAt, placeIn, wayIn, within } from "../home/space.ts";
 import { SIDES, type Side } from "../home/volumes.ts";
 import { footBeds } from "../landmark/beds.ts";
 import { corbels, ring } from "../landmark/courses.ts";
@@ -376,7 +377,20 @@ class BellTower {
     this.#clockNumerals(frame, r);
     const hourA = site.isRuined ? Math.PI * 0.92 : -Math.PI * 0.34;
     const minA = site.isRuined ? Math.PI * 1.06 : Math.PI * 0.32;
-    carver.bar(
+    const dialAxis = wayIn(frame, 0, 0, -1);
+    const hourCarver = site.isRuined
+      ? carver
+      : new Joiner(
+          site.paint.moving({
+            kind: "spin",
+            pivot: placeIn(frame, 0, 0, 0.075),
+            axis: dialAxis,
+            speed: 0.105 / 12,
+            phase: 0,
+          }).wood,
+          frame,
+        );
+    hourCarver.bar(
       [0, 0, 0.075],
       [Math.sin(hourA) * r * 0.48, Math.cos(hourA) * r * 0.48, 0.075],
       r * 0.055,
@@ -384,7 +398,19 @@ class BellTower {
       0.04,
     );
     if (!site.isRuined || this.#draw() < 0.65) {
-      carver.bar(
+      const minCarver = site.isRuined
+        ? carver
+        : new Joiner(
+            site.paint.moving({
+              kind: "spin",
+              pivot: placeIn(frame, 0, 0, 0.088),
+              axis: dialAxis,
+              speed: 0.105,
+              phase: 0,
+            }).wood,
+            frame,
+          );
+      minCarver.bar(
         [0, 0, 0.088],
         [Math.sin(minA) * r * 0.72, Math.cos(minA) * r * 0.72, 0.088],
         r * 0.038,
@@ -530,9 +556,25 @@ class BellTower {
     );
     const joiner = site.joiner(bellFrame);
     const carver = site.carver(bellFrame);
-    // Heavy oak yoke / headstock beam spanning the bell chamber.
+    // Heavy oak yoke / headstock beam spanning the bell chamber (static).
     joiner.box([0, 0.06, 0], [w * 0.84, 0.2, 0.22], R.timber, -0.06);
-    joiner.box([0, -0.08, 0], [0.44, 0.18, 0.28], R.timber, -0.02);
+    const bellMotion = site.isRuined
+      ? undefined
+      : site.paint.moving({
+          kind: "sway",
+          pivot: [0, beamY, 0],
+          axis: [1, 0, 0],
+          amp: 0.08,
+          speed: 1.1,
+          phase: range(this.#draw, 0, TAU),
+        });
+    const bellJoiner = bellMotion
+      ? new Joiner(bellMotion.built, bellFrame)
+      : joiner;
+    const bellCarver = bellMotion
+      ? new Joiner(bellMotion.wood, bellFrame)
+      : carver;
+    bellJoiner.box([0, -0.08, 0], [0.44, 0.18, 0.28], R.timber, -0.02);
     // Cast-bronze bell silhouette (classic flared profile with sound bow & crown).
     const bellH = Math.min(this.#belfryH * 0.46, w * 0.34);
     const bellR = bellH * 0.46;
@@ -547,9 +589,9 @@ class BellTower {
     ];
     const bellRow = site.isRuined ? R.ochre : R.gold;
     const bellTone = site.isRuined ? -0.14 : -0.02;
-    carver.add(turnedOf(profile, 14), bellRow, bellTone);
+    bellCarver.add(turnedOf(profile, 14), bellRow, bellTone);
     // Cast bronze sound rim band + iron clapper hanging underneath.
-    carver.add(
+    bellCarver.add(
       cylinderOf(bellR * 1.04, bellR * 1.04, bellH * 0.07, 14).shifted(
         0,
         -bellH * 0.92,
@@ -558,8 +600,14 @@ class BellTower {
       bellRow,
       bellTone + 0.05,
     );
-    carver.bar([0, -bellH * 0.3, 0], [0, -bellH * 1.08, 0], 0.04, R.dark, 0.08);
-    carver.add(
+    bellCarver.bar(
+      [0, -bellH * 0.3, 0],
+      [0, -bellH * 1.08, 0],
+      0.04,
+      R.dark,
+      0.08,
+    );
+    bellCarver.add(
       sphereOf(bellR * 0.16, 8, 6).shifted(0, -bellH * 1.1, 0),
       R.dark,
       0.06,
@@ -673,9 +721,22 @@ class BellTower {
       R.dark,
       0.1,
     );
-    // Cardinal iron weathervane crossbars.
+    // Cardinal iron weathervane crossbars (static) + swaying gilded vane arrow.
     carver.box([0, 1.24, 0], [0.52, 0.04, 0.04], R.dark, 0.1);
-    carver.box(
+    const vaneCarver = site.isRuined
+      ? carver
+      : new Joiner(
+          site.paint.moving({
+            kind: "sway",
+            pivot: placeIn(pose, 0, 1.38, 0),
+            axis: wayIn(pose, 0, 1, 0),
+            amp: 0.22,
+            speed: 0.65,
+            phase: range(this.#draw, 0, TAU),
+          }).wood,
+          pose,
+        );
+    vaneCarver.box(
       [0.18, 1.38, 0],
       [0.46, 0.07, 0.025],
       site.isRuined ? R.dark : R.gold,

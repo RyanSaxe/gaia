@@ -18,7 +18,15 @@ import { R } from "../paint/light.ts";
 import { normalized } from "../paint/turns.ts";
 import type { Surface } from "../surface.ts";
 import { Matrix4 } from "../three.ts";
-import { type Growth, atHeight, raised, reachOf, timber } from "./growth.ts";
+import { tubeOf } from "../tube.ts";
+import {
+  type Growth,
+  atHeight,
+  raised,
+  reachOf,
+  sizeOf,
+  timber,
+} from "./growth.ts";
 
 const SIDES = 8;
 const DEEP = 0.46;
@@ -75,26 +83,39 @@ export function swing(of: Growth, line: Line, t: number): void {
   const places = Array.from({ length: 81 }, (_, i) =>
     pointOn(line, t + (i - 40) / 200),
   );
-  for (const s of [-0.26, 0.26]) {
+  const anchors = ([-0.26, 0.26] as const).map((s) => {
     const off = (p: Vec3): number => Math.abs(dot(sub(p, from), axis) - s);
-    const top = places.reduce((a, p) => (off(p) < off(a) ? p : a));
+    return { s, top: places.reduce((a, p) => (off(p) < off(a) ? p : a)) };
+  });
+  const [left, right] = anchors as [
+    (typeof anchors)[number],
+    (typeof anchors)[number],
+  ];
+  const pivot = mix(left.top, right.top, 0.5);
+  const span = sub(right.top, left.top);
+  const hingeAxis = sizeOf(span) > 1e-4 ? normalized(span) : axis;
+  const phase =
+    (Math.abs(pivot[0] * 13.7 + pivot[1] * 5.1 + pivot[2] * 7.3) % 1) * TAU;
+  const moving = of.planter.paint.moving({
+    kind: "sway",
+    pivot,
+    axis: hingeAxis,
+    amp: 0.09,
+    speed: 1.15,
+    phase,
+  });
+  for (const { s, top } of anchors) {
     const low = atHeight(along(along(from, axis, s), side, 0.1), SEAT);
-    const rope = limbOf(curve([top, mix(top, low, 0.5), low], 6), () => 0.014, {
+    const rope = tubeOf(curve([top, mix(top, low, 0.5), low], 6), () => 0.014, {
       sides: 5,
-      free: true,
+      uneven: 0,
     });
-    timber(of, rope, R.earth, 0);
+    moving.wood.add(rope, R.earth, 0);
   }
   const pose = new Matrix4()
     .makeRotationY(-Math.atan2(axis[2], axis[0]))
     .setPosition(from[0] + side[0] * 0.1, 0, from[2] + side[2] * 0.1);
-  of.planter.paint.built.box(
-    [0, SEAT, 0],
-    [0.68, 0.045, 0.24],
-    R.timber,
-    0.04,
-    { pose },
-  );
+  moving.built.box([0, SEAT, 0], [0.68, 0.045, 0.24], R.timber, 0.04, { pose });
 }
 
 /** A paper lantern on a cord. Gives back where its light is. */

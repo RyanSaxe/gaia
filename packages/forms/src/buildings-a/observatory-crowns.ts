@@ -7,7 +7,8 @@ import { type Draw, wobble } from "../beds/chance.ts";
 import { boxOf, coneOf, cylinderOf, sphereOf } from "../bodies.ts";
 import type { Age } from "../form.ts";
 import type { Vernacular } from "../grammar/index.ts";
-import { frameAt, placeIn, within } from "../home/space.ts";
+import { Joiner } from "../home/joiner.ts";
+import { frameAt, placeIn, wayIn, within } from "../home/space.ts";
 import { SIDES } from "../home/volumes.ts";
 import { corbels } from "../landmark/courses.ts";
 import { floor } from "../landmark/ground.ts";
@@ -922,8 +923,21 @@ export function buildCelestialWeathervane(
   j.add(sphereOf(0.11, 8, 6).shifted(0, 0.68, 0), metal, 0.04);
   j.bar([-0.55, 1.05, 0], [0.55, 1.05, 0], 0.028, R.dark, 0.08);
   j.bar([0, 1.05, -0.55], [0, 1.05, 0.55], 0.028, R.dark, 0.08);
-  j.bar([0, 1.38, -0.68], [0, 1.38, 0.72], 0.036, metal, 0.04);
-  j.add(
+  const vj = site.isRuined
+    ? j
+    : new Joiner(
+        site.paint.moving({
+          kind: "sway",
+          pivot: placeIn(pose, 0, 1.38, 0),
+          axis: wayIn(pose, 0, 1, 0),
+          amp: 0.24,
+          speed: 0.7,
+          phase: site.draws("vane")() * TAU,
+        }).built,
+        pose,
+      );
+  vj.bar([0, 1.38, -0.68], [0, 1.38, 0.72], 0.036, metal, 0.04);
+  vj.add(
     coneOf(0.11, 0.28, 6)
       .turnedX(Math.PI / 2)
       .shifted(0, 1.38, 0.8),
@@ -938,7 +952,7 @@ export function buildCelestialWeathervane(
     ],
     [0, 1, 2],
   );
-  j.add(tail, metal, 0.04);
+  vj.add(tail, metal, 0.04);
 }
 
 /** Forged-iron & gilded brass astronomical crescent/star finial for cupolas & lanterns. */

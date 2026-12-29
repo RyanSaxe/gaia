@@ -7,7 +7,7 @@
 
 import { TAU, type Vec3, drawsFrom, lerp } from "@gaia/numbers";
 import { type Draw, wobble } from "../beds/chance.ts";
-import { cylinderOf, sphereOf } from "../bodies.ts";
+import { boxOf, cylinderOf, sphereOf } from "../bodies.ts";
 import type { Age, Form } from "../form.ts";
 import { frameAt } from "../home/space.ts";
 import type { Side } from "../home/volumes.ts";
@@ -385,15 +385,54 @@ class LighthouseBuilder {
       [0, centerY - 0.72, 0],
       0,
     );
-    // Radiant Fresnel lens core cylinder.
-    const lens = cylinderOf(roomR * 0.42, roomR * 0.42, 0.74, 12).shifted(
+    // Rotating faceted Fresnel lens prism assembly + opposite glowing beam cones inside the lantern drum.
+    const draw = drawsFrom(this.#seed + 173);
+    const rotor = site.paint.moving({
+      kind: "spin",
+      pivot: [0, centerY, 0],
+      axis: [0, 1, 0],
+      speed: 0.75,
+      phase: draw() * TAU,
+    });
+    const prismTone = 0.34 - this.#age * 0.05;
+    const lens = cylinderOf(roomR * 0.42, roomR * 0.42, 0.74, 8).shifted(
       0,
       centerY,
       0,
     );
-    site.paint.wood.add(lens, R.lamp, 0.34);
-    // Subtle warm golden light halo puffs radiating from the beacon.
-    const draw = drawsFrom(this.#seed + 173);
+    rotor.wood.add(lens, R.lamp, prismTone);
+    for (const end of [-1, 1] as const) {
+      const cap = cylinderOf(
+        end > 0 ? roomR * 0.32 : roomR * 0.45,
+        end > 0 ? roomR * 0.45 : roomR * 0.32,
+        0.13,
+        8,
+      ).shifted(0, centerY + end * 0.4, 0);
+      rotor.wood.add(cap, R.gold, 0.06);
+    }
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * TAU;
+      const rib = boxOf(0.036, 0.82, 0.036).shifted(
+        Math.sin(a) * roomR * 0.44,
+        centerY,
+        Math.cos(a) * roomR * 0.44,
+      );
+      rotor.wood.add(rib, R.gold, 0.04);
+    }
+    const beamLen = roomR * 0.5;
+    const beamMid = roomR * 0.36 + beamLen * 0.5;
+    for (const dir of [-1, 1] as const) {
+      const cone = cylinderOf(
+        dir > 0 ? roomR * 0.32 : roomR * 0.14,
+        dir > 0 ? roomR * 0.14 : roomR * 0.32,
+        beamLen,
+        10,
+      )
+        .turnedX(Math.PI / 2)
+        .shifted(0, centerY, dir * beamMid);
+      rotor.wood.add(cone, R.lamp, 0.38 - this.#age * 0.06);
+    }
+    // Subtle warm golden ambient glow puffs inside the static lantern glass drum.
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * TAU;
       site.paint.bags.stains.add({

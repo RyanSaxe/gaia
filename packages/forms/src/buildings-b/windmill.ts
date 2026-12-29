@@ -364,11 +364,20 @@ class PlotWindmill {
     const spin = range(draw, 0.32, 1.25);
     const arms = [0, 1, 2, 3];
     const sailFrame = within(capFrame, frameAt(0, axleY, axleZ, 0));
+    const sailDraw = site.draws("sails");
+    const speed = site.isRuined
+      ? 0
+      : range(
+          sailDraw,
+          at5([0, 0.18, 0.22, 0.36, 0.44], site.care),
+          at5([0, 0.23, 0.28, 0.45, 0.54], site.care),
+        );
+    const phase = range(sailDraw, 0, TAU);
     sails(
       site,
       sailFrame,
-      { long: sailLen, start: spin, arms, of: 4 },
-      site.draws("sails"),
+      { long: sailLen, start: spin, arms, of: 4, speed, phase },
+      sailDraw,
     );
     // In ruin add tattered weathered canvas remnants clinging to the intact inner spars (< 0.45 * sailLen).
     if (site.isRuined) this.#tatteredCloth(sailFrame, sailLen, spin);
