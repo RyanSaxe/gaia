@@ -90,20 +90,55 @@ const isHome = ({ kind }: Lit): boolean =>
 const CLAY_ROW = RAMPS.indexOf("clay");
 
 const CHIMNEY_WORKING =
-  /kind=(?:lighthouse|workshop|watermill|bakery|smithy|tavern|inn)\b/;
+  /kind=(?:lighthouse|workshop|watermill|greenhouse|granary|archive|observatory|windmill|bell-tower)\b/;
+const CHIMNEY_YARDCRAFT = /kind=brick-oven\b/;
 
 function isInhabitedChimney({ kind, build }: ThingRecord): boolean {
   if (build.includes("|ruined|") || build.includes("age=4")) return false;
-  if (kind === "home") return true;
-  return kind === "working" && CHIMNEY_WORKING.test(build);
+  if (kind === "home" || kind === "landmark") return true;
+  if (kind === "working") return CHIMNEY_WORKING.test(build);
+  return kind === "yardcraft" && CHIMNEY_YARDCRAFT.test(build);
 }
 
 const meanOf = (list: readonly number[]): number =>
   list.reduce((a, b) => a + b, 0) / list.length;
 
-/** Finds a compact clay chimney pot cluster (> 4 m high, < 2.2 m wide) in one geometry pool. */
+const spanOf = (pts: readonly Vec3[]): number => {
+  const xs = pts.map(([x]) => x);
+  const zs = pts.map(([, , z]) => z);
+  return Math.hypot(
+    Math.max(...xs) - Math.min(...xs),
+    Math.max(...zs) - Math.min(...zs),
+  );
+};
+
+/** Isolates the highest compact chimney cluster when multiple chimneys share height, rejecting continuous clay ridges. */
+function highestClusterIn(top: readonly Vec3[]): Vec3 | undefined {
+  let peak = top[0] as Vec3;
+  for (const pt of top) {
+    if (pt[1] > peak[1]) peak = pt;
+  }
+  const cluster = top.filter(
+    ([x, , z]) => Math.hypot(x - peak[0], z - peak[2]) <= 0.9,
+  );
+  if (cluster.length === 0 || cluster.length > 220 || spanOf(cluster) > 2.2) {
+    return undefined;
+  }
+  const cx = meanOf(cluster.map(([x]) => x));
+  const cz = meanOf(cluster.map(([, , z]) => z));
+  const hasAdjacentRidge = top.some(([x, , z]) => {
+    const d = Math.hypot(x - cx, z - cz);
+    return d > 0.95 && d <= 1.55;
+  });
+  if (hasAdjacentRidge) return undefined;
+  const maxY = cluster.reduce((m, [, y]) => Math.max(m, y), -Infinity);
+  return [cx, maxY + 0.08, cz];
+}
+
+/** Finds a compact clay chimney pot cluster (> `minY` high, < 2.2 m wide) in one geometry pool. */
 function clayPotIn(
   pool: ThingRecord["look"]["pools"][number],
+  minY: number,
 ): Vec3 | undefined {
   const { corners, stride, low, step, up } = pool;
   const view = new DataView(
@@ -115,7 +150,7 @@ function clayPotIn(
   for (let o = 0; o + stride <= corners.byteLength; o += stride) {
     if (view.getUint8(o + 8) !== CLAY_ROW) continue;
     const y = low[1] + view.getUint16(o + 2, true) * up;
-    if (y <= 4.0) continue;
+    if (y <= minY) continue;
     pts.push([
       low[0] + view.getUint16(o, true) * step,
       y,
@@ -124,39 +159,46 @@ function clayPotIn(
   }
   const maxY = pts.reduce((m, [, y]) => Math.max(m, y), -Infinity);
   const top = pts.filter(([, y]) => y >= maxY - 0.38);
-  if (top.length === 0 || top.length > 220) return undefined;
-  const xs = top.map(([x]) => x);
-  const zs = top.map(([, , z]) => z);
-  const span = Math.hypot(
-    Math.max(...xs) - Math.min(...xs),
-    Math.max(...zs) - Math.min(...zs),
-  );
-  if (span > 2.2) return undefined;
-  return [meanOf(xs), maxY + 0.08, meanOf(zs)];
+  if (top.length === 0) return undefined;
+  if (top.length <= 220 && spanOf(top) <= 2.2) {
+    return [
+      meanOf(top.map(([x]) => x)),
+      maxY + 0.08,
+      meanOf(top.map(([, , z]) => z)),
+    ];
+  }
+  return highestClusterIn(top);
 }
 
-/** Finds the exact local chimney pot mouth on an inhabited building, if it has one. */
-function chimneyMouthOf(thing: ThingRecord): Vec3 | undefined {
-  if (!isInhabitedChimney(thing)) return undefined;
+/** Resolves local-space chimney mouths: prefers explicit `thing.chimneys`, falling back to clay-pot scanning for older cached worlds. */
+export function chimneyMouthsOf(thing: ThingRecord): readonly Vec3[] {
+  if (thing.chimneys !== undefined) return thing.chimneys;
+  if (!isInhabitedChimney(thing)) return [];
+  const minY =
+    thing.kind === "yardcraft" && CHIMNEY_YARDCRAFT.test(thing.build)
+      ? 1.6
+      : 4.0;
   let best: Vec3 | undefined;
   for (const pool of thing.look.pools) {
-    const pot = clayPotIn(pool);
+    const pot = clayPotIn(pool, minY);
     if (pot !== undefined && (best === undefined || pot[1] > best[1])) {
       best = pot;
     }
   }
-  return best;
+  return best === undefined ? [] : [best];
 }
 
 /** Collects active world-space chimney vents across inhabited buildings, sorted nearest to `start`. */
-function chimneysOf(
-  { start, things }: LandRecord,
-  mouths: ReadonlyMap<string, Vec3>,
+export function chimneysOf(
+  { start, things }: Pick<LandRecord, "start" | "things">,
+  mouths: ReadonlyMap<string, readonly Vec3[]>,
 ): ChimneyVent[] {
   const vents: ChimneyVent[] = [];
   for (const [i, { build, stand }] of things.entries()) {
-    const mouth = mouths.get(build);
-    if (mouth !== undefined) vents.push(...chimneysAt([mouth], stand, i));
+    const local = mouths.get(build);
+    if (local !== undefined && local.length > 0) {
+      vents.push(...chimneysAt(local, stand, i));
+    }
   }
   return vents.toSorted(
     (a, b) =>
@@ -388,7 +430,7 @@ interface Parts {
   readonly sky: Sky;
   readonly clouds: Clouds;
   readonly atmosphere: Atmosphere;
-  readonly chimneys: ReadonlyMap<string, Vec3>;
+  readonly chimneys: ReadonlyMap<string, readonly Vec3[]>;
   readonly drawers: readonly Drawn[];
   /** Says where more than two countries meet. */
   readonly crossroads: Crossroads;
@@ -467,7 +509,7 @@ export class Painter {
     let marks: Marks | undefined;
     let drawers: readonly Drawn[] = [];
     const atmosphere = new Atmosphere(gl);
-    const chimneys = new Map<string, Vec3>();
+    const chimneys = new Map<string, readonly Vec3[]>();
     let currentLand: LandRecord | undefined;
     const makeDrawers = (land: LandRecord): Drawers => {
       currentLand = land;
@@ -481,12 +523,14 @@ export class Painter {
         hold: (record): number => {
           met(record);
           if (record.type === "thing") {
-            const mouth = chimneyMouthOf(record);
-            if (mouth !== undefined) {
-              chimneys.set(record.build, mouth);
+            const mouths = chimneyMouthsOf(record);
+            if (mouths.length > 0) {
+              chimneys.set(record.build, mouths);
               if (currentLand !== undefined) {
                 atmosphere.setVents(chimneysOf(currentLand, chimneys));
               }
+            } else {
+              chimneys.delete(record.build);
             }
           }
           return hands.hold(record);

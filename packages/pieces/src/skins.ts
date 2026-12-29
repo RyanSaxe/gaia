@@ -112,6 +112,12 @@ function hasAnyFlex(flex: ArrayLike<number> | undefined): boolean {
   return false;
 }
 
+function meshToneOf(mesh: Wash["mesh"]): ArrayLike<number> | undefined {
+  return "tone" in mesh
+    ? (mesh as { readonly tone?: ArrayLike<number> | undefined }).tone
+    : undefined;
+}
+
 function sheetOf(wash: Wash): Sheet {
   const { mesh, rows, second } = wash;
   const n = mesh.positions.length / 3;
@@ -124,7 +130,7 @@ function sheetOf(wash: Wash): Sheet {
     positions: Float32Array.from(mesh.positions),
     normals: Float32Array.from(mesh.normals),
     rows: rowsOf(wash, n),
-    tone: filled(wash.tone, n, 0),
+    tone: filled(wash.tone ?? meshToneOf(mesh), n, 0),
     open: filled(wash.ao, n, 1),
     mix,
     index: mesh.index,

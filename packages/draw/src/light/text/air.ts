@@ -34,9 +34,13 @@ vec3 beam() {
 // Lamplight is strongest close by and weaker above the lamp, so it falls on the ground and not on the roof.
 float beyond(vec3 p, vec4 lamp) {
   if (lamp.w <= 0.) return 1.;
+  float h = hash(lamp.xz + vec2(lamp.y*3.17, lamp.y*7.43));
+  float flicker = 1. + .06*sin(uTime*5.8 + h*17.3) + .035*sin(uTime*11.3 + h*31.7);
   vec3 o = p - lamp.xyz;
   o.y *= o.y > 0. ? 1.7 : 1.;
-  return 1. - smoothstep(0., 1., 1. - length(o)/lamp.w);
+  // Keep outer reach inside lamp.w so pools never clip across uLamps grid squares.
+  float reach = lamp.w*(.4525 + .5*flicker);
+  return 1. - sat(smoothstep(0., 1., 1. - length(o)/reach)*flicker);
 }
 
 // uLamps is a plan of the land, uLampPlan.x squares of uLampPlan.y meters each way, that names up to four lamps whose light reaches a square. Under the plan lie the lamps themselves (x, y, z, reach). By day uLampPlan.x is 0.

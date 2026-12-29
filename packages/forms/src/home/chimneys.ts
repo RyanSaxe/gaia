@@ -281,9 +281,9 @@ function isCovered({ plan }: Site, { on: v, x, z }: Stack): boolean {
   });
 }
 
-/** The pipe of a stove. */
-function pipe(site: Site, { on: v, x, z }: Stack): void {
-  if (site.ruinOf(v).gone > 0.3) return;
+/** The pipe of a stove. Gives back where it opens, or undefined when the roof has gone. */
+function pipe(site: Site, { on: v, x, z }: Stack): Vec3 | undefined {
+  if (site.ruinOf(v).gone > 0.3) return undefined;
   const [px, , pz] = placeIn(v.frame, x, 0, z);
   const roof = v.roofY(x, z);
   const joiner = site.joiner();
@@ -291,15 +291,16 @@ function pipe(site: Site, { on: v, x, z }: Stack): void {
   joiner.add(tube.shifted(px, (v.top + roof) / 2 + 0.2, pz), R.dark, 0.1);
   const cap = coneOf(0.15, 0.12, 10).shifted(px, v.top + 0.8, pz);
   joiner.add(cap, R.dark, 0.12);
+  return [px, v.top + 0.76, pz];
 }
 
-/** Builds the chimneys, and gives back where their pots open. */
+/** Builds the chimneys, and gives back one smoke vent per stack or stovepipe. */
 export function raiseChimneys(site: Site): Vec3[] {
   return site.plan.stacks.flatMap((stack, i) => {
     if (isCovered(site, stack)) return [];
     if (stack.isPipe) {
-      pipe(site, stack);
-      return [];
+      const mouth = pipe(site, stack);
+      return mouth === undefined ? [] : [mouth];
     }
     const work = new Chimney(site, stack, i);
     work.wash();
@@ -307,6 +308,6 @@ export function raiseChimneys(site: Site): Vec3[] {
     const pots = work.head();
     work.courses();
     work.leaves();
-    return pots;
+    return pots.slice(0, 1);
   });
 }

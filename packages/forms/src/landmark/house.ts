@@ -3,7 +3,7 @@
 
 import { type Vec3, clamp, drawsFrom, lerp, noise, oneOf } from "@gaia/numbers";
 import { type Draw, wobble } from "../beds/chance.ts";
-import { frameAt, within } from "../home/space.ts";
+import { frameAt, placeIn, within } from "../home/space.ts";
 import { SIDES, type Side, flared } from "../home/volumes.ts";
 import { R } from "../paint/light.ts";
 import type { Matrix4 } from "../three.ts";
@@ -432,6 +432,9 @@ class House {
     if (!this.#site.isRuined) {
       const y = [h * 0.8, top + 0.75] as const;
       stack(this.#site, at, { w: 0.72, y, seed: seed + 60 });
+      if (!this.#site.isDerelict) {
+        addChimney(this.#site, placeIn(at, -0.72 * 0.24, y[1] + 0.43, 0));
+      }
       return;
     }
     const [, back, side] = this.#tops;
@@ -439,6 +442,20 @@ class House {
     const y = [-0.3, Math.min(top * 0.9, high)] as const;
     stack(this.#site, at, { w: 0.95, y, seed: seed + 60 });
   }
+}
+
+const CHIMNEYS = new WeakMap<Site, Vec3[]>();
+
+/** Records a smoking chimney mouth on a landmark site. */
+export function addChimney(site: Site, at: Vec3): void {
+  const list = CHIMNEYS.get(site);
+  if (list === undefined) CHIMNEYS.set(site, [at]);
+  else list.push(at);
+}
+
+/** All active chimney mouths recorded on a landmark site. */
+export function chimneysOf(site: Site): readonly Vec3[] {
+  return CHIMNEYS.get(site) ?? [];
 }
 
 /** Whether the head of an opening is gone with the wall over it. */

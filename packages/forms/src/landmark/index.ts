@@ -12,6 +12,7 @@ import { PLACED_BAGS, type Use } from "./cover.ts";
 import { elder } from "./elder.ts";
 import { planed } from "./grain.ts";
 import { hall } from "./hall.ts";
+import { chimneysOf } from "./house.ts";
 import { keep } from "./keep.ts";
 import { mill } from "./mill.ts";
 import { Site, type SiteAsked } from "./site.ts";
@@ -155,12 +156,17 @@ export function landmark(asked: LandmarkAsked, parts: Parts): Form {
   new Budget(paints, cover.uses, budget).keep();
   const size = sizeOver(paints, cover.uses);
   cover.settle();
+  const chimneys = chimneysOf(site);
+  let vents: readonly Vec3[] | undefined;
+  if (chimneys.length > 0) vents = chimneys;
+  else if (site.isDerelict) vents = [];
   return {
     paints,
     ...size,
     sink: 1.2,
     solids: site.solids,
     lamps: site.lamps,
+    ...(vents !== undefined && { chimneys: vents }),
     front: { at: [0, 0, front], turn: 0 },
   };
 }

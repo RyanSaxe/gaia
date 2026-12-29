@@ -38,7 +38,12 @@ class Spot {
     ];
   }
 
-  mesh({ positions, normals, index, flex }: Mesh): Surface {
+  mesh(from: Mesh): Surface {
+    const { positions, normals, index, flex } = from;
+    const tone =
+      "tone" in from
+        ? (from as { readonly tone?: ArrayLike<number> | undefined }).tone
+        : undefined;
     const pose = new Matrix4()
       .makeRotationY(this.#yaw)
       .setPosition(...this.#at);
@@ -46,7 +51,7 @@ class Spot {
       Float32Array.from(positions),
       Float32Array.from(normals),
       index,
-      undefined,
+      tone && Float32Array.from(tone),
       flex && Float32Array.from(flex),
     ).under(pose);
   }
@@ -146,7 +151,13 @@ export function pour(
   pourSolids(to.wood, from.wood, spot);
   pourSolids(to.built, from.built, spot);
   for (const wash of from.washes) {
-    to.washes.push({ ...wash, mesh: spot.mesh(wash.mesh) });
+    const mesh = spot.mesh(wash.mesh);
+    const tone = wash.tone ?? mesh.tone;
+    to.washes.push({
+      ...wash,
+      mesh,
+      ...(tone === undefined ? {} : { tone }),
+    });
   }
   to.placeAgain([...to.placed, ...from.placed.map((use) => spot.placed(use))]);
 }

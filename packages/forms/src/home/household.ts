@@ -1,5 +1,5 @@
 // What a household adds about its house: wood and water by the back door, benches,
-// pots, washing, a trained pear, an arch over the path and smoke.
+// pots, washing, a trained pear and an arch over the path.
 
 import {
   type Vec3,
@@ -19,7 +19,7 @@ import { R } from "../paint/light.ts";
 import { MARK } from "../paint/marks.ts";
 import { FINE } from "../paint/masses.ts";
 import { normalized } from "../paint/turns.ts";
-import { gridOf } from "../surface.ts";
+import { Surface, gridOf } from "../surface.ts";
 import type { Joiner } from "./joiner.ts";
 import type { Spot } from "./openings.ts";
 import type { Claim, Places } from "./places.ts";
@@ -43,8 +43,6 @@ interface Household {
   readonly stairs: Stairs;
   readonly places: Places;
   readonly kitchen: Spot | undefined;
-  /** Where the pots of the chimneys open. */
-  readonly pots: readonly Vec3[];
 }
 
 class Keeping {
@@ -164,7 +162,7 @@ class Keeping {
   }
 
   /** What stands in the garden about it. */
-  garden(pots: readonly Vec3[]): void {
+  garden(): void {
     const { plan, care, isHut, ground } = this.#site;
     const draw = this.#draw;
     if (plan.weight > 0 && draw() < 0.35 + 0.45 * care.tended) {
@@ -172,8 +170,6 @@ class Keeping {
     }
     if (!isHut) this.#fittings();
     if (care.tended <= 0.8) return;
-    const [mouth] = pots;
-    if (mouth !== undefined) this.#smoke(mouth);
     if (isHut || draw() >= 0.8) return;
     const z = this.#way + 2.6;
     ground.stand(plan.door.x, z, 0.85, () => this.#arch(z));
@@ -237,6 +233,7 @@ class Keeping {
         (_, i) => 0.05 * Math.cos((i % 11) * 0.5 + k) - 0.04,
       );
       joiner.add(folded, row, 0.02);
+      joiner.add(backOf(folded, 10, 8), row, 0.02);
       next += w + 0.08 + 0.2 * draw();
     }
   }
@@ -395,36 +392,6 @@ class Keeping {
     this.#places.take(wall, x, 0.3);
   }
 
-  /** A thread of smoke from the first chimney that has a pot. */
-  #smoke([x, y, z]: Vec3): void {
-    const { stains } = this.#site.paint.bags;
-    const draw = this.#draw;
-    const n = normalized([-0.4, 0.8, 0.4]);
-    for (let i = 0; i < 15; i++) {
-      const a = (i + draw()) / 15;
-      const d = a * a * 2.6;
-      const s = 0.16 + 0.62 * a;
-      stains.add({
-        p: [
-          x + d + 0.24 * a * Math.sin(a * 8) + wobble(draw, 0.3) * a,
-          y + 0.12 + 3.4 * a + wobble(draw, 0.16),
-          z - d * 0.35 + wobble(draw, 0.3) * a,
-        ],
-        n,
-        dir: [0.5, 1, 0],
-        w: s * 1.25,
-        h: s * 0.8,
-        mark: MARK.puff,
-        row: R.white,
-        tone: -0.14 - 0.12 * a,
-        face: 1,
-        lift: 0,
-        seed: draw(),
-        flex: 0.05 + 0.3 * a,
-      });
-    }
-  }
-
   /** An arch over the path, grown over with leaves and flowers. */
   #arch(z: number): void {
     const site = this.#site;
@@ -544,9 +511,33 @@ function backDoor(roofing: Roofing, stairs: Stairs, { wall, x }: Spot): void {
   brackets(joiner, y);
 }
 
+/** The back of a hanging cloth, offset slightly behind the front and sewn to it along the edges. */
+function backOf(
+  { positions, normals, index, tone, flex }: Surface,
+  across: number,
+  down: number,
+): Surface {
+  const places = Float32Array.from(positions);
+  const away = normals.map((v) => -v);
+  for (let j = 0; j < positions.length / 3; j++) {
+    const row = Math.floor(j / (across + 1));
+    const isSide = (j % (across + 1)) % across === 0;
+    const isHem = isSide || row === 0 || row === down;
+    for (let i = j * 3; i < j * 3 + 3; i++) {
+      const by = (isHem ? 0 : 0.004) * (away[i] as number);
+      places[i] = (positions[i] as number) + by;
+    }
+  }
+  const flippedIndex = index.map((v, i, a) => {
+    if (i % 3 === 0) return a[i + 1] as number;
+    return i % 3 === 1 ? (a[i - 1] as number) : v;
+  });
+  return new Surface(places, away, flippedIndex, tone, flex);
+}
+
 /** Sets a household about its house, as far as somebody still tends it. */
 export function keepHouse(household: Household): void {
-  const { roofing, stairs, places, kitchen, pots } = household;
+  const { roofing, stairs, places, kitchen } = household;
   const { site } = roofing;
   const { care } = site;
   const isUsed = kitchen !== undefined && !site.isBroken(kitchen.wall.volume);
@@ -555,6 +546,6 @@ export function keepHouse(household: Household): void {
   if (care.tended > 0.3) {
     keeping.daily();
     keeping.pots();
-    keeping.garden(pots);
+    keeping.garden();
   } else if (care.tended > 0.05 || care.worn > 0.7) keeping.neglected();
 }

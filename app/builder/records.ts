@@ -79,6 +79,8 @@ export interface ThingRecord {
   readonly isSoftNear: boolean;
   readonly solids: readonly (Post | Block)[];
   readonly lamps: readonly Lamp[];
+  /** Local-space chimney or flue mouths that emit smoke when inhabited. */
+  readonly chimneys?: readonly Vec3[];
 }
 
 /** The marks of a tree as they were painted. They are only wanted close to it. */

@@ -2,7 +2,7 @@
 // which volumes stand and how they lean on one another. The painters raise and dress
 // them, and then the years go by.
 
-import type { Stream } from "@gaia/numbers";
+import type { Stream, Vec3 } from "@gaia/numbers";
 import type { Age, Form, Lamp, Weight } from "../form.ts";
 import type { Paint, Parts } from "../paint/paint.ts";
 import { settle, thinned } from "./aging.ts";
@@ -70,8 +70,11 @@ function frontDoor(site: Site): void {
   doorway(site, wall, { x: at, sill, ...size });
 }
 
-/** Raises and dresses a home, and gives back what it is painted with. */
-function built(site: Site, parts: Parts): Paint[] {
+/** Raises and dresses a home, and gives back what it is painted with and where its chimneys open. */
+function built(
+  site: Site,
+  parts: Parts,
+): { readonly paints: Paint[]; readonly pots: readonly Vec3[] } {
   const { plan, seed, isHut } = site;
   const porch = new PorchRoof(site);
   const roofs = [...plan.volumes, ...(porch.roof ? [porch.roof] : [])];
@@ -98,12 +101,15 @@ function built(site: Site, parts: Parts): Paint[] {
   const pots = raiseChimneys(site);
   glasshouses(site);
   hangWisteria(site);
-  keepHouse({ roofing, stairs, places, kitchen, pots });
+  keepHouse({ roofing, stairs, places, kitchen });
   strewRubble(site);
   site.ground.feet();
   stairs.descend();
   const indoors = growIndoors(site, parts);
-  return [site.paint, ...indoors, plantBorders(site, places, parts)];
+  return {
+    paints: [site.paint, ...indoors, plantBorders(site, places, parts)],
+    pots,
+  };
 }
 
 /** Lamplight: a pool before the door, and one before each of the two widest windows at the front where somebody is at home. */
@@ -151,7 +157,7 @@ export function home(asked: HomeAsked, parts: Parts): Form {
   const site = new Site(given, raiseWalls(given, ruins), parts);
   const { paint, uses } = site;
   paint.built.grained(planed(site, paint.built.draw));
-  const paints = built(site, parts);
+  const { paints, pots } = built(site, parts);
   thinned(paints, uses, BUDGETS[weight], seed);
   settle(paints, uses, care, seed, site.isHut);
   uses.done(paint);
@@ -164,6 +170,7 @@ export function home(asked: HomeAsked, parts: Parts): Form {
     solids: [...solidsOf(site), ...site.carries],
     front: { at: [door.x, 0, (porch?.front ?? door.z) + 1.2], turn: 0 },
     lamps: lampsOf(site),
+    chimneys: care.tended > 0 ? pots : [],
   };
 }
 

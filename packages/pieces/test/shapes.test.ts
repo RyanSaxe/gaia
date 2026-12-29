@@ -1,4 +1,12 @@
-import { Paint, Parts, boxOf, gridOf, sphereOf } from "@gaia/forms";
+import {
+  Paint,
+  Parts,
+  Surface,
+  boxOf,
+  gridOf,
+  pour,
+  sphereOf,
+} from "@gaia/forms";
 import {
   DOORSTEP,
   FAR,
@@ -6,6 +14,7 @@ import {
   type Pool,
   type Shape,
   type Shapes,
+  type Skin,
   farther,
   shaped,
   skinsOf,
@@ -32,6 +41,26 @@ function placesOf({ corners, stride, low, step, up }: Pool): Place[] {
 }
 
 const strayOf = ({ error = -1 }: Shape): number => error;
+
+const decodeHalf = (half: number): number => {
+  const sign = (half & 0x8000) === 0 ? 1 : -1;
+  const exponent = (half >> 10) & 31;
+  const rest = half & 1023;
+  return exponent === 0
+    ? sign * 2 ** -14 * (rest / 1024)
+    : sign * 2 ** (exponent - 15) * (1 + rest / 1024);
+};
+
+const tonesOf = (skin: Skin): number[] => {
+  const view = new DataView(
+    skin.corners.buffer,
+    skin.corners.byteOffset,
+    skin.corners.byteLength,
+  );
+  return Array.from({ length: skin.count }, (_, i) =>
+    decodeHalf(view.getUint16(i * skin.stride + 16, true)),
+  );
+};
 const farthest = (shapes: readonly Shape[]): Shape =>
   shapes.reduce((a, b) => (strayOf(b) > strayOf(a) ? b : a));
 
@@ -187,5 +216,37 @@ describe("surfaces", () => {
     );
     expect(Math.min(...flexValues)).toBe(0);
     expect(Math.max(...flexValues)).toBe(255);
+  });
+
+  it("preserves Surface.tone on Paint.washes through packing and pour()", () => {
+    const base = gridOf((u, v) => [u, v, 0], 2, 2);
+    const tones = Float32Array.from({ length: base.count }, (_, i) =>
+      i % 2 === 0 ? -0.25 : 0.35,
+    );
+    const toned = new Surface(base.positions, base.normals, base.index, tones);
+
+    const part = new Paint(new Parts());
+    part.washes.push({ ...PLAIN, mesh: toned });
+
+    const directTones = tonesOf(skinsOf([part])[0] as Skin);
+    expect(Math.min(...directTones)).toBeCloseTo(-0.25, 2);
+    expect(Math.max(...directTones)).toBeCloseTo(0.35, 2);
+
+    const mounted = new Paint(new Parts());
+    pour(mounted, part, [1, 2, 3], Math.PI / 4);
+    const pouredTones = tonesOf(skinsOf([mounted])[0] as Skin);
+    expect(Math.min(...pouredTones)).toBeCloseTo(-0.25, 2);
+    expect(Math.max(...pouredTones)).toBeCloseTo(0.35, 2);
+
+    // Explicit wash.tone still overrides Surface.tone.
+    const override = new Paint(new Parts());
+    override.washes.push({
+      ...PLAIN,
+      mesh: toned,
+      tone: new Float32Array(base.count).fill(0.15),
+    });
+    const overrideTones = tonesOf(skinsOf([override])[0] as Skin);
+    expect(Math.min(...overrideTones)).toBeCloseTo(0.15, 2);
+    expect(Math.max(...overrideTones)).toBeCloseTo(0.15, 2);
   });
 });

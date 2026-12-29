@@ -75,11 +75,71 @@ const COUNTRIES: Readonly<Record<Countries, string>> = {
 };
 
 const STONE_ROW = `${RAMPS.indexOf("stone")}.`;
+const WATER_ROW = `${RAMPS.indexOf("water")}.`;
+const FOAM_ROW = `${RAMPS.indexOf("foam")}.`;
 
 const COLOR: Readonly<Record<Paint, string>> = {
   ramps: /* glsl */ `
-  vec3 c = mix(ramp(floor(vRow + .5), v), ramp(row2, v),
-    smoothstep(.2, .8, vMix + (b.g - .5)*.7*step(.001, vMix)));`,
+  float row = floor(vRow + .5);
+  float isWater = step(abs(row - ${WATER_ROW}), .5);
+  float isFoam = step(abs(row - ${FOAM_ROW}), .5);
+  float wGlint = 0., wFres = 0., wCrest = 0., fCrevice = 0., fTrough = 0.;
+  if (isWater > .5) {
+    if (abs(n.y) > .65) {
+      vec2 w1 = texture(uNoise, vP.xz*.36 + vec2(uTime*.085, -uTime*.055)).rg - .5;
+      vec2 w2 = texture(uNoise, vP.xz*.92 + vec2(-uTime*.11, uTime*.075) + w1*.22).gb - .5;
+      float conc = sin(length(vP.xz)*5.5 - uTime*2.8 + w1.x*4.2)*.5 + .5;
+      v = clamp(v + (w1.x*.48 + w2.x*.34 + (conc - .5)*.22)*.18, 0., 1.);
+      vec3 viewW = normalize(uEye - vP);
+      float f0 = 1. - sat(dot(n, viewW));
+      wFres = f0*f0*f0;
+      vec3 nRip = normalize(n + vec3(w1.x, 0., w2.x)*.16);
+      wGlint = smoothstep(.24, .44, w1.y*.5 + w2.y*.65 + (conc - .5)*.25)
+        *smoothstep(.15, .65, max(dot(reflect(-viewW, nRip), uSun), 0.) + .35);
+    } else {
+      vec2 hTan = length(n.xz) > .01 ? normalize(vec2(n.z, -n.x)) : vec2(1., 0.);
+      float across = dot(vP.xz, hTan);
+      float s1 = texture(uNoise, vec2(across*.52, vP.y*.55 + uTime*2.8)*.32).g;
+      float s2 = texture(uNoise, vec2(across*1.35 + .27, vP.y*1.15 + uTime*4.1)*.32).b;
+      float streak = s1*.6 + s2*.4;
+      v = clamp(v + (streak - .48)*.26, 0., 1.);
+      wCrest = smoothstep(.56, .84, streak);
+    }
+  } else if (isFoam > .5) {
+    if (abs(n.y) <= .72) {
+      vec2 hTan = length(n.xz) > .01 ? normalize(vec2(n.z, -n.x)) : vec2(1., 0.);
+      float across = dot(vP.xz, hTan);
+      float f1 = texture(uNoise, vec2(across*.48, vP.y*.45 + uTime*3.8)*.28).g;
+      float f2 = texture(uNoise, vec2(across*1.25 + .31, vP.y*1.1 + uTime*5.2)*.28).b;
+      float f3 = texture(uNoise, vec2(across*2.1 + .63, vP.y*1.85 + uTime*6.4)*.24).r;
+      float rush = f1*.52 + f2*.32 + f3*.16;
+      v = clamp(v + (rush - .46)*.34, 0., 1.);
+      fCrevice = 1. - smoothstep(.28, .66, rush);
+    } else {
+      vec2 sw1 = texture(uNoise, vP.xz*.42 + vec2(uTime*.09, uTime*.06)).rg - .5;
+      float sw2 = texture(uNoise, vP.xz*.95 + sw1*.35 - vec2(uTime*.12, -uTime*.08)).b - .5;
+      float swirl = sw1.x*.55 + sw2*.45;
+      v = clamp(v + swirl*.22, 0., 1.);
+      fTrough = 1. - smoothstep(-.28, .18, swirl);
+    }
+  }
+  vec3 c = mix(ramp(row, v), ramp(row2, v),
+    smoothstep(.2, .8, vMix + (b.g - .5)*.7*step(.001, vMix)));
+  if (isWater > .5) {
+    if (abs(n.y) > .65) {
+      vec3 skySheen = uSkyMid.g > 0. ? mix(uSkyLow, uSkyMid, .5) : ramp(${WATER_ROW}, .82);
+      c = mix(c, skySheen, wFres*.28);
+      c = mix(c, ramp(${FOAM_ROW}, .90), wGlint*.22*(1. - uDull*.75)*beam().g);
+    } else if (wCrest > .001) {
+      c = mix(c, ramp(${FOAM_ROW}, clamp(v + .22, 0., 1.)), wCrest*.55);
+    }
+  } else if (isFoam > .5) {
+    if (fCrevice > .001) {
+      c = mix(c, ramp(${WATER_ROW}, clamp(v*.78 + .12, 0., 1.)), fCrevice*.42);
+    } else if (fTrough > .001) {
+      c = mix(c, ramp(${WATER_ROW}, clamp(v*.82 + .1, 0., 1.)), fTrough*.24);
+    }
+  }`,
   // Four ramps meet softly along the grain of the paper. On stone washes, clean gouache bedding planes, warm-lit upward limestone shelves, and true top moss caps emerge with zero extra texture fetches.
   shares: /* glsl */ `
   vec4 m = max(vShare, 0.);
@@ -125,7 +185,7 @@ out vec4 fragColor;
 void main() {${TOLD[paint].read}
   vec2 vPalAB = vec2(float(vWM & 15u), float((vWM >> 4u) & 15u));${COUNTRIES[countries]}
   gDry = dryAt(vP.xz);
-  vec3 n = normalize(vN);
+  vec3 n = normalize(vN)${paint === "limb" ? "" : "*(gl_FrontFacing ? 1. : -1.)"};
   vec3 q = vP/patch_;
   vec3 w = pow(abs(n), vec3(${paint === "shares" ? "2.4" : "4."}));
   w /= w.x + w.y + w.z;

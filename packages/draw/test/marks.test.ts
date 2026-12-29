@@ -378,6 +378,32 @@ describe("marks", () => {
     }
     expect(chip.held.size).toBe(size);
   });
+
+  it("animates water, foam, and lamp marks in lit and soft passes while keeping shadow casts calm", async () => {
+    const chip = new PaperChip();
+    const marks = await holding(
+      chip,
+      grown({ leaves: 40, sprays: 20, washes: 40 }),
+    );
+    const frame = frameFrom([0, 1, 8], rowOf(1, 0));
+    marks.draw(frame);
+    marks.blend(frame);
+    const litPrograms = chip.drawn.map(({ program }) => program);
+    expect(litPrograms.length).toBeGreaterThanOrEqual(3);
+    for (const program of litPrograms) {
+      expect(program).toContain("liveTone");
+      expect(program).toContain("uTime");
+    }
+    const softProgram = litPrograms.at(-1) ?? "";
+    expect(softProgram).toContain("dusk");
+    expect(softProgram).toContain("beam().g");
+    chip.drawn.length = 0;
+    marks.cast(sliceFrom(rowOf(1, 0)));
+    expect(chip.drawn.length).toBeGreaterThan(0);
+    for (const { program } of chip.drawn) {
+      expect(program).not.toContain("liveTone");
+    }
+  });
 });
 
 /** Four hundred marks of a tree cut into clumps, and what a cell has to know of them. */

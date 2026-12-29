@@ -2,7 +2,15 @@
 // frame.
 
 import { type Draw, wobble } from "../beds/chance.ts";
-import { type Vec3, drawsFrom, lerp, mix, oneOf, smooth } from "@gaia/numbers";
+import {
+  type Vec3,
+  clamp,
+  drawsFrom,
+  lerp,
+  mix,
+  oneOf,
+  smooth,
+} from "@gaia/numbers";
 import { discOf, planeOf } from "../bodies.ts";
 import { R } from "../paint/light.ts";
 import { MARK } from "../paint/marks.ts";
@@ -296,8 +304,14 @@ class Window {
         const swing = s * 0.05 * w * smooth(0, 0.5, py / hy) * -1;
         return [wide + swing, py, pz];
       });
+      const draped = isOpen
+        ? gathered.withFlex(([, py]) => {
+            const down = clamp(0.5 - py / (hy * 0.96));
+            return down < 0.05 ? 0 : 0.18 * down ** 1.4;
+          })
+        : gathered;
       this.#joiner.add(
-        gathered.shifted(x + s * w * 0.38, y + hy * 0.5, 0.04),
+        draped.shifted(x + s * w * 0.38, y + hy * 0.5, 0.04),
         row,
         isOpen ? -0.2 : -0.16,
       );

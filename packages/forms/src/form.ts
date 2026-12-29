@@ -40,6 +40,8 @@ export interface Form {
   readonly drape?: number;
   readonly solids: readonly (Post | Block)[];
   readonly lamps?: readonly Lamp[];
+  /** Local-space chimney or flue mouths that emit smoke when inhabited. */
+  readonly chimneys?: readonly Vec3[];
   /** Where a person arrives, if it has a front: a place and the way it faces. */
   readonly front?: { readonly at: Vec3; readonly turn: number };
 }
